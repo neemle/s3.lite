@@ -8,9 +8,9 @@ use super::*;
 // Re-run the stringer command to generate them again.
 // (Go: var x [1]struct{}; _ = x[<const>-<n>] checks are compile-time only.)
 
-pub const _rebalStatus_name: &str = "NoneStartedCompletedStoppedFailed";
+pub(crate) const _rebalStatus_name: &str = "NoneStartedCompletedStoppedFailed";
 
-pub const _rebalStatus_index: [u8; 6] = [0, 4, 11, 20, 27, 33];
+pub(crate) const _rebalStatus_index: [u8; 6] = [0, 4, 11, 20, 27, 33];
 
 impl rebalStatus {
     pub fn String(&self) -> String {

@@ -35,11 +35,11 @@ pub struct SpeedTestResult {
     pub Error: String,
 }
 
-pub fn newRandomReader(size: usize) -> Box<dyn Read + Send> {
+pub(crate) fn newRandomReader(size: usize) -> Box<dyn Read + Send> {
     Box::new(randreader::New().take(size as u64))
 }
 
-pub struct firstByteRecorder {
+pub(crate) struct firstByteRecorder {
     pub t: Option<Instant>,
     pub r: Box<dyn Read + Send>,
 }
@@ -312,7 +312,7 @@ impl netPerfRX {
         }
     }
 
-    pub fn ActiveConnections(&self) -> u64 {
+    pub(crate) fn ActiveConnections(&self) -> u64 {
         let n = self;
         let _g = n.RWMutex.read();
         n.activeConnections.load(Ordering::SeqCst)
@@ -329,7 +329,7 @@ impl netPerfRX {
 }
 
 // Reader to read random data.
-pub struct netperfReader {
+pub(crate) struct netperfReader {
     pub n: AtomicU64,
     pub eof: tokio_util::sync::CancellationToken, // chan struct{}, closed to signal EOF
     pub buf: Vec<u8>,

@@ -162,19 +162,7 @@ impl rebalanceMeta {
 }
 
 impl rebalanceMetric {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
-        o = msgp::AppendUint8(o, (*(&self.0)) as u8);
-        Ok(o)
-    }
 
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bts = bts;
-        let (v, r) = msgp::Wrap(msgp::ReadUint8Bytes(bts), &["rebalanceMetric"])?;
-        self.0 = v as _;
-        bts = r;
-        Ok(bts)
-    }
 }
 
 impl rebalanceMetrics {

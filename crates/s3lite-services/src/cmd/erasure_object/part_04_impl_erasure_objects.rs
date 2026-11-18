@@ -5,7 +5,7 @@ use crate::prelude::*;
 use super::*;
 
 impl erasureObjects {
-    pub async fn getObjectFileInfo(&self, bucket: &str, object: &str, opts: &ObjectOptions, readData: bool) -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>)> {
+    pub(crate) async fn getObjectFileInfo(&self, bucket: &str, object: &str, opts: &ObjectOptions, readData: bool) -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>)> {
         let setDriveCount = self.setDriveCount as usize;
         let mut errs0: Vec<Option<Error>> = Vec::with_capacity(setDriveCount);
         for _ in 0..setDriveCount {
@@ -331,14 +331,14 @@ impl erasureObjects {
 
     // getObjectInfo - wrapper for reading object metadata and constructs ObjectInfo.
     // Go returns objInfo together with some errors (delete marker); use getObjectInfoFull for that.
-    pub async fn getObjectInfo(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn getObjectInfo(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<ObjectInfo> {
         let (objInfo, err) = self.getObjectInfoFull(bucket, object, opts).await;
         err.map_or(Ok(objInfo), Err)
     }
 
     // getObjectInfoFull - same as Go getObjectInfo: ObjectInfo is returned together with the error
     // (a delete marker yields its ObjectInfo with StorageError::FileNotFound / RequestError::MethodNotAllowed).
-    pub async fn getObjectInfoFull(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
+    pub(crate) async fn getObjectInfoFull(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
         let (fi, _, _) = match self.getObjectFileInfo(bucket, object, opts, false).await {
             Ok(v) => v,
             Err(err) => return (ObjectInfo::default(), Some(toObjectErr(err, &[bucket, object]))),
@@ -356,7 +356,7 @@ impl erasureObjects {
     }
 
     // getObjectInfoAndQuorum - wrapper for reading object metadata and constructs ObjectInfo, additionally returns write quorum for the object.
-    pub async fn getObjectInfoAndQuorum(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> (ObjectInfo, isize, Option<Error>) {
+    pub(crate) async fn getObjectInfoAndQuorum(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> (ObjectInfo, isize, Option<Error>) {
         let mut objInfo = ObjectInfo::default();
         let (fi, _, _) = match self.getObjectFileInfo(bucket, object, opts, false).await {
             Ok(v) => v,

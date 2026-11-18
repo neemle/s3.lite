@@ -7,53 +7,45 @@ use super::*;
 
  // github.com/prometheus/client_golang/prometheus
 
-pub const resourceMetricsCollectionInterval: Duration = Duration::from_secs(60);
-pub const resourceMetricsCacheInterval: Duration = Duration::from_secs(60);
+pub(crate) const resourceMetricsCollectionInterval: Duration = Duration::from_secs(60);
+pub(crate) const resourceMetricsCacheInterval: Duration = Duration::from_secs(60);
 
 // drive stats
-pub const totalInodes: MetricName = Cow::Borrowed("total_inodes");
-pub const readsPerSec: MetricName = Cow::Borrowed("reads_per_sec");
-pub const writesPerSec: MetricName = Cow::Borrowed("writes_per_sec");
-pub const readsKBPerSec: MetricName = Cow::Borrowed("reads_kb_per_sec");
-pub const writesKBPerSec: MetricName = Cow::Borrowed("writes_kb_per_sec");
-pub const readsAwait: MetricName = Cow::Borrowed("reads_await");
-pub const writesAwait: MetricName = Cow::Borrowed("writes_await");
-pub const percUtil: MetricName = Cow::Borrowed("perc_util");
-pub const usedInodes: MetricName = Cow::Borrowed("used_inodes");
+pub(crate) const totalInodes: MetricName = Cow::Borrowed("total_inodes");
+pub(crate) const readsPerSec: MetricName = Cow::Borrowed("reads_per_sec");
+pub(crate) const writesPerSec: MetricName = Cow::Borrowed("writes_per_sec");
+pub(crate) const readsKBPerSec: MetricName = Cow::Borrowed("reads_kb_per_sec");
+pub(crate) const writesKBPerSec: MetricName = Cow::Borrowed("writes_kb_per_sec");
+pub(crate) const readsAwait: MetricName = Cow::Borrowed("reads_await");
+pub(crate) const writesAwait: MetricName = Cow::Borrowed("writes_await");
+pub(crate) const percUtil: MetricName = Cow::Borrowed("perc_util");
+pub(crate) const usedInodes: MetricName = Cow::Borrowed("used_inodes");
 
 // network stats
-pub const interfaceRxBytes: MetricName = Cow::Borrowed("rx_bytes");
-pub const interfaceRxErrors: MetricName = Cow::Borrowed("rx_errors");
-pub const interfaceTxBytes: MetricName = Cow::Borrowed("tx_bytes");
-pub const interfaceTxErrors: MetricName = Cow::Borrowed("tx_errors");
+pub(crate) const interfaceRxBytes: MetricName = Cow::Borrowed("rx_bytes");
+pub(crate) const interfaceRxErrors: MetricName = Cow::Borrowed("rx_errors");
+pub(crate) const interfaceTxBytes: MetricName = Cow::Borrowed("tx_bytes");
+pub(crate) const interfaceTxErrors: MetricName = Cow::Borrowed("tx_errors");
 
 // cpu stats
-pub const cpuUser: MetricName = Cow::Borrowed("user");
-pub const cpuSystem: MetricName = Cow::Borrowed("system");
-pub const cpuIOWait: MetricName = Cow::Borrowed("iowait");
-pub const cpuIdle: MetricName = Cow::Borrowed("idle");
-pub const cpuNice: MetricName = Cow::Borrowed("nice");
-pub const cpuSteal: MetricName = Cow::Borrowed("steal");
-pub const cpuLoad1: MetricName = Cow::Borrowed("load1");
-pub const cpuLoad5: MetricName = Cow::Borrowed("load5");
-pub const cpuLoad15: MetricName = Cow::Borrowed("load15");
-pub const cpuLoad1Perc: MetricName = Cow::Borrowed("load1_perc");
-pub const cpuLoad5Perc: MetricName = Cow::Borrowed("load5_perc");
-pub const cpuLoad15Perc: MetricName = Cow::Borrowed("load15_perc");
+pub(crate) const cpuUser: MetricName = Cow::Borrowed("user");
+pub(crate) const cpuSystem: MetricName = Cow::Borrowed("system");
+pub(crate) const cpuIOWait: MetricName = Cow::Borrowed("iowait");
+pub(crate) const cpuIdle: MetricName = Cow::Borrowed("idle");
+pub(crate) const cpuNice: MetricName = Cow::Borrowed("nice");
+pub(crate) const cpuSteal: MetricName = Cow::Borrowed("steal");
+pub(crate) const cpuLoad1: MetricName = Cow::Borrowed("load1");
+pub(crate) const cpuLoad5: MetricName = Cow::Borrowed("load5");
+pub(crate) const cpuLoad15: MetricName = Cow::Borrowed("load15");
+pub(crate) const cpuLoad1Perc: MetricName = Cow::Borrowed("load1_perc");
+pub(crate) const cpuLoad5Perc: MetricName = Cow::Borrowed("load5_perc");
+pub(crate) const cpuLoad15Perc: MetricName = Cow::Borrowed("load15_perc");
 
-
-// PeerResourceMetrics represents the resource metrics
-// retrieved from a peer, along with errors if any
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct PeerResourceMetrics {
-    pub Metrics: HashMap<MetricSubsystem, ResourceMetrics>,
-    pub Errors: Vec<String>,
-}
 
 // ResourceMetrics is a map of unique key identifying
 // a resource metric (e.g. reads_per_sec_{node}_{drive})
 // to its data
-pub type ResourceMetrics = HashMap<String, ResourceMetric>;
+pub(crate) type ResourceMetrics = HashMap<String, ResourceMetric>;
 
 // ResourceMetric represents a single resource metric
 // The metrics are collected from all servers periodically
@@ -62,7 +54,7 @@ pub type ResourceMetrics = HashMap<String, ResourceMetric>;
 // was collected since the server started, and the sum,
 // average and max values across the same.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct ResourceMetric {
+pub(crate) struct ResourceMetric {
     pub Name: MetricName,
     pub Labels: HashMap<String, String>,
 
@@ -128,7 +120,7 @@ pub fn init_metrics_resource(app: &'static AppState) {
     *tele.resource_collector.write() = Some(newSrvResourceCollector(app, tele.resource_metrics_groups.read().clone()));
 }
 
-pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> String {
+pub(crate) fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> String {
     // labels are used to uniquely identify a metric
     // e.g. reads_per_sec_{drive} inside the map
     let mut sfx = String::new();
@@ -142,7 +134,7 @@ pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> St
     name.to_string() + "_" + &sfx
 }
 
-pub fn updateResourceMetrics(tele: &TeleState, (subSys, name): (MetricSubsystem, MetricName), val: f64, labels: &HashMap<String, String>, isCumulative: bool) {
+pub(crate) fn updateResourceMetrics(tele: &TeleState, (subSys, name): (MetricSubsystem, MetricName), val: f64, labels: &HashMap<String, String>, isCumulative: bool) {
     let _g = tele.resource_metrics_map_mu.write();
     let mut rmm = tele.resource_metrics_map.write();
     let mut subsysMetrics = rmm.get(&subSys).cloned().unwrap_or_else(ResourceMetrics::new);
@@ -178,7 +170,7 @@ pub fn updateResourceMetrics(tele: &TeleState, (subSys, name): (MetricSubsystem,
 }
 
 // updateDriveIOStats - Updates the drive IO stats by calculating the difference between the current and latest updated values.
-pub fn updateDriveIOStats(tele: &TeleState, currentStats: admin_types::DiskIOStats, latestStats: admin_types::DiskIOStats, labels: &HashMap<String, String>) {
+pub(crate) fn updateDriveIOStats(tele: &TeleState, currentStats: admin_types::DiskIOStats, latestStats: admin_types::DiskIOStats, labels: &HashMap<String, String>) {
     let diffInSeconds = SystemTime::now().duration_since(*tele.last_drive_stats_refresh.read()).unwrap_or_default().as_secs_f64();
     if diffInSeconds == 0.0 {
         // too soon to update the stats
@@ -208,7 +200,7 @@ pub fn updateDriveIOStats(tele: &TeleState, currentStats: admin_types::DiskIOSta
     updateResourceMetrics(tele, (driveSubsystem, percUtil), diffStats.TotalTicks as f64 / (diffInSeconds * 10.0), labels, false);
 }
 
-pub async fn collectDriveMetrics(app: &AppState, m: &realtimeMetrics) {
+pub(crate) async fn collectDriveMetrics(app: &AppState, m: &realtimeMetrics) {
     let tele = &app.tele;
     {
         let _g = tele.latest_drive_stats_mu.write();
@@ -246,7 +238,7 @@ pub async fn collectDriveMetrics(app: &AppState, m: &realtimeMetrics) {
     }
 }
 
-pub async fn collectLocalResourceMetrics(app: &AppState) {
+pub(crate) async fn collectLocalResourceMetrics(app: &AppState) {
     let tele = &app.tele;
     let types = admin_types::MetricsDisk | admin_types::MetricNet | admin_types::MetricsMem | admin_types::MetricsCPU;
 
@@ -314,7 +306,7 @@ pub async fn collectLocalResourceMetrics(app: &AppState) {
     collectDriveMetrics(app, &m).await;
 }
 
-pub async fn initLatestValues(app: &AppState) {
+pub(crate) async fn initLatestValues(app: &AppState) {
     let tele = &app.tele;
     let m = collectLocalMetrics(app, admin_types::MetricsDisk, &collectMetricsOpts::default()).await;
     let _g = tele.latest_drive_stats_mu.write();
@@ -355,7 +347,7 @@ pub async fn startResourceMetricsCollection(app: &AppState) {
 }
 
 // srvResourceCollector is the Collector for resource metrics
-pub struct srvResourceCollector {
+pub(crate) struct srvResourceCollector {
     pub app: &'static AppState,
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
 }

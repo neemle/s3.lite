@@ -19,7 +19,7 @@ impl std::fmt::Display for batchExpireJobError {
 impl std::error::Error for batchExpireJobError {}
 
 // maxBatchRules maximum number of rules a batch-expiry job supports
-pub const maxBatchRules: usize = 50;
+pub(crate) const maxBatchRules: usize = 50;
 
 impl BatchJobExpire {
     // Validate validates the job definition input
@@ -27,26 +27,20 @@ impl BatchJobExpire {
     pub async fn Validate(&self, ctx: &Ctx, _job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
         if self.APIVersion != batchExpireAPIVersion {
             return Err(batchExpireJobError {
-                Code: "InvalidArgument".to_string(),
                 Description: "Unsupported batch expire API version".to_string(),
-                HTTPStatusCode: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
             }.into());
         }
 
         if self.Bucket.is_empty() {
             return Err(batchExpireJobError {
-                Code: "InvalidArgument".to_string(),
                 Description: "Bucket argument missing".to_string(),
-                HTTPStatusCode: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
             }.into());
         }
 
         if let Err(err) = o.GetBucketInfo(ctx, &self.Bucket, BucketOptions::default()).await {
             if isErrBucketNotFound(&err) {
                 return Err(batchExpireJobError {
-                    Code: "NoSuchSourceBucket".to_string(),
                     Description: "The specified source bucket does not exist".to_string(),
-                    HTTPStatusCode: i64::from(::http::StatusCode::NOT_FOUND.as_u16()),
                 }.into());
             }
             return Err(err);
@@ -54,27 +48,21 @@ impl BatchJobExpire {
 
         if self.Rules.len() > maxBatchRules {
             return Err(batchExpireJobError {
-                Code: "InvalidArgument".to_string(),
                 Description: "Too many rules. Batch expire job can't have more than 100 rules".to_string(),
-                HTTPStatusCode: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
             }.into());
         }
 
         for rule in self.Rules.iter() {
             if let Err(err) = rule.Validate() {
                 return Err(batchExpireJobError {
-                    Code: "InvalidArgument".to_string(),
                     Description: format!("Invalid batch expire rule: {err}"),
-                    HTTPStatusCode: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
                 }.into());
             }
         }
 
         if let Err(err) = self.Retry.Validate() {
             return Err(batchExpireJobError {
-                Code: "InvalidArgument".to_string(),
                 Description: format!("Invalid batch expire retry configuration: {err}"),
-                HTTPStatusCode: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
             }.into());
         }
         Ok(())

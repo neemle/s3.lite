@@ -24,7 +24,7 @@ impl erasureServerPools {
         false
     }
 
-    pub fn IsPoolRebalancing(&self, poolIndex: usize) -> bool {
+    pub(crate) fn IsPoolRebalancing(&self, poolIndex: usize) -> bool {
         let guard = self.rebalMeta.read();
 
         if let Some(r) = guard.as_ref() {
@@ -37,7 +37,7 @@ impl erasureServerPools {
         false
     }
 
-    pub async fn rebalanceBuckets(self: &Arc<Self>, ctx: &Ctx, poolIdx: usize) -> Result<()> {
+    pub(crate) async fn rebalanceBuckets(self: &Arc<Self>, ctx: &Ctx, poolIdx: usize) -> Result<()> {
         let z = self.clone();
         if ctx.is_cancelled() {
             return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
@@ -158,7 +158,7 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub fn checkIfRebalanceDone(&self, poolIdx: usize) -> bool {
+    pub(crate) fn checkIfRebalanceDone(&self, poolIdx: usize) -> bool {
         let mut guard = self.rebalMeta.write();
 
         // check if enough objects have been rebalanced
@@ -184,7 +184,7 @@ impl erasureServerPools {
 }
 
 impl erasureObjects {
-    pub async fn listObjectsToRebalance(&self, ctx: &Ctx, bucketName: &str, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
+    pub(crate) async fn listObjectsToRebalance(&self, ctx: &Ctx, bucketName: &str, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
         let set = self;
         let (disks, _) = set.getOnlineDisksWithHealing(false).await;
         if disks.is_empty() {

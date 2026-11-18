@@ -7,7 +7,7 @@ use super::*;
 
 // FilterMaxUsed will filter out any pools that has used percent bigger than max,
 // unless all have that, in which case all are preserved.
-pub fn serverPoolsAvailableSpace_FilterMaxUsed(p: &mut serverPoolsAvailableSpace, maxUsed: i32) {
+pub(crate) fn serverPoolsAvailableSpace_FilterMaxUsed(p: &mut serverPoolsAvailableSpace, maxUsed: i32) {
     // We aren't modifying p, only entries in it, so we don't need to receive a pointer.
     if p.len() <= 1 {
         // Nothing to do.
@@ -54,7 +54,7 @@ impl serverPoolsAvailableSpaceExt for serverPoolsAvailableSpace {
 impl erasureServerPools {
     // getAvailablePoolIdx will return an index that can hold size bytes.
     // -1 is returned if no serverPools have available space for the size given.
-    pub async fn getAvailablePoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> i32 {
+    pub(crate) async fn getAvailablePoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> i32 {
         let mut serverPools = self.getServerPoolsAvailableSpace(ctx, bucket, object, size).await;
         serverPools.FilterMaxUsed(100 - (100.0 * diskReserveFraction) as i32);
         let total = serverPools.TotalAvailable();
@@ -79,7 +79,7 @@ impl erasureServerPools {
     // If there is not enough space the pool will return 0 bytes available.
     // The size of each will be multiplied by the number of sets.
     // Negative sizes are seen as 0 bytes.
-    pub async fn getServerPoolsAvailableSpace(&self, _ctx: &Ctx, bucket: &str, object: &str, size: i64) -> serverPoolsAvailableSpace {
+    pub(crate) async fn getServerPoolsAvailableSpace(&self, _ctx: &Ctx, bucket: &str, object: &str, size: i64) -> serverPoolsAvailableSpace {
         let mut serverPools: serverPoolsAvailableSpace = vec![poolAvailableSpace::default(); self.serverPools.len()];
 
         let mut storageInfos: Vec<Option<Vec<Option<DiskInfo>>>> = vec![None; self.serverPools.len()];
@@ -159,7 +159,7 @@ impl erasureServerPools {
 
 // PoolObjInfo represents the state of current object version per pool
 #[derive(Clone)]
-pub struct PoolObjInfo {
+pub(crate) struct PoolObjInfo {
     pub Index: usize,
     pub ObjInfo: ObjectInfo,
     pub Err: Option<s3lite_errkit::Shared>,
@@ -172,7 +172,7 @@ impl Default for PoolObjInfo {
 }
 
 #[derive(Clone)]
-pub struct poolErrs {
+pub(crate) struct poolErrs {
     pub Index: usize,
     pub Err: Option<s3lite_errkit::Shared>,
 }

@@ -56,10 +56,10 @@ pub struct apiConfig {
     pub mu: PLRwLock<apiConfigFields>,
 }
 
-pub const cgroupV1MemLimitFile: &str = "/sys/fs/cgroup/memory/memory.limit_in_bytes";
-pub const cgroupV2MemLimitFile: &str = "/sys/fs/cgroup/memory.max";
+pub(crate) const cgroupV1MemLimitFile: &str = "/sys/fs/cgroup/memory/memory.limit_in_bytes";
+pub(crate) const cgroupV2MemLimitFile: &str = "/sys/fs/cgroup/memory.max";
 
-pub fn cgroupMemLimit() -> u64 {
+pub(crate) fn cgroupMemLimit() -> u64 {
     let limit: u64;
     let mut buf = std::fs::read(cgroupV2MemLimitFile);
     if buf.is_err() {
@@ -201,7 +201,7 @@ impl apiConfig {
         t.rootAccess
     }
 
-    pub fn getListQuorum(&self) -> String {
+    pub(crate) fn getListQuorum(&self) -> String {
         let t = self.mu.read();
 
         if t.listQuorum.is_empty() {
@@ -223,7 +223,7 @@ impl apiConfig {
         corsAllowOrigins
     }
 
-    pub fn getStaleUploadsCleanupInterval(&self) -> Duration {
+    pub(crate) fn getStaleUploadsCleanupInterval(&self) -> Duration {
         let t = self.mu.read();
 
         if t.staleUploadsCleanupInterval == SignedDuration::ZERO {
@@ -234,7 +234,7 @@ impl apiConfig {
         t.staleUploadsCleanupInterval.to_std()
     }
 
-    pub fn getStaleUploadsExpiry(&self) -> Duration {
+    pub(crate) fn getStaleUploadsExpiry(&self) -> Duration {
         let t = self.mu.read();
 
         if t.staleUploadsExpiry == SignedDuration::ZERO {
@@ -245,7 +245,7 @@ impl apiConfig {
         t.staleUploadsExpiry.to_std()
     }
 
-    pub fn getDeleteCleanupInterval(&self) -> Duration {
+    pub(crate) fn getDeleteCleanupInterval(&self) -> Duration {
         let t = self.mu.read();
 
         if t.deleteCleanupInterval == SignedDuration::ZERO {

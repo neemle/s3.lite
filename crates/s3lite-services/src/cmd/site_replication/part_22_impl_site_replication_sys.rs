@@ -11,7 +11,7 @@ use crate::internal::bucket::object::lock as objectlock;
 use super::*;
 
 impl SiteReplicationSys {
-    pub fn getDeplIDForEndpoint(&self, ep: &str) -> Result<String> {
+    pub(crate) fn getDeplIDForEndpoint(&self, ep: &str) -> Result<String> {
         if ep.is_empty() {
             return Err(anyhow!("no deployment id found for endpoint {ep}"));
         }
@@ -27,7 +27,7 @@ impl SiteReplicationSys {
         Err(anyhow!("no deployment id found for endpoint {ep}"))
     }
 
-    pub async fn getSiteMetrics(&self) -> Result<admin_types::SRMetricsSummary> {
+    pub(crate) async fn getSiteMetrics(&self) -> Result<admin_types::SRMetricsSummary> {
         if !self.isEnabled() {
             return Err(errSRNotEnabled.clone().into());
         }
@@ -102,7 +102,7 @@ impl SiteReplicationSys {
 /// current document must be read by the caller while holding metadata.lock (see
 /// BucketMetadataSys.UpdateExpiryLCConfig) so a concurrent lifecycle transition
 /// change cannot be lost between the read and the merged save (issue #105).
-pub fn mergeExpiryWithLCConfig(_bucket: &str, meta: &BucketMetadata, expLCCfg: Option<&str>, updatedAt: Timestamp) -> Result<Vec<u8>> {
+pub(crate) fn mergeExpiryWithLCConfig(_bucket: &str, meta: &BucketMetadata, expLCCfg: Option<&str>, updatedAt: Timestamp) -> Result<Vec<u8>> {
     let mut rMap: HashMap<String, lifecycle::Rule> = HashMap::new();
     let mut xmlName = Default::default();
     if !meta.LifecycleConfigXML.is_empty() {
@@ -191,7 +191,7 @@ pub fn mergeExpiryWithLCConfig(_bucket: &str, meta: &BucketMetadata, expLCCfg: O
     Ok(finalConfigData)
 }
 
-pub fn ilmExpiryReplicationEnabled(sites: &HashMap<String, admin_types::PeerInfo>) -> bool {
+pub(crate) fn ilmExpiryReplicationEnabled(sites: &HashMap<String, admin_types::PeerInfo>) -> bool {
     let mut flag = true;
     for pi in sites.values() {
         flag = flag && pi.ReplicateILMExpiry;
@@ -200,7 +200,7 @@ pub fn ilmExpiryReplicationEnabled(sites: &HashMap<String, admin_types::PeerInfo
 }
 
 #[derive(Default)]
-pub struct siteReplicatorCred {
+pub(crate) struct siteReplicatorCred {
     // secretKey + embedded sync.RWMutex
     pub secretKey: RwLock<String>,
 }

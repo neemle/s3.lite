@@ -56,7 +56,7 @@ fn ilmTraceAdapter<'a>(traceFn: &'a (dyn Fn(&str, Option<HashMap<String, String>
     move |event: &str, metadata: HashMap<String, String>, err: Option<&Error>| traceFn(event, Some(metadata), err)
 }
 
-pub fn applyTransitionRule(ilm: &IlmState, event: lifecycle::Event, src: lcEventSrc, obj: ObjectInfo) -> bool {
+pub(crate) fn applyTransitionRule(ilm: &IlmState, event: lifecycle::Event, src: lcEventSrc, obj: ObjectInfo) -> bool {
     if obj.DeleteMarker || obj.IsDir {
         return false;
     }
@@ -66,7 +66,7 @@ pub fn applyTransitionRule(ilm: &IlmState, event: lifecycle::Event, src: lcEvent
     true
 }
 
-pub async fn applyExpiryOnTransitionedObject(app: &'static AppState, ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: lcAuditEvent) -> bool {
+pub(crate) async fn applyExpiryOnTransitionedObject(app: &'static AppState, ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: lcAuditEvent) -> bool {
     let mut obj = obj;
     let (lcEvent, src) = (lae.Event.clone(), lae.source);
     let timeILM = app.scanner.scanner_metrics.timeILM(lcEvent.Action);
@@ -80,7 +80,7 @@ pub async fn applyExpiryOnTransitionedObject(app: &'static AppState, ctx: &Ctx, 
     true
 }
 
-pub async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: lcAuditEvent) -> bool {
+pub(crate) async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: lcAuditEvent) -> bool {
     let (lcEvent, src) = (lae.Event.clone(), lae.source);
     let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(app.ilm.lifecycle_sys.trace(obj.clone()));
     let mut opts = ObjectOptions {
@@ -186,8 +186,8 @@ pub async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, ctx: &C
 // ilmVersionsRemoved is the audit tag with the number of versions that an
 // expiry of all versions removed; ilmPartial marks one that began to delete
 // and did not finish.
-pub const ilmVersionsRemoved: &str = "ilm-versions-removed";
-pub const ilmPartial: &str = "ilm-partial";
+pub(crate) const ilmVersionsRemoved: &str = "ilm-versions-removed";
+pub(crate) const ilmPartial: &str = "ilm-partial";
 
 // deleteAllNotCompleted reports an expiry of all versions of obj that did
 // not remove them all. A purge that had nothing to remove, or that failed
@@ -198,7 +198,7 @@ pub const ilmPartial: &str = "ilm-partial";
 // Each is counted and traced with its reason, as reportILMExpiryNotDone
 // reports other expiries. A refusal because a version is in a remote tier is
 // also logged, since it lasts until such versions can be purged.
-pub async fn deleteAllNotCompleted(
+pub(crate) async fn deleteAllNotCompleted(
     app: &AppState,
     ctx: &Ctx,
     obj: ObjectInfo,
@@ -271,7 +271,7 @@ impl scannerItem {
     }
 
     // healReplication will heal a scanned item that has failed replication.
-    pub async fn healReplication(&self, app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, sizeS: &mut sizeSummary) {
+    pub(crate) async fn healReplication(&self, app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, sizeS: &mut sizeSummary) {
         let i = self;
         if oi.VersionID.is_empty() {
             return;
@@ -321,14 +321,14 @@ impl scannerItem {
 }
 
 pub struct dynamicSleeper {
-    pub mu: parking_lot::RwLock<dynamicSleeperInner>,
+    pub(crate) mu: parking_lot::RwLock<dynamicSleeperInner>,
 
     // isScanner should be set when this is used by the scanner
     // to record metrics.
     pub isScanner: bool,
 }
 
-pub struct dynamicSleeperInner {
+pub(crate) struct dynamicSleeperInner {
     // Sleep factor
     pub factor: f64,
 

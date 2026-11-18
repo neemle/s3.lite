@@ -6,7 +6,7 @@ use super::*;
 
 // existingObjectTagValues looks for values of tag tagKey, or its absence,
 // under which the functions that test the condition key key evaluate to want.
-pub fn existingObjectTagValues(key: &str, tagKey: &str, tests: &condition::Functions, values: &mut HashMap<String, Vec<String>>, want: bool) -> Vec<HashMap<String, String>> {
+pub(crate) fn existingObjectTagValues(key: &str, tagKey: &str, tests: &condition::Functions, values: &mut HashMap<String, Vec<String>>, want: bool) -> Vec<HashMap<String, String>> {
     scopeguard::defer! { /* delete(values, key) */ }
     values.remove(key);
     let mut candidates: Vec<HashMap<String, String>> = Vec::new();
@@ -63,7 +63,7 @@ pub fn existingObjectTagValues(key: &str, tagKey: &str, tests: &condition::Funct
 // substituteConditionVariables resolves the policy variables in v from the
 // condition values as the policy engine does for the values of a condition;
 // pkg keeps its own function for this unexported.
-pub fn substituteConditionVariables(v: &str, values: &HashMap<String, Vec<String>>) -> String {
+pub(crate) fn substituteConditionVariables(v: &str, values: &HashMap<String, Vec<String>>) -> String {
     let mut v = v.to_string();
     for key in condition::CommonKeys.iter() {
         if let Some(rvalues) = values.get(&key.Name())

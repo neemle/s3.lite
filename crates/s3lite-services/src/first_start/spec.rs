@@ -14,9 +14,9 @@
 use std::collections::HashSet;
 use std::fmt;
 
-pub const ENV_BUCKETS: &str = "S3LITE_DEFAULT_BUCKETS";
-pub const ENV_ACCESS_KEY: &str = "S3LITE_DEFAULT_ACCESS_KEY";
-pub const ENV_SECRET_KEY: &str = "S3LITE_DEFAULT_SECRET_KEY";
+pub(crate) const ENV_BUCKETS: &str = "S3LITE_DEFAULT_BUCKETS";
+pub(crate) const ENV_ACCESS_KEY: &str = "S3LITE_DEFAULT_ACCESS_KEY";
+pub(crate) const ENV_SECRET_KEY: &str = "S3LITE_DEFAULT_SECRET_KEY";
 
 const ACCESS_KEY_MIN: usize = 3;
 const ACCESS_KEY_MAX: usize = 20;
@@ -62,7 +62,7 @@ pub struct AccessKeySpec {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BootstrapSpec {
     pub buckets: Vec<BucketSpec>,
-    pub access_key: Option<AccessKeySpec>,
+    pub(crate) access_key: Option<AccessKeySpec>,
 }
 
 impl BootstrapSpec {
@@ -71,7 +71,7 @@ impl BootstrapSpec {
     }
 
     /// check_against_root rejects an extra key that collides with the root access key.
-    pub fn check_against_root(&self, root_access_key: &str) -> Result<(), SpecError> {
+    pub(crate) fn check_against_root(&self, root_access_key: &str) -> Result<(), SpecError> {
         match &self.access_key {
             Some(k) if k.access_key == root_access_key => Err(SpecError::new(
                 ENV_ACCESS_KEY,
@@ -84,7 +84,7 @@ impl BootstrapSpec {
 
 /// SpecError names the offending variable and says what is wrong.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpecError {
+pub(crate) struct SpecError {
     pub var: &'static str,
     pub message: String,
 }
@@ -106,7 +106,7 @@ impl fmt::Display for SpecError {
 
 /// SpecErrors is every problem found in one pass.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpecErrors(pub Vec<SpecError>);
+pub(crate) struct SpecErrors(pub Vec<SpecError>);
 
 impl fmt::Display for SpecErrors {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -118,7 +118,7 @@ impl fmt::Display for SpecErrors {
 impl std::error::Error for SpecErrors {}
 
 /// parse_env reads the bootstrap variables through `get` (empty values must be reported as `None`).
-pub fn parse_env(get: &dyn Fn(&str) -> Option<String>) -> Result<BootstrapSpec, SpecErrors> {
+pub(crate) fn parse_env(get: &dyn Fn(&str) -> Option<String>) -> Result<BootstrapSpec, SpecErrors> {
     let mut errs = Vec::new();
     let buckets = match get(ENV_BUCKETS) {
         Some(raw) => parse_buckets(&raw, &mut errs),

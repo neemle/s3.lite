@@ -10,7 +10,7 @@ use crate::pkg::policy;
 // An unavailable dependency is not an authorization decision. It stops the
 // current attempt without turning an outage into either an allow or a denial.
 #[derive(Debug)]
-pub struct batchJobUnavailableError {
+pub(crate) struct batchJobUnavailableError {
     pub reason: String,
     pub err: Error,
 }
@@ -18,9 +18,6 @@ pub struct batchJobUnavailableError {
 impl batchJobUnavailableError {
     pub fn Error(&self) -> String {
         format!("{}: {}", self.reason, self.err)
-    }
-    pub fn Unwrap(&self) -> &Error {
-        &self.err
     }
 }
 
@@ -36,7 +33,7 @@ impl std::error::Error for batchJobUnavailableError {
     }
 }
 
-pub fn batchUnavailable(reason: &str, err: Option<Error>) -> Option<Error> {
+pub(crate) fn batchUnavailable(reason: &str, err: Option<Error>) -> Option<Error> {
     let err = err?;
     if isBatchJobUnavailable(&err) {
         return Some(err);
@@ -49,11 +46,11 @@ pub fn isBatchJobUnavailable(err: &Error) -> bool {
     s3lite_errkit::find::<_, batchJobUnavailableError>(err).is_some()
 }
 
-pub fn isBatchJobStopped(err: &Error) -> bool {
+pub(crate) fn isBatchJobStopped(err: &Error) -> bool {
     isBatchJobAuthzError(err) || isBatchJobUnavailable(err)
 }
 
-pub fn batchListingError(err: Error) -> Option<Error> {
+pub(crate) fn batchListingError(err: Error) -> Option<Error> {
     if isErrBucketNotFound(&err) {
         return Some(err);
     }
@@ -62,14 +59,14 @@ pub fn batchListingError(err: Error) -> Option<Error> {
 
 /// Who a batch job acts as: the submitter, evaluated against the state the job runs on.
 #[derive(Clone, Copy)]
-pub struct BatchActor<'a> {
+pub(crate) struct BatchActor<'a> {
     pub app: &'static AppState,
     pub sub: &'a batchJobSubmitter,
 }
 
 /// The run a job state is saved for: its context, the object layer and the job request.
 #[derive(Clone, Copy)]
-pub struct BatchRun<'a> {
+pub(crate) struct BatchRun<'a> {
     pub ctx: &'a Ctx,
     pub api: &'a dyn ObjectLayer,
     pub job: &'a BatchJobRequest,
@@ -87,7 +84,7 @@ impl batchJobInfo {
         self.PausedReason = err.to_string();
     }
 
-    pub async fn savePaused(&mut self, app: &AppState, run: BatchRun<'_>, err: Error) -> Result<()> {
+    pub(crate) async fn savePaused(&mut self, app: &AppState, run: BatchRun<'_>, err: Error) -> Result<()> {
         let BatchRun { ctx, api, job } = run;
         self.pause(&err);
         app.batch.batch_jobs_metrics.save(&job.ID, self);
@@ -140,7 +137,7 @@ async fn authorizeBatchStart(app: &'static AppState, ctx: &Ctx, head: &ReqHead, 
 // shutdown. Terminal records fence discovery until the startup scan finishes,
 // including jobs submitted and terminated while the scan was unavailable.
 #[derive(Clone, Default)]
-pub struct batchJobOwner {
+pub(crate) struct batchJobOwner {
     pub req: Option<Arc<BatchJobRequest>>,
     pub cancel: Option<Ctx>,
     pub state: String,
@@ -149,7 +146,7 @@ pub struct batchJobOwner {
 }
 
 impl BatchJobPool {
-    pub fn beginJob(&self, job: &Arc<BatchJobRequest>) -> bool {
+    pub(crate) fn beginJob(&self, job: &Arc<BatchJobRequest>) -> bool {
         let mut st = self.jmu.lock();
         let Some(o) = st.jobOwners.get_mut(&job.ID) else {
             return false;
@@ -165,7 +162,7 @@ impl BatchJobPool {
         true
     }
 
-    pub fn finishJob(&self, job: &Arc<BatchJobRequest>, err: Option<&Error>) {
+    pub(crate) fn finishJob(&self, job: &Arc<BatchJobRequest>, err: Option<&Error>) {
         let mut st = self.jmu.lock();
         let discoveryDone = st.discoveryDone;
         let Some(o) = st.jobOwners.get_mut(&job.ID) else { return };
@@ -195,14 +192,14 @@ impl BatchJobPool {
     // After the only startup discovery has returned, no loaded manifest remains
     // to re-admit a terminal job. Release its marker, but keep queued, running,
     // paused and canceled ownership intact. New submissions use new job IDs.
-    pub fn finishDiscovery(&self) {
+    pub(crate) fn finishDiscovery(&self) {
         let mut st = self.jmu.lock();
         st.discoveryDone = true;
         st.jobOwners.retain(|_id, owner| owner.state != "terminal");
     }
 }
 
-pub fn batchJobRetryDelay(retries: u32) -> Duration {
+pub(crate) fn batchJobRetryDelay(retries: u32) -> Duration {
     let delay = Duration::from_secs(30) * (1u32 << std::cmp::min(retries, 4));
     delay / 2 + delay.mul_f64(rand::random::<f64>())
 }
@@ -210,7 +207,7 @@ pub fn batchJobRetryDelay(retries: u32) -> Duration {
 impl BatchJobPool {
     // retryDue holds the ownership lock across the nonblocking handoff. A fast
     // worker cannot replace a pause while the scheduler removes the old pause.
-    pub fn retryDue(&self, now: Instant) {
+    pub(crate) fn retryDue(&self, now: Instant) {
         let mut st = self.jmu.lock();
         if self.ctx.err().is_some() {
             return;
@@ -226,7 +223,7 @@ impl BatchJobPool {
         }
     }
 
-    pub async fn retryLoop(&self) {
+    pub(crate) async fn retryLoop(&self) {
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
         loop {
             tokio::select! {
@@ -252,7 +249,7 @@ pub fn batchServiceUnavailable(err: &Error) -> APIError {
 
 // initStore precedes the first successful cache load. During that interval a
 // missing identity or policy is not a revocation decision, including for root.
-pub fn batchIAMReady(iam: &IamState) -> bool {
+pub(crate) fn batchIAMReady(iam: &IamState) -> bool {
     let Some(sys) = iam.iam_sys.as_ref() else { return false };
     let _g = sys.Lock();
     if sys.store.read().is_none() {

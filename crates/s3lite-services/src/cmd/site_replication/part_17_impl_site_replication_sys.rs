@@ -8,7 +8,7 @@ use crate::admin_types;
 use super::*;
 
 impl SiteReplicationSys {
-    pub async fn healBucketILMExpiry(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healBucketILMExpiry(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
         let empty: HashMap<String, srBucketStatsSummary> = HashMap::new();
         let bs = info.BucketStats.get(bucket).unwrap_or(&empty);
 
@@ -86,28 +86,28 @@ impl SiteReplicationSys {
         Ok(())
     }
 
-    pub async fn healTagMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healTagMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
         self.healBucketConfig(&GlobalContext, bucket, bucketTaggingConfig, info).await
     }
 
-    pub async fn healBucketPolicies(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healBucketPolicies(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
         self.healBucketConfig(&GlobalContext, bucket, bucketPolicyConfig, info).await
     }
 
-    pub async fn healBucketQuotaConfig(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healBucketQuotaConfig(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
         self.healBucketConfig(&GlobalContext, bucket, bucketQuotaConfigFile, info).await
     }
 
-    pub async fn healVersioningMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healVersioningMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
         self.healBucketConfig(&GlobalContext, bucket, bucketVersioningConfig, info).await
     }
 
-    pub async fn healSSEMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healSSEMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
         self.healBucketConfig(&GlobalContext, bucket, bucketSSEConfig, info).await
     }
 }
 
-pub fn latestCORSConfig(bs: &HashMap<String, srBucketStatsSummary>) -> (String, corsReplicationState, bool) {
+pub(crate) fn latestCORSConfig(bs: &HashMap<String, srBucketStatsSummary>) -> (String, corsReplicationState, bool) {
     let mut latestID = String::new();
     let mut latest = corsReplicationState::default();
     let mut ok = false;

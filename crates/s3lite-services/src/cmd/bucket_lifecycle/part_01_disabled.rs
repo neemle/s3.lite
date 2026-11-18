@@ -59,7 +59,7 @@ pub fn NewLifecycleSysOver(meta: BucketMetaSlot, tele: &'static TeleState, rt: &
     Box::new(LifecycleSys { meta, tele, rt })
 }
 
-pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &ObjectInfo, event: &str, metadata: Option<HashMap<String, String>>, err: &str) -> admin_types::TraceInfo {
+pub(crate) fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &ObjectInfo, event: &str, metadata: Option<HashMap<String, String>>, err: &str) -> admin_types::TraceInfo {
     let sz = oi.GetActualSize().unwrap_or_default();
     let mut metadata = metadata.unwrap_or_default();
     metadata.insert("version-id".to_string(), oi.VersionID.clone());
@@ -98,7 +98,7 @@ impl LifecycleSys {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct expiryTask {
+pub(crate) struct expiryTask {
     pub objInfo: ObjectInfo,
     pub event: lifecycle::Event,
     pub src: lcEventSrc,
@@ -106,7 +106,7 @@ pub struct expiryTask {
 
 // expiryStats records metrics related to ILM expiry activities
 #[derive(Debug, Default)]
-pub struct expiryStats {
+pub(crate) struct expiryStats {
     pub missedExpiryTasks: AtomicI64,
     pub missedFreeVersTasks: AtomicI64,
     pub missedTierJournalTasks: AtomicI64,
@@ -116,25 +116,25 @@ pub struct expiryStats {
 impl expiryStats {
     // MissedTasks returns the number of ILM expiry tasks that were missed since
     // there were no available workers.
-    pub fn MissedTasks(&self) -> i64 {
+    pub(crate) fn MissedTasks(&self) -> i64 {
         self.missedExpiryTasks.load(Ordering::SeqCst)
     }
 
     // MissedFreeVersTasks returns the number of free version collection tasks that
     // were missed since there were no available workers.
-    pub fn MissedFreeVersTasks(&self) -> i64 {
+    pub(crate) fn MissedFreeVersTasks(&self) -> i64 {
         self.missedFreeVersTasks.load(Ordering::SeqCst)
     }
 
     // MissedTierJournalTasks returns the number of tasks to remove tiered objects
     // that were missed since there were no available workers.
-    pub fn MissedTierJournalTasks(&self) -> i64 {
+    pub(crate) fn MissedTierJournalTasks(&self) -> i64 {
         self.missedTierJournalTasks.load(Ordering::SeqCst)
     }
 
     // NumWorkers returns the number of active workers executing one of ILM expiry
     // tasks or free version collection tasks.
-    pub fn NumWorkers(&self) -> i32 {
+    pub(crate) fn NumWorkers(&self) -> i32 {
         self.workers.load(Ordering::SeqCst)
     }
 }
@@ -145,31 +145,31 @@ pub trait expiryOp: Send + Sync + std::fmt::Debug {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct freeVersionTask {
+pub(crate) struct freeVersionTask {
     // embedded ObjectInfo
     pub ObjectInfo: ObjectInfo,
 }
 
 impl freeVersionTask {
-    pub fn OpHash(&self) -> u64 {
+    pub(crate) fn OpHash(&self) -> u64 {
         xxh3_64((self.ObjectInfo.TransitionedObject.Tier.clone() + &self.ObjectInfo.TransitionedObject.Name).as_bytes())
     }
 }
 
 impl noncurrentVersionsTask {
-    pub fn OpHash(&self) -> u64 {
+    pub(crate) fn OpHash(&self) -> u64 {
         xxh3_64((self.bucket.clone() + &self.versions[0].ObjectName).as_bytes())
     }
 }
 
 impl jentry {
-    pub fn OpHash(&self) -> u64 {
+    pub(crate) fn OpHash(&self) -> u64 {
         xxh3_64((self.Bucket.clone() + &self.Object + &self.TierName + &self.RemoteObject + &self.RemoteVersionID).as_bytes())
     }
 }
 
 impl expiryTask {
-    pub fn OpHash(&self) -> u64 {
+    pub(crate) fn OpHash(&self) -> u64 {
         xxh3_64((self.objInfo.Bucket.clone() + &self.objInfo.Name).as_bytes())
     }
 }
@@ -192,10 +192,10 @@ impl expiryOp for expiryTask {
 }
 
 // nil expiryOp is None
-pub type expiryOpMsg = Option<Box<dyn expiryOp>>;
+pub(crate) type expiryOpMsg = Option<Box<dyn expiryOp>>;
 
 // expiryState manages all ILM related expiration activities.
-pub struct expiryState {
+pub(crate) struct expiryState {
     pub mu: parking_lot::RwLock<()>,
     // atomic.Pointer[[]chan expiryOp]
     pub workers: parking_lot::RwLock<Option<Arc<Vec<mpsc::Sender<expiryOpMsg>>>>>,
@@ -212,7 +212,7 @@ pub struct expiryState {
 
 impl expiryState {
     // PendingTasks returns the number of pending ILM expiry tasks.
-    pub fn PendingTasks(&self) -> usize {
+    pub(crate) fn PendingTasks(&self) -> usize {
         let w = self.workers.read().clone();
         if w.as_ref().is_none_or(|w| w.is_empty()) {
             return 0;
@@ -227,7 +227,7 @@ impl expiryState {
     // enqueueTierJournalEntry enqueues a tier journal entry referring to a remote
     // object corresponding to a 'replaced' object versions. This applies only to
     // non-versioned or version suspended buckets.
-    pub fn enqueueTierJournalEntry(&self, je: jentry) {
+    pub(crate) fn enqueueTierJournalEntry(&self, je: jentry) {
         let wrkr = self.getWorkerCh(je.OpHash());
         if wrkr.is_none() {
             self.stats.missedTierJournalTasks.fetch_add(1, Ordering::SeqCst);
@@ -242,7 +242,7 @@ impl expiryState {
     }
 
     // enqueueFreeVersion enqueues a free version to be deleted
-    pub fn enqueueFreeVersion(&self, oi: ObjectInfo) {
+    pub(crate) fn enqueueFreeVersion(&self, oi: ObjectInfo) {
         let task = freeVersionTask { ObjectInfo: oi };
         let wrkr = self.getWorkerCh(task.OpHash());
         if wrkr.is_none() {
@@ -257,7 +257,7 @@ impl expiryState {
     }
 
     // enqueueByDays enqueues object versions expired by days for expiry.
-    pub fn enqueueByDays(&self, oi: ObjectInfo, event: lifecycle::Event, src: lcEventSrc) {
+    pub(crate) fn enqueueByDays(&self, oi: ObjectInfo, event: lifecycle::Event, src: lcEventSrc) {
         let task = expiryTask { objInfo: oi, event: event, src: src };
         let wrkr = self.getWorkerCh(task.OpHash());
         if wrkr.is_none() {
@@ -271,7 +271,7 @@ impl expiryState {
         }
     }
 
-    pub fn enqueueNoncurrentVersions(&self, bucket: &str, versions: Vec<ObjectToDelete>, events: Vec<lifecycle::Event>) {
+    pub(crate) fn enqueueNoncurrentVersions(&self, bucket: &str, versions: Vec<ObjectToDelete>, events: Vec<lifecycle::Event>) {
         if versions.is_empty() {
             return;
         }
@@ -297,7 +297,7 @@ impl expiryState {
 
 // newExpiryState creates an expiryState with buffered channels allocated for
 // each ILM expiry task type.
-pub fn newExpiryState(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, n: i32, app: &'static AppState) -> Arc<expiryState> {
+pub(crate) fn newExpiryState(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, n: i32, app: &'static AppState) -> Arc<expiryState> {
     let es = Arc::new(expiryState {
         mu: parking_lot::RwLock::new(()),
         workers: parking_lot::RwLock::new(None),

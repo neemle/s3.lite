@@ -122,7 +122,7 @@ mod b64bytes {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct encryptedObject {
+pub(crate) struct encryptedObject {
     #[serde(rename = "keyid")]
     pub KeyID: String,
     #[serde(rename = "kmskey", with = "b64bytes")]

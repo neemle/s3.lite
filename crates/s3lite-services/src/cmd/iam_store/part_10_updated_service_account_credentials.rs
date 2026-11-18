@@ -12,7 +12,7 @@ use super::*;
 // updatedServiceAccountCredentials returns cr, the stored credential of
 // service account accessKey, with the edits of opts and a session token
 // signed again for them.
-pub fn updatedServiceAccountCredentials(auth: &AuthCtx, ctx: &Ctx, accessKey: &str, cr: auth::Credentials, opts: &updateServiceAccountOpts) -> Result<auth::Credentials> {
+pub(crate) fn updatedServiceAccountCredentials(auth: &AuthCtx, ctx: &Ctx, accessKey: &str, cr: auth::Credentials, opts: &updateServiceAccountOpts) -> Result<auth::Credentials> {
     let mut cr = cr;
     let currentSecretKey = cr.SecretKey.clone();
     if !opts.secretKey.is_empty() {
@@ -83,38 +83,6 @@ pub fn updatedServiceAccountCredentials(auth: &AuthCtx, ctx: &Ctx, accessKey: &s
 }
 
 impl IAMStoreSys {
-    // ListTempAccounts - lists only temporary accounts from the cache.
-    pub async fn ListTempAccounts(&self, _ctx: &Ctx, accessKey: &str) -> Result<Vec<UserIdentity>> {
-        let cache = self.rlock();
-
-        let mut userExists = false;
-        let mut tempAccounts: Vec<UserIdentity> = Vec::new();
-        for (_, v) in &cache.iamUsersMap {
-            let mut v = v.clone();
-            let mut isDerived = false;
-            if v.Credentials.IsServiceAccount() || v.Credentials.IsTemp() {
-                isDerived = true;
-            }
-
-            if !isDerived && v.Credentials.AccessKey == accessKey {
-                userExists = true;
-            } else if isDerived && v.Credentials.ParentUser == accessKey {
-                userExists = true;
-                if v.Credentials.IsTemp() {
-                    // Hide secret key & session key here
-                    v.Credentials.SecretKey = String::new();
-                    v.Credentials.SessionToken = String::new();
-                    tempAccounts.push(v);
-                }
-            }
-        }
-
-        if !userExists {
-            return Err(anyhow::Error::new(IamError::NoSuchUser));
-        }
-
-        Ok(tempAccounts)
-    }
 
     // ListServiceAccounts - lists only service accounts from the cache.
     pub async fn ListServiceAccounts(&self, _ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
@@ -155,7 +123,7 @@ impl IAMStoreSys {
     }
 
     // ListAccessKeys - lists all access keys (sts/service accounts)
-    pub async fn ListAccessKeys(&self, _ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
+    pub(crate) async fn ListAccessKeys(&self, _ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
         let mut accessKeys = self.getSTSAndServiceAccounts(&cache);
@@ -208,32 +176,14 @@ impl IAMStoreSys {
         Ok(u.UpdatedAt.clone())
     }
 
-    // UpdateUserSecretKey - sets user secret key to storage.
-    pub async fn UpdateUserSecretKey(&self, ctx: &Ctx, accessKey: &str, secretKey: &str) -> Result<()> {
-        let mut cache = self.lock().await;
-
-        let secretKey = secretKey.to_string();
-        let r = self.editStoredIdentity(ctx, &mut cache, accessKey, regUser, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
-            stored.Credentials.SecretKey = secretKey.clone();
-            Ok(())
-        })).await;
-        if let Err(err) = r {
-            if s3lite_errkit::has(&err, &IamRevisionError::IdentityGone) {
-                return Err(anyhow::Error::new(IamError::NoSuchUser));
-            }
-            return Err(err);
-        }
-        Ok(())
-    }
-
     // GetSTSAndServiceAccounts - returns all STS and Service account credentials.
-    pub fn GetSTSAndServiceAccounts(&self) -> Vec<auth::Credentials> {
+    pub(crate) fn GetSTSAndServiceAccounts(&self) -> Vec<auth::Credentials> {
         let cache = self.rlock();
 
         self.getSTSAndServiceAccounts(&cache)
     }
 
-    pub fn getSTSAndServiceAccounts(&self, cache: &iamCache) -> Vec<auth::Credentials> {
+    pub(crate) fn getSTSAndServiceAccounts(&self, cache: &iamCache) -> Vec<auth::Credentials> {
         let mut res: Vec<auth::Credentials> = Vec::new();
         for (_, u) in &cache.iamUsersMap {
             let cred = u.Credentials.clone();
@@ -254,7 +204,7 @@ impl IAMStoreSys {
     // credential that is gone, expired or now has another parent, whose groups
     // the directory lookup did not compute, is left alone in storage and
     // dropped from the cache. It reports whether it wrote.
-    pub async fn RefreshUserGroups(&self, ctx: &Ctx, cred: auth::Credentials, groups: Vec<String>) -> Result<bool> {
+    pub(crate) async fn RefreshUserGroups(&self, ctx: &Ctx, cred: auth::Credentials, groups: Vec<String>) -> Result<bool> {
         let mut cache = self.lock().await;
 
         let mut userType = svcUser;
@@ -295,7 +245,7 @@ impl IAMStoreSys {
     // returned; a replicated edit older than what is stored returns
     // IamRevisionError::StaleUpdate. Either way storage holds something else than the
     // cached copy, which is dropped, so a lookup loads what is stored.
-    pub async fn editStoredIdentity(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, accessKey: &str, userType: IAMUserType, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
+    pub(crate) async fn editStoredIdentity(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, accessKey: &str, userType: IAMUserType, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
         let mut op = iamIdentityEdit { UserIdentity: UserIdentity::default(), accessKey: accessKey.to_string(), edit: edit, unchanged: false };
         let err = self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getUserIdentityPath(accessKey, userType), opts: vec![] }, &mut op).await;
         if let Err(e) = &err
@@ -315,7 +265,7 @@ impl IAMStoreSys {
     // forgetCachedIdentity drops identity accessKey of userType from the cache;
     // a lookup then loads it from storage. Users and service accounts share a
     // map, so an entry of the other kind under the same key is kept.
-    pub fn forgetCachedIdentity(&self, cache: &mut iamCache, accessKey: &str, userType: IAMUserType) {
+    pub(crate) fn forgetCachedIdentity(&self, cache: &mut iamCache, accessKey: &str, userType: IAMUserType) {
         match userType {
             stsUser => {
                 cache.iamSTSAccountsMap.remove(accessKey);

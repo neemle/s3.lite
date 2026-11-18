@@ -132,7 +132,7 @@ impl erasureObjects {
     }
 }
 
-pub async fn readParts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, partMetaPaths: &Vec<String>, partNumbers: &Vec<i32>, readQuorum: isize) -> Result<Vec<ObjectPartInfo>> {
+pub(crate) async fn readParts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, partMetaPaths: &Vec<String>, partNumbers: &Vec<i32>, readQuorum: isize) -> Result<Vec<ObjectPartInfo>> {
     let g = errgroup::WithNErrs(disks.len());
 
     let objectPartInfos: Arc<Mutex<Vec<Vec<Option<ObjectPartInfo>>>>> = Arc::new(Mutex::new(vec![Vec::new(); disks.len()]));
@@ -223,7 +223,7 @@ pub async fn readParts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, p
     Ok(partInfosInQuorum)
 }
 
-pub fn objPartToPartErr(part: &ObjectPartInfo) -> Error {
+pub(crate) fn objPartToPartErr(part: &ObjectPartInfo) -> Error {
     if part.Error.contains("file not found") {
         return InvalidPart { PartNumber: part.Number as i32, ..Default::default() }.into();
     }

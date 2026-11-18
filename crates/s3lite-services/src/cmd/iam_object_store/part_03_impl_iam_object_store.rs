@@ -6,7 +6,7 @@ use super::*;
 
 impl IAMObjectStore {
 
-    pub async fn loadMappedPolicyInternal(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool) -> (MappedPolicy, Result<()>) {
+    pub(crate) async fn loadMappedPolicyInternal(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool) -> (MappedPolicy, Result<()>) {
         let iamOS = self;
         let mut p = MappedPolicy::default();
         if let Err(err) = iamOS.loadIAMConfig(ctx, &mut p, &getMappedPolicyPath(name, userType, isGroup)).await {
@@ -22,7 +22,7 @@ impl IAMObjectStore {
     }
 
     // NOTE(port): errgroup replaced with join_all (see loadUserConcurrent).
-    pub async fn loadMappedPolicyConcurrent(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, users: &[String]) -> (Vec<MappedPolicy>, Result<()>) {
+    pub(crate) async fn loadMappedPolicyConcurrent(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, users: &[String]) -> (Vec<MappedPolicy>, Result<()>) {
         let iamOS = self;
         let mut mappedPolicies: Vec<MappedPolicy> = vec![MappedPolicy::default(); users.len()];
 
@@ -86,17 +86,17 @@ impl IAMObjectStore {
     }
 }
 
-pub const usersListKey: &str = "users/";
-pub const svcAccListKey: &str = "service-accounts/";
-pub const groupsListKey: &str = "groups/";
-pub const policiesListKey: &str = "policies/";
-pub const stsListKey: &str = "sts/";
-pub const policyDBPrefix: &str = "policydb/";
-pub const policyDBUsersListKey: &str = "policydb/users/";
-pub const policyDBSTSUsersListKey: &str = "policydb/sts-users/";
-pub const policyDBGroupsListKey: &str = "policydb/groups/";
+pub(crate) const usersListKey: &str = "users/";
+pub(crate) const svcAccListKey: &str = "service-accounts/";
+pub(crate) const groupsListKey: &str = "groups/";
+pub(crate) const policiesListKey: &str = "policies/";
+pub(crate) const stsListKey: &str = "sts/";
+pub(crate) const policyDBPrefix: &str = "policydb/";
+pub(crate) const policyDBUsersListKey: &str = "policydb/users/";
+pub(crate) const policyDBSTSUsersListKey: &str = "policydb/sts-users/";
+pub(crate) const policyDBGroupsListKey: &str = "policydb/groups/";
 
-pub fn findSecondIndex(s: &str, substr: &str) -> isize {
+pub(crate) fn findSecondIndex(s: &str, substr: &str) -> isize {
     let Some(first) = s.find(substr) else { return -1 };
     let Some(second) = s[first + 1..].find(substr) else {
         return -1;
@@ -106,7 +106,7 @@ pub fn findSecondIndex(s: &str, substr: &str) -> isize {
 
 // splitPath splits a path into a top-level directory and a child item. The
 // parent directory retains the trailing slash.
-pub fn splitPath(s: &str, secondIndex: bool) -> (String, String) {
+pub(crate) fn splitPath(s: &str, secondIndex: bool) -> (String, String) {
     let i: isize;
     if secondIndex {
         i = findSecondIndex(s, "/");
@@ -121,4 +121,4 @@ pub fn splitPath(s: &str, secondIndex: bool) -> (String, String) {
     (s[..i + 1].to_string(), s[i + 1..].to_string())
 }
 
-pub const maxIAMLoadOpTime: Duration = Duration::from_secs(5);
+pub(crate) const maxIAMLoadOpTime: Duration = Duration::from_secs(5);

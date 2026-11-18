@@ -4,20 +4,19 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicI64, AtomicU64};
 use std::sync::LazyLock;
-use sha2::{Digest, Sha256};
 use crate::admin_types;
 use s3lite_ctx::Ctx;
 
-pub const iamRevisionProtocol: i64 = 1;
-pub const iamUserBoundaryType: &str = "silo-user-revocation";
-pub const iamGroupBoundaryType: &str = "silo-group-revocation";
-pub const iamSTSDeleteType: &str = "silo-sts-revocation";
-pub const maxIAMRevisionBatch: usize = 128;
+pub(crate) const iamRevisionProtocol: i64 = 1;
+pub(crate) const iamUserBoundaryType: &str = "silo-user-revocation";
+pub(crate) const iamGroupBoundaryType: &str = "silo-group-revocation";
+pub(crate) const iamSTSDeleteType: &str = "silo-sts-revocation";
+pub(crate) const maxIAMRevisionBatch: usize = 128;
 
-pub static iamRevisionInstance: LazyLock<String> = LazyLock::new(mustGetUUID);
+pub(crate) static iamRevisionInstance: LazyLock<String> = LazyLock::new(mustGetUUID);
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct iamUserBoundary {
+pub(crate) struct iamUserBoundary {
     #[serde(rename = "user")]
     pub User: String,
     #[serde(rename = "before")]
@@ -25,7 +24,7 @@ pub struct iamUserBoundary {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct iamGroupBoundary {
+pub(crate) struct iamGroupBoundary {
     #[serde(rename = "group")]
     pub Group: String,
     #[serde(rename = "before")]
@@ -36,7 +35,7 @@ pub struct iamGroupBoundary {
 // overloading a policy/document field. Old servers reject the dedicated route
 // before applying any change that would lose revocation or member metadata.
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct iamReplicationItem {
+pub(crate) struct iamReplicationItem {
     #[serde(flatten)]
     pub SRIAMItem: admin_types::SRIAMItem, // embedded
     #[serde(rename = "stsExpiresAt", default)]
@@ -63,7 +62,7 @@ impl std::ops::DerefMut for iamReplicationItem {
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct iamRevisionBatch {
+pub(crate) struct iamRevisionBatch {
     #[serde(rename = "version")]
     pub Version: i64,
     #[serde(rename = "items")]
@@ -71,7 +70,7 @@ pub struct iamRevisionBatch {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct iamRevisionStatus {
+pub(crate) struct iamRevisionStatus {
     #[serde(rename = "version")]
     pub Version: i64,
     #[serde(rename = "node")]
@@ -83,7 +82,7 @@ pub struct iamRevisionStatus {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct iamRevisionBatchError {
+pub(crate) struct iamRevisionBatchError {
     pub failures: Vec<String>,
 }
 
@@ -99,36 +98,20 @@ impl std::fmt::Display for iamRevisionBatchError {
 impl std::error::Error for iamRevisionBatchError {}
 
 #[derive(Debug, Clone, Default)]
-pub struct iamRevisionProgress {
+pub(crate) struct iamRevisionProgress {
     pub Instances: HashMap<String, String>,
     pub Acknowledged: HashMap<String, String>,
 }
 
 #[derive(Debug, Default)]
-pub struct iamRevisionMetrics {
+pub(crate) struct iamRevisionMetrics {
     pub healFailures: AtomicU64,
     pub healLastSuccess: AtomicI64,
     pub healDurationMillis: AtomicI64,
 }
 
-pub fn iamRevisionDigest(items: &HashMap<String, iamRevision>) -> String {
-    let mut paths: Vec<String> = Vec::with_capacity(items.len());
-    for (path, _) in items.iter() {
-        paths.push(path.clone());
-    }
-    paths.sort();
-    let mut h = Sha256::new();
-    for path in paths.iter() {
-        let r = &items[path];
-        // fmt.Fprintf(h, "%q %s %t %s\n", ...)
-        let line = format!("{:?} {} {} {}\n", path, r.timestamp().to_rfc3339_nano(), r.Deleted, r.RevokedBefore.to_rfc3339_nano());
-        h.update(line.as_bytes());
-    }
-    hex::encode(h.finalize())
-}
-
 impl IAMStoreSys {
-    pub fn iamRevisionStatus(&self) -> iamRevisionStatus {
+    pub(crate) fn iamRevisionStatus(&self) -> iamRevisionStatus {
         let store = self;
         let mut node = self.auth.rt.local_node_name.read().clone();
         if node.is_empty() {
@@ -140,7 +123,7 @@ impl IAMStoreSys {
 
 /// One call of the IAM revision protocol to a peer: its status (and, with a batch, the application of the items). The error is
 /// the failure of the call, a peer that does not speak the protocol, or the failures of the items of the batch.
-pub async fn executeIAMRevisionRequest(client: &SiteClient, batch: Option<&iamRevisionBatch>) -> (iamRevisionStatus, Result<()>) {
+pub(crate) async fn executeIAMRevisionRequest(client: &SiteClient, batch: Option<&iamRevisionBatch>) -> (iamRevisionStatus, Result<()>) {
     let reply = match client.iam_revisions(batch).await {
         Ok(reply) => reply,
         Err(err) => return (iamRevisionStatus::default(), Err(err)),
@@ -157,10 +140,10 @@ pub async fn executeIAMRevisionRequest(client: &SiteClient, batch: Option<&iamRe
 
 /// Context marker: the group item is a full snapshot.
 #[derive(Clone, Copy)]
-pub struct iamGroupSnapshot;
+pub(crate) struct iamGroupSnapshot;
 
 impl SiteReplicationSys {
-    pub async fn replicationItem(&self, ctx: &Ctx, item: admin_types::SRIAMItem) -> (iamReplicationItem, Result<()>) {
+    pub(crate) async fn replicationItem(&self, ctx: &Ctx, item: admin_types::SRIAMItem) -> (iamReplicationItem, Result<()>) {
         let _c = self;
         let mut out = iamReplicationItem { SRIAMItem: item.clone(), ..Default::default() };
         let store = self.deps().iam.iam_sys.read().as_ref().unwrap().store();
@@ -285,7 +268,7 @@ impl SiteReplicationSys {
     }
 }
 
-pub async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamReplicationItem) -> Result<()> {
+pub(crate) async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamReplicationItem) -> Result<()> {
     let iam = auth.iam;
     let mut ctx = ctx.clone();
     if item.GroupInfo.is_some() {
@@ -361,7 +344,7 @@ impl iamRevisionProgress {
     // Switching between known node incarnations preserves ACKs; a new incarnation
     // conservatively invalidates them so restoring an old backend cannot inherit
     // acknowledgements from before the restore.
-    pub fn observePeer(&mut self, status: &iamRevisionStatus) {
+    pub(crate) fn observePeer(&mut self, status: &iamRevisionStatus) {
         let p = self;
         // if p.Instances == nil { make } -- always initialized in Rust
         if p.Instances.get(&status.Node) != Some(&status.Instance) {

@@ -7,7 +7,7 @@ use super::*;
 
 /// queueReplicationHeal enqueues objects that failed replication OR eligible for resyncing through
 /// an ongoing resync operation or via existing objects replication configuration setting.
-pub async fn queueReplicationHeal(app: &'static AppState, _ctx: &Ctx, oi: ObjectInfo, rcfg: replicationConfig, retryCount: i32) -> ReplicateObjectInfo {
+pub(crate) async fn queueReplicationHeal(app: &'static AppState, _ctx: &Ctx, oi: ObjectInfo, rcfg: replicationConfig, retryCount: i32) -> ReplicateObjectInfo {
     let repl = &app.repl;
     let mut roi = ReplicateObjectInfo::default();
     // ignore modtime zero objects
@@ -86,8 +86,8 @@ pub async fn queueReplicationHeal(app: &'static AppState, _ctx: &Ctx, oi: Object
     roi
 }
 
-pub const mrfSaveInterval: Duration = Duration::from_secs(5 * 60);
-pub const mrfQueueInterval: Duration = Duration::from_secs(5 * 60 + 60); // A minute higher than save interval
+pub(crate) const mrfSaveInterval: Duration = Duration::from_secs(5 * 60);
+pub(crate) const mrfQueueInterval: Duration = Duration::from_secs(5 * 60 + 60); // A minute higher than save interval
 
-pub const mrfRetryLimit: i32 = 3; // max number of retries before letting scanner catch up on this object version
-pub const mrfMaxEntries: usize = 1000000;
+pub(crate) const mrfRetryLimit: i32 = 3; // max number of retries before letting scanner catch up on this object version
+pub(crate) const mrfMaxEntries: usize = 1000000;

@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
-pub fn getBucketUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getBucketUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
@@ -244,7 +244,7 @@ pub fn getBucketUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> 
 }
 
 
-pub fn getClusterTransitionedBytesMD() -> MetricDescription {
+pub(crate) fn getClusterTransitionedBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: ilmSubsystem,
@@ -254,7 +254,7 @@ pub fn getClusterTransitionedBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterTransitionedObjectsMD() -> MetricDescription {
+pub(crate) fn getClusterTransitionedObjectsMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: ilmSubsystem,
@@ -264,7 +264,7 @@ pub fn getClusterTransitionedObjectsMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterTransitionedVersionsMD() -> MetricDescription {
+pub(crate) fn getClusterTransitionedVersionsMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: ilmSubsystem,
@@ -276,7 +276,7 @@ pub fn getClusterTransitionedVersionsMD() -> MetricDescription {
 
 
 
-pub fn getClusterTierMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getClusterTierMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,

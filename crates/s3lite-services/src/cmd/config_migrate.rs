@@ -17,16 +17,12 @@ use crate::pkg::net as xnet;
 use crate::pkg::quick;
 use crate::domain::kernel::pathx;
 
-pub fn SaveWith<T: Serialize>(cfg: &ConfigState, configFile: &str, data: &T) -> Result<()> {
-    quick::SaveConfig(data, configFile, &cfg.etcd_client.read().clone())
-}
-
-pub fn LoadWith<T: Serialize + serde::de::DeserializeOwned>(cfg: &ConfigState, configFile: &str, data: &mut T) -> Result<quick::Config> {
+pub(crate) fn LoadWith<T: Serialize + serde::de::DeserializeOwned>(cfg: &ConfigState, configFile: &str, data: &mut T) -> Result<quick::Config> {
     quick::LoadConfig(configFile, &cfg.etcd_client.read().clone(), data)
 }
 
 
-pub async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
+pub(crate) async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
     let auth = AuthCtx::of(app);
     // Construct path to config.json for the given bucket.
     let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);

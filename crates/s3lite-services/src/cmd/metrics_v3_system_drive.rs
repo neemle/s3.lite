@@ -8,115 +8,115 @@ use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 // label constants
-pub const driveL: &str = "drive";
-pub const poolIndexL: &str = "pool_index";
-pub const setIndexL: &str = "set_index";
-pub const driveIndexL: &str = "drive_index";
+pub(crate) const driveL: &str = "drive";
+pub(crate) const poolIndexL: &str = "pool_index";
+pub(crate) const setIndexL: &str = "set_index";
+pub(crate) const driveIndexL: &str = "drive_index";
 
-pub const apiL: &str = "api";
+pub(crate) const apiL: &str = "api";
 
-pub const sectorSize: u64 = 512;
+pub(crate) const sectorSize: u64 = 512;
 pub const kib: f64 = (1 << 10) as f64;
 
-pub const driveHealthOffline: f64 = 0.0;
-pub const driveHealthOnline: f64 = 1.0;
-pub const driveHealthHealing: f64 = 2.0;
+pub(crate) const driveHealthOffline: f64 = 0.0;
+pub(crate) const driveHealthOnline: f64 = 1.0;
+pub(crate) const driveHealthHealing: f64 = 2.0;
 
-pub static allDriveLabels: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![driveL, poolIndexL, setIndexL, driveIndexL]);
+pub(crate) static allDriveLabels: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![driveL, poolIndexL, setIndexL, driveIndexL]);
 
-pub const driveUsedBytes: &str = "used_bytes";
-pub const driveFreeBytes: &str = "free_bytes";
-pub const driveTotalBytes: &str = "total_bytes";
-pub const driveUsedInodes: &str = "used_inodes";
-pub const driveFreeInodes: &str = "free_inodes";
-pub const driveTotalInodes: &str = "total_inodes";
-pub const driveTimeoutErrorsTotal: &str = "timeout_errors_total";
-pub const driveIOErrorsTotal: &str = "io_errors_total";
-pub const driveAvailabilityErrorsTotal: &str = "availability_errors_total";
-pub const driveWaitingIO: &str = "waiting_io";
-pub const driveAPILatencyMicros: &str = "api_latency_micros";
-pub const driveHealth: &str = "health";
+pub(crate) const driveUsedBytes: &str = "used_bytes";
+pub(crate) const driveFreeBytes: &str = "free_bytes";
+pub(crate) const driveTotalBytes: &str = "total_bytes";
+pub(crate) const driveUsedInodes: &str = "used_inodes";
+pub(crate) const driveFreeInodes: &str = "free_inodes";
+pub(crate) const driveTotalInodes: &str = "total_inodes";
+pub(crate) const driveTimeoutErrorsTotal: &str = "timeout_errors_total";
+pub(crate) const driveIOErrorsTotal: &str = "io_errors_total";
+pub(crate) const driveAvailabilityErrorsTotal: &str = "availability_errors_total";
+pub(crate) const driveWaitingIO: &str = "waiting_io";
+pub(crate) const driveAPILatencyMicros: &str = "api_latency_micros";
+pub(crate) const driveHealth: &str = "health";
 
-pub const driveOfflineCount: &str = "offline_count";
-pub const driveOnlineCount: &str = "online_count";
-pub const driveCount: &str = "count";
+pub(crate) const driveOfflineCount: &str = "offline_count";
+pub(crate) const driveOnlineCount: &str = "online_count";
+pub(crate) const driveCount: &str = "count";
 
 // iostat related
-pub const driveReadsPerSec: &str = "reads_per_sec";
-pub const driveReadsKBPerSec: &str = "reads_kb_per_sec";
-pub const driveReadsAwait: &str = "reads_await";
-pub const driveWritesPerSec: &str = "writes_per_sec";
-pub const driveWritesKBPerSec: &str = "writes_kb_per_sec";
-pub const driveWritesAwait: &str = "writes_await";
-pub const drivePercUtil: &str = "perc_util";
+pub(crate) const driveReadsPerSec: &str = "reads_per_sec";
+pub(crate) const driveReadsKBPerSec: &str = "reads_kb_per_sec";
+pub(crate) const driveReadsAwait: &str = "reads_await";
+pub(crate) const driveWritesPerSec: &str = "writes_per_sec";
+pub(crate) const driveWritesKBPerSec: &str = "writes_kb_per_sec";
+pub(crate) const driveWritesAwait: &str = "writes_await";
+pub(crate) const drivePercUtil: &str = "perc_util";
 
-pub static driveUsedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveUsedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveUsedBytes, "Total storage used on a drive in bytes", &allDriveLabels)
 });
-pub static driveFreeBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveFreeBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveFreeBytes, "Total storage free on a drive in bytes", &allDriveLabels)
 });
-pub static driveTotalBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveTotalBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveTotalBytes, "Total storage available on a drive in bytes", &allDriveLabels)
 });
-pub static driveUsedInodesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveUsedInodesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveUsedInodes, "Total used inodes on a drive", &allDriveLabels)
 });
-pub static driveFreeInodesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveFreeInodesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveFreeInodes, "Total free inodes on a drive", &allDriveLabels)
 });
-pub static driveTotalInodesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveTotalInodesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveTotalInodes, "Total inodes available on a drive", &allDriveLabels)
 });
-pub static driveTimeoutErrorsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveTimeoutErrorsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewCounterMD(driveTimeoutErrorsTotal, "Total timeout errors on a drive", &allDriveLabels)
 });
-pub static driveIOErrorsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveIOErrorsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewCounterMD(driveIOErrorsTotal, "Total I/O errors on a drive", &allDriveLabels)
 });
-pub static driveAvailabilityErrorsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveAvailabilityErrorsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewCounterMD(driveAvailabilityErrorsTotal, "Total availability errors (I/O errors, timeouts) on a drive", &allDriveLabels)
 });
-pub static driveWaitingIOMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveWaitingIOMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveWaitingIO, "Total waiting I/O operations on a drive", &allDriveLabels)
 });
-pub static driveAPILatencyMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveAPILatencyMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     let mut l: Vec<&str> = allDriveLabels.clone();
     l.push(apiL);
     NewGaugeMD(driveAPILatencyMicros, "Average last minute latency in µs for drive API storage operations", &l)
 });
-pub static driveHealthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveHealthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveHealth, "Drive health (0 = offline, 1 = healthy, 2 = healing)", &allDriveLabels)
 });
 
-pub static driveOfflineCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(driveOfflineCount, "Count of offline drives", &[]));
-pub static driveOnlineCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(driveOnlineCount, "Count of online drives", &[]));
-pub static driveCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(driveCount, "Count of all drives", &[]));
+pub(crate) static driveOfflineCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(driveOfflineCount, "Count of offline drives", &[]));
+pub(crate) static driveOnlineCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(driveOnlineCount, "Count of online drives", &[]));
+pub(crate) static driveCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(driveCount, "Count of all drives", &[]));
 
 // iostat related
-pub static driveReadsPerSecMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveReadsPerSecMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveReadsPerSec, "Reads per second on a drive", &allDriveLabels)
 });
-pub static driveReadsKBPerSecMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveReadsKBPerSecMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveReadsKBPerSec, "Kilobytes read per second on a drive", &allDriveLabels)
 });
-pub static driveReadsAwaitMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveReadsAwaitMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveReadsAwait, "Average time for read requests served on a drive", &allDriveLabels)
 });
-pub static driveWritesPerSecMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveWritesPerSecMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveWritesPerSec, "Writes per second on a drive", &allDriveLabels)
 });
-pub static driveWritesKBPerSecMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveWritesKBPerSecMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveWritesKBPerSec, "Kilobytes written per second on a drive", &allDriveLabels)
 });
-pub static driveWritesAwaitMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static driveWritesAwaitMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(driveWritesAwait, "Average time for write requests served on a drive", &allDriveLabels)
 });
-pub static drivePercUtilMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static drivePercUtilMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(drivePercUtil, "Percentage of time the disk was busy", &allDriveLabels)
 });
 
-pub fn getCurrentDriveIOStats(app: &AppState) -> HashMap<String, admin_types::DiskIOStats> {
+pub(crate) fn getCurrentDriveIOStats(app: &AppState) -> HashMap<String, admin_types::DiskIOStats> {
     let types = admin_types::MetricsDisk;
     let driveRealtimeMetrics = s3lite_rt::block_on(collectLocalMetrics(
         app,
@@ -135,7 +135,7 @@ pub fn getCurrentDriveIOStats(app: &AppState) -> HashMap<String, admin_types::Di
 }
 
 impl MetricValues {
-    pub fn setDriveBasicMetrics(&mut self, drive: &admin_types::Disk, labels: &[&str]) {
+    pub(crate) fn setDriveBasicMetrics(&mut self, drive: &admin_types::Disk, labels: &[&str]) {
         self.Set(driveUsedBytes, drive.UsedSpace as f64, labels);
         self.Set(driveFreeBytes, drive.AvailableSpace as f64, labels);
         self.Set(driveTotalBytes, drive.TotalSpace as f64, labels);
@@ -159,7 +159,7 @@ impl MetricValues {
         self.Set(driveHealth, health, labels);
     }
 
-    pub fn setDriveAPIMetrics(&mut self, disk: &admin_types::Disk, labels: &[&str]) {
+    pub(crate) fn setDriveAPIMetrics(&mut self, disk: &admin_types::Disk, labels: &[&str]) {
         let Some(metrics) = &disk.Metrics else { return };
 
         self.Set(driveTimeoutErrorsTotal, metrics.TotalErrorsTimeout as f64, labels);
@@ -179,7 +179,7 @@ impl MetricValues {
         }
     }
 
-    pub fn setDriveIOStatMetrics(&mut self, ioStats: &driveIOStatMetrics, labels: &[&str]) {
+    pub(crate) fn setDriveIOStatMetrics(&mut self, ioStats: &driveIOStatMetrics, labels: &[&str]) {
         self.Set(driveReadsPerSec, ioStats.readsPerSec, labels);
         self.Set(driveReadsKBPerSec, ioStats.readsKBPerSec, labels);
         if ioStats.readsPerSec > 0.0 {
@@ -197,7 +197,7 @@ impl MetricValues {
 }
 
 /// loadDriveMetrics - `MetricsLoaderFn` for node drive metrics.
-pub fn loadDriveMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub(crate) fn loadDriveMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let Ok(driveMetrics) = c.driveMetrics.Get().inspect_err(|err| metricsLogIf(ctx, Some(err), &[])) else {
         return Ok(());
     };

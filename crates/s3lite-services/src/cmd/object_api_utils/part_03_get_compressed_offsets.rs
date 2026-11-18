@@ -12,7 +12,7 @@ use super::*;
 // Since de-compression is after decryption encryption overhead is only added to compressedOffset.
 // `decryptHeaders` is Some(request headers) when the stored part index is encrypted and must be decrypted
 // (awaited) before use, None when the index is stored in the clear.
-pub async fn getCompressedOffsets(
+pub(crate) async fn getCompressedOffsets(
     cfg: &'static ConfigState,
     oi: &ObjectInfo,
     offset: i64,
@@ -97,7 +97,7 @@ pub use s3lite_types::reloc::readers::{GetObjectReader, NewPutObjReader, PutObjR
 
 // NewGetObjectReaderFromReader sets up a GetObjectReader with a given
 // reader. This ignores any object properties.
-pub async fn NewGetObjectReaderFromReader(
+pub(crate) async fn NewGetObjectReaderFromReader(
     r: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
     oi: ObjectInfo,
     opts: &ObjectOptions,
@@ -124,7 +124,7 @@ pub async fn NewGetObjectReaderFromReader(
 // encryption parameters. cleanupFns allow cleanup funcs to be
 // registered for calling after usage of the reader.
 // NOTE: the function is async (decryption setup awaits); callers must `.await` the result.
-pub type ObjReaderFn = Box<
+pub(crate) type ObjReaderFn = Box<
     dyn FnMut(Box<dyn tokio::io::AsyncRead + Send + Unpin>, &::http::HeaderMap, Vec<Box<dyn FnOnce() + Send>>) -> futures::future::BoxFuture<'static, Result<GetObjectReader>> + Send,
 >;
 
@@ -135,9 +135,9 @@ pub fn block_on_sync<F: std::future::Future>(f: F) -> F::Output {
 
 // SyncIoReader adapts an async io::Reader to a blocking std::io::Read (the DARE
 // decrypt/skip readers are sync). Blocks the current thread while reading.
-pub struct SyncIoReader(pub Box<dyn tokio::io::AsyncRead + Send + Unpin>);
+pub(crate) struct SyncIoReader(pub Box<dyn tokio::io::AsyncRead + Send + Unpin>);
 
-pub fn syncReadFrom<R: tokio::io::AsyncRead + Unpin + ?Sized>(r: &mut R, p: &mut [u8]) -> std::io::Result<usize> {
+pub(crate) fn syncReadFrom<R: tokio::io::AsyncRead + Unpin + ?Sized>(r: &mut R, p: &mut [u8]) -> std::io::Result<usize> {
     block_on_sync(tokio::io::AsyncReadExt::read(r, p))
 }
 
@@ -171,7 +171,7 @@ impl xioutil::IoCloser for SyncGetObjectReader {
 // Go returns (fn, off, length, err).
 // NOTE: `rs` is Option<HTTPRangeSpec>; the HTTPRangeSpec methods are assumed
 // callable on the Option (nil-receiver semantics of Go).
-pub async fn NewGetObjectReader(
+pub(crate) async fn NewGetObjectReader(
     cfg: &'static ConfigState,
     mut rs: Option<HTTPRangeSpec>,
     oi: ObjectInfo,

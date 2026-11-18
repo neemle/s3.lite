@@ -15,7 +15,7 @@ fn ctx_Err(ctx: &Ctx) -> Option<Error> {
 }
 
 
-pub fn migrationVersionKey(versionID: &str) -> String {
+pub(crate) fn migrationVersionKey(versionID: &str) -> String {
     if versionID.is_empty() || versionID == nullVersionID {
         return nullVersionID.to_string();
     }
@@ -26,7 +26,7 @@ impl erasureObjects {
     // migrationReadQuorum requires enough online drives to intersect every
     // committed write quorum. All of those drives must be checked: a minority
     // remnant still prevents progress. Unknown set geometry tolerates no outages.
-    pub fn migrationReadQuorum(&self, diskCount: usize) -> usize {
+    pub(crate) fn migrationReadQuorum(&self, diskCount: usize) -> usize {
         if self.setDriveCount == 0 || self.setDriveCount != diskCount || self.defaultParityCount > self.setDriveCount / 2 {
             return diskCount;
         }
@@ -38,7 +38,7 @@ impl erasureObjects {
     // the ordinary read path can return it for inconsistent metadata. Only readable
     // per-drive metadata (or physical absence) proves progress for another walk.
     // The caller holds the object's writer lock while checking the source.
-    pub async fn countAbsentMigrationVersions(&self, ctx: &Ctx, bucket: &str, object: &str, versions: &[FileInfo]) -> Result<usize> {
+    pub(crate) async fn countAbsentMigrationVersions(&self, ctx: &Ctx, bucket: &str, object: &str, versions: &[FileInfo]) -> Result<usize> {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }
@@ -157,7 +157,7 @@ impl erasureObjects {
 impl erasureServerPools {
     // countAbsentMigrationVersions checks ignored walk entries without authorizing
     // their deletion. A concurrent client delete may have uncovered child keys.
-    pub async fn countAbsentMigrationVersions(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, versions: &[FileInfo]) -> Result<usize> {
+    pub(crate) async fn countAbsentMigrationVersions(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, versions: &[FileInfo]) -> Result<usize> {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }
@@ -185,7 +185,7 @@ impl erasureServerPools {
 // Keep the original revision, including ordered empty states, for the existing
 // locked reconciliation at PUT or multipart completion. Moving is not a new
 // tagging mutation, and the write must not modify the reader's metadata map.
-pub fn migrationObjectMetadata(oi: &ObjectInfo) -> HashMap<String, String> {
+pub(crate) fn migrationObjectMetadata(oi: &ObjectInfo) -> HashMap<String, String> {
     let mut metadata = cloneMSS(&oi.UserDefined);
     metadata.remove(xhttp::AmzObjectTagging);
     if !oi.UserTags.is_empty() {

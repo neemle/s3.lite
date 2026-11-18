@@ -199,7 +199,7 @@ impl SiteReplicationSys {
         Ok(result)
     }
 
-    pub async fn updateTargetEndpoints(&self, repl: &ReplState, prevInfo: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
+    pub(crate) async fn updateTargetEndpoints(&self, repl: &ReplState, prevInfo: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
         let Some(objAPI) = self.deps().infra.object_layer() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
         let buckets = objAPI.ListBuckets(&GlobalContext, BucketOptions::default()).await?;
@@ -312,4 +312,4 @@ impl SiteReplicationSys {
     }
 }
 
-pub const siteHealTimeInterval: Duration = Duration::from_secs(30);
+pub(crate) const siteHealTimeInterval: Duration = Duration::from_secs(30);

@@ -81,7 +81,7 @@ impl ReqHead {
     }
 
     /// The type of the authorization the request carries.
-    pub fn auth_type(&self) -> authType {
+    pub(crate) fn auth_type(&self) -> authType {
         classifyAuthType(self.method.as_str(), &self.headers, self.query_ok.then_some(&self.form))
     }
 

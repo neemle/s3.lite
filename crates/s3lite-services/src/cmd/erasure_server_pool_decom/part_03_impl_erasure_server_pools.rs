@@ -21,7 +21,7 @@ impl erasureServerPools {
         false
     }
 
-    pub async fn decommissionObject(&self, ctx: &Ctx, idx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
+    pub(crate) async fn decommissionObject(&self, ctx: &Ctx, idx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
         let objInfo = gr.ObjInfo.clone();
 
         let err: Result<()> = async {
@@ -141,7 +141,7 @@ impl erasureServerPools {
 // versionsSorter sorts FileInfo slices by version.
 //
 //msgp:ignore versionsSorter
-pub struct versionsSorter<'a>(pub &'a mut Vec<FileInfo>);
+pub(crate) struct versionsSorter<'a>(pub &'a mut Vec<FileInfo>);
 
 impl<'a> versionsSorter<'a> {
     pub fn reverse(&mut self) {
@@ -157,7 +157,7 @@ fn wrapErr(msg: String, err: Error) -> Error {
 }
 
 impl erasureObjects {
-    pub async fn listObjectsToDecommission(&self, ctx: &Ctx, bi: &decomBucketInfo, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
+    pub(crate) async fn listObjectsToDecommission(&self, ctx: &Ctx, bi: &decomBucketInfo, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
         let set = self;
         let (disks, _) = set.getOnlineDisksWithHealing(false).await;
         if disks.is_empty() {
@@ -213,7 +213,7 @@ impl erasureServerPools {
     // source versions, so each pass moves the keys that the previous one
     // uncovered. Each repeat needs a version removed from the pool, which takes
     // no new writes, so the repeats end.
-    pub async fn decommissionPool(&self, ctx: &Ctx, idx: usize, pool: &Arc<erasureSets>, bi: &decomBucketInfo) -> Result<()> {
+    pub(crate) async fn decommissionPool(&self, ctx: &Ctx, idx: usize, pool: &Arc<erasureSets>, bi: &decomBucketInfo) -> Result<()> {
         loop {
             if let Some(err) = ctx_Err(ctx) {
                 return Err(err);

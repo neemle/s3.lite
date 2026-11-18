@@ -7,10 +7,10 @@ use crate::internal::handlers;
 use s3lite_urlkit as url;
 
 pub const maxObjectList: i64 = 1000; // Limit number of objects in a listObjectsResponse/listObjectsVersionsResponse.
-pub const maxDeleteList: i64 = 1000; // Limit number of objects deleted in a delete call.
+pub(crate) const maxDeleteList: i64 = 1000; // Limit number of objects deleted in a delete call.
 pub const maxUploadsList: i64 = 1000; // Limit number of uploads in a listUploadsResponse.
 
-pub fn shouldEscape(c: u8) -> bool {
+pub(crate) fn shouldEscape(c: u8) -> bool {
     if (b'A' <= c && c <= b'Z') || (b'a' <= c && c <= b'z') || (b'0' <= c && c <= b'9') {
         return false;
     }
@@ -26,7 +26,7 @@ pub fn shouldEscape(c: u8) -> bool {
 // while considering some S3 exceptions:
 //   - Avoid encoding '/' and '*'
 //   - Force encoding of '~'
-pub fn s3URLEncode(s: &str) -> String {
+pub(crate) fn s3URLEncode(s: &str) -> String {
     let (mut spaceCount, mut hexCount) = (0usize, 0usize);
     let sb = s.as_bytes();
     for i in 0..sb.len() {

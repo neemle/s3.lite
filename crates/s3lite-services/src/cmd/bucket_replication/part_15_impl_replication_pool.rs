@@ -36,7 +36,7 @@ impl ReplicationPool {
         Ok(())
     }
 
-    pub async fn startResyncRoutine(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, objAPI: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn startResyncRoutine(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, objAPI: Arc<dyn ObjectLayer>) {
         let p = self;
         // Run the replication resync in a loop
         loop {
@@ -52,7 +52,7 @@ impl ReplicationPool {
     }
 
     /// Loads bucket replication resync statuses into memory.
-    pub async fn loadResync(self: &Arc<Self>, ctx: &Ctx, buckets: &[String], objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn loadResync(self: &Arc<Self>, ctx: &Ctx, buckets: &[String], objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         let p = self;
         // Make sure only one node running resync on the cluster.
         let ctx = self.app.infra.leader_lock.GetLock(ctx).await;
@@ -151,7 +151,7 @@ pub async fn loadBucketResyncMetadata(_ctx: &Ctx, bucket: &str, objAPI: Arc<dyn 
 }
 
 /// save resync status to resync.bin
-pub async fn saveResyncStatus(ctx: &Ctx, bucket: &str, brs: &BucketReplicationResyncStatus, objectAPI: Arc<dyn ObjectLayer>) -> Result<()> {
+pub(crate) async fn saveResyncStatus(ctx: &Ctx, bucket: &str, brs: &BucketReplicationResyncStatus, objectAPI: Arc<dyn ObjectLayer>) -> Result<()> {
     let mut data: Vec<u8> = vec![0u8; 4];
 
     // Initialize the resync meta header.

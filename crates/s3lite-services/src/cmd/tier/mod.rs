@@ -6,4 +6,4 @@ mod part_02_impl_tier_config_mgr;
 mod part_03_load_tier_config;
 pub use part_01_err_tier_missing_credentials::*;
 pub use part_02_impl_tier_config_mgr::*;
-pub use part_03_load_tier_config::*;
+pub(crate) use part_03_load_tier_config::*;

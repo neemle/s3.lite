@@ -102,7 +102,7 @@ pub struct S3PeerSys {
 }
 
 // NewS3PeerSys - creates new S3 peer calls.
-pub fn NewS3PeerSys(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> S3PeerSys {
+pub(crate) fn NewS3PeerSys(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> S3PeerSys {
     S3PeerSys {
         peerClients: newPeerS3Clients(endpoints, deps),
         poolsCount: endpoints.len(),

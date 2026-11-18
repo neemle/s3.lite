@@ -10,7 +10,7 @@ use crate::internal::logger;
 use super::*;
 
 impl ReplicationPool {
-    pub async fn persistMRF(self: Arc<Self>) {
+    pub(crate) async fn persistMRF(self: Arc<Self>) {
         let p = self;
         if !p.initialized() {
             return;
@@ -61,7 +61,7 @@ impl ReplicationPool {
         }
     }
 
-    pub fn queueMRFSave(&self, entry: MRFReplicateEntry) {
+    pub(crate) fn queueMRFSave(&self, entry: MRFReplicateEntry) {
         let p = self;
         if !p.initialized() {
             return;
@@ -89,7 +89,7 @@ impl ReplicationPool {
         }
     }
 
-    pub async fn persistToDrive(&self, ctx: &Ctx, v: MRFReplicateEntries) {
+    pub(crate) async fn persistToDrive(&self, ctx: &Ctx, v: MRFReplicateEntries) {
         // TODO(port): io.Pipe + msgp.Writer goroutine replaced by an in-memory buffer (4-byte header + msgpack body).
         let newReader = || -> std::io::Cursor<Vec<u8>> {
             // Initialize MRF meta header.
@@ -113,7 +113,7 @@ impl ReplicationPool {
     }
 
     /// save mrf entries to nodenamehex.bin
-    pub async fn saveMRFEntries(&self, ctx: &Ctx, entries: &HashMap<String, MRFReplicateEntry>) {
+    pub(crate) async fn saveMRFEntries(&self, ctx: &Ctx, entries: &HashMap<String, MRFReplicateEntry>) {
         let p = self;
         if !p.initialized() {
             return;
@@ -132,7 +132,7 @@ impl ReplicationPool {
     }
 
     /// load mrf entries from disk
-    pub async fn loadMRF(&self) -> Result<MRFReplicateEntries> {
+    pub(crate) async fn loadMRF(&self) -> Result<MRFReplicateEntries> {
         let p = self;
         let mut mrfRec = MRFReplicateEntries::default();
         let loadMRF = |mut rc: Box<dyn tokio::io::AsyncRead + Unpin + Send>| async move {
@@ -204,7 +204,7 @@ impl ReplicationPool {
         Ok(mrfRec)
     }
 
-    pub async fn processMRF(self: Arc<Self>) {
+    pub(crate) async fn processMRF(self: Arc<Self>) {
         let p = self;
         if !p.initialized() {
             return;
@@ -240,7 +240,7 @@ impl ReplicationPool {
     }
 
     /// process sends error logs to the heal channel for an attempt to heal replication.
-    pub async fn queueMRFHeal(self: &Arc<Self>) -> Result<()> {
+    pub(crate) async fn queueMRFHeal(self: &Arc<Self>) -> Result<()> {
         let p = self;
         let _g = p.mrfMU.lock().await;
 
@@ -332,7 +332,7 @@ pub struct validateReplicationDestinationOptions {
     pub checkReadyErr: dashmap::DashMap<String, Option<Arc<Error>>>, // sync.Map
 }
 
-pub async fn getCRCMeta(cfg: &'static ConfigState, oi: &ObjectInfo, partNum: i32, h: Option<&::http::HeaderMap>) -> (HashMap<String, String>, bool) {
+pub(crate) async fn getCRCMeta(cfg: &'static ConfigState, oi: &ObjectInfo, partNum: i32, h: Option<&::http::HeaderMap>) -> (HashMap<String, String>, bool) {
     let mut meta: HashMap<String, String> = HashMap::new();
     let hdr = h.cloned().unwrap_or_default();
     let (cs, isMP) = oi.decryptChecksums(cfg, partNum, &hdr).await;

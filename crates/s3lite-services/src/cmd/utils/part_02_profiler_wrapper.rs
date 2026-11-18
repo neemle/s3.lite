@@ -92,7 +92,7 @@ pub(super) fn globalDNSCache_LookupHost() -> Option<xhttp::LookupHost> {
 
 // connSettingsOf returns the connection settings every transport of the node starts from: the DNS cache, the
 // trusted roots and the TCP options of the runtime state.
-pub fn connSettingsOf(rt: &RuntimeState) -> xhttp::ConnSettings {
+pub(crate) fn connSettingsOf(rt: &RuntimeState) -> xhttp::ConnSettings {
     xhttp::ConnSettings {
         LookupHost: globalDNSCache_LookupHost(),
         RootCAs: globalRootCertStore(rt).map(|a| (*a).clone()),

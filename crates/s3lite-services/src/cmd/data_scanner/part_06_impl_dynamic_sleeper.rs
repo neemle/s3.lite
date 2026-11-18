@@ -6,12 +6,12 @@ use super::*;
 
 /// The func returned by `dynamicSleeper.Timer`: awaiting it sleeps for the time elapsed since the timer started.
 /// Resolves to the time it yielded (`None` when the sleep was cut short or too small to sleep).
-pub type sleeperWait = futures::future::BoxFuture<'static, Option<Duration>>;
+pub(crate) type sleeperWait = futures::future::BoxFuture<'static, Option<Duration>>;
 
 impl dynamicSleeper {
     // Timer returns a timer that has started.
     // When the returned future is awaited it will wait (Go: calling the returned func).
-    pub fn Timer(self: &Arc<Self>, ctx: &Ctx) -> sleeperWait {
+    pub(crate) fn Timer(self: &Arc<Self>, ctx: &Ctx) -> sleeperWait {
         let t = std::time::Instant::now();
         let d = self.clone();
         let ctx = ctx.clone();
@@ -78,13 +78,13 @@ impl dynamicSleeper {
 }
 
 // ILMExpiry - audit trail for ILM expiry
-pub const ILMExpiry: &str = "ilm:expiry";
+pub(crate) const ILMExpiry: &str = "ilm:expiry";
 // ILMFreeVersionDelete - audit trail for ILM free-version delete
-pub const ILMFreeVersionDelete: &str = "ilm:free-version-delete";
+pub(crate) const ILMFreeVersionDelete: &str = "ilm:free-version-delete";
 // ILMTransition - audit trail for ILM transitioning.
-pub const ILMTransition: &str = " ilm:transition";
+pub(crate) const ILMTransition: &str = " ilm:transition";
 
-pub fn auditLogLifecycle(rt: &RuntimeState, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
+pub(crate) fn auditLogLifecycle(rt: &RuntimeState, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
     let mut apiName = String::new();
     match event {
         ILMExpiry => {

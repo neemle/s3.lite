@@ -27,7 +27,7 @@ impl batchJobInfo {
     // returns done for a job that must not run now: one refused before, which
     // stays refused, or one refused now, which is persisted as failed first.
     // An error that is not a decision leaves the job to a later start.
-    pub async fn startAuthorized(&mut self, app: &'static AppState, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
+    pub(crate) async fn startAuthorized(&mut self, app: &'static AppState, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
         if !self.refused() {
             let reqs = job.startAuthzRequests();
             let mut err: Option<Error> = job.Submitter.authorize(AuthCtx::of(app), ctx, &reqs).await.err();

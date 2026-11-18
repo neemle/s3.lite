@@ -20,7 +20,7 @@ pub(super) fn cloneErr<E: std::fmt::Display>(e: &Option<E>) -> Option<Error> {
 // replicationMRFCounters are the live (atomically updated, Go: atomic.AddUint64) counters behind
 // ReplicationMRFStats; Snapshot() returns the plain-value view.
 #[derive(Default)]
-pub struct replicationMRFCounters {
+pub(crate) struct replicationMRFCounters {
     pub LastFailedCount: AtomicU64,
     pub TotalDroppedCount: AtomicU64,
     pub TotalDroppedBytes: AtomicU64,
@@ -50,11 +50,11 @@ pub struct ReplicationStats {
     // active worker stats
     pub workers: Mutex<ActiveWorkerStat>,
     // queue stats cache
-    pub qCache: queueCache,
+    pub(crate) qCache: queueCache,
 
-    pub pCache: proxyStatsCache,
+    pub(crate) pCache: proxyStatsCache,
     // mrf backlog stats
-    pub mrfStats: replicationMRFCounters,
+    pub(crate) mrfStats: replicationMRFCounters,
     // for bucket replication, continue to use existing cache
     pub Cache: (), // see RWMutex
     pub mostRecentStats: (), // see mostRecentStatsMu
@@ -110,7 +110,7 @@ impl ReplicationStats {
         }
     }
 
-    pub async fn collectWorkerMetrics(&self, ctx: &Ctx) {
+    pub(crate) async fn collectWorkerMetrics(&self, ctx: &Ctx) {
         let r = self;
         // if r == nil { return }
         loop {
@@ -127,7 +127,7 @@ impl ReplicationStats {
         }
     }
 
-    pub async fn collectQueueMetrics(&self, ctx: &Ctx) {
+    pub(crate) async fn collectQueueMetrics(&self, ctx: &Ctx) {
         let r = self;
         // if r == nil { return }
 
@@ -165,14 +165,14 @@ impl ReplicationStats {
         r.srUpdateReplicaStat(n);
     }
 
-    pub fn srUpdateReplicaStat(&self, sz: i64) {
+    pub(crate) fn srUpdateReplicaStat(&self, sz: i64) {
         let r = self;
         // if r == nil { return }
         r.srStats.ReplicaSize.fetch_add(sz, Ordering::SeqCst);
         r.srStats.ReplicaCount.fetch_add(1, Ordering::SeqCst);
     }
 
-    pub async fn srUpdate(&self, sr: replStat) {
+    pub(crate) async fn srUpdate(&self, sr: replStat) {
         let r = self;
         if let Ok(dID) = r.app.repl.site_replication_sys.getDeplIDForEndpoint(&sr.endpoint()) {
             r.srStats.update(&sr, &dID);
@@ -180,7 +180,7 @@ impl ReplicationStats {
     }
 
     // Update updates in-memory replication statistics with new values.
-    pub async fn Update(&self, bucket: &str, ri: &replicatedTargetInfo, status: replication::StatusType, prevStatus: replication::StatusType) {
+    pub(crate) async fn Update(&self, bucket: &str, ri: &replicatedTargetInfo, status: replication::StatusType, prevStatus: replication::StatusType) {
         let r = self;
         // if r == nil { return }
         let mut rs = replStat::default();
@@ -231,7 +231,7 @@ impl ReplicationStats {
 }
 
 #[derive(Default)]
-pub struct replStat {
+pub(crate) struct replStat {
     pub Arn: String,
     pub Completed: bool,
     pub Pending: bool,
@@ -347,7 +347,7 @@ impl ReplicationStats {
 }
 
 // NewReplicationStats initialize in-memory replication statistics
-pub fn NewReplicationStats(app: &'static AppState, ctx: &Ctx, _objectAPI: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
+pub(crate) fn NewReplicationStats(app: &'static AppState, ctx: &Ctx, _objectAPI: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
     let rs = ReplicationStats {
         app,
         Cache: (),

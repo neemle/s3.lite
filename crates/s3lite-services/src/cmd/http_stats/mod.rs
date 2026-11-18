@@ -4,4 +4,4 @@
 mod part_01_conn_stats;
 mod part_02_impl_http_stats;
 pub use part_01_conn_stats::*;
-pub use part_02_impl_http_stats::*;
+pub(crate) use part_02_impl_http_stats::*;

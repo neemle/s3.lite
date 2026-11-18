@@ -20,7 +20,7 @@ use super::*;
 
 impl erasureObjects {
     // healErasureSet lists and heals all objects in a specific erasure set
-    pub async fn healErasureSet(&self, ctx: &Ctx, buckets: &[String], tracker: Arc<sharedHealingTracker>) -> Result<()> {
+    pub(crate) async fn healErasureSet(&self, ctx: &Ctx, buckets: &[String], tracker: Arc<sharedHealingTracker>) -> Result<()> {
         let er = self;
         let _heal = self.deps.heal;
         let ilm = self.deps.ilm;

@@ -10,7 +10,7 @@ use super::*;
 impl SiteReplicationSys {
 
     /// heal iam policies present on this site to peers, provided current cluster has the most recent update.
-    pub async fn healPolicies(&self, _objAPI: &Arc<dyn ObjectLayer>, policy: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healPolicies(&self, _objAPI: &Arc<dyn ObjectLayer>, policy: &str, info: &srStatusInfo) -> Result<()> {
         // create IAM policy on peer cluster if missing
         let empty: HashMap<String, srPolicyStatsSummary> = HashMap::new();
         let ps = info.PolicyStats.get(policy).unwrap_or(&empty);
@@ -68,7 +68,7 @@ impl SiteReplicationSys {
     }
 
     /// heal user policy mappings present on this site to peers, provided current cluster has the most recent update.
-    pub async fn healUserPolicies(&self, _objAPI: &Arc<dyn ObjectLayer>, user: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healUserPolicies(&self, _objAPI: &Arc<dyn ObjectLayer>, user: &str, info: &srStatusInfo) -> Result<()> {
         // create user policy mapping on peer cluster if missing
         let empty: HashMap<String, srUserStatsSummary> = HashMap::new();
         let us = info.UserStats.get(user).unwrap_or(&empty);
@@ -133,7 +133,7 @@ impl SiteReplicationSys {
     }
 
     /// heal group policy mappings present on this site to peers, provided current cluster has the most recent update.
-    pub async fn healGroupPolicies(&self, _objAPI: &Arc<dyn ObjectLayer>, group: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healGroupPolicies(&self, _objAPI: &Arc<dyn ObjectLayer>, group: &str, info: &srStatusInfo) -> Result<()> {
         // create group policy mapping on peer cluster if missing
         let empty: HashMap<String, srGroupStatsSummary> = HashMap::new();
         let gs = info.GroupStats.get(group).unwrap_or(&empty);
@@ -201,7 +201,7 @@ impl SiteReplicationSys {
 
     /// heal all users and their service accounts that are present on this site,
     /// provided current cluster has the most recent update.
-    pub async fn healUsers(&self, _objAPI: &Arc<dyn ObjectLayer>, user: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healUsers(&self, _objAPI: &Arc<dyn ObjectLayer>, user: &str, info: &srStatusInfo) -> Result<()> {
         // create user if missing; fix user policy mapping if missing
         let empty: HashMap<String, srUserStatsSummary> = HashMap::new();
         let us = info.UserStats.get(user).unwrap_or(&empty);

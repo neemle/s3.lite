@@ -135,7 +135,7 @@ impl erasureServerPools {
         reduceHealObjectResults(bucket, &object, versionID, results, errs)
     }
 
-    pub fn getPoolAndSet(&self, id: &str) -> Result<(i32, i32, i32)> {
+    pub(crate) fn getPoolAndSet(&self, id: &str) -> Result<(i32, i32, i32)> {
         for poolIdx in 0..self.serverPools.len() {
             let format = &self.serverPools[poolIdx].format;
             for (setIdx, set) in format.Erasure.Sets.iter().enumerate() {
@@ -151,6 +151,6 @@ impl erasureServerPools {
     }
 }
 
-pub const vmware: &str = "VMWare";
+pub(crate) const vmware: &str = "VMWare";
 
 pub use s3lite_types::reloc::erasure::{HealthOptions, HealthResult, HealthResult_ESHealth};

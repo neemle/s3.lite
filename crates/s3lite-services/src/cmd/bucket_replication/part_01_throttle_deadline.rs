@@ -13,7 +13,7 @@ use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use super::*;
 
-pub const throttleDeadline: Duration = Duration::from_secs(3600);
+pub(crate) const throttleDeadline: Duration = Duration::from_secs(3600);
 pub use s3lite_types::reloc::replication::{ObjectLockLegalHoldTimestamp, ObjectLockRetentionTimestamp, ReplicaStatus, ReplicaTimestamp, ReplicationReset, ReplicationSsecChecksumHeader, ReplicationStatus, ReplicationTimestamp, TaggingTimestamp};
 // time.Time zero value is s3lite_time::Timestamp::default() (year 1) in this port.
 pub(super) fn tIsZero(t: &Timestamp) -> bool {
@@ -128,7 +128,7 @@ pub async fn validateReplicationDestination(app: &'static AppState, ctx: &Ctx, b
 /// performs a http request to remote endpoint to check if deployment id of remote endpoint is same as
 /// local cluster deployment id. This is to prevent replication to self, especially in case of a loadbalancer
 /// in front of s3.lite.
-pub async fn checkRemoteEndpoint(app: &'static AppState, ctx: &Ctx, epURL: &url::URL) -> Result<()> {
+pub(crate) async fn checkRemoteEndpoint(app: &'static AppState, ctx: &Ctx, epURL: &url::URL) -> Result<()> {
     let repl = &app.repl;
     let reqURL = url::URL {
         Scheme: epURL.Scheme.clone(),
@@ -167,11 +167,11 @@ impl mustReplicateOptions {
         s
     }
 
-    pub fn isExistingObjectReplication(&self) -> bool {
+    pub(crate) fn isExistingObjectReplication(&self) -> bool {
         self.opType == replication::ExistingObjectReplicationType
     }
 
-    pub fn isMetadataReplication(&self) -> bool {
+    pub(crate) fn isMetadataReplication(&self) -> bool {
         self.opType == replication::MetadataReplicationType
     }
 }
@@ -263,7 +263,7 @@ pub async fn mustReplicate(app: &'static AppState, ctx: &Ctx, bucket: &str, obje
 }
 
 /// Standard headers that needs to be extracted from User metadata.
-pub static standardHeaders: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![
+pub(crate) static standardHeaders: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![
     xhttp::ContentType,
     xhttp::CacheControl,
     xhttp::ContentEncoding,

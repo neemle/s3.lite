@@ -7,7 +7,7 @@ use crate::internal::bucket::replication;
 use super::*;
 
 impl ReplicationStats {
-    pub async fn getAllLatest(&self, bucketsUsage: &HashMap<String, BucketUsageInfo>) -> Option<HashMap<String, BucketStats>> {
+    pub(crate) async fn getAllLatest(&self, bucketsUsage: &HashMap<String, BucketUsageInfo>) -> Option<HashMap<String, BucketStats>> {
         let r = self;
         // if r == nil { return nil }
         let peerBucketStatsList = self.app.notify.notification_sys.GetClusterAllBucketStats(&GlobalContext).await;
@@ -27,7 +27,7 @@ impl ReplicationStats {
         Some(bucketsReplicationStats)
     }
 
-    pub fn calculateBucketReplicationStats(&self, bucket: &str, bucketStats: Vec<BucketStats>) -> BucketStats {
+    pub(crate) fn calculateBucketReplicationStats(&self, bucket: &str, bucketStats: Vec<BucketStats>) -> BucketStats {
         let r = self;
         // if r == nil { return BucketStats{ReplicationStats: BucketReplicationStats{Stats: make(..)}, QueueStats: ReplicationQueueStats{}, ProxyStats: ProxyMetric{}} }
         // accumulate cluster bucket stats
@@ -120,7 +120,7 @@ impl ReplicationStats {
         r.calculateBucketReplicationStats(bucket, bucketStats)
     }
 
-    pub fn incQ(&self, bucket: &str, sz: i64, _isDeleteRepl: bool, _opType: replication::Type) {
+    pub(crate) fn incQ(&self, bucket: &str, sz: i64, _isDeleteRepl: bool, _opType: replication::Type) {
         let r = self;
         let mut q = r.qCache.RWMutex.write();
         {
@@ -132,7 +132,7 @@ impl ReplicationStats {
         q.srQueueStats.nowCount.fetch_add(1, Ordering::SeqCst);
     }
 
-    pub fn decQ(&self, bucket: &str, sz: i64, _isDelMarker: bool, _opType: replication::Type) {
+    pub(crate) fn decQ(&self, bucket: &str, sz: i64, _isDelMarker: bool, _opType: replication::Type) {
         let r = self;
         let mut q = r.qCache.RWMutex.write();
         {
@@ -269,7 +269,7 @@ impl ReplicationStats {
     }
 
     /// populate queue totals for node and active workers in use for metrics
-    pub fn getNodeQueueStatsSummary(&self) -> ReplQNodeStats {
+    pub(crate) fn getNodeQueueStatsSummary(&self) -> ReplQNodeStats {
         let r = self;
         let mut qs = ReplQNodeStats::default();
         qs.NodeName = self.app.rt.local_node_name.read().clone();

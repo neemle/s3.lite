@@ -8,7 +8,7 @@ use s3lite_ctx::Ctx;
 // The tier name is part of the identity: configuring a new backend under a
 // different name must not make an old free record point at it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct tierRemoteTuple {
+pub(crate) struct tierRemoteTuple {
     pub Tier: String,
     pub Object: String,
     pub VersionID: String,
@@ -24,19 +24,19 @@ impl tierRemoteTuple {
 // tuple. Cleanup must not delete the same version ID on another drive where
 // it may name a different tuple.
 #[derive(Clone)]
-pub struct tierFreeRecord {
+pub(crate) struct tierFreeRecord {
     pub disk: Arc<dyn StorageAPI>,
     pub info: FileInfo,
     pub Tuple: tierRemoteTuple,
 }
 
 #[derive(Default)]
-pub struct tierHistory {
+pub(crate) struct tierHistory {
     pub liveTuples: Vec<tierRemoteTuple>,
     pub free: Vec<tierFreeRecord>,
 }
 
-pub fn tierOwnershipUnavailable(bucket: &str, object: &str, err: Error) -> Error {
+pub(crate) fn tierOwnershipUnavailable(bucket: &str, object: &str, err: Error) -> Error {
     // TODO(port): Go wraps both errTierOwnershipUnavailable and InsufficientReadQuorum with %w
     anyhow!(
         "{} for {}/{}: {}: {}",
@@ -64,7 +64,7 @@ impl erasureServerPools {
     // reference or an unreadable drive prevents remote deletion. Matching free
     // records are returned so the caller can remove only the records that name
     // this exact remote tuple.
-    pub async fn tierOwnership(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<(bool, Vec<tierFreeRecord>)> {
+    pub(crate) async fn tierOwnership(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<(bool, Vec<tierFreeRecord>)> {
         let mut live = false;
         let mut free: Vec<tierFreeRecord> = Vec::new();
         let history = self.readTierHistory(ctx, bucket, object).await?;
@@ -90,7 +90,7 @@ impl erasureServerPools {
     // readTierHistory is the full per-drive metadata scan used by both remote
     // cleanup and delete-all. It keeps every live tuple so a hidden older version
     // or a minority-drive revision cannot be discarded by a winner merge.
-    pub async fn readTierHistory(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<tierHistory> {
+    pub(crate) async fn readTierHistory(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<tierHistory> {
         let mut history = tierHistory::default();
         if self.serverPools.is_empty() {
             return Err(tierOwnershipUnavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
@@ -153,7 +153,7 @@ impl erasureServerPools {
     // free-record cleanup. A failed remote delete leaves every matching record as
     // the durable retry point. A remote not-found is successful and still allows
     // record cleanup.
-    pub async fn deleteTierTuple(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<()> {
+    pub(crate) async fn deleteTierTuple(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<()> {
         let object = encodeDirObject(object);
         let lk = self.NewObjectNSLock(bucket, &object);
         let lkctx = lk.GetLock(ctx, &self.deps.delete_operation_timeout).await?;
@@ -165,7 +165,7 @@ impl erasureServerPools {
 
     // deleteTierTupleLocked is the same sequence for callers that already hold
     // the object's writer lock, such as a delete-all purge.
-    pub async fn deleteTierTupleLocked(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<()> {
+    pub(crate) async fn deleteTierTupleLocked(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<()> {
         let (live, records) = self.tierOwnership(ctx, bucket, object, tuple.clone()).await?;
         if live {
             return Err(anyhow::Error::new(TierOwnershipError::TierStillReferenced));
@@ -202,7 +202,7 @@ impl erasureServerPools {
     }
 }
 
-pub async fn deleteTierRemote(tiers: &TiersState, ctx: &Ctx, tuple: tierRemoteTuple) -> Result<()> {
+pub(crate) async fn deleteTierRemote(tiers: &TiersState, ctx: &Ctx, tuple: tierRemoteTuple) -> Result<()> {
     let err = deleteObjectFromRemoteTier(tiers, ctx, &tuple.Object, &tuple.VersionID, &tuple.Tier).await;
     match err {
         Ok(()) => Ok(()),
@@ -213,7 +213,7 @@ pub async fn deleteTierRemote(tiers: &TiersState, ctx: &Ctx, tuple: tierRemoteTu
 
 // Tier ownership failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum TierOwnershipError {
+pub(crate) enum TierOwnershipError {
     #[error("tier ownership history is unavailable")]
     TierOwnershipUnavailable,
     #[error("remote tier object still has a live reference")]

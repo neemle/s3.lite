@@ -49,7 +49,7 @@ pub use scannerMetric::*;
 
 impl scannerMetric {
     // helper for Go's `for i := range scannerMetricLast` (values are contiguous u8 discriminants)
-    pub fn from_u8(i: u8) -> scannerMetric {
+    pub(crate) fn from_u8(i: u8) -> scannerMetric {
         assert!(i <= scannerMetricLast as u8);
         // SAFETY: discriminants are contiguous 0..=scannerMetricLast
         unsafe { std::mem::transmute::<u8, scannerMetric>(i) }
@@ -68,7 +68,7 @@ pub struct scannerMetrics {
 
     // currentPaths contains (string,*currentPathTracker) for each disk processing.
     // Alignment not required.
-    pub currentPaths: parking_lot::Mutex<HashMap<String, Arc<currentPathTracker>>>, // sync.Map
+    pub(crate) currentPaths: parking_lot::Mutex<HashMap<String, Arc<currentPathTracker>>>, // sync.Map
 
     pub cycleInfoMu: parking_lot::Mutex<()>,
     pub cycleInfo: parking_lot::Mutex<Option<currentScannerCycle>>,
@@ -101,7 +101,7 @@ impl scannerMetrics {
 
     /// time n scanner actions.
     /// Use for s < scannerMetricLastRealtime
-    pub fn timeN<'a>(&'a self, s: scannerMetric) -> Box<dyn FnOnce(i32) + Send + 'a> {
+    pub(crate) fn timeN<'a>(&'a self, s: scannerMetric) -> Box<dyn FnOnce(i32) + Send + 'a> {
         let p = self;
         let startInstant = std::time::Instant::now();
         Box::new(move |n: i32| {
@@ -131,7 +131,7 @@ impl scannerMetrics {
 
     /// timeSize add time and size of a scanner action.
     /// Use for s < scannerMetricLastRealtime
-    pub fn timeSize<'a>(&'a self, s: scannerMetric) -> Box<dyn FnOnce(i32) + Send + 'a> {
+    pub(crate) fn timeSize<'a>(&'a self, s: scannerMetric) -> Box<dyn FnOnce(i32) + Send + 'a> {
         let p = self;
         let startInstant = std::time::Instant::now();
         Box::new(move |sz: i32| {
@@ -157,7 +157,7 @@ impl scannerMetrics {
     /// timeILM times an ILM action.
     /// lifecycle.NoneAction is ignored.
     /// Use for s < scannerMetricLastRealtime
-    pub fn timeILM<'a>(&'a self, a: lifecycle::Action) -> Box<dyn FnOnce(u64) + Send + 'a> {
+    pub(crate) fn timeILM<'a>(&'a self, a: lifecycle::Action) -> Box<dyn FnOnce(u64) + Send + 'a> {
         let p = self;
         if a == lifecycle::NoneAction || a >= lifecycle::ActionCount {
             return Box::new(|_: u64| {});
@@ -171,7 +171,7 @@ impl scannerMetrics {
     }
 }
 
-pub struct currentPathTracker {
+pub(crate) struct currentPathTracker {
     pub name: arc_swap::ArcSwap<String>, // contains atomically accessed *string
 }
 
@@ -180,7 +180,7 @@ impl scannerMetrics {
     /// current objects for each disk.
     /// Returns a function that can be used to update the current object
     /// and a function to call to when processing finished.
-    pub fn currentPathUpdater<'a>(&'a self, disk: &str, initial: &str) -> (Box<dyn Fn(&str) + Send + Sync + 'a>, Box<dyn Fn() + Send + Sync + 'a>) {
+    pub(crate) fn currentPathUpdater<'a>(&'a self, disk: &str, initial: &str) -> (Box<dyn Fn(&str) + Send + Sync + 'a>, Box<dyn Fn() + Send + Sync + 'a>) {
         let p = self;
         let tracker = Arc::new(currentPathTracker {
             name: arc_swap::ArcSwap::from_pointee(initial.to_string()),
@@ -199,7 +199,7 @@ impl scannerMetrics {
     }
 
     /// getCurrentPaths returns the paths currently being processed.
-    pub fn getCurrentPaths(&self, rt: &RuntimeState) -> Vec<String> {
+    pub(crate) fn getCurrentPaths(&self, rt: &RuntimeState) -> Vec<String> {
         let p = self;
         let mut res: Vec<String> = Vec::new();
         let prefix = format!("{}/", rt.local_node_name.read());
@@ -213,7 +213,7 @@ impl scannerMetrics {
 
     /// activeDrives returns the number of currently active disks.
     /// (since this is concurrent it may not be 100% reliable)
-    pub fn activeDrives(&self) -> i32 {
+    pub(crate) fn activeDrives(&self) -> i32 {
         let p = self;
         let mut i = 0;
         for _ in p.currentPaths.lock().iter() {
@@ -244,7 +244,7 @@ impl scannerMetrics {
     }
 
     /// lifetimeActions returns the lifetime count of the specified ilm metric.
-    pub fn lifetimeActions(&self, a: lifecycle::Action) -> u64 {
+    pub(crate) fn lifetimeActions(&self, a: lifecycle::Action) -> u64 {
         let p = self;
         if a == lifecycle::NoneAction || a >= lifecycle::ActionCount {
             return 0;
@@ -254,7 +254,7 @@ impl scannerMetrics {
     }
 
     /// lastMinuteActions returns the last minute statistics of an ilm metric.
-    pub fn lastMinuteActions(&self, a: lifecycle::Action) -> AccElem {
+    pub(crate) fn lastMinuteActions(&self, a: lifecycle::Action) -> AccElem {
         let p = self;
         if a == lifecycle::NoneAction || a >= lifecycle::ActionCount {
             return AccElem::default();
@@ -264,7 +264,7 @@ impl scannerMetrics {
     }
 
     /// setCycle updates the current cycle metrics.
-    pub fn setCycle(&self, c: Option<&currentScannerCycle>) {
+    pub(crate) fn setCycle(&self, c: Option<&currentScannerCycle>) {
         let p = self;
         let c: Option<currentScannerCycle> = c.cloned();
         let _g = p.cycleInfoMu.lock();
@@ -273,7 +273,7 @@ impl scannerMetrics {
 
     /// getCycle returns the current cycle metrics.
     /// If not nil, the returned value can safely be modified.
-    pub fn getCycle(&self) -> Option<currentScannerCycle> {
+    pub(crate) fn getCycle(&self) -> Option<currentScannerCycle> {
         let p = self;
         let _g = p.cycleInfoMu.lock();
         (*p.cycleInfo.lock()).as_ref().map(|ci| ci.clone())

@@ -47,7 +47,7 @@ pub fn replicatedBucketConfig<'a>(meta: &'a mut BucketMetadata, file: &str) -> (
 
 // Callers that only need to know whether a file is under the contract must not
 // probe replicatedBucketConfig with a throwaway BucketMetadata.
-pub fn isReplicatedBucketConfig(file: &str) -> bool {
+pub(crate) fn isReplicatedBucketConfig(file: &str) -> bool {
     for replicated in replicatedBucketConfigs.iter() {
         if *replicated == file {
             return true;
@@ -56,13 +56,13 @@ pub fn isReplicatedBucketConfig(file: &str) -> bool {
     false
 }
 
-pub fn bucketConfigUpdateOnly(file: &str) -> bool {
+pub(crate) fn bucketConfigUpdateOnly(file: &str) -> bool {
     file == bucketVersioningConfig || file == objectLockConfig
 }
 
 // Reuse the persistence rule before comparison, so an accepted Versioning
 // event and the document Save actually writes have the same comparison key.
-pub fn effectiveBucketVersioning(data: &[u8], lockEnabled: bool) -> Vec<u8> {
+pub(crate) fn effectiveBucketVersioning(data: &[u8], lockEnabled: bool) -> Vec<u8> {
     if lockEnabled {
         match versioning::ParseConfig(&mut std::io::Cursor::new(data)) {
             Err(_) => return enabledBucketVersioningConfig.to_vec(),
@@ -79,7 +79,7 @@ pub fn effectiveBucketVersioning(data: &[u8], lockEnabled: bool) -> Vec<u8> {
 // A parsed policy still contains map-backed sets with nondeterministic Marshal
 // order. Sort every set array recursively, including statements and conditions.
 // RawMessage keeps integer values intact; decoding through float64 would not.
-pub fn canonicalBucketPolicyJSON(data: &[u8]) -> Result<Option<Vec<u8>>> {
+pub(crate) fn canonicalBucketPolicyJSON(data: &[u8]) -> Result<Option<Vec<u8>>> {
     let data = data.trim_ascii();
     if data.is_empty() {
         return Ok(None);
@@ -206,7 +206,7 @@ pub fn bucketConfigPayload(bucket: &str, file: &str, data: Vec<u8>, lockEnabled:
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct bucketConfigState {
+pub(crate) struct bucketConfigState {
     pub data: Vec<u8>,
     pub key: Vec<u8>,
     pub at: Timestamp,
@@ -214,7 +214,7 @@ pub struct bucketConfigState {
     pub valid: bool,
 }
 
-pub fn newBucketConfigState(bucket: &str, file: &str, data: Vec<u8>, at: Timestamp, created: Timestamp, lockEnabled: bool) -> Result<bucketConfigState> {
+pub(crate) fn newBucketConfigState(bucket: &str, file: &str, data: Vec<u8>, at: Timestamp, created: Timestamp, lockEnabled: bool) -> Result<bucketConfigState> {
     let (data, key) = bucketConfigPayload(bucket, file, data, lockEnabled)?;
     let mut at = at;
     if at.is_zero() {
@@ -234,7 +234,7 @@ impl bucketConfigState {
     }
 }
 
-pub fn compareBucketConfigStates(a: &bucketConfigState, b: &bucketConfigState) -> i32 {
+pub(crate) fn compareBucketConfigStates(a: &bucketConfigState, b: &bucketConfigState) -> i32 {
     if a.valid != b.valid {
         if a.valid {
             return 1;
@@ -303,7 +303,7 @@ pub async fn ensureBucketMetadataCreated(ctx: &Ctx, obj: &(impl AsObjLayer + ?Si
 
 // applyBucketConfig runs under metadata.lock, on freshly loaded metadata. It
 // changes only the selected field; the caller persists once after all checks.
-pub fn applyBucketConfig(meta: &mut BucketMetadata, file: &str, data: impl AsRef<[u8]>, at: Timestamp) -> Result<bool> {
+pub(crate) fn applyBucketConfig(meta: &mut BucketMetadata, file: &str, data: impl AsRef<[u8]>, at: Timestamp) -> Result<bool> {
     let data: Vec<u8> = data.as_ref().to_vec();
     if bucketConfigUpdateOnly(file) && data.is_empty() {
         return Ok(false);
@@ -327,7 +327,7 @@ pub fn applyBucketConfig(meta: &mut BucketMetadata, file: &str, data: impl AsRef
     Ok(true)
 }
 
-pub fn rebaseBucketConfigDefaults(meta: &mut BucketMetadata, oldCreated: Timestamp) {
+pub(crate) fn rebaseBucketConfigDefaults(meta: &mut BucketMetadata, oldCreated: Timestamp) {
     if meta.Created.is_equal(oldCreated) {
         return;
     }

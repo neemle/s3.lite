@@ -79,7 +79,7 @@ impl IAMSys {
     }
 
     // initStore initializes IAM stores
-    pub fn initStore(&self, objAPI: Arc<dyn ObjectLayer>, etcdClient: Option<Arc<EtcdClient>>) {
+    pub(crate) fn initStore(&self, objAPI: Arc<dyn ObjectLayer>, etcdClient: Option<Arc<EtcdClient>>) {
         if self.LDAPConfig.read().Enabled() {
             self.SetUsersSysType(LDAPUsersSysType.to_string());
         }
@@ -353,4 +353,4 @@ impl IAMSys {
     }
 }
 
-pub const maxDurationSecondsForLog: f64 = 5.0;
+pub(crate) const maxDurationSecondsForLog: f64 = 5.0;

@@ -12,9 +12,9 @@ use super::*;
 
 
 // Keep the completed/failed job stats 3 days before removing it
-pub const oldJobsExpiration: Duration = Duration::from_secs(3 * 24 * 60 * 60);
+pub(crate) const oldJobsExpiration: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 
-pub const redactedText: &str = "**REDACTED**";
+pub(crate) const redactedText: &str = "**REDACTED**";
 
 // time.Since(t) as a std Duration (negative clamps to zero)
 pub fn batchTimeSince(t: Timestamp) -> Duration {
@@ -82,7 +82,7 @@ impl BatchJobRequest {
     }
 }
 
-pub async fn notifyEndpoint(repl: &ReplState, ctx: &Ctx, ri: &batchJobInfo, endpoint: &str, token: &str) -> Result<()> {
+pub(crate) async fn notifyEndpoint(repl: &ReplState, ctx: &Ctx, ri: &batchJobInfo, endpoint: &str, token: &str) -> Result<()> {
     if endpoint.is_empty() {
         return Ok(());
     }
@@ -125,7 +125,7 @@ impl BatchJobReplicateV1 {
 // destination's clock. Outside a lock-enabled bucket the metadata has no
 // meaning and is not written. It reports the retention and legal hold that
 // the pull copies from the source.
-pub async fn batchPullObjectLock(buckets: &BucketsState, bucket: &str, meta: &mut HashMap<String, String>) -> Result<(bool, bool)> {
+pub(crate) async fn batchPullObjectLock(buckets: &BucketsState, bucket: &str, meta: &mut HashMap<String, String>) -> Result<(bool, bool)> {
     let mut retention = false;
     let mut legalHold = false;
     let cfg = buckets.bucket_object_lock_sys.Get(bucket).await?;
@@ -171,7 +171,7 @@ pub async fn batchPullObjectLock(buckets: &BucketsState, bucket: &str, meta: &mu
 // The pull does not encrypt what it writes, so it supplies no encryption
 // values, whatever the source reports; and it does not read the destination
 // version it may replace, so the tags of that version are unknown.
-pub fn pullAuthzRequests(bucket: &str, object: &str, versionID: &str, keepsVersion: bool, opts: &ObjectOptions, retention: bool, legalHold: bool) -> Vec<batchAuthzRequest> {
+pub(crate) fn pullAuthzRequests(bucket: &str, object: &str, versionID: &str, keepsVersion: bool, opts: &ObjectOptions, retention: bool, legalHold: bool) -> Vec<batchAuthzRequest> {
     let mut values: HashMap<String, Vec<String>> = HashMap::new();
     let meta = caseInsensitiveMap(&opts.UserDefined);
     if retention {

@@ -80,7 +80,7 @@ pub struct ObjectLayerDeps {
 
 /// The engine host of the running server: reads the live drive config and calls the storage adapters and the heal
 /// service (the engine cannot link them).
-pub struct RootEngineHost {
+pub(crate) struct RootEngineHost {
     app: &'static AppState,
     rpc: Arc<dyn RpcClientHost>,
     xl: Arc<dyn XlStorageHost>,
@@ -119,17 +119,17 @@ impl EngineHost for RootEngineHost {
 }
 
 /// The default of `globalOperationTimeout`.
-pub fn newOperationTimeout() -> Arc<dynamicTimeout> {
+pub(crate) fn newOperationTimeout() -> Arc<dynamicTimeout> {
     newDynamicTimeout(Duration::from_secs(10 * 60), Duration::from_secs(5 * 60))
 }
 
 /// The default of `globalDeleteOperationTimeout`.
-pub fn newDeleteOperationTimeout() -> Arc<dynamicTimeout> {
+pub(crate) fn newDeleteOperationTimeout() -> Arc<dynamicTimeout> {
     newDynamicTimeout(Duration::from_secs(5 * 60), Duration::from_secs(60))
 }
 
 /// The default of `sharedLockTimeout`.
-pub fn newSharedLockTimeout() -> Arc<dynamicTimeout> {
+pub(crate) fn newSharedLockTimeout() -> Arc<dynamicTimeout> {
     newDynamicTimeoutWithOpts(dynamicTimeoutOpts {
         timeout: Duration::from_secs(30),
         minimum: Duration::from_secs(10),
@@ -138,7 +138,7 @@ pub fn newSharedLockTimeout() -> Arc<dynamicTimeout> {
 }
 
 /// The default of `globalListingOperationTimeout`: its own failure history and a five-second caller budget.
-pub fn newListingOperationTimeout() -> Arc<dynamicTimeout> {
+pub(crate) fn newListingOperationTimeout() -> Arc<dynamicTimeout> {
     newDynamicTimeout(Duration::from_secs(5), Duration::from_secs(5))
 }
 
@@ -151,7 +151,7 @@ pub fn shardBufferCount(dist: bool, cicd: bool, available_memory: u64) -> u64 {
 }
 
 /// Builds the shard buffer pool of `n` buffers (pre-populated from 16384 buffers, which is 32 GiB of 2 MiB blocks).
-pub fn newShardBufferPool(n: u64) -> Arc<bpool::BytePoolCap> {
+pub(crate) fn newShardBufferPool(n: u64) -> Arc<bpool::BytePoolCap> {
     let pool = bpool::NewBytePoolCap(n, blockSizeV2 as isize, blockSizeV2 as isize * 2);
     if n >= 16384 {
         pool.Populate();

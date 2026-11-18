@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use crate::admin_types;
 use super::*;
 
-pub fn getLocalStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getLocalStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
@@ -125,7 +125,7 @@ pub fn getLocalStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) ->
 }
 
 
-pub fn getClusterWriteQuorumMD() -> MetricDescription {
+pub(crate) fn getClusterWriteQuorumMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: Cow::Borrowed("write"),
@@ -135,7 +135,7 @@ pub fn getClusterWriteQuorumMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterHealthStatusMD() -> MetricDescription {
+pub(crate) fn getClusterHealthStatusMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: Cow::Borrowed("health"),
@@ -145,7 +145,7 @@ pub fn getClusterHealthStatusMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterErasureSetHealthStatusMD() -> MetricDescription {
+pub(crate) fn getClusterErasureSetHealthStatusMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: Cow::Borrowed("health"),
@@ -155,7 +155,7 @@ pub fn getClusterErasureSetHealthStatusMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterErasureSetReadQuorumMD() -> MetricDescription {
+pub(crate) fn getClusterErasureSetReadQuorumMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: Cow::Borrowed("health"),
@@ -165,7 +165,7 @@ pub fn getClusterErasureSetReadQuorumMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterErasureSetWriteQuorumMD() -> MetricDescription {
+pub(crate) fn getClusterErasureSetWriteQuorumMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: Cow::Borrowed("health"),
@@ -175,7 +175,7 @@ pub fn getClusterErasureSetWriteQuorumMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterErasureSetOnlineDrivesMD() -> MetricDescription {
+pub(crate) fn getClusterErasureSetOnlineDrivesMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: Cow::Borrowed("health"),
@@ -185,7 +185,7 @@ pub fn getClusterErasureSetOnlineDrivesMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterErasureSetHealingDrivesMD() -> MetricDescription {
+pub(crate) fn getClusterErasureSetHealingDrivesMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: Cow::Borrowed("health"),
@@ -197,7 +197,7 @@ pub fn getClusterErasureSetHealingDrivesMD() -> MetricDescription {
 
 
 
-pub fn getClusterHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getClusterHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
@@ -277,7 +277,7 @@ pub fn getClusterHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -
     Arc::new(mg)
 }
 
-pub fn getBatchJobsMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getBatchJobsMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,

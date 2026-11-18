@@ -7,7 +7,7 @@ use super::*;
 
 // restoreHooks tie a restore of one set to its caller.
 #[derive(Clone)]
-pub struct restoreHooks {
+pub(crate) struct restoreHooks {
     // lock takes the object lock O of the version, in the lock domain of the
     // object's writes, and returns its release.
     pub lock: Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>,
@@ -24,7 +24,7 @@ impl erasureObjects {
     // lock. A failure that published nothing clears the attempt's marker. A
     // publication that reached some drives but not a write quorum converges
     // under the same lock hold, and in bounded background retries after it.
-    pub async fn restoreVersion(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions, h: restoreHooks) -> Result<()> {
+    pub(crate) async fn restoreVersion(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions, h: restoreHooks) -> Result<()> {
         let er = self;
         let st = match er.stageRestore(ctx, bucket, object, &opts).await {
             Err(err) => return restoreAbandon(err, &h),
@@ -69,7 +69,7 @@ impl erasureObjects {
 // unless another attempt owns the version. A not-found error may come from the
 // tier rather than from the version, and the clear checks the marker's owner
 // and finds nothing to do for a version that is gone, so it runs then too.
-pub fn restoreAbandon(err: Error, h: &restoreHooks) -> Result<()> {
+pub(crate) fn restoreAbandon(err: Error, h: &restoreHooks) -> Result<()> {
     if s3lite_errkit::has(&err, &RestoreError::RestoreSuperseded) {
         return Err(err);
     }

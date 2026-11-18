@@ -7,59 +7,59 @@ use std::borrow::Cow;
 use std::sync::LazyLock;
 use crate::s3_client::pkg::set;
 
-pub const apiRejectedAuthTotal: MetricName = Cow::Borrowed("rejected_auth_total");
-pub const apiRejectedHeaderTotal: MetricName = Cow::Borrowed("rejected_header_total");
-pub const apiRejectedTimestampTotal: MetricName = Cow::Borrowed("rejected_timestamp_total");
-pub const apiRejectedInvalidTotal: MetricName = Cow::Borrowed("rejected_invalid_total");
+pub(crate) const apiRejectedAuthTotal: MetricName = Cow::Borrowed("rejected_auth_total");
+pub(crate) const apiRejectedHeaderTotal: MetricName = Cow::Borrowed("rejected_header_total");
+pub(crate) const apiRejectedTimestampTotal: MetricName = Cow::Borrowed("rejected_timestamp_total");
+pub(crate) const apiRejectedInvalidTotal: MetricName = Cow::Borrowed("rejected_invalid_total");
 
-pub const apiRequestsWaitingTotal: MetricName = Cow::Borrowed("waiting_total");
-pub const apiRequestsIncomingTotal: MetricName = Cow::Borrowed("incoming_total");
+pub(crate) const apiRequestsWaitingTotal: MetricName = Cow::Borrowed("waiting_total");
+pub(crate) const apiRequestsIncomingTotal: MetricName = Cow::Borrowed("incoming_total");
 
-pub const apiRequestsInFlightTotal: MetricName = Cow::Borrowed("inflight_total");
-pub const apiRequestsTotal: MetricName = Cow::Borrowed("total");
-pub const apiRequestsErrorsTotal: MetricName = Cow::Borrowed("errors_total");
-pub const apiRequests5xxErrorsTotal: MetricName = Cow::Borrowed("5xx_errors_total");
-pub const apiRequests4xxErrorsTotal: MetricName = Cow::Borrowed("4xx_errors_total");
-pub const apiRequestsCanceledTotal: MetricName = Cow::Borrowed("canceled_total");
+pub(crate) const apiRequestsInFlightTotal: MetricName = Cow::Borrowed("inflight_total");
+pub(crate) const apiRequestsTotal: MetricName = Cow::Borrowed("total");
+pub(crate) const apiRequestsErrorsTotal: MetricName = Cow::Borrowed("errors_total");
+pub(crate) const apiRequests5xxErrorsTotal: MetricName = Cow::Borrowed("5xx_errors_total");
+pub(crate) const apiRequests4xxErrorsTotal: MetricName = Cow::Borrowed("4xx_errors_total");
+pub(crate) const apiRequestsCanceledTotal: MetricName = Cow::Borrowed("canceled_total");
 
-pub const apiRequestsTTFBSecondsDistribution: MetricName = Cow::Borrowed("ttfb_seconds_distribution");
+pub(crate) const apiRequestsTTFBSecondsDistribution: MetricName = Cow::Borrowed("ttfb_seconds_distribution");
 
-pub const apiTrafficSentBytes: MetricName = Cow::Borrowed("traffic_sent_bytes");
-pub const apiTrafficRecvBytes: MetricName = Cow::Borrowed("traffic_received_bytes");
+pub(crate) const apiTrafficSentBytes: MetricName = Cow::Borrowed("traffic_sent_bytes");
+pub(crate) const apiTrafficRecvBytes: MetricName = Cow::Borrowed("traffic_received_bytes");
 
-pub static apiRejectedAuthTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRejectedAuthTotal,
+pub(crate) static apiRejectedAuthTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRejectedAuthTotal,
     "Total number of requests rejected for auth failure", &["type"]));
-pub static apiRejectedHeaderTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRejectedHeaderTotal,
+pub(crate) static apiRejectedHeaderTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRejectedHeaderTotal,
     "Total number of requests rejected for invalid header", &["type"]));
-pub static apiRejectedTimestampTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRejectedTimestampTotal,
+pub(crate) static apiRejectedTimestampTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRejectedTimestampTotal,
     "Total number of requests rejected for invalid timestamp", &["type"]));
-pub static apiRejectedInvalidTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRejectedInvalidTotal,
+pub(crate) static apiRejectedInvalidTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRejectedInvalidTotal,
     "Total number of invalid requests", &["type"]));
 
-pub static apiRequestsWaitingTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(apiRequestsWaitingTotal,
+pub(crate) static apiRequestsWaitingTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(apiRequestsWaitingTotal,
     "Total number of requests in the waiting queue", &["type"]));
-pub static apiRequestsIncomingTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(apiRequestsIncomingTotal,
+pub(crate) static apiRequestsIncomingTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(apiRequestsIncomingTotal,
     "Total number of incoming requests", &["type"]));
 
-pub static apiRequestsInFlightTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(apiRequestsInFlightTotal,
+pub(crate) static apiRequestsInFlightTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(apiRequestsInFlightTotal,
     "Total number of requests currently in flight", &["name", "type"]));
-pub static apiRequestsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsTotal,
+pub(crate) static apiRequestsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsTotal,
     "Total number of requests", &["name", "type"]));
-pub static apiRequestsErrorsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsErrorsTotal,
+pub(crate) static apiRequestsErrorsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsErrorsTotal,
     "Total number of requests with (4xx and 5xx) errors", &["name", "type"]));
-pub static apiRequests5xxErrorsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequests5xxErrorsTotal,
+pub(crate) static apiRequests5xxErrorsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequests5xxErrorsTotal,
     "Total number of requests with 5xx errors", &["name", "type"]));
-pub static apiRequests4xxErrorsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequests4xxErrorsTotal,
+pub(crate) static apiRequests4xxErrorsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequests4xxErrorsTotal,
     "Total number of requests with 4xx errors", &["name", "type"]));
-pub static apiRequestsCanceledTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsCanceledTotal,
+pub(crate) static apiRequestsCanceledTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsCanceledTotal,
     "Total number of requests canceled by the client", &["name", "type"]));
 
-pub static apiRequestsTTFBSecondsDistributionMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsTTFBSecondsDistribution,
+pub(crate) static apiRequestsTTFBSecondsDistributionMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsTTFBSecondsDistribution,
     "Distribution of time to first byte across API calls", &["name", "type", "le"]));
 
-pub static apiTrafficSentBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiTrafficSentBytes,
+pub(crate) static apiTrafficSentBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiTrafficSentBytes,
     "Total number of bytes sent", &["type"]));
-pub static apiTrafficRecvBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiTrafficRecvBytes,
+pub(crate) static apiTrafficRecvBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiTrafficRecvBytes,
     "Total number of bytes received", &["type"]));
 
 // loadAPIRequestsHTTPMetrics - reads S3 HTTP metrics.
@@ -69,7 +69,7 @@ pub static apiTrafficRecvBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| 
 // This includes node level S3 HTTP metrics.
 //
 // This function currently ignores `opts`.
-pub fn loadAPIRequestsHTTPMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub(crate) fn loadAPIRequestsHTTPMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     // Collect node level S3 HTTP metrics.
     let httpStats = tele.http_stats.toServerHTTPStats(false);
 
@@ -107,7 +107,7 @@ pub fn loadAPIRequestsHTTPMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut 
 // loadAPIRequestsTTFBMetrics - loads S3 TTFB metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub fn loadAPIRequestsTTFBMetrics(_ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub(crate) fn loadAPIRequestsTTFBMetrics(_ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let renameLabels: HashMap<String, String> = HashMap::from([("api".to_string(), "name".to_string())]);
     let labelsFilter: HashMap<String, set::StringSet> = HashMap::new();
     m.SetHistogram(apiRequestsTTFBSecondsDistribution, &httpRequestsDuration, &labelsFilter, &renameLabels, &[],
@@ -118,7 +118,7 @@ pub fn loadAPIRequestsTTFBMetrics(_ctx: &Ctx, m: &mut MetricValues, _c: &metrics
 // loadAPIRequestsNetworkMetrics - loads S3 network metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub fn loadAPIRequestsNetworkMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub(crate) fn loadAPIRequestsNetworkMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let connStats = tele.conn_stats.toServerConnStats();
     m.Set(apiTrafficSentBytes, connStats.s3OutputBytes as f64, &["type", "s3"]);
     m.Set(apiTrafficRecvBytes, connStats.s3InputBytes as f64, &["type", "s3"]);
@@ -126,23 +126,23 @@ pub fn loadAPIRequestsNetworkMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &m
 }
 
 // Metric Descriptions for bucket level S3 metrics.
-pub static bucketAPITrafficSentBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiTrafficSentBytes,
+pub(crate) static bucketAPITrafficSentBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiTrafficSentBytes,
     "Total number of bytes received for a bucket", &["bucket", "type"]));
-pub static bucketAPITrafficRecvBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiTrafficRecvBytes,
+pub(crate) static bucketAPITrafficRecvBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiTrafficRecvBytes,
     "Total number of bytes sent for a bucket", &["bucket", "type"]));
 
-pub static bucketAPIRequestsInFlightMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(apiRequestsInFlightTotal,
+pub(crate) static bucketAPIRequestsInFlightMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(apiRequestsInFlightTotal,
     "Total number of requests currently in flight for a bucket", &["bucket", "name", "type"]));
-pub static bucketAPIRequestsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsTotal,
+pub(crate) static bucketAPIRequestsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsTotal,
     "Total number of requests for a bucket", &["bucket", "name", "type"]));
-pub static bucketAPIRequestsCanceledMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsCanceledTotal,
+pub(crate) static bucketAPIRequestsCanceledMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsCanceledTotal,
     "Total number of requests canceled by the client for a bucket", &["bucket", "name", "type"]));
-pub static bucketAPIRequests4xxErrorsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequests4xxErrorsTotal,
+pub(crate) static bucketAPIRequests4xxErrorsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequests4xxErrorsTotal,
     "Total number of requests with 4xx errors for a bucket", &["bucket", "name", "type"]));
-pub static bucketAPIRequests5xxErrorsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequests5xxErrorsTotal,
+pub(crate) static bucketAPIRequests5xxErrorsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequests5xxErrorsTotal,
     "Total number of requests with 5xx errors for a bucket", &["bucket", "name", "type"]));
 
-pub static bucketAPIRequestsTTFBSecondsDistributionMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsTTFBSecondsDistribution,
+pub(crate) static bucketAPIRequestsTTFBSecondsDistributionMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(apiRequestsTTFBSecondsDistribution,
     "Distribution of time to first byte across API calls for a bucket",
     &["bucket", "name", "le", "type"]));
 
@@ -151,7 +151,7 @@ pub static bucketAPIRequestsTTFBSecondsDistributionMD: LazyLock<MetricDescriptor
 // This is a `MetricsLoaderFn`.
 //
 // This includes bucket level S3 HTTP metrics and S3 network in/out metrics.
-pub fn loadBucketAPIHTTPMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
+pub(crate) fn loadBucketAPIHTTPMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
     if buckets.is_empty() {
         return Ok(());
     }
@@ -193,7 +193,7 @@ pub fn loadBucketAPIHTTPMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut Me
 // loadBucketAPITTFBMetrics - loads bucket S3 TTFB metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub fn loadBucketAPITTFBMetrics(_ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
+pub(crate) fn loadBucketAPITTFBMetrics(_ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
     let renameLabels: HashMap<String, String> = HashMap::from([("api".to_string(), "name".to_string())]);
     let labelsFilter: HashMap<String, set::StringSet> = HashMap::new();
     m.SetHistogram(apiRequestsTTFBSecondsDistribution, &bucketHTTPRequestsDuration, &labelsFilter, &renameLabels,

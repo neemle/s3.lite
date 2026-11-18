@@ -56,7 +56,7 @@ impl erasureObjects {
     // version that some drive shows without such a revision, or too many
     // unreadable drives, could hide what an expiry must not delete. Free
     // versions are tier GC records and do not count.
-    pub async fn objectVersions(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<FileInfo>> {
+    pub(crate) async fn objectVersions(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<FileInfo>> {
         let disks = self.getDisks();
         let (rawFileInfos, errs) = readAllRawFileInfo(&disks, bucket, object, false).await;
         let majority = disks.len() / 2 + 1;
@@ -122,7 +122,7 @@ impl erasureObjects {
 // rewrites it from a quorum. A purge queues one of each version before it
 // refuses the key, as deleteAllDrives does for a drive it checks.
 #[derive(Debug)]
-pub struct undecodableHistory {
+pub(crate) struct undecodableHistory {
     pub ids: Vec<String>,
     pub err: Error,
 }
@@ -143,7 +143,7 @@ impl std::error::Error for undecodableHistory {
 
 // shallowVersionIDs returns the IDs of the versions in metas that are not
 // free versions, each once, nullVersionID for the null version.
-pub fn shallowVersionIDs(metas: &[Vec<xlMetaV2ShallowVersion>]) -> Vec<String> {
+pub(crate) fn shallowVersionIDs(metas: &[Vec<xlMetaV2ShallowVersion>]) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     let mut seen: HashMap<[u8; 16], bool> = HashMap::new();
     for versions in metas {
@@ -167,7 +167,7 @@ pub fn shallowVersionIDs(metas: &[Vec<xlMetaV2ShallowVersion>]) -> Vec<String> {
 // digest of its metadata. The header Signature is a 32-bit fold of weak
 // hashes; two revisions can share it.
 #[derive(Clone, PartialEq, Eq, Hash, Default)]
-pub struct revisionKey {
+pub(crate) struct revisionKey {
     pub header: xlMetaV2VersionHeader,
     pub digest: [u8; 32], // sha256.Size
 }
@@ -226,7 +226,7 @@ pub(super) fn versionRevision_writeBytes(h: &mut Sha256, name: &str, m: &HashMap
 // change solely because a restored copy expired before healing. The signature
 // also orders versions of one time in the merge. The signature of a legacy version is
 // over its per-shard checksums; the key has one from the digest.
-pub fn versionRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> revisionKey {
+pub(crate) fn versionRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> revisionKey {
     let mut h = Sha256::new();
     let mut key = revisionKey { header: ver.header.clone(), digest: [0u8; 32] };
     let mut v = xlMetaV2Version::default();
@@ -300,7 +300,7 @@ pub fn versionRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> revisionKey {
 
 // LifecycleError - a lifecycle action that does not apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum LifecycleError {
+pub(crate) enum LifecycleError {
     /// An ordinary ILM rejection is not evidence that the version is absent. In
     /// particular it must not acknowledge a pending replication purge.
     #[error("lifecycle expiry no longer applies")]

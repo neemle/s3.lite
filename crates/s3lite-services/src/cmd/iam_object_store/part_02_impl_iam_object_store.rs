@@ -39,7 +39,7 @@ impl IAMObjectStore {
         Ok(())
     }
 
-    pub async fn loadIAMConfigBytesWithMetadata(&self, ctx: &Ctx, objPath: &str) -> (Vec<u8>, ObjectInfo, Result<()>) {
+    pub(crate) async fn loadIAMConfigBytesWithMetadata(&self, ctx: &Ctx, objPath: &str) -> (Vec<u8>, ObjectInfo, Result<()>) {
         let iamOS = self;
         if iamConfigNameUnstorable(objPath, &iamOS.auth.rt.sys_dirs()) {
             // A missing record, not a storage failure: lookups of the
@@ -109,7 +109,7 @@ impl IAMObjectStore {
         }
     }
 
-    pub async fn loadPolicy(&self, ctx: &Ctx, policy: &str) -> (PolicyDoc, Result<()>) {
+    pub(crate) async fn loadPolicy(&self, ctx: &Ctx, policy: &str) -> (PolicyDoc, Result<()>) {
         let iamOS = self;
         let mut p = PolicyDoc::default();
 
@@ -185,7 +185,7 @@ impl IAMObjectStore {
         Ok(u.Credentials.SecretKey.clone())
     }
 
-    pub async fn loadUserIdentity(&self, ctx: &Ctx, user: &str, userType: IAMUserType) -> (UserIdentity, Result<()>) {
+    pub(crate) async fn loadUserIdentity(&self, ctx: &Ctx, user: &str, userType: IAMUserType) -> (UserIdentity, Result<()>) {
         let iamOS = self;
         let mut u = UserIdentity::default();
         if let Err(err) = iamOS.loadIAMConfig(ctx, &mut u, &getUserIdentityPath(user, userType)).await {
@@ -234,7 +234,7 @@ impl IAMObjectStore {
     }
 
     // NOTE(port): errgroup.WithNErrs + g.Go(closure, index) replaced with join_all over the per-index futures.
-    pub async fn loadUserConcurrent(&self, ctx: &Ctx, userType: IAMUserType, users: &[String]) -> (Vec<UserIdentity>, Result<()>) {
+    pub(crate) async fn loadUserConcurrent(&self, ctx: &Ctx, userType: IAMUserType, users: &[String]) -> (Vec<UserIdentity>, Result<()>) {
         let iamOS = self;
         let mut userIdentities: Vec<UserIdentity> = vec![UserIdentity::default(); users.len()];
 

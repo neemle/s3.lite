@@ -8,7 +8,7 @@ use crate::internal::ioutil as xioutil;
 use super::*;
 
 /// NewReplicationPool creates a pool of replication workers of specified size
-pub fn NewReplicationPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: replicationPoolOpts, stats: Arc<ReplicationStats>, app: &'static AppState) -> Arc<ReplicationPool> {
+pub(crate) fn NewReplicationPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, opts: replicationPoolOpts, stats: Arc<ReplicationStats>, app: &'static AppState) -> Arc<ReplicationPool> {
     let _repl = &app.repl;
     let mut workers: usize;
     let mut failedWorkers: usize;
@@ -99,7 +99,7 @@ fn spawnPoolRoutines(pool: &Arc<ReplicationPool>, ctx: &Ctx, o: Arc<dyn ObjectLa
 impl ReplicationPool {
     /// AddMRFWorker adds a pending/failed replication worker to handle requests that could not be queued
     /// to the other workers
-    pub async fn AddMRFWorker(self: Arc<Self>) {
+    pub(crate) async fn AddMRFWorker(self: Arc<Self>) {
         let p = self;
         loop {
             let replicaRx = p.mrfReplicaChRx.clone();
@@ -130,7 +130,7 @@ impl ReplicationPool {
     /// AddWorker adds a replication worker to the pool.
     /// An optional pointer to a tracker that will be atomically
     /// incremented when operations are running can be provided.
-    pub async fn AddWorker(self: Arc<Self>, input: ReplWorkerRx, opTracker: Option<Arc<AtomicI32>>) {
+    pub(crate) async fn AddWorker(self: Arc<Self>, input: ReplWorkerRx, opTracker: Option<Arc<AtomicI32>>) {
         let p = self;
         loop {
             tokio::select! {
@@ -170,7 +170,7 @@ impl ReplicationPool {
     }
 
     /// AddLargeWorker adds a replication worker to the static pool for large uploads.
-    pub async fn AddLargeWorker(self: Arc<Self>, input: ReplWorkerRx, opTracker: Option<Arc<AtomicI32>>) {
+    pub(crate) async fn AddLargeWorker(self: Arc<Self>, input: ReplWorkerRx, opTracker: Option<Arc<AtomicI32>>) {
         let p = self;
         loop {
             tokio::select! {
@@ -208,7 +208,7 @@ impl ReplicationPool {
     /// ResizeLrgWorkers sets replication workers pool for large transfers(>=128MiB) to new size.
     /// checkOld can be set to an expected value.
     /// If the worker count changed
-    pub fn ResizeLrgWorkers(self: &Arc<Self>, n: usize, checkOld: usize) {
+    pub(crate) fn ResizeLrgWorkers(self: &Arc<Self>, n: usize, checkOld: usize) {
         let p = self;
         let _mu = p.mu.write();
         let mut lrgworkers = p.lrgworkers.write();
@@ -243,14 +243,14 @@ impl ReplicationPool {
     }
 
     /// ActiveLrgWorkers returns the number of active workers handling traffic > 128MiB object size.
-    pub fn ActiveLrgWorkers(&self) -> usize {
+    pub(crate) fn ActiveLrgWorkers(&self) -> usize {
         self.activeLrgWorkers.load(Ordering::SeqCst) as usize
     }
 
     /// ResizeWorkers sets replication workers pool to new size.
     /// checkOld can be set to an expected value.
     /// If the worker count changed
-    pub fn ResizeWorkers(self: &Arc<Self>, n: usize, checkOld: usize) {
+    pub(crate) fn ResizeWorkers(self: &Arc<Self>, n: usize, checkOld: usize) {
         let p = self;
         let _mu = p.mu.write();
         let mut workers = p.workers.write();
@@ -275,7 +275,7 @@ impl ReplicationPool {
     }
 
     /// ResizeWorkerPriority sets replication failed workers pool size
-    pub fn ResizeWorkerPriority(self: &Arc<Self>, pri: &str, maxWorkers: usize, maxLWorkers: usize) {
+    pub(crate) fn ResizeWorkerPriority(self: &Arc<Self>, pri: &str, maxWorkers: usize, maxLWorkers: usize) {
         let p = self;
         let mut maxLWorkers = maxLWorkers;
         let mut workers: usize;
@@ -321,7 +321,7 @@ impl ReplicationPool {
     }
 
     /// ResizeFailedWorkers sets replication failed workers pool size
-    pub fn ResizeFailedWorkers(self: &Arc<Self>, n: usize) {
+    pub(crate) fn ResizeFailedWorkers(self: &Arc<Self>, n: usize) {
         let p = self;
         let _mu = p.mu.write();
 
@@ -339,6 +339,6 @@ impl ReplicationPool {
 }
 
 /// Receiver of one worker queue, shared between the restarts of a supervised worker.
-pub type ReplWorkerRx = Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Box<dyn ReplicationWorkerOperation>>>>;
+pub(crate) type ReplWorkerRx = Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Box<dyn ReplicationWorkerOperation>>>>;
 
 pub use s3lite_types::reloc::replication::minLargeObjSize;

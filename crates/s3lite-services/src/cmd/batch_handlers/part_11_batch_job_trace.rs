@@ -8,7 +8,7 @@ use crate::admin_types;
 use crate::s3_client as s3c;
 use super::*;
 
-pub fn batchJobTrace(d: batchJobMetric, job: &str, startTime: std::time::SystemTime, duration: Duration, info: &dyn objTraceInfoer, attempts: i64, err: Option<&Error>) -> admin_types::TraceInfo {
+pub(crate) fn batchJobTrace(d: batchJobMetric, job: &str, startTime: std::time::SystemTime, duration: Duration, info: &dyn objTraceInfoer, attempts: i64, err: Option<&Error>) -> admin_types::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -86,7 +86,7 @@ impl batchJobInfo {
 }
 
 impl batchJobMetrics {
-    pub fn report(&self, jobID: &str) -> batchJobMetricsReport {
+    pub(crate) fn report(&self, jobID: &str) -> batchJobMetricsReport {
         let mut metrics = batchJobMetricsReport { CollectedAt: Timestamp::now(), Jobs: HashMap::new(), ..Default::default() };
         let all = self.metrics.read();
 
@@ -174,7 +174,7 @@ impl batchJobMetrics {
         self.metrics.write().insert(jobID.to_string(), ri.clone());
     }
 
-    pub fn trace(&self, app: &'static AppState, d: batchJobMetric, job: &str, attempts: i64) -> Box<dyn Fn(&dyn objTraceInfoer, Option<&Error>) + Send + Sync> {
+    pub(crate) fn trace(&self, app: &'static AppState, d: batchJobMetric, job: &str, attempts: i64) -> Box<dyn Fn(&dyn objTraceInfoer, Option<&Error>) + Send + Sync> {
         let startTime = std::time::SystemTime::now();
         let job = job.to_string();
         let specific = match d {
@@ -224,7 +224,7 @@ impl objTraceInfoer for ObjectInfo {
     }
 }
 
-pub fn lookupStyle(s: &str) -> s3c::BucketLookupType {
+pub(crate) fn lookupStyle(s: &str) -> s3c::BucketLookupType {
     let lookup: s3c::BucketLookupType;
     match s {
         "on" => {
@@ -242,7 +242,7 @@ pub fn lookupStyle(s: &str) -> s3c::BucketLookupType {
 
 // BatchJobPrefix - to support prefix field yaml unmarshalling with string or slice of strings
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct BatchJobPrefix(pub Vec<String>);
+pub(crate) struct BatchJobPrefix(pub Vec<String>);
 
 impl BatchJobPrefix {
     // F - return prefix(es) as slice

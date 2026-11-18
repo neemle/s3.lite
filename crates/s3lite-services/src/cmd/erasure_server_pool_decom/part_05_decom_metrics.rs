@@ -10,19 +10,19 @@ use crate::pkg::console;
 use super::*;
 
 //msgp:ignore decomMetrics
-pub struct decomMetrics {}
+pub(crate) struct decomMetrics {}
 
 
 //msgp:ignore decomMetric
 //go:generate stringer -type=decomMetric -trimprefix=decomMetric $GOFILE
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct decomMetric(pub u8);
+pub(crate) struct decomMetric(pub u8);
 
-pub const decomMetricDecommissionBucket: decomMetric = decomMetric(0);
-pub const decomMetricDecommissionObject: decomMetric = decomMetric(1);
-pub const decomMetricDecommissionRemoveObject: decomMetric = decomMetric(2);
+pub(crate) const decomMetricDecommissionBucket: decomMetric = decomMetric(0);
+pub(crate) const decomMetricDecommissionObject: decomMetric = decomMetric(1);
+pub(crate) const decomMetricDecommissionRemoveObject: decomMetric = decomMetric(2);
 
-pub fn decomTrace(rt: &RuntimeState, d: decomMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> admin_types::TraceInfo {
+pub(crate) fn decomTrace(rt: &RuntimeState, d: decomMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> admin_types::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -60,7 +60,7 @@ impl erasureServerPools {
     // the first such error is returned after the last bucket, so the
     // decommission fails and a retry resumes with what is left. A canceled
     // context returns at once.
-    pub async fn decommissionInBackground(&self, ctx: &Ctx, idx: usize) -> Result<()> {
+    pub(crate) async fn decommissionInBackground(&self, ctx: &Ctx, idx: usize) -> Result<()> {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }
@@ -150,7 +150,7 @@ impl erasureServerPools {
     // In another pool it would be a delete marker on top of the object, and once
     // this pool is gone nothing would remove its remote object. A remote object
     // that is already gone is not an error.
-    pub async fn removeFreeVersions(&self, ctx: &Ctx, bucket: &str, object: &str, _idx: usize, fvs: &[FileInfo]) -> Result<()> {
+    pub(crate) async fn removeFreeVersions(&self, ctx: &Ctx, bucket: &str, object: &str, _idx: usize, fvs: &[FileInfo]) -> Result<()> {
         if fvs.is_empty() {
             return Ok(());
         }
@@ -183,7 +183,7 @@ impl erasureServerPools {
     // are deliberately not treated as an exemption: an expired version remains
     // until the expiry path has performed its logical delete, replication, and
     // tier cleanup.
-    pub async fn checkAfterDecomBucket(&self, ctx: &Ctx, idx: usize, bi: &decomBucketInfo) -> Result<()> {
+    pub(crate) async fn checkAfterDecomBucket(&self, ctx: &Ctx, idx: usize, bi: &decomBucketInfo) -> Result<()> {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }
@@ -251,7 +251,7 @@ impl erasureServerPools {
         ctx_Err(ctx).map_or(Ok(()), Err)
     }
 
-    pub async fn checkAfterDecom(&self, ctx: &Ctx, idx: usize) -> Result<()> {
+    pub(crate) async fn checkAfterDecom(&self, ctx: &Ctx, idx: usize) -> Result<()> {
         let buckets = self.getBucketsToDecommission(ctx).await?;
         for bi in &buckets {
             self.checkAfterDecomBucket(ctx, idx, bi).await?;
@@ -259,7 +259,7 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub async fn doDecommissionInRoutine(&self, ctx: &Ctx, idx: usize) {
+    pub(crate) async fn doDecommissionInRoutine(&self, ctx: &Ctx, idx: usize) {
         let dctx = {
             let _g = self.poolMetaMutex.write().await;
             // dctx, z.decommissionCancelers[idx] = context.WithCancel(GlobalContext)
@@ -304,7 +304,7 @@ impl erasureServerPools {
         }
     }
 
-    pub fn IsSuspended(&self, idx: usize) -> bool {
+    pub(crate) fn IsSuspended(&self, idx: usize) -> bool {
         // z.poolMetaMutex.RLock() -- poolMeta is guarded by its own lock here
         self.poolMeta.read().IsSuspended(idx)
     }
@@ -342,7 +342,7 @@ impl erasureServerPools {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct decomError {
+pub(crate) struct decomError {
     pub Err: String,
 }
 

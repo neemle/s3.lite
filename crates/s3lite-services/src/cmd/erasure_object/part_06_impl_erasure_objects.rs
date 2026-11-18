@@ -14,7 +14,7 @@ use crate::pkg::mimedb;
 use super::*;
 
 // g14_getObjectInfoFn builds the GetObjectInfoFn bound to this erasure set (Go method value `er.getObjectInfo`).
-pub fn g14_getObjectInfoFn(er: &erasureObjects) -> GetObjectInfoFn {
+pub(crate) fn g14_getObjectInfoFn(er: &erasureObjects) -> GetObjectInfoFn {
     let er = er.clone();
     Arc::new(move |_ctx: Ctx, bucket: String, object: String, opts: ObjectOptions| {
         let er = er.clone();
@@ -25,7 +25,7 @@ pub fn g14_getObjectInfoFn(er: &erasureObjects) -> GetObjectInfoFn {
 impl erasureObjects {
 
     // putObject wrapper for erasureObjects PutObject
-    pub async fn putObject(&self, bucket: &str, object: &str, r: &mut PutObjReader, mut opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn putObject(&self, bucket: &str, object: &str, r: &mut PutObjReader, mut opts: ObjectOptions) -> Result<ObjectInfo> {
         if !opts.NoAuditLog {
             auditObjectErasureSet(&GlobalContext, "PutObject", object, self);
         }

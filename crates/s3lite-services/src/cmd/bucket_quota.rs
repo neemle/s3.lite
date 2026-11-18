@@ -30,7 +30,7 @@ pub fn NewBucketQuotaSysOver(meta: BucketMetaSlot, usage: Arc<cachevalue::Cache<
 }
 
 // getBucketQuotaSize returns the effective enforced hard-quota size.
-pub fn getBucketQuotaSize(quota: Option<&admin_types::BucketQuota>) -> u64 {
+pub(crate) fn getBucketQuotaSize(quota: Option<&admin_types::BucketQuota>) -> u64 {
     let Some(quota) = quota.filter(|q| q.Type == admin_types::HardQuota) else {
         return 0;
     };
@@ -108,7 +108,7 @@ pub fn parseBucketQuota(_bucket: &str, data: &[u8]) -> Result<admin_types::Bucke
 }
 
 impl BucketQuotaSys {
-    pub async fn enforceQuotaHard(&self, ctx: &Ctx, bucket: &str, size: i64) -> Result<()> {
+    pub(crate) async fn enforceQuotaHard(&self, ctx: &Ctx, bucket: &str, size: i64) -> Result<()> {
         if size < 0 {
             return Ok(());
         }

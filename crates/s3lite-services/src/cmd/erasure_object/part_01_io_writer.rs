@@ -12,14 +12,14 @@ use super::*;
 // variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono s3lite_time::Timestamp
 // (zero value == s3lite_time::Timestamp::default()); `[]error` -> `Vec<Option<Error>>`; Go `int` -> i32.
 // Go func values `er.getObjectInfo` are modelled as `getObjectInfoFn` closures.
-pub type getObjectInfoFn = GetObjectInfoFn;
+pub(crate) type getObjectInfoFn = GetObjectInfoFn;
 
 pub(super) fn time_IsZero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
 // er.getObjectInfo as a func value (method value in Go).
-pub fn er_getObjectInfoFn(er: &erasureObjects) -> getObjectInfoFn {
+pub(crate) fn er_getObjectInfoFn(er: &erasureObjects) -> getObjectInfoFn {
     let er = er.clone();
     Arc::new(move |_ctx: Ctx, bucket: String, object: String, opts: ObjectOptions| {
         let er = er.clone();
@@ -29,7 +29,7 @@ pub fn er_getObjectInfoFn(er: &erasureObjects) -> getObjectInfoFn {
 
 // Go shares `*hash.Reader` by pointer (PutObjReader.Reader / rawReader / checksumReader alias one object);
 // this is the sync `Read` view of that shared reader.
-pub struct HashReaderSrc(pub Arc<crate::internal::hash::Reader>);
+pub(crate) struct HashReaderSrc(pub Arc<crate::internal::hash::Reader>);
 
 impl std::io::Read for HashReaderSrc {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
@@ -43,7 +43,7 @@ impl std::io::Read for HashReaderSrc {
 
 // Object Operations
 
-pub fn countOnlineDisks(onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>) -> usize {
+pub(crate) fn countOnlineDisks(onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>) -> usize {
     let mut online = 0;
     for d in onlineDisks.iter().flatten() {
         if d.IsOnline() {

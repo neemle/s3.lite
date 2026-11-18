@@ -23,14 +23,14 @@ pub const globalSrvDefaultOwnerID: &str = "02d6176db174dc93cb1b899f7c6078f086544
 // moved down into the kernel `objnames` (R1/R2: the path helpers there need them).
 pub use crate::domain::kernel::objnames::globalDirSuffix;
 pub use s3lite_types::cmd::setup_type::{globalSrvModeDistErasure, globalSrvModeErasure, globalSrvModeErasureSD, globalSrvModeFS};
-pub const globalDirSuffixWithSlash: &str = "__XLDIR__/"; // globalDirSuffix + slashSeparator
+pub(crate) const globalDirSuffixWithSlash: &str = "__XLDIR__/"; // globalDirSuffix + slashSeparator
 
 // Add new global values here.
 
 
 // The maximum allowed time difference between the incoming request
 // date and server date during signature verification.
-pub const globalMaxSkewTime: Duration = Duration::from_secs(15 * 60); // 15 minutes skew allowed.
+pub(crate) const globalMaxSkewTime: Duration = Duration::from_secs(15 * 60); // 15 minutes skew allowed.
 
 
 
@@ -42,17 +42,17 @@ pub const globalRefreshIAMInterval: Duration = Duration::from_secs(10 * 60);
 pub const maxBucketSSEConfigSize: i64 = 1 * (1 << 20);
 
 // diskFillFraction is the fraction of a disk we allow to be filled.
-pub const diskFillFraction: f64 = 0.99;
+pub(crate) const diskFillFraction: f64 = 0.99;
 
 // diskReserveFraction is the fraction of a disk where we will fill other server pools first.
 // If all pools reach this, we will use all pools with regular placement.
-pub const diskReserveFraction: f64 = 0.15;
+pub(crate) const diskReserveFraction: f64 = 0.15;
 
 // diskAssumeUnknownSize is the size to assume when an unknown size upload is requested.
-pub const diskAssumeUnknownSize: i64 = 1 << 30;
+pub(crate) const diskAssumeUnknownSize: i64 = 1 << 30;
 
 // diskMinInodes is the minimum number of inodes we want free on a disk to perform writes.
-pub const diskMinInodes: i64 = 1000;
+pub(crate) const diskMinInodes: i64 = 1000;
 
 // tlsClientSessionCacheSize is the cache size for client sessions.
 pub const tlsClientSessionCacheSize: usize = 100;

@@ -8,9 +8,9 @@ use super::*;
 // Re-run the stringer command to generate them again.
 // (Go: var x [1]struct{}; _ = x[<const>-<n>] checks are compile-time only.)
 
-pub const _scannerMetric_name: &str = "ReadMetadataCheckMissingSaveUsageApplyAllApplyVersionTierObjSweepHealCheckILMCheckReplicationYieldCleanAbandonedApplyNonCurrentHealAbandonedVersionStartTraceScanObjectHealAbandonedObjectLastRealtimeScanFolderScanCycleScanBucketDriveCompactFolderLast";
+pub(crate) const _scannerMetric_name: &str = "ReadMetadataCheckMissingSaveUsageApplyAllApplyVersionTierObjSweepHealCheckILMCheckReplicationYieldCleanAbandonedApplyNonCurrentHealAbandonedVersionStartTraceScanObjectHealAbandonedObjectLastRealtimeScanFolderScanCycleScanBucketDriveCompactFolderLast";
 
-pub const _scannerMetric_index: [u8; 23] = [0, 12, 24, 33, 41, 53, 65, 74, 77, 93, 98, 112, 127, 147, 157, 167, 186, 198, 208, 217, 232, 245, 249];
+pub(crate) const _scannerMetric_index: [u8; 23] = [0, 12, 24, 33, 41, 53, 65, 74, 77, 93, 98, 112, 127, 147, 157, 167, 186, 198, 208, 217, 232, 245, 249];
 
 impl scannerMetric {
     pub fn String(&self) -> String {

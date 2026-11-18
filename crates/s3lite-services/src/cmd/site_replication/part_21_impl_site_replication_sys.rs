@@ -260,12 +260,12 @@ impl SiteReplicationSys {
     }
 }
 
-pub const siteResyncMetaFormat: u16 = 1;
-pub const siteResyncMetaVersionV1: u16 = 1;
-pub const siteResyncMetaVersion: u16 = siteResyncMetaVersionV1;
-pub const siteResyncSaveInterval: Duration = Duration::from_secs(10);
+pub(crate) const siteResyncMetaFormat: u16 = 1;
+pub(crate) const siteResyncMetaVersionV1: u16 = 1;
+pub(crate) const siteResyncMetaVersion: u16 = siteResyncMetaVersionV1;
+pub(crate) const siteResyncSaveInterval: Duration = Duration::from_secs(10);
 
-pub fn newSiteResyncStatus(dID: &str, buckets: &[BucketInfo]) -> SiteResyncStatus {
+pub(crate) fn newSiteResyncStatus(dID: &str, buckets: &[BucketInfo]) -> SiteResyncStatus {
     let now = UTCNow();
     let mut s = SiteResyncStatus {
         Version: siteResyncMetaVersion as _,
@@ -285,7 +285,7 @@ pub fn newSiteResyncStatus(dID: &str, buckets: &[BucketInfo]) -> SiteResyncStatu
 }
 
 /// load site resync metadata from disk
-pub async fn loadSiteResyncMetadata(objAPI: &Arc<dyn ObjectLayer>, dID: &str) -> Result<SiteResyncStatus> {
+pub(crate) async fn loadSiteResyncMetadata(objAPI: &Arc<dyn ObjectLayer>, dID: &str) -> Result<SiteResyncStatus> {
     let mut rs = SiteResyncStatus::default();
     let data = readConfig(&GlobalContext, objAPI, &getSRResyncFilePath(dID)).await?;
     if data.is_empty() {
@@ -317,7 +317,7 @@ pub async fn loadSiteResyncMetadata(objAPI: &Arc<dyn ObjectLayer>, dID: &str) ->
 }
 
 /// save resync status of peer to resync/depl-id.meta
-pub async fn saveSiteResyncMetadata(ss: &SiteResyncStatus, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
+pub(crate) async fn saveSiteResyncMetadata(ss: &SiteResyncStatus, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
     // (objectAPI == nil check: not applicable, objectAPI is a non-null reference)
     let mut data: Vec<u8> = vec![0u8; 4];
 
@@ -329,6 +329,6 @@ pub async fn saveSiteResyncMetadata(ss: &SiteResyncStatus, objectAPI: &Arc<dyn O
     saveConfig(&GlobalContext, objectAPI, &getSRResyncFilePath(&ss.DeplID), &data).await
 }
 
-pub fn getSRResyncFilePath(dID: &str) -> String {
+pub(crate) fn getSRResyncFilePath(dID: &str) -> String {
     pathJoin(&[siteResyncPrefix, &format!("{dID}.meta")])
 }

@@ -237,37 +237,7 @@ impl PoolStatus {
 }
 
 impl decomError {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "Err");
-        o = msgp::AppendString(o, &z.Err);
-        Ok(o)
-    }
 
-    /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-            bts = rest;
-            match msgp::UnsafeString(field) {
-                "Err" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Err"])?;
-                    z.Err = v.into();
-                    bts = r;
-                }
-                _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
-                }
-            }
-        }
-        Ok(bts)
-    }
 }
 
 impl poolMeta {

@@ -11,7 +11,7 @@ use crate::internal::logger;
 use super::*;
 
 impl SiteReplicationSys {
-    pub async fn startHealRoutine(self: Arc<Self>, repl: &ReplState, ctx: tokio_util::sync::CancellationToken, objAPI: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn startHealRoutine(self: Arc<Self>, repl: &ReplState, ctx: tokio_util::sync::CancellationToken, objAPI: Arc<dyn ObjectLayer>) {
         while !ctx.is_cancelled() {
             let leadership: LockContext;
             // TODO(port): globalLeaderLock.lockContext is a Go channel of LockContext
@@ -38,7 +38,7 @@ impl SiteReplicationSys {
         }
     }
 
-    pub async fn healWithLeadership(&self, repl: &ReplState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn healWithLeadership(&self, repl: &ReplState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
         let mut healTimer = Box::pin(tokio::time::sleep(siteHealTimeInterval));
 
@@ -77,7 +77,7 @@ impl SiteReplicationSys {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct srBucketStatsSummary {
+pub(crate) struct srBucketStatsSummary {
     pub SRBucketStatsSummary: admin_types::SRBucketStatsSummary,
     pub meta: srBucketMetaInfo,
 }
@@ -94,7 +94,7 @@ impl std::ops::DerefMut for srBucketStatsSummary {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct srPolicyStatsSummary {
+pub(crate) struct srPolicyStatsSummary {
     pub SRPolicyStatsSummary: admin_types::SRPolicyStatsSummary,
     pub policy: srPolicy,
 }
@@ -111,7 +111,7 @@ impl std::ops::DerefMut for srPolicyStatsSummary {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct srUserStatsSummary {
+pub(crate) struct srUserStatsSummary {
     pub SRUserStatsSummary: admin_types::SRUserStatsSummary,
     pub userInfo: srUserInfo,
     pub userPolicy: srPolicyMapping,
@@ -129,7 +129,7 @@ impl std::ops::DerefMut for srUserStatsSummary {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct srGroupStatsSummary {
+pub(crate) struct srGroupStatsSummary {
     pub SRGroupStatsSummary: admin_types::SRGroupStatsSummary,
     pub groupDesc: srGroupDesc,
     pub groupPolicy: srPolicyMapping,
@@ -147,9 +147,8 @@ impl std::ops::DerefMut for srGroupStatsSummary {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct srILMExpiryRuleStatsSummary {
+pub(crate) struct srILMExpiryRuleStatsSummary {
     pub SRILMExpiryStatsSummary: admin_types::SRILMExpiryStatsSummary,
-    pub ilmExpiryRule: srILMExpiryRule,
 }
 impl std::ops::Deref for srILMExpiryRuleStatsSummary {
     type Target = admin_types::SRILMExpiryStatsSummary;
@@ -164,7 +163,7 @@ impl std::ops::DerefMut for srILMExpiryRuleStatsSummary {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct srStatusInfo {
+pub(crate) struct srStatusInfo {
     // SRStatusInfo returns detailed status on site replication status
     pub Enabled: bool,
     pub MaxBuckets: usize,        // maximum buckets seen across sites
@@ -203,7 +202,7 @@ pub fn getSRBucketDeleteOp(isSiteReplicated: bool) -> SRBucketDeleteOp {
 }
 
 impl SiteReplicationSys {
-    pub async fn healILMExpiryConfig(&self, _objAPI: &Arc<dyn ObjectLayer>, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healILMExpiryConfig(&self, _objAPI: &Arc<dyn ObjectLayer>, info: &srStatusInfo) -> Result<()> {
         let (state, ok) = self.stateSnapshot();
         if !ok {
             return Ok(());
@@ -261,7 +260,7 @@ impl SiteReplicationSys {
         Ok(())
     }
 
-    pub async fn healBuckets(&self, objAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn healBuckets(&self, objAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
         let repl = &self.deps().repl;
         let buckets = self.listBuckets().await?;
         let mut ilmExpiryCfgHealed = false;

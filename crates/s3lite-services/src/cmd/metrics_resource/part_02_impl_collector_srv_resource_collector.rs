@@ -25,11 +25,11 @@ impl prom::SampleSource for srvResourceCollector {
 
 // newSrvResourceCollector describes the collector
 // and returns reference of s3.lite resource Collector
-pub fn newSrvResourceCollector(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvResourceCollector> {
+pub(crate) fn newSrvResourceCollector(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvResourceCollector> {
     Arc::new(srvResourceCollector { app, metricsGroups })
 }
 
-pub fn prepareResourceMetrics(tele: &TeleState, rm: &ResourceMetric, subSys: MetricSubsystem, requireAvgMax: bool) -> Vec<MetricV2> {
+pub(crate) fn prepareResourceMetrics(tele: &TeleState, rm: &ResourceMetric, subSys: MetricSubsystem, requireAvgMax: bool) -> Vec<MetricV2> {
     let help = tele.resource_metrics_help_map.read().get(&rm.Name).cloned().unwrap_or_default();
     let name = rm.Name.clone();
     let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
@@ -63,7 +63,7 @@ pub fn prepareResourceMetrics(tele: &TeleState, rm: &ResourceMetric, subSys: Met
     metrics
 }
 
-pub fn getResourceMetricDescription(subSys: MetricSubsystem, name: MetricName, help: String) -> MetricDescription {
+pub(crate) fn getResourceMetricDescription(subSys: MetricSubsystem, name: MetricName, help: String) -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: subSys,
@@ -73,7 +73,7 @@ pub fn getResourceMetricDescription(subSys: MetricSubsystem, name: MetricName, h
     }
 }
 
-pub fn getResourceMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn getResourceMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let tele: &'static TeleState = &app.tele;
     let mut mg = MetricsGroupV2 {
         cacheInterval: resourceMetricsCacheInterval,

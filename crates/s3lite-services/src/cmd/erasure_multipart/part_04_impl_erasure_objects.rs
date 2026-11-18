@@ -291,7 +291,7 @@ impl erasureObjects {
         Ok(result)
     }
 
-    pub async fn listParts(&self, onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>, partPath: &str, readQuorum: isize) -> Result<Vec<i32>> {
+    pub(crate) async fn listParts(&self, onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>, partPath: &str, readQuorum: isize) -> Result<Vec<i32>> {
         let g = errgroup::WithNErrs(onlineDisks.len());
 
         let objectParts: Arc<Mutex<Vec<Vec<String>>>> = Arc::new(Mutex::new(vec![Vec::new(); onlineDisks.len()]));

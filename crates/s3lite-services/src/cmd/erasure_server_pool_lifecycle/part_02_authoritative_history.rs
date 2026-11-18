@@ -17,7 +17,7 @@ use super::*;
 // ErasureError::ReadQuorum when the drives cannot tell the history, and the
 // error of ctx once it ends. metaVs are the metadata versions of metas,
 // metaV the one the merged result is decoded with.
-pub fn authoritativeHistory(ctx: &Ctx, metas: &[Vec<xlMetaV2ShallowVersion>], metaVs: &[u8], metaV: u8, majority: usize, readQuorum: &dyn Fn(&xlMetaV2ShallowVersion, u8) -> usize) -> Result<Option<Vec<xlMetaV2ShallowVersion>>> {
+pub(crate) fn authoritativeHistory(ctx: &Ctx, metas: &[Vec<xlMetaV2ShallowVersion>], metaVs: &[u8], metaV: u8, majority: usize, readQuorum: &dyn Fn(&xlMetaV2ShallowVersion, u8) -> usize) -> Result<Option<Vec<xlMetaV2ShallowVersion>>> {
     // Count the drives that hold each revision; a drive counts once for each
     // version.
     struct revision {
@@ -123,7 +123,7 @@ impl erasureObjects {
     // objectQuorumFromMeta derives it when all drives of the set hold it, or
     // more than the drives when its metadata cannot be read. metaArr has one entry
     // for each drive; no drive has an error.
-    pub fn versionReadQuorum(&self, ctx: &Ctx, bucket: &str, object: &str, ver: &xlMetaV2ShallowVersion, metaV: u8, metaArr: &mut Vec<FileInfo>) -> usize {
+    pub(crate) fn versionReadQuorum(&self, ctx: &Ctx, bucket: &str, object: &str, ver: &xlMetaV2ShallowVersion, metaV: u8, metaArr: &mut Vec<FileInfo>) -> usize {
         let mut v = xlMetaV2Version::default();
         if v.unmarshalV(metaV, &ver.meta).is_err() {
             return metaArr.len() + 1;
@@ -148,7 +148,7 @@ impl erasureServerPools {
     // on them. A version with copies in several pools, as an interrupted move
     // leaves it, counts once, and so do other writes of its version ID.
     // (Go returns ([]ObjectInfo, []lifecycle.Event, error); the error is the Option here.)
-    pub async fn lifecycleEventsAllPools(&self, ctx: &Ctx, bucket: &str, object: &str) -> (Vec<ObjectInfo>, Vec<lifecycle::Event>, Option<Error>) {
+    pub(crate) async fn lifecycleEventsAllPools(&self, ctx: &Ctx, bucket: &str, object: &str) -> (Vec<ObjectInfo>, Vec<lifecycle::Event>, Option<Error>) {
         let lc = match self.deps.ilm.lifecycle_sys.Get(bucket).await {
             Ok(lc) => lc,
             Err(err) => {
@@ -268,7 +268,7 @@ impl erasureServerPools {
 
 // lockRevisionTime parses the timestamp of an Object Lock revision. Unlike
 // olderThan, a missing, malformed or zero timestamp orders nothing.
-pub fn lockRevisionTime(stamp: &str) -> (Timestamp, bool) {
+pub(crate) fn lockRevisionTime(stamp: &str) -> (Timestamp, bool) {
     match DateTime::parse_from_rfc3339(stamp) {
         Ok(t) => {
             let t = Timestamp(t.with_timezone(&Utc));
@@ -281,7 +281,7 @@ pub fn lockRevisionTime(stamp: &str) -> (Timestamp, bool) {
 
 // lockRevisionNewer reports whether the revision stamped newer strictly
 // supersedes the one stamped older.
-pub fn lockRevisionNewer(newer: &str, older: &str) -> bool {
+pub(crate) fn lockRevisionNewer(newer: &str, older: &str) -> bool {
     let (n, ok) = lockRevisionTime(newer);
     let (o, ok2) = lockRevisionTime(older);
     ok && ok2 && n > o
@@ -291,7 +291,7 @@ pub fn lockRevisionNewer(newer: &str, older: &str) -> bool {
 // lifecycle evaluator reads it (objectlock.GetObjectRetentionMeta and
 // GetObjectLegalHoldMeta): a lowercase key before its canonical form. The
 // stored state (storedObjectLockState) only has lowercase keys.
-pub fn lifecycleLockState(metadata: &HashMap<String, String>) -> objectLockState {
+pub(crate) fn lifecycleLockState(metadata: &HashMap<String, String>) -> objectLockState {
     let get = |canonical: &str| -> String {
         if let Some(v) = metadata.get(&canonical.to_lowercase()) {
             return v.clone();
@@ -310,7 +310,7 @@ pub fn lifecycleLockState(metadata: &HashMap<String, String>) -> objectLockState
 
 // setLifecycleLockState sets state in metadata so that the evaluator reads
 // it: lowercase keys take precedence over canonical ones.
-pub fn setLifecycleLockState(metadata: &mut HashMap<String, String>, state: &objectLockState) {
+pub(crate) fn setLifecycleLockState(metadata: &mut HashMap<String, String>, state: &objectLockState) {
     let mut set = |canonical: &str, value: &str| {
         let lower = canonical.to_lowercase();
         let hasLower = metadata.contains_key(&lower);
@@ -328,7 +328,7 @@ pub fn setLifecycleLockState(metadata: &mut HashMap<String, String>, state: &obj
 
 // newestLockState orders independently revised fields without weakening a
 // COMPLIANCE retention that any copy still protects.
-pub fn newestLockState(copies: &[PoolObjInfo]) -> objectLockState {
+pub(crate) fn newestLockState(copies: &[PoolObjInfo]) -> objectLockState {
     reducePoolLockState(copies, &lifecycleLockState)
 }
 

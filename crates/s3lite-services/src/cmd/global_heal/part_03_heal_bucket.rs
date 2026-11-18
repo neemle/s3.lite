@@ -4,7 +4,7 @@ use crate::prelude::*;
 use crate::admin_types;
 use super::*;
 
-pub async fn healBucket(bg: &allHealState, bucket: &str, _scan: admin_types::HealScanMode) -> Result<()> {
+pub(crate) async fn healBucket(bg: &allHealState, bucket: &str, _scan: admin_types::HealScanMode) -> Result<()> {
     // Get background heal sequence to send elements to heal
     if let Some(bgSeq) = bg.getHealSequenceByToken(bgHealingUUID).0 {
         return bgSeq.queueHealTask(healSource { bucket: bucket.to_string(), ..Default::default() }, admin_types::HealItemBucket).await;

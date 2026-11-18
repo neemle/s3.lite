@@ -8,7 +8,7 @@ use std::path::Path;
 // New installations use the s3.lite-branded directory. The legacy directory is
 // still selected when it is the only existing choice.
 pub const defaultNativeConfigDir: &str = ".silo";
-pub const legacyConfigDir: &str = ".minio";
+pub(crate) const legacyConfigDir: &str = ".minio";
 
 // Directory contains below files/directories for HTTPS configuration.
 pub const certsDir: &str = "certs";
@@ -41,7 +41,7 @@ pub(crate) fn filepath_Join(a: &str, b: &str) -> String {
     Path::new(a).join(b).to_string_lossy().to_string()
 }
 
-pub fn selectDefaultConfigDir(homeDir: &str) -> (String, defaultConfigDirState) {
+pub(crate) fn selectDefaultConfigDir(homeDir: &str) -> (String, defaultConfigDirState) {
     let nativeDir = filepath_Join(homeDir, defaultNativeConfigDir);
     let legacyDir = filepath_Join(homeDir, legacyConfigDir);
     let nativeErr = std::fs::metadata(&nativeDir);
@@ -62,7 +62,7 @@ pub fn selectDefaultConfigDir(homeDir: &str) -> (String, defaultConfigDirState) 
     }
 }
 
-pub fn getDefaultConfigDir() -> (String, defaultConfigDirState) {
+pub(crate) fn getDefaultConfigDir() -> (String, defaultConfigDirState) {
     // homedir.Dir()
     let homeDir = match dirs::home_dir() {
         Some(h) => h.to_string_lossy().to_string(),
@@ -74,7 +74,7 @@ pub fn getDefaultConfigDir() -> (String, defaultConfigDirState) {
 
 // var ( defaultConfigDirPath, defaultConfigDirSelection = getDefaultConfigDir() )
 static defaultConfigDirPathAndSelection: LazyLock<(String, defaultConfigDirState)> = LazyLock::new(getDefaultConfigDir);
-pub static defaultConfigDirPath: LazyLock<String> = LazyLock::new(|| defaultConfigDirPathAndSelection.0.clone());
+pub(crate) static defaultConfigDirPath: LazyLock<String> = LazyLock::new(|| defaultConfigDirPathAndSelection.0.clone());
 pub static defaultConfigDirSelection: LazyLock<defaultConfigDirState> = LazyLock::new(|| defaultConfigDirPathAndSelection.1);
 
 
@@ -106,7 +106,7 @@ pub fn mkdirAllIgnorePerm(path: &str) -> Result<()> {
     err
 }
 
-pub fn getConfigFile(rt: &RuntimeState) -> String {
+pub(crate) fn getConfigFile(rt: &RuntimeState) -> String {
     filepath_Join(&rt.config_dir.read().Get(), sysConfigFile)
 }
 

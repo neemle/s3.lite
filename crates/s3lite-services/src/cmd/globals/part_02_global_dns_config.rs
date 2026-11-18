@@ -11,10 +11,10 @@ use crate::internal::config::policy::plugin as polplugin;
 
 
 // Some standard object extensions which we strictly dis-allow for compression.
-pub static standardExcludeCompressExtensions: LazyLock<Vec<String>> = LazyLock::new(|| [".gz", ".bz2", ".rar", ".zip", ".7z", ".xz", ".mp4", ".mkv", ".mov", ".jpg", ".png", ".gif"].iter().map(std::string::ToString::to_string).collect());
+pub(crate) static standardExcludeCompressExtensions: LazyLock<Vec<String>> = LazyLock::new(|| [".gz", ".bz2", ".rar", ".zip", ".7z", ".xz", ".mp4", ".mkv", ".mov", ".jpg", ".png", ".gif"].iter().map(std::string::ToString::to_string).collect());
 
 // Some standard content-types which we strictly dis-allow for compression.
-pub static standardExcludeCompressContentTypes: LazyLock<Vec<String>> = LazyLock::new(|| ["video/*", "audio/*", "application/zip", "application/x-gzip", "application/x-zip-compressed", " application/x-compress", "application/x-spoon"].iter().map(std::string::ToString::to_string).collect());
+pub(crate) static standardExcludeCompressContentTypes: LazyLock<Vec<String>> = LazyLock::new(|| ["video/*", "audio/*", "application/zip", "application/x-gzip", "application/x-zip-compressed", " application/x-compress", "application/x-spoon"].iter().map(std::string::ToString::to_string).collect());
 
 
 

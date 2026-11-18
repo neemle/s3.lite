@@ -17,7 +17,7 @@ impl erasureServerPools {
 
     // decommissionPoolWalk walks bucket bi of pool idx once and returns the number
     // of snapshot versions verified absent from every online source drive afterwards.
-    pub async fn decommissionPoolWalk(&self, ctx: &Ctx, idx: usize, pool: &Arc<erasureSets>, bi: &decomBucketInfo) -> Result<i64> {
+    pub(crate) async fn decommissionPoolWalk(&self, ctx: &Ctx, idx: usize, pool: &Arc<erasureSets>, bi: &decomBucketInfo) -> Result<i64> {
         if let Some(err) = ctx_Err(ctx) {
             return Err(err);
         }

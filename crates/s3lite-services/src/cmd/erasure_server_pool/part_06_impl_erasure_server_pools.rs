@@ -234,7 +234,7 @@ impl erasureServerPools {
         Err(ObjectNotFound { Bucket: bucket.to_string(), Object: object.clone(), ..Default::default() }.into())
     }
 
-    pub async fn deleteObjectFromAllPools(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions, poolIndices: &[poolErrs]) -> Result<ObjectInfo> {
+    pub(crate) async fn deleteObjectFromAllPools(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions, poolIndices: &[poolErrs]) -> Result<ObjectInfo> {
         let mut objInfo = ObjectInfo::default();
         let mut err: Option<Error> = None;
         objInfo.Name = decodeDirObject(object);
@@ -281,13 +281,13 @@ impl erasureServerPools {
 
 // deleteQuorumMissing reports whether the set of object in pool has fewer
 // online drives than a delete needs (N/2+1, as in erasureObjects.DeleteObjects).
-pub fn deleteQuorumMissing(pool: &erasureSets, object: &str) -> bool {
+pub(crate) fn deleteQuorumMissing(pool: &erasureSets, object: &str) -> bool {
     let disks = pool.getHashedSet(object).getDisks();
     countOnlineDisks(&disks) < disks.len() / 2 + 1
 }
 
 // poolReadable reports whether pools lists pool idx with a readable version.
-pub fn poolReadable(pools: &[poolErrs], idx: usize) -> bool {
+pub(crate) fn poolReadable(pools: &[poolErrs], idx: usize) -> bool {
     for pe in pools {
         if pe.Index == idx {
             return pe.Err.is_none();
@@ -300,7 +300,7 @@ impl erasureServerPools {
     // copyWithoutDeleteQuorum avoids starting a known unwritable cleanup. This
     // reduces partial deletion, but successful cleanup must still precede removing
     // the authoritative copy: drives can fail after this preflight.
-    pub async fn copyWithoutDeleteQuorum(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> bool {
+    pub(crate) async fn copyWithoutDeleteQuorum(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> bool {
         for pool in self.serverPools.iter() {
             if deleteQuorumMissing(pool, object) {
                 let res = pool.GetObjectInfo(ctx, bucket, object, ObjectOptions { VersionID: versionID.to_string(), NoLock: true, ..Default::default() }).await;
@@ -320,7 +320,7 @@ impl erasureServerPools {
 
 // deletesData reports whether deleting obj removes an object or a version, as
 // opposed to adding a delete marker (see erasureObjects.DeleteObjects).
-pub fn deletesData(obj: &ObjectToDelete, opts: &ObjectOptions) -> bool {
+pub(crate) fn deletesData(obj: &ObjectToDelete, opts: &ObjectOptions) -> bool {
     if !obj.VersionID.is_empty() {
         return true;
     }

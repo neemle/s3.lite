@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use crate::internal::rest;
 use super::*;
 
-pub fn getHTTPMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getHTTPMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let tele: &'static TeleState = &app.tele;
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
@@ -185,7 +185,7 @@ pub fn getHTTPMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<Met
     Arc::new(mg)
 }
 
-pub fn getNetworkMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn getNetworkMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let tele: &'static TeleState = &app.tele;
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
@@ -237,7 +237,7 @@ pub fn getNetworkMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getClusterUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getClusterUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,

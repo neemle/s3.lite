@@ -10,7 +10,7 @@ use crate::internal::logger;
 use s3lite_promkit as prom;
 use super::*;
 
-pub fn getClusterStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getClusterStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
@@ -71,7 +71,7 @@ pub fn getClusterStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) 
     Arc::new(mg)
 }
 
-pub fn getKMSNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getKMSNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
@@ -107,7 +107,7 @@ pub fn getKMSNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<
     Arc::new(mg)
 }
 
-pub fn getWebhookMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn getWebhookMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
@@ -180,7 +180,7 @@ pub fn getWebhookMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getKMSMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getKMSMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
@@ -230,7 +230,7 @@ pub fn getKMSMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<Metr
 }
 
 // collectMetric converts a v2 metric into const samples (one per histogram bucket for histograms).
-pub fn collectMetric(metric: MetricV2, labels: Vec<String>, values: Vec<String>, out: &mut Vec<prom::Sample>) {
+pub(crate) fn collectMetric(metric: MetricV2, labels: Vec<String>, values: Vec<String>, out: &mut Vec<prom::Sample>) {
     let name = prom::fq_name(
         metric.Description.Namespace.as_ref(),
         metric.Description.Subsystem.as_ref(),
@@ -264,7 +264,7 @@ pub fn collectMetric(metric: MetricV2, labels: Vec<String>, values: Vec<String>,
 }
 
 // drainSamples converts the metrics received from the channel into samples.
-pub async fn drainSamples(rx: Option<mpsc::Receiver<MetricV2>>) -> Vec<prom::Sample> {
+pub(crate) async fn drainSamples(rx: Option<mpsc::Receiver<MetricV2>>) -> Vec<prom::Sample> {
     let mut out = Vec::new();
     let Some(mut rx) = rx else { return out };
     while let Some(metric) = rx.recv().await {
@@ -275,12 +275,12 @@ pub async fn drainSamples(rx: Option<mpsc::Receiver<MetricV2>>) -> Vec<prom::Sam
 }
 
 //msgp:ignore srvBucketCollector
-pub struct srvBucketCollector {
+pub(crate) struct srvBucketCollector {
     pub app: &'static AppState,
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
 }
 
-pub fn newSrvBucketCollector(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvBucketCollector> {
+pub(crate) fn newSrvBucketCollector(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvBucketCollector> {
     Arc::new(srvBucketCollector { app, metricsGroups })
 }
 
@@ -299,12 +299,12 @@ impl prom::SampleSource for srvBucketCollector {
 }
 
 //msgp:ignore srvClusterCollector
-pub struct srvClusterCollector {
+pub(crate) struct srvClusterCollector {
     pub app: &'static AppState,
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
 }
 
-pub fn newSrvClusterCollector(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvClusterCollector> {
+pub(crate) fn newSrvClusterCollector(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvClusterCollector> {
     Arc::new(srvClusterCollector { app, metricsGroups })
 }
 

@@ -6,5 +6,5 @@ mod part_02_new_erasure_sets;
 mod part_03_list_deleted_buckets;
 mod part_04_impl_erasure_sets;
 pub use part_01_sets_dsync_lockers::*;
-pub use part_02_new_erasure_sets::*;
-pub use part_03_list_deleted_buckets::*;
+pub(crate) use part_02_new_erasure_sets::*;
+pub(crate) use part_03_list_deleted_buckets::*;

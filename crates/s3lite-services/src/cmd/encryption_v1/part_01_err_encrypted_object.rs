@@ -22,10 +22,10 @@ pub use s3lite_types::reloc::api_errors::TamperError;
 
 
 // SSEDAREPackageBlockSize - SSE dare package block size.
-pub const SSEDAREPackageBlockSize: i64 = 64 * 1024; // 64KiB bytes
+pub(crate) const SSEDAREPackageBlockSize: i64 = 64 * 1024; // 64KiB bytes
 
 // SSEDAREPackageMetaSize - SSE dare package meta padding bytes.
-pub const SSEDAREPackageMetaSize: i64 = 32; // 32 bytes
+pub(crate) const SSEDAREPackageMetaSize: i64 = 32; // 32 bytes
 
 // helper: Go compares crypto.Type interface values with ==; here via String()
 pub(super) fn kindIs(kind: Option<&dyn crypto::Type>, want: &dyn crypto::Type) -> bool {
@@ -156,7 +156,7 @@ pub fn ParseSSECustomerRequest(r: &ReqHead) -> Result<Vec<u8>> {
 
 // ParseSSECustomerHeader parses the SSE-C header fields and returns
 // the client provided key on success.
-pub fn ParseSSECustomerHeader(header: &::http::HeaderMap) -> Result<Vec<u8>> {
+pub(crate) fn ParseSSECustomerHeader(header: &::http::HeaderMap) -> Result<Vec<u8>> {
     if crypto::S3.IsRequested(header) && crypto::SSEC.IsRequested(header) {
         return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)); // Go also returns the (nil) key here
     }
@@ -176,7 +176,7 @@ pub async fn rotateKey(cfg: &ConfigState, ctx: &Ctx, oldKey: &[u8], newKeyID: &s
 }
 
 /// What `rotateKeyWithTargetWith` rotates the object key to (one value instead of eight arguments).
-pub struct KeyRotation<'a> {
+pub(crate) struct KeyRotation<'a> {
     pub oldKey: &'a [u8],
     pub targetKind: Option<&'static dyn crypto::Type>,
     pub newKeyID: &'a str,
@@ -187,7 +187,7 @@ pub struct KeyRotation<'a> {
     pub replaceContext: bool,
 }
 
-pub async fn rotateKeyWithTargetWith(cfg: &ConfigState, ctx: &Ctx, rot: KeyRotation<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
+pub(crate) async fn rotateKeyWithTargetWith(cfg: &ConfigState, ctx: &Ctx, rot: KeyRotation<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
         let ctx__c = ctx.clone();
         let _ctx: &tokio_util::sync::CancellationToken = &ctx__c.to_token();
     let KeyRotation { oldKey, targetKind, newKeyID, newKey, bucket, object, cryptoCtx, replaceContext } = rot;

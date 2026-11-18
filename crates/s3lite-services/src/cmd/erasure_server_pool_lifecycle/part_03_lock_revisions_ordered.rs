@@ -9,7 +9,7 @@ use super::*;
 // lockRevisionsOrdered reports whether the copies of a version agree on the
 // legal hold and on the retention, each on its own, or carry revisions with
 // distinct valid timestamps, so that the newest one is known.
-pub fn lockRevisionsOrdered(copies: &[PoolObjInfo]) -> bool {
+pub(crate) fn lockRevisionsOrdered(copies: &[PoolObjInfo]) -> bool {
     let ordered = |revision: &dyn Fn(&objectLockState) -> (String, String)| -> bool {
         let mut stamps: HashMap<(String, String), String> = HashMap::with_capacity(copies.len());
         for copy in copies {
@@ -44,7 +44,7 @@ pub fn lockRevisionsOrdered(copies: &[PoolObjInfo]) -> bool {
 // replicationStatesAgree reports whether the copies of a version carry the
 // same replication and purge state. The per-target states are compared as
 // parsed, regardless of their order.
-pub fn replicationStatesAgree(copies: &[PoolObjInfo]) -> bool {
+pub(crate) fn replicationStatesAgree(copies: &[PoolObjInfo]) -> bool {
     let first = &copies[0].ObjInfo;
     for copy in &copies[1..] {
         let oi = &copy.ObjInfo;
@@ -60,7 +60,7 @@ pub fn replicationStatesAgree(copies: &[PoolObjInfo]) -> bool {
 // lifecycleAllPools holds the versions of an object in all pools and their
 // lifecycle events, see lifecycleEventsAllPools.
 #[derive(Default)]
-pub struct lifecycleAllPools {
+pub(crate) struct lifecycleAllPools {
     pub versions: Vec<ObjectInfo>,
     pub events: Vec<lifecycle::Event>,
     pub err: Option<s3lite_errkit::Shared>,
@@ -114,7 +114,7 @@ impl lifecycleAllPools {
     //     expire;
     //   - a version (VersionID) has to expire by itself: a noncurrent version,
     //     or a delete marker without noncurrent versions.
-    pub fn expiryApplies(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
+    pub(crate) fn expiryApplies(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
         if let Some(aerr) = &self.err {
             if isErrReadQuorum(aerr) {
                 return Err(Error::new(InsufficientWriteQuorum { ..Default::default() }));
@@ -153,7 +153,7 @@ impl erasureServerPools {
     // restored copy expires by its own restore date. Without versions each copy
     // of an object is a write of its own, and a set rechecks the rule on its
     // copy (deleteObjectFromAllPools).
-    pub fn expiryNeedsAllPools(&self, opts: &ObjectOptions) -> bool {
+    pub(crate) fn expiryNeedsAllPools(&self, opts: &ObjectOptions) -> bool {
         if !opts.Expiration.Expire || self.SinglePool() || opts.Transition.ExpireRestored {
             return false;
         }
@@ -229,7 +229,7 @@ impl erasureServerPools {
     // expiry, which reads the history again under the object lock before it
     // deletes anything. A read error is kept, so every due version of that key
     // moves.
-    pub async fn migrationExpiryApplies(&self, ctx: &Ctx, oi: &ObjectInfo, evt: &lifecycle::Event, h: &mut migrationHistory) -> bool {
+    pub(crate) async fn migrationExpiryApplies(&self, ctx: &Ctx, oi: &ObjectInfo, evt: &lifecycle::Event, h: &mut migrationHistory) -> bool {
         // The options the expiry deletes with, see
         // applyExpiryOnNonTransitionedObjects and expireTransitionedObject.
         let mut opts = ObjectOptions {
@@ -271,7 +271,7 @@ impl erasureServerPools {
 // migrationHistory is the history of one key in all pools, read once by a
 // decommission or rebalance walk for the prechecks of its versions.
 #[derive(Default)]
-pub struct migrationHistory {
+pub(crate) struct migrationHistory {
     pub tierLoaded: bool,
     pub tierBlocked: bool,
     pub loaded: bool,
@@ -282,7 +282,7 @@ impl migrationHistory {
     // Load before moving the first version: moving a hot version can overwrite a
     // minority tier revision in the destination, turning it into a free record.
     // That must not change the whole-key expiry decision halfway through a walk.
-    pub async fn loadTier(&mut self, ctx: &Ctx, z: &erasureServerPools, bucket: &str, object: &str) {
+    pub(crate) async fn loadTier(&mut self, ctx: &Ctx, z: &erasureServerPools, bucket: &str, object: &str) {
         if self.tierLoaded {
             return;
         }

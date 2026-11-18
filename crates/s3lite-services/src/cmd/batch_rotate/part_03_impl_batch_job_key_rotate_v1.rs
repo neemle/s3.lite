@@ -296,10 +296,8 @@ impl BatchJobKeyRotateV1 {
 
 //msgp:ignore batchKeyRotationJobError
 #[derive(Debug, Clone, Default)]
-pub struct batchKeyRotationJobError {
-    pub Code: String,
+pub(crate) struct batchKeyRotationJobError {
     pub Description: String,
-    pub HTTPStatusCode: i64,
 }
 
 impl batchKeyRotationJobError {
@@ -333,9 +331,7 @@ impl BatchJobKeyRotateV1 {
         if let Err(err) = o.GetBucketInfo(ctx, &r.Bucket, BucketOptions::default()).await {
             if isErrBucketNotFound(&err) {
                 return Err(batchKeyRotationJobError {
-                    Code: "NoSuchSourceBucket".to_string(),
                     Description: "The specified source bucket does not exist".to_string(),
-                    HTTPStatusCode: i64::from(::http::StatusCode::NOT_FOUND.as_u16()),
                 }
                 .into());
             }

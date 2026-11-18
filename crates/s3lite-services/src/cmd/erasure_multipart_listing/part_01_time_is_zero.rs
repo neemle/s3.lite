@@ -12,12 +12,12 @@ pub(super) fn time_IsZero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
-pub const multipartScanEntryLimit: i64 = 100_000;
+pub(crate) const multipartScanEntryLimit: i64 = 100_000;
 
 
 // One budget and admission slot cover the entire request, including all pools.
 // A slot is released only after the scan workers have actually stopped.
-pub struct multipartScan {
+pub(crate) struct multipartScan {
     pub ctx: Ctx,
     pub cancel: Ctx,
     pub remaining: AtomicI64,
@@ -29,7 +29,7 @@ pub struct multipartScan {
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct multipartScanSet {
+pub(crate) struct multipartScanSet {
     #[serde(rename = "pool")]
     pub Pool: i64,
     #[serde(rename = "set")]
@@ -50,7 +50,7 @@ pub struct multipartScanSet {
     pub Error: String,
 }
 
-pub async fn startMultipartScan(slots: &'static tokio::sync::Semaphore, ctx: &Ctx, preflight: bool) -> Result<Arc<multipartScan>> {
+pub(crate) async fn startMultipartScan(slots: &'static tokio::sync::Semaphore, ctx: &Ctx, preflight: bool) -> Result<Arc<multipartScan>> {
     // select { case multipartScanSlots <- struct{}{}: ... case <-ctx.Done(): ... default: ... }
     match slots.try_acquire() {
         Ok(permit) => permit.forget(),
@@ -81,7 +81,7 @@ impl multipartScan {
         self.slots.add_permits(1); // <-multipartScanSlots
     }
 
-    pub async fn listDir(&self, disk: &dyn StorageAPI, bucket: &str, dir: &str, sys: &SysDirs) -> Result<Vec<String>> {
+    pub(crate) async fn listDir(&self, disk: &dyn StorageAPI, bucket: &str, dir: &str, sys: &SysDirs) -> Result<Vec<String>> {
         if let Some(_err) = self.ctx.err() {
             return Err(SlowDown {}.into());
         }
@@ -106,7 +106,7 @@ impl multipartScan {
         Ok(entries)
     }
 
-    pub async fn listUploadDirs(&self, disk: &dyn StorageAPI, bucket: &str, sys: &SysDirs) -> Result<Vec<String>> {
+    pub(crate) async fn listUploadDirs(&self, disk: &dyn StorageAPI, bucket: &str, sys: &SysDirs) -> Result<Vec<String>> {
         let hashDirs = self.listDir(disk, bucket, "", sys).await?;
         let mut candidates: Vec<String> = Vec::new();
         for hashDir in hashDirs {
@@ -129,7 +129,7 @@ impl erasureObjects {
     // Identity is immutable at hash/uploadUUID. Check the hash before using even
     // a single source drive to exclude another bucket. Missing/bad identities must
     // fall back to the full metadata read; they cannot prove absence.
-    pub fn multipartIdentity(&self, fi: &FileInfo, shaDir: &str) -> (String, String, bool) {
+    pub(crate) fn multipartIdentity(&self, fi: &FileInfo, shaDir: &str) -> (String, String, bool) {
         let bucket = fi.Metadata.get(multipartMetaBucket).cloned().unwrap_or_default();
         let object = fi.Metadata.get(multipartMetaObject).cloned().unwrap_or_default();
         let ok = !bucket.is_empty() && !object.is_empty() && IsValidBucketOrSysName(self.sys(), &bucket) &&
@@ -140,7 +140,7 @@ impl erasureObjects {
 
 // Only the absence of both fields identifies the historical format. Empty,
 // partial or invalid identities must not hide a damaged new upload as legacy.
-pub fn multipartLegacyIdentity(fi: &FileInfo) -> bool {
+pub(crate) fn multipartLegacyIdentity(fi: &FileInfo) -> bool {
     let bucketPresent = fi.Metadata.contains_key(multipartMetaBucket);
     let objectPresent = fi.Metadata.contains_key(multipartMetaObject);
     !bucketPresent && !objectPresent
@@ -148,7 +148,7 @@ pub fn multipartLegacyIdentity(fi: &FileInfo) -> bool {
 
 // Multipart listing failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum MultipartListingError {
+pub(crate) enum MultipartListingError {
     #[error("multipart upload identity is invalid")]
     MultipartListingIdentity,
 }

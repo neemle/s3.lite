@@ -46,7 +46,7 @@ impl erasureServerPools {
     // objectPoolInfos reads the addressed version in every pool, including pools
     // draining their contents. The caller must hold the pools-layer object lock.
     // An unreadable pool may contain a newer version or metadata; it is not absence.
-    pub async fn objectPoolInfos(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
+    pub(crate) async fn objectPoolInfos(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
         let mut opts = opts;
         opts.NoLock = true;
         opts.CheckPrecondFn = None;
@@ -95,7 +95,7 @@ impl erasureServerPools {
     // evaluating the condition. The caller must hold the pools-layer object lock
     // and, once the condition is accepted, clear the callback so the destination
     // does not evaluate it again against its local copy.
-    pub async fn checkCurrentPreconditions(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
+    pub(crate) async fn checkCurrentPreconditions(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
         let r = self.objectPoolInfos(ctx, bucket, object, ObjectOptions {
             VersionID: "".to_string(), // Compare the current object, not the write's version.
             Versioned: opts.Versioned,
@@ -131,7 +131,7 @@ impl erasureServerPools {
     // pools-layer object lock, the returned resolver serves the set layer's
     // reconciliation of this version from the same reads. Without opts.NoLock
     // it takes the read lock itself.
-    pub async fn checkDataMovementCopies(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<GetObjectInfoFn> {
+    pub(crate) async fn checkDataMovementCopies(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<GetObjectInfoFn> {
         if time_IsZero(&opts.MTime) {
             // The set layer would stamp the moved copy as the newest one.
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
@@ -209,7 +209,7 @@ impl erasureServerPools {
 }
 
 #[derive(Clone, Default)]
-pub struct migrationExpiredVersion {
+pub(crate) struct migrationExpiredVersion {
     pub version: FileInfo,
     pub event: lifecycle::Event,
     pub lifecycleUpdatedAt: Timestamp,

@@ -10,7 +10,7 @@ use s3lite_ctx::Ctx;
 pub use s3lite_metacache::{MetacachePeer, MetacachePeerRef};
 
 /// The peer that owns a listing cache, as the cache crate sees it.
-pub struct MetacachePeerClient(pub Arc<peerRESTClient>);
+pub(crate) struct MetacachePeerClient(pub Arc<peerRESTClient>);
 
 #[async_trait::async_trait]
 impl MetacachePeer for MetacachePeerClient {
@@ -24,6 +24,6 @@ impl MetacachePeer for MetacachePeerClient {
 }
 
 // metacachePeer is the peer a listing cache entry is kept alive on: the remote node, or (`None`) the local manager.
-pub fn metacachePeer(client: Option<Arc<peerRESTClient>>, local: &Arc<metacacheManager>) -> MetacachePeerRef {
+pub(crate) fn metacachePeer(client: Option<Arc<peerRESTClient>>, local: &Arc<metacacheManager>) -> MetacachePeerRef {
     client.map_or_else(|| local.local_peer(), |c| Arc::new(MetacachePeerClient(c)))
 }

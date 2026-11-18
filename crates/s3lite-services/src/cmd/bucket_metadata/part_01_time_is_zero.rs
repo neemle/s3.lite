@@ -22,15 +22,15 @@ pub(super) fn time_IsZero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
-pub const legacyBucketObjectLockEnabledConfigFile: &str = "object-lock-enabled.json";
-pub const legacyBucketObjectLockEnabledConfig: &str = r#"{"x-amz-bucket-object-lock-enabled":true}"#;
+pub(crate) const legacyBucketObjectLockEnabledConfigFile: &str = "object-lock-enabled.json";
+pub(crate) const legacyBucketObjectLockEnabledConfig: &str = r#"{"x-amz-bucket-object-lock-enabled":true}"#;
 
-pub const bucketMetadataFile: &str = ".metadata.bin";
-pub const bucketMetadataFormat: u16 = 1;
-pub const bucketMetadataVersion: u16 = 1;
+pub(crate) const bucketMetadataFile: &str = ".metadata.bin";
+pub(crate) const bucketMetadataFormat: u16 = 1;
+pub(crate) const bucketMetadataVersion: u16 = 1;
 
-pub static enabledBucketObjectLockConfig: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>"#.to_vec());
-pub static enabledBucketVersioningConfig: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>"#.to_vec());
+pub(crate) static enabledBucketObjectLockConfig: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>"#.to_vec());
+pub(crate) static enabledBucketVersioningConfig: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>"#.to_vec());
 
 // Bucket CORS configuration file.
 pub const bucketCorsConfig: &str = "cors.xml";
@@ -105,7 +105,7 @@ pub struct BucketMetadata {
 }
 
 // newBucketMetadata creates BucketMetadata with the supplied name and Created to Now.
-pub fn newBucketMetadata(name: &str) -> BucketMetadata {
+pub(crate) fn newBucketMetadata(name: &str) -> BucketMetadata {
     BucketMetadata {
         Name: name.to_string(),
         notificationConfig: Some(Arc::new(event::Config {
@@ -191,7 +191,7 @@ impl BucketMetadata {
 
     // SetCreatedAt preserves the CreatedAt time for bucket across sites in site replication. It defaults to
     // creation time of bucket on this cluster in all other cases.
-    pub fn SetCreatedAt(&mut self, createdAt: Timestamp) {
+    pub(crate) fn SetCreatedAt(&mut self, createdAt: Timestamp) {
         let b = self;
         if time_IsZero(&b.Created) {
             b.Created = UTCNow();
@@ -308,7 +308,7 @@ pub async fn loadBucketMetadataParse(app: &AppState, ctx: &Ctx, objectAPI: &Arc<
     Ok(b)
 }
 
-pub async fn loadBucketMetadataParseUnderLock(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
+pub(crate) async fn loadBucketMetadataParseUnderLock(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
     let (ctx, unlock) = match lockBucketMetadataWithTimeout(&app.buckets, ctx, objectAPI, bucket, &app.buckets.bucket_metadata_migration_timeout).await {
         Ok(v) => v,
         Err(err) => {
@@ -329,7 +329,7 @@ pub async fn loadBucketMetadata(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn O
 
 // BucketMetadataError - the bucket metadata system cannot answer yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum BucketMetadataError {
+pub(crate) enum BucketMetadataError {
     #[error("bucket metadata migration lock unavailable")]
     BucketMetadataMigrationLockUnavailable,
     #[error("bucket metadata not initialized yet")]

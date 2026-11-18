@@ -1,10 +1,8 @@
 //! PORT OF go-src/cmd/net.go (379 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 use crate::domain::kernel::net;
-use s3lite_urlkit as url;
 
 // Pure host/IP helpers (moved down into the kernel `hostaddr`, W3 relocation R1).
 pub use crate::domain::kernel::hostaddr::{ipTo4, isHostIP, sortIPs};
@@ -29,100 +27,4 @@ pub fn getAPIEndpoints(app: &AppState) -> Vec<String> {
     }
 
     apiEndpoints
-}
-
-/// extractHostPort - extracts host/port from many address formats
-/// such as, ":9000", "localhost:9000", "http://localhost:9000/"
-pub fn extractHostPort(hostAddr: &str) -> Result<(String, String)> {
-    let mut addr: String;
-    let mut scheme: String;
-    let mut hostAddr = hostAddr.to_string();
-
-    if hostAddr.is_empty() {
-        return Err(anyhow!("unable to process empty address"));
-    }
-
-    // Simplify the work of url.Parse() and always send a url with
-    if !hostAddr.starts_with("http://") && !hostAddr.starts_with("https://") {
-        hostAddr = "//".to_string() + &hostAddr;
-    }
-
-    // Parse address to extract host and scheme field
-    let u = url::Parse(&hostAddr)?;
-
-    addr = u.Host.clone();
-    scheme = u.Scheme;
-
-    // Use the given parameter again if url.Parse()
-    // didn't return any useful result.
-    if addr.is_empty() {
-        addr = hostAddr;
-        scheme = "http".to_string();
-    }
-
-    // At this point, addr can be one of the following form:
-    //	":9000"
-    //	"localhost:9000"
-    //	"localhost" <- in this case, we check for scheme
-
-    let host: String;
-    let port: String;
-    match net::split_host_port(&addr) {
-        Ok((h, p)) => {
-            host = h.to_string();
-            port = p.to_string();
-        }
-        Err(err) => {
-            if !err.to_string().contains("missing port in address") {
-                return Err(err.into());
-            }
-
-            host = addr.clone();
-
-            match scheme.as_str() {
-                "https" => {
-                    port = "443".to_string();
-                }
-                "http" => {
-                    port = "80".to_string();
-                }
-                _ => {
-                    return Err(anyhow!("unable to guess port from scheme"));
-                }
-            }
-        }
-    }
-
-    Ok((host, port))
-}
-
-/// sameLocalAddrs - returns true if two addresses, even with different
-/// formats, point to the same machine, e.g:
-///
-///    ':9000' and 'http://localhost:9000/' will return true
-pub fn sameLocalAddrs(addr1: &str, addr2: &str) -> Result<bool> {
-    // Extract host & port from given parameters
-    let (host1, port1) = extractHostPort(addr1)?;
-    let (host2, port2) = extractHostPort(addr2)?;
-
-
-    let addr1Local: bool = if host1.is_empty() {
-        // If empty host means it is localhost
-        true
-    } else {
-        // Host not empty, check if it is local
-        isLocalHost(&host1, &port1, &port1)?
-    };
-
-    let addr2Local: bool = if host2.is_empty() {
-        // If empty host means it is localhost
-        true
-    } else {
-        // Host not empty, check if it is local
-        isLocalHost(&host2, &port2, &port2)?
-    };
-
-    // If both of addresses point to the same machine, check if
-    // have the same port
-    Ok(addr1Local && addr2Local && port1 == port2)
 }

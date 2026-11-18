@@ -7,7 +7,7 @@ use crate::domain::kernel::pathx;
 use super::*;
 
 impl IAMObjectStore {
-    pub async fn listAllIAMConfigItems(&self, ctx: &Ctx) -> Result<HashMap<String, Vec<String>>> {
+    pub(crate) async fn listAllIAMConfigItems(&self, ctx: &Ctx) -> Result<HashMap<String, Vec<String>>> {
         let iamOS = self;
         let mut res: HashMap<String, Vec<String>> = HashMap::new();
         let ctx = ctx.child();
@@ -31,7 +31,7 @@ impl IAMObjectStore {
     }
 
     // NOTE(port): errgroup replaced with join_all (see loadUserConcurrent).
-    pub async fn loadPolicyDocConcurrent(&self, ctx: &Ctx, policies: &[String]) -> (Vec<PolicyDoc>, Result<()>) {
+    pub(crate) async fn loadPolicyDocConcurrent(&self, ctx: &Ctx, policies: &[String]) -> (Vec<PolicyDoc>, Result<()>) {
         let iamOS = self;
         let mut policyDocs: Vec<PolicyDoc> = vec![PolicyDoc::default(); policies.len()];
 
@@ -57,7 +57,7 @@ impl IAMObjectStore {
     }
 
     // Assumes cache is locked by caller.
-    pub async fn loadAllFromObjStore(&self, ctx: &Ctx, cache: &mut iamCache, firstTime: bool) -> Result<()> {
+    pub(crate) async fn loadAllFromObjStore(&self, ctx: &Ctx, cache: &mut iamCache, firstTime: bool) -> Result<()> {
         let iamOS = self;
         let bootstrapTraceMsgFirstTime = |s: &str| {
             if firstTime {
@@ -333,7 +333,7 @@ impl IAMObjectStore {
 
 // Lists objects in the sysMetaBucket at the given path prefix. All returned
 // items have the pathPrefix removed from their names.
-pub fn listIAMConfigItems(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, pathPrefix: &str) -> tokio::sync::mpsc::Receiver<itemOrErr<String>> {
+pub(crate) fn listIAMConfigItems(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, pathPrefix: &str) -> tokio::sync::mpsc::Receiver<itemOrErr<String>> {
     let (ch, rx) = tokio::sync::mpsc::channel::<itemOrErr<String>>(1);
 
     let ctx = ctx.clone();

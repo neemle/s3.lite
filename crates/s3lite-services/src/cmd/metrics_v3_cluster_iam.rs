@@ -7,38 +7,38 @@ use s3lite_ctx::Ctx;
 use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 
-pub const lastSyncDurationMillis: &str = "last_sync_duration_millis";
-pub const pluginAuthnServiceFailedRequestsMinute: &str = "plugin_authn_service_failed_requests_minute";
-pub const pluginAuthnServiceLastFailSeconds: &str = "plugin_authn_service_last_fail_seconds";
-pub const pluginAuthnServiceLastSuccSeconds: &str = "plugin_authn_service_last_succ_seconds";
-pub const pluginAuthnServiceSuccAvgRttMsMinute: &str = "plugin_authn_service_succ_avg_rtt_ms_minute";
-pub const pluginAuthnServiceSuccMaxRttMsMinute: &str = "plugin_authn_service_succ_max_rtt_ms_minute";
-pub const pluginAuthnServiceTotalRequestsMinute: &str = "plugin_authn_service_total_requests_minute";
-pub const sinceLastSyncMillis: &str = "since_last_sync_millis";
-pub const syncFailures: &str = "sync_failures";
-pub const syncSuccesses: &str = "sync_successes";
-pub const revocationRecords: &str = "revocation_records";
-pub const revocationHealFailures: &str = "revocation_heal_failures";
-pub const revocationHealDurationMillis: &str = "revocation_heal_duration_millis";
-pub const revocationHealLastSuccess: &str = "revocation_heal_last_success_timestamp_seconds";
+pub(crate) const lastSyncDurationMillis: &str = "last_sync_duration_millis";
+pub(crate) const pluginAuthnServiceFailedRequestsMinute: &str = "plugin_authn_service_failed_requests_minute";
+pub(crate) const pluginAuthnServiceLastFailSeconds: &str = "plugin_authn_service_last_fail_seconds";
+pub(crate) const pluginAuthnServiceLastSuccSeconds: &str = "plugin_authn_service_last_succ_seconds";
+pub(crate) const pluginAuthnServiceSuccAvgRttMsMinute: &str = "plugin_authn_service_succ_avg_rtt_ms_minute";
+pub(crate) const pluginAuthnServiceSuccMaxRttMsMinute: &str = "plugin_authn_service_succ_max_rtt_ms_minute";
+pub(crate) const pluginAuthnServiceTotalRequestsMinute: &str = "plugin_authn_service_total_requests_minute";
+pub(crate) const sinceLastSyncMillis: &str = "since_last_sync_millis";
+pub(crate) const syncFailures: &str = "sync_failures";
+pub(crate) const syncSuccesses: &str = "sync_successes";
+pub(crate) const revocationRecords: &str = "revocation_records";
+pub(crate) const revocationHealFailures: &str = "revocation_heal_failures";
+pub(crate) const revocationHealDurationMillis: &str = "revocation_heal_duration_millis";
+pub(crate) const revocationHealLastSuccess: &str = "revocation_heal_last_success_timestamp_seconds";
 
-pub static lastSyncDurationMillisMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(lastSyncDurationMillis, "Last successful IAM data sync duration in milliseconds", &[]));
-pub static pluginAuthnServiceFailedRequestsMinuteMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(pluginAuthnServiceFailedRequestsMinute, "When plugin authentication is configured, returns failed requests count in the last full minute", &[]));
-pub static pluginAuthnServiceLastFailSecondsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(pluginAuthnServiceLastFailSeconds, "When plugin authentication is configured, returns time (in seconds) since the last failed request to the service", &[]));
-pub static pluginAuthnServiceLastSuccSecondsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(pluginAuthnServiceLastSuccSeconds, "When plugin authentication is configured, returns time (in seconds) since the last successful request to the service", &[]));
-pub static pluginAuthnServiceSuccAvgRttMsMinuteMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(pluginAuthnServiceSuccAvgRttMsMinute, "When plugin authentication is configured, returns average round-trip-time of successful requests in the last full minute", &[]));
-pub static pluginAuthnServiceSuccMaxRttMsMinuteMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(pluginAuthnServiceSuccMaxRttMsMinute, "When plugin authentication is configured, returns maximum round-trip-time of successful requests in the last full minute", &[]));
-pub static pluginAuthnServiceTotalRequestsMinuteMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(pluginAuthnServiceTotalRequestsMinute, "When plugin authentication is configured, returns total requests count in the last full minute", &[]));
-pub static sinceLastSyncMillisMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(sinceLastSyncMillis, "Time (in milliseconds) since last successful IAM data sync.", &[]));
-pub static syncFailuresMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(syncFailures, "Number of failed IAM data syncs since server start.", &[]));
-pub static syncSuccessesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(syncSuccesses, "Number of successful IAM data syncs since server start.", &[]));
-pub static revocationRecordsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(revocationRecords, "Retained IAM deletion records and revocation boundaries in this node's index.", &[]));
-pub static revocationHealFailuresMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(revocationHealFailures, "Failed IAM revocation convergence passes since server start.", &[]));
-pub static revocationHealDurationMillisMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(revocationHealDurationMillis, "Duration of the last IAM revocation convergence pass in milliseconds.", &[]));
-pub static revocationHealLastSuccessMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(revocationHealLastSuccess, "Unix timestamp of the last successful IAM revocation convergence pass.", &[]));
+pub(crate) static lastSyncDurationMillisMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(lastSyncDurationMillis, "Last successful IAM data sync duration in milliseconds", &[]));
+pub(crate) static pluginAuthnServiceFailedRequestsMinuteMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(pluginAuthnServiceFailedRequestsMinute, "When plugin authentication is configured, returns failed requests count in the last full minute", &[]));
+pub(crate) static pluginAuthnServiceLastFailSecondsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(pluginAuthnServiceLastFailSeconds, "When plugin authentication is configured, returns time (in seconds) since the last failed request to the service", &[]));
+pub(crate) static pluginAuthnServiceLastSuccSecondsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(pluginAuthnServiceLastSuccSeconds, "When plugin authentication is configured, returns time (in seconds) since the last successful request to the service", &[]));
+pub(crate) static pluginAuthnServiceSuccAvgRttMsMinuteMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(pluginAuthnServiceSuccAvgRttMsMinute, "When plugin authentication is configured, returns average round-trip-time of successful requests in the last full minute", &[]));
+pub(crate) static pluginAuthnServiceSuccMaxRttMsMinuteMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(pluginAuthnServiceSuccMaxRttMsMinute, "When plugin authentication is configured, returns maximum round-trip-time of successful requests in the last full minute", &[]));
+pub(crate) static pluginAuthnServiceTotalRequestsMinuteMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(pluginAuthnServiceTotalRequestsMinute, "When plugin authentication is configured, returns total requests count in the last full minute", &[]));
+pub(crate) static sinceLastSyncMillisMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(sinceLastSyncMillis, "Time (in milliseconds) since last successful IAM data sync.", &[]));
+pub(crate) static syncFailuresMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(syncFailures, "Number of failed IAM data syncs since server start.", &[]));
+pub(crate) static syncSuccessesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(syncSuccesses, "Number of successful IAM data syncs since server start.", &[]));
+pub(crate) static revocationRecordsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(revocationRecords, "Retained IAM deletion records and revocation boundaries in this node's index.", &[]));
+pub(crate) static revocationHealFailuresMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(revocationHealFailures, "Failed IAM revocation convergence passes since server start.", &[]));
+pub(crate) static revocationHealDurationMillisMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(revocationHealDurationMillis, "Duration of the last IAM revocation convergence pass in milliseconds.", &[]));
+pub(crate) static revocationHealLastSuccessMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(revocationHealLastSuccess, "Unix timestamp of the last successful IAM revocation convergence pass.", &[]));
 
 /// loadClusterIAMMetrics - `MetricsLoaderFn` for cluster IAM metrics.
-pub fn loadClusterIAMMetrics(app: &AppState, _: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub(crate) fn loadClusterIAMMetrics(app: &AppState, _: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     if app.iam.iam_sys.Initialized() {
         let store = app.iam.iam_sys.store.read().clone();
         if let Some(store) = store {

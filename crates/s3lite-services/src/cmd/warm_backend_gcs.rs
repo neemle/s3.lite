@@ -12,11 +12,6 @@ pub struct warmBackendGCS {
     pub tier: CloudTier,
 }
 
-impl warmBackendGCS {
-    pub fn getDest(&self, object: &str) -> String {
-        self.tier.getDest(object)
-    }
-}
 
 #[async_trait]
 impl WarmBackend for warmBackendGCS {
@@ -44,7 +39,7 @@ impl WarmBackend for warmBackendGCS {
     }
 }
 
-pub async fn newWarmBackendGCS(conf: admin_types::TierGCS, tier: &str) -> Result<warmBackendGCS> {
+pub(crate) async fn newWarmBackendGCS(conf: admin_types::TierGCS, tier: &str) -> Result<warmBackendGCS> {
     // Validation code
     if conf.Creds.is_empty() {
         return Err(anyhow::anyhow!("empty credentials unsupported"));

@@ -14,7 +14,7 @@ use super::*;
 impl BatchJobReplicateV1 {
 
     // StartFromSource starts the batch replication job from remote source, resumes if there was a pending job via "job.ID"
-    pub async fn StartFromSource(&self, ctx: &Ctx, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest, app: &'static AppState) -> Result<()> {
+    pub(crate) async fn StartFromSource(&self, ctx: &Ctx, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest, app: &'static AppState) -> Result<()> {
         let api: &dyn ObjectLayer = &*apiArc;
         let r = Arc::new(self.clone());
         let mut riBox = Box::new(batchJobInfo {

@@ -207,7 +207,7 @@ pub fn toAdminAPIErr(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErro
 
 // toAdminAPIErrCode - converts ErasureError::WriteQuorum error to admin API
 // specific error.
-pub fn toAdminAPIErrCode(ctx: &Ctx, err: &Error) -> APIErrorCode {
+pub(crate) fn toAdminAPIErrCode(ctx: &Ctx, err: &Error) -> APIErrorCode {
     if s3lite_errkit::has(err, &ErasureError::WriteQuorum) {
         return ErrAdminConfigNoQuorum;
     }

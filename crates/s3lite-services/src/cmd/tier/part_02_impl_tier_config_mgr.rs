@@ -20,7 +20,7 @@ impl TierConfigMgr {
 
     // IsTierValid returns true if there exists a remote tier by name tierName,
     // otherwise returns false.
-    pub fn IsTierValid(&self, tierName: &str) -> bool {
+    pub(crate) fn IsTierValid(&self, tierName: &str) -> bool {
         let _g = self.RWMutex.read();
         let (_, valid) = self.isTierNameInUse(tierName);
         valid
@@ -30,7 +30,7 @@ impl TierConfigMgr {
     // name tierName, otherwise returns admin_types.Unsupported and false. N B this
     // function is meant for internal use, where the caller is expected to take
     // appropriate locks.
-    pub fn isTierNameInUse(&self, tierName: &str) -> (admin_types::TierType, bool) {
+    pub(crate) fn isTierNameInUse(&self, tierName: &str) -> (admin_types::TierType, bool) {
         if let Some(t) = self.Tiers.read().get(tierName) {
             return (t.Type, true);
         }
@@ -212,7 +212,7 @@ impl TierConfigMgr {
     }
 
     // getDriver returns a warmBackend interface object initialized with remote tier config matching tierName
-    pub async fn getDriver(&self, _ctx: &Ctx, tierName: &str) -> Result<Arc<dyn WarmBackend>> {
+    pub(crate) async fn getDriver(&self, _ctx: &Ctx, tierName: &str) -> Result<Arc<dyn WarmBackend>> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // Lookup in-memory drivercache
@@ -312,7 +312,7 @@ impl TierConfigMgr {
         Ok(())
     }
 
-    pub async fn refreshTierConfig(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer) {
+    pub(crate) async fn refreshTierConfig(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer) {
         const tierCfgRefresh: Duration = Duration::from_secs(15 * 60);
         let randInterval = || -> Duration {
             Duration::from_secs_f64(rand::random::<f64>() * 5.0)

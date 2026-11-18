@@ -12,7 +12,7 @@ use super::*;
 
 // marshalServiceAccountPolicy validates a supplied policy and normalizes its
 // version without changing the caller's policy. An empty policy means inheritance.
-pub fn marshalServiceAccountPolicy(sp: Option<&policy::Policy>) -> Result<Option<Vec<u8>>> {
+pub(crate) fn marshalServiceAccountPolicy(sp: Option<&policy::Policy>) -> Result<Option<Vec<u8>>> {
     let Some(sp) = sp else { return Ok(None) };
     let mut p = sp.clone();
     if p.Version.is_empty() {
@@ -188,22 +188,6 @@ impl IAMSys {
         }
     }
 
-    // ListTempAccounts - lists all temporary service accounts associated to a specific user
-    pub async fn ListTempAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<UserIdentity>> {
-        if !self.Initialized() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-
-        tokio::select! {
-            _ = self.configLoaded.cancelled() => {
-                self.store().ListTempAccounts(ctx, accessKey).await
-            }
-            _ = ctx.cancelled() => {
-                Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
-            }
-        }
-    }
-
     // ListSTSAccounts - lists all STS accounts associated to a specific user
     pub async fn ListSTSAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
         if !self.Initialized() {
@@ -245,7 +229,7 @@ impl IAMSys {
         Ok((sa.Credentials, embeddedPolicy))
     }
 
-    pub async fn getServiceAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
+    pub(crate) async fn getServiceAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
         let (sa, jwtClaims) = match self.getAccountWithClaims(ctx, accessKey).await {
             Ok(v) => v,
             Err(err) => {
@@ -266,7 +250,7 @@ impl IAMSys {
 
 // embeddedServiceAccountPolicy returns the policy embedded in the token of a
 // service account, or nil when the account has the policies of its parent.
-pub fn embeddedServiceAccountPolicy(jwtClaims: &jwt::MapClaims) -> Result<Option<policy::Policy>> {
+pub(crate) fn embeddedServiceAccountPolicy(jwtClaims: &jwt::MapClaims) -> Result<Option<policy::Policy>> {
     use base64::Engine;
     let (pt, ptok) = jwtClaims.Lookup(&iamPolicyClaimNameSA());
     let (sp, spok) = jwtClaims.Lookup(policy::SessionPolicyName);

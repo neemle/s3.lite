@@ -281,7 +281,7 @@ pub async fn enforceRetentionBypassForPut(iam: &IamState, ctx: &Ctx, r: &ReqHead
 // checkObjectLockedForOverwrite re-checks under the object write lock whether an
 // in-place write to the null version (such as a directory object) would
 // overwrite a locked version in an Object Lock bucket.
-pub async fn checkObjectLockedForOverwrite(buckets: &BucketsState, ctx: &Ctx, obj: (&SysDirs, &str, &str), getObjectInfoFn: &GetObjectInfoFn) -> Result<()> {
+pub(crate) async fn checkObjectLockedForOverwrite(buckets: &BucketsState, ctx: &Ctx, obj: (&SysDirs, &str, &str), getObjectInfoFn: &GetObjectInfoFn) -> Result<()> {
     let (sys, bucket, object) = obj;
     if sys.is_meta_bucket(bucket) {
         return Ok(());
@@ -327,7 +327,7 @@ pub async fn checkObjectLockedForOverwrite(buckets: &BucketsState, ctx: &Ctx, ob
 // whether a write would replace the stored version versionID (the null
 // version if empty) while Object Lock protects it. It reads the version's own
 // metadata, whatever the bucket configuration, and a failed read is an error.
-pub async fn checkVersionLockedForOverwrite(ctx: &Ctx, sys: &SysDirs, obj: (&str, &str, &str), getObjectInfoFn: &GetObjectInfoFn, transition: TransitionOptions) -> Result<()> {
+pub(crate) async fn checkVersionLockedForOverwrite(ctx: &Ctx, sys: &SysDirs, obj: (&str, &str, &str), getObjectInfoFn: &GetObjectInfoFn, transition: TransitionOptions) -> Result<()> {
     let (bucket, object, versionID) = obj;
     let mut versionID = versionID.to_string();
     if sys.is_meta_bucket(bucket) {
@@ -362,7 +362,7 @@ pub async fn checkVersionLockedForOverwrite(ctx: &Ctx, sys: &SysDirs, obj: (&str
 // the stored version it names while Object Lock protects it. goi and gerr are
 // that version as read under the write lock. A new marker, or one replacing a
 // marker, is allowed.
-pub fn refuseLockedMarkerOverwrite(ctx: &Ctx, bucket: &str, object: &str, versionID: &str, goi: &ObjectInfo, gerr: Option<&s3lite_errkit::Shared>) -> Result<()> {
+pub(crate) fn refuseLockedMarkerOverwrite(ctx: &Ctx, bucket: &str, object: &str, versionID: &str, goi: &ObjectInfo, gerr: Option<&s3lite_errkit::Shared>) -> Result<()> {
     if let Some(gerr) = gerr {
         if isErrObjectNotFound(gerr) || isErrVersionNotFound(gerr) || s3lite_errkit::find::<_, MethodNotAllowed>(&**gerr).is_some() {
             return Ok(());

@@ -123,7 +123,7 @@ impl erasureServerPools {
     // restoreRunning reports, without the object lock and within the takeover
     // wait, whether the drives show a restore of the version ongoing in a pool.
     // An error means that this cannot be told.
-    pub async fn restoreRunning(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> Result<bool> {
+    pub(crate) async fn restoreRunning(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> Result<bool> {
         let z = self;
         let ctx = ctx.with_timeout(restoreTakeoverWait);
         let res: Result<bool> = async {
@@ -161,7 +161,7 @@ impl erasureServerPools {
 
     // restorePoolIdx returns the pool whose copy the restore rehydrates: the one
     // POST marked for its attempt, or for a direct caller the existing version.
-    pub async fn restorePoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> (i64, Option<Error>) {
+    pub(crate) async fn restorePoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> (i64, Option<Error>) {
         let z = self;
         let a = opts.Transition.attempt.clone();
         let Some(a) = a else {
@@ -227,7 +227,7 @@ impl erasureServerPools {
     }
 
     // resetRestoreStatus is one try of recoverRestoreStatus.
-    pub async fn resetRestoreStatus(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
+    pub(crate) async fn resetRestoreStatus(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
         let z = self;
         let ctx = GlobalContext.with_timeout(restoreCleanupTimeout);
         let res = z.resetRestoreStatusWithContext(&ctx, bucket, object, opts).await;
@@ -235,7 +235,7 @@ impl erasureServerPools {
         res
     }
 
-    pub async fn resetRestoreStatusWithContext(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
+    pub(crate) async fn resetRestoreStatusWithContext(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
         let z = self;
         let lk = z.restoreLock(bucket, object);
         let lkctx = lk.GetLock(ctx, &self.deps.operation_timeout).await?;

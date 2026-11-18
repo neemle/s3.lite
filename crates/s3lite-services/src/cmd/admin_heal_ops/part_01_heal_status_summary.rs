@@ -9,32 +9,32 @@ use parking_lot::RwLock as RWMutex;
 use super::*;
 
 // healStatusSummary - overall short summary of a healing sequence
-pub type healStatusSummary = String;
+pub(crate) type healStatusSummary = String;
 
 // healStatusSummary constants
-pub const healNotStartedStatus: &str = "not started";
-pub const healRunningStatus: &str = "running";
-pub const healStoppedStatus: &str = "stopped";
-pub const healFinishedStatus: &str = "finished";
+pub(crate) const healNotStartedStatus: &str = "not started";
+pub(crate) const healRunningStatus: &str = "running";
+pub(crate) const healStoppedStatus: &str = "stopped";
+pub(crate) const healFinishedStatus: &str = "finished";
 
 // a heal sequence with this many un-consumed heal result
 // items blocks until heal-status consumption resumes or is
 // aborted due to timeout.
-pub const maxUnconsumedHealResultItems: usize = 1000;
+pub(crate) const maxUnconsumedHealResultItems: usize = 1000;
 
 // if no heal-results are consumed (via the heal-status API)
 // for this timeout duration, the heal sequence is aborted.
-pub const healUnconsumedTimeout: Duration = Duration::from_secs(24 * 60 * 60);
+pub(crate) const healUnconsumedTimeout: Duration = Duration::from_secs(24 * 60 * 60);
 
 // time-duration to keep heal sequence state after it
 // completes.
-pub const keepHealSeqStateDuration: Duration = Duration::from_secs(60 * 10);
+pub(crate) const keepHealSeqStateDuration: Duration = Duration::from_secs(60 * 10);
 
 // nopHeal is a no operating healing action to
 // wait for the current healing operation to finish
-pub const nopHeal: &str = "";
+pub(crate) const nopHeal: &str = "";
 
-pub fn errFnHealFromAPIErr(ctx: &Ctx, err: Error) -> Error {
+pub(crate) fn errFnHealFromAPIErr(ctx: &Ctx, err: Error) -> Error {
     let apiErr = toAdminAPIErr(ctx, err);
     anyhow!("Heal internal error: {}: {}", apiErr.Code, apiErr.Description)
 }
@@ -67,11 +67,11 @@ pub struct healSequenceStatus {
 // structure to hold state of all heal sequences in server memory
 pub struct allHealState {
     // Go embeds a sync.RWMutex next to the fields; the guarded fields are folded into the lock here.
-    pub RWMutex: RWMutex<allHealStateData>,
+    pub(crate) RWMutex: RWMutex<allHealStateData>,
 }
 
 // state guarded by the embedded sync.RWMutex of allHealState
-pub struct allHealStateData {
+pub(crate) struct allHealStateData {
     // map of heal path to heal sequence
     pub healSeqMap: HashMap<String, Arc<healSequence>>, // Indexed by endpoint
     // keep track of the healing status of disks in the memory
@@ -82,7 +82,7 @@ pub struct allHealStateData {
 }
 
 // newHealState - initialize global heal state management
-pub fn newHealState(ctx: Ctx, cleanup: bool) -> Arc<allHealState> {
+pub(crate) fn newHealState(ctx: Ctx, cleanup: bool) -> Arc<allHealState> {
     let hstate = Arc::new(allHealState {
         RWMutex: RWMutex::new(allHealStateData {
             healSeqMap: HashMap::new(),
@@ -101,7 +101,7 @@ pub fn newHealState(ctx: Ctx, cleanup: bool) -> Arc<allHealState> {
 }
 
 impl allHealState {
-    pub fn popHealLocalDisks(&self, healLocalDisks: &[Endpoint]) {
+    pub(crate) fn popHealLocalDisks(&self, healLocalDisks: &[Endpoint]) {
         let mut ahs = self.RWMutex.write();
 
         for ep in healLocalDisks {
@@ -120,7 +120,7 @@ impl allHealState {
     }
 
     // updateHealStatus will update the heal status.
-    pub fn updateHealStatus(&self, tracker: &healingTracker) {
+    pub(crate) fn updateHealStatus(&self, tracker: &healingTracker) {
         let mut ahs = self.RWMutex.write();
 
         let _rg = tracker.mu.read();
@@ -132,7 +132,7 @@ impl allHealState {
 }
 
 // Sort by zone, set and disk index
-pub fn sortDisks(disks: &mut Vec<admin_types::Disk>) {
+pub(crate) fn sortDisks(disks: &mut Vec<admin_types::Disk>) {
     disks.sort_by(|a, b| {
         if a.PoolIndex != b.PoolIndex {
             return a.PoolIndex.cmp(&b.PoolIndex);
@@ -146,7 +146,7 @@ pub fn sortDisks(disks: &mut Vec<admin_types::Disk>) {
 
 // Heal sequence failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum HealOpsError {
+pub(crate) enum HealOpsError {
     #[error("healing results were not consumed for too long")]
     HealIdleTimeout,
     #[error("heal stop signaled")]

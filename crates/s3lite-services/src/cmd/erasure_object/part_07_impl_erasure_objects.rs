@@ -6,7 +6,7 @@ use super::*;
 
 impl erasureObjects {
 
-    pub async fn deleteObjectVersion(&self, bucket: &str, object: &str, fi: &FileInfo, forceDelMarker: bool, purge: bool) -> Result<()> {
+    pub(crate) async fn deleteObjectVersion(&self, bucket: &str, object: &str, fi: &FileInfo, forceDelMarker: bool, purge: bool) -> Result<()> {
         let disks = self.getDisks();
         // Assume (N/2 + 1) quorum for Delete()
         // this is a theoretical assumption such that
@@ -260,7 +260,7 @@ impl erasureObjects {
         (dobjects, errs)
     }
 
-    pub async fn commitRenameDataDir(&self, bucket: &str, object: &str, dataDir: &str, onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>, writeQuorum: isize) -> Result<()> {
+    pub(crate) async fn commitRenameDataDir(&self, bucket: &str, object: &str, dataDir: &str, onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>, writeQuorum: isize) -> Result<()> {
         let writeQuorum = writeQuorum as i64;
         if dataDir.is_empty() {
             return Ok(());
@@ -286,7 +286,7 @@ impl erasureObjects {
         }
     }
 
-    pub async fn deletePrefix(&self, bucket: &str, prefix: &str) -> Result<()> {
+    pub(crate) async fn deletePrefix(&self, bucket: &str, prefix: &str) -> Result<()> {
         let disks = self.getDisks();
         // Assume (N/2 + 1) quorum for Delete()
         // this is a theoretical assumption such that

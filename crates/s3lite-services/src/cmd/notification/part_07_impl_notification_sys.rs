@@ -66,7 +66,7 @@ impl NotificationSys {
         consolidatedReport
     }
 
-    pub async fn collectPeerMetrics(&self, ctx: &Ctx, peerChannels: Vec<Option<mpsc::Receiver<MetricV2>>>, g: errgroup::Group) -> mpsc::Receiver<MetricV2> {
+    pub(crate) async fn collectPeerMetrics(&self, ctx: &Ctx, peerChannels: Vec<Option<mpsc::Receiver<MetricV2>>>, g: errgroup::Group) -> mpsc::Receiver<MetricV2> {
         let sys = self;
         let (ch, chRx) = mpsc::channel::<MetricV2>(1);
         let mut peerChannels = peerChannels;
@@ -113,7 +113,7 @@ impl NotificationSys {
     }
 
     // GetBucketMetrics - gets the cluster level bucket metrics from all nodes excluding self.
-    pub async fn GetBucketMetrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
+    pub(crate) async fn GetBucketMetrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
         let sys = self;
         // TODO(port): `if sys == nil { return nil }` -- &self cannot be nil
         let g = errgroup::WithNErrs(sys.peerClients.len());
@@ -134,7 +134,7 @@ impl NotificationSys {
     }
 
     // GetClusterMetrics - gets the cluster metrics from all nodes excluding self.
-    pub async fn GetClusterMetrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
+    pub(crate) async fn GetClusterMetrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
         let sys = self;
         // TODO(port): `if sys == nil { return nil }` -- &self cannot be nil
         let g = errgroup::WithNErrs(sys.peerClients.len());

@@ -7,7 +7,7 @@ use crate::pkg::sync::errgroup;
 
 impl erasureObjects {
 
-    pub async fn getObjectWithFileInfo(&self, bucket: &str, object: &str, startOffset: i64, mut length: i64, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), fi: &FileInfo, metaArr: Vec<FileInfo>, onlineDisks: Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
+    pub(crate) async fn getObjectWithFileInfo(&self, bucket: &str, object: &str, startOffset: i64, mut length: i64, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), fi: &FileInfo, metaArr: Vec<FileInfo>, onlineDisks: Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
         // Reorder online disks based on erasure distribution order.
         // Reorder parts metadata based on erasure distribution order.
         let (onlineDisks, metaArr) = shuffleDisksAndPartsMetadataByIndex(&onlineDisks, &metaArr, fi);
@@ -158,7 +158,7 @@ impl erasureObjects {
     }
 
     // GetObjectInfoFull - like Go's GetObjectInfo, returns the ObjectInfo together with the error.
-    pub async fn GetObjectInfoFull(&self, bucket: &str, object: &str, opts: ObjectOptions) -> (ObjectInfo, Option<Error>) {
+    pub(crate) async fn GetObjectInfoFull(&self, bucket: &str, object: &str, opts: ObjectOptions) -> (ObjectInfo, Option<Error>) {
         if !opts.NoAuditLog {
             auditObjectErasureSet(&GlobalContext, "GetObjectInfo", object, self);
         }
@@ -182,7 +182,7 @@ impl erasureObjects {
     }
 }
 
-pub fn auditDanglingObjectDeletion(rt: &RuntimeState, bucket: &str, object: &str, versionID: &str, tags: &HashMap<String, String>) {
+pub(crate) fn auditDanglingObjectDeletion(rt: &RuntimeState, bucket: &str, object: &str, versionID: &str, tags: &HashMap<String, String>) {
     if logger::AuditTargets().is_empty() {
         return;
     }
@@ -199,7 +199,7 @@ pub fn auditDanglingObjectDeletion(rt: &RuntimeState, bucket: &str, object: &str
     auditLogInternal(rt, &GlobalContext, opts);
 }
 
-pub fn joinErrs(errs: &Vec<Option<Error>>) -> String {
+pub(crate) fn joinErrs(errs: &Vec<Option<Error>>) -> String {
     let mut s = String::new();
     for i in 0..errs.len() {
         if !s.is_empty() {
@@ -214,7 +214,7 @@ pub fn joinErrs(errs: &Vec<Option<Error>>) -> String {
 }
 
 impl erasureObjects {
-    pub async fn deleteIfDangling(&self, bucket: &str, object: &str, metaArr: &Vec<FileInfo>, errs: &Vec<Option<Error>>, dataErrsByPart: Option<&HashMap<i32, Vec<i32>>>, opts: &ObjectOptions) -> Result<FileInfo> {
+    pub(crate) async fn deleteIfDangling(&self, bucket: &str, object: &str, metaArr: &Vec<FileInfo>, errs: &Vec<Option<Error>>, dataErrsByPart: Option<&HashMap<i32, Vec<i32>>>, opts: &ObjectOptions) -> Result<FileInfo> {
         // Restore and restored-copy cleanup must preserve the version on read
         // failure, including lookups and failure cleanup that reread metadata.
         if opts.Transition.ExpireRestored || opts.Transition.RestoreRequest.is_some() {
@@ -307,7 +307,7 @@ impl erasureObjects {
     }
 }
 
-pub fn fileInfoFromRaw(ri: &RawFileInfo, bucket: &str, object: &str, readData: bool, inclFreeVers: bool) -> Result<FileInfo> {
+pub(crate) fn fileInfoFromRaw(ri: &RawFileInfo, bucket: &str, object: &str, readData: bool, inclFreeVers: bool) -> Result<FileInfo> {
     getFileInfo(ri.Buf.as_deref().unwrap_or(&[]), bucket, object, "", fileInfoOpts {
         Data: readData,
         InclFreeVersions: inclFreeVers,
@@ -315,7 +315,7 @@ pub fn fileInfoFromRaw(ri: &RawFileInfo, bucket: &str, object: &str, readData: b
     })
 }
 
-pub async fn readAllRawFileInfo(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, object: &str, readData: bool) -> (Vec<RawFileInfo>, Vec<Option<Error>>) {
+pub(crate) async fn readAllRawFileInfo(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, object: &str, readData: bool) -> (Vec<RawFileInfo>, Vec<Option<Error>>) {
     let rawFileInfos: Arc<Mutex<Vec<RawFileInfo>>> = Arc::new(Mutex::new(vec![RawFileInfo::default(); disks.len()]));
     let g = errgroup::WithNErrs(disks.len());
     for index in 0..disks.len() {

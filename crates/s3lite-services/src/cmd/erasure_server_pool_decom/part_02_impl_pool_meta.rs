@@ -32,7 +32,7 @@ impl poolMeta {
         Ok(())
     }
 
-    pub fn IsSuspended(&self, idx: usize) -> bool {
+    pub(crate) fn IsSuspended(&self, idx: usize) -> bool {
         if idx >= self.Pools.len() {
             // We don't really know if the pool is suspended or not, since it doesn't exist.
             return false;
@@ -138,7 +138,7 @@ impl poolMeta {
         Ok(())
     }
 
-    pub fn CountItem(&mut self, idx: usize, size: i64, failed: bool) {
+    pub(crate) fn CountItem(&mut self, idx: usize, size: i64, failed: bool) {
         let pd = self.Pools[idx].Decommission.as_mut();
         if pd.is_none() {
             return;
@@ -153,7 +153,7 @@ impl poolMeta {
         }
     }
 
-    pub async fn updateAfter(&mut self, ctx: &Ctx, idx: usize, pools: &[Arc<erasureSets>], duration: Duration) -> Result<bool> {
+    pub(crate) async fn updateAfter(&mut self, ctx: &Ctx, idx: usize, pools: &[Arc<erasureSets>], duration: Duration) -> Result<bool> {
         if self.Pools[idx].Decommission.is_none() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -194,12 +194,12 @@ impl poolMeta {
     }
 }
 
-pub const poolMetaName: &str = "pool.bin";
+pub(crate) const poolMetaName: &str = "pool.bin";
 /// poolMetaCorrupt marks a pool.bin that is present but cannot be used (no data, unknown format or version, not
 /// decodable). A read failure of the drives is a different error and is not this one: Init degrades on this one
 /// only.
 #[derive(Debug)]
-pub struct poolMetaCorrupt(pub String);
+pub(crate) struct poolMetaCorrupt(pub String);
 
 impl std::fmt::Display for poolMetaCorrupt {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -210,8 +210,8 @@ impl std::fmt::Display for poolMetaCorrupt {
 impl std::error::Error for poolMetaCorrupt {}
 
 pub const poolMetaFormat: u16 = 1;
-pub const poolMetaVersionV1: i32 = 1;
-pub const poolMetaVersion: i32 = poolMetaVersionV1;
+pub(crate) const poolMetaVersionV1: i32 = 1;
+pub(crate) const poolMetaVersion: i32 = poolMetaVersionV1;
 
 impl erasureServerPools {
     // Init() initializes pools and saves additional information about them
@@ -299,7 +299,7 @@ impl erasureServerPools {
     }
 }
 
-pub fn newPoolMeta(z: &erasureServerPools, prevMeta: &poolMeta) -> poolMeta {
+pub(crate) fn newPoolMeta(z: &erasureServerPools, prevMeta: &poolMeta) -> poolMeta {
     let mut newMeta = poolMeta::default(); // to update write poolMeta fresh.
     // looks like new pool was added we need to update,
     // or this is a fresh installation (or an existing

@@ -32,13 +32,13 @@ use s3lite_promkit as prom;
 
 pub use s3lite_types::reloc::usage::{errTierBackendInUse, errTierBackendNotEmpty, errTierInvalidConfig, errTierMissingCredentials, errTierTypeUnsupported};
 
-pub const tierConfigFile: &str = "tier-config.bin";
-pub const tierConfigFormat: u16 = 1;
-pub const tierConfigV1: u16 = 1;
-pub const tierConfigVersion: u16 = 2;
+pub(crate) const tierConfigFile: &str = "tier-config.bin";
+pub(crate) const tierConfigFormat: u16 = 1;
+pub(crate) const tierConfigV1: u16 = 1;
+pub(crate) const tierConfigVersion: u16 = 2;
 
 // tierConfigPath refers to remote tier config object name
-pub static tierConfigPath: LazyLock<String> = LazyLock::new(|| pathJoin(&[sysConfigPrefix, tierConfigFile])); // path.Join
+pub(crate) static tierConfigPath: LazyLock<String> = LazyLock::new(|| pathJoin(&[sysConfigPrefix, tierConfigFile])); // path.Join
 
 pub const tierCfgRefreshAtHdr: &str = "X-MinIO-TierCfg-RefreshedAt";
 
@@ -56,12 +56,12 @@ pub struct TierConfigMgr {
 
 // struct { success, failure int64 }
 #[derive(Debug, Clone, Copy, Default)]
-pub struct tierRequestsStat {
+pub(crate) struct tierRequestsStat {
     pub success: i64,
     pub failure: i64,
 }
 
-pub struct tierMetrics {
+pub(crate) struct tierMetrics {
     pub RWMutex: PLRwLock<()>, // protects requestsCount only
     pub requestsCount: PLRwLock<HashMap<String, tierRequestsStat>>,
     pub histogram: prom::HistogramVec,
@@ -69,7 +69,7 @@ pub struct tierMetrics {
 
 
 impl tierMetrics {
-    pub fn Observe(&self, tier: &str, dur: Duration) {
+    pub(crate) fn Observe(&self, tier: &str, dur: Duration) {
         self.histogram
             .with_label_values(&[tier])
             .observe(dur.as_secs_f64());
@@ -84,7 +84,7 @@ impl tierMetrics {
         rc.insert(tier.to_string(), stat);
     }
 
-    pub fn logFailure(&self, tier: &str) {
+    pub(crate) fn logFailure(&self, tier: &str) {
         let _g = self.RWMutex.write();
 
         let mut rc = self.requestsCount.write();
@@ -95,7 +95,7 @@ impl tierMetrics {
 }
 
 // {srv_node}_{tier}_{ttlb_seconds_distribution}
-pub static tierTTLBMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
+pub(crate) static tierTTLBMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
     Namespace: nodeMetricNamespace,
     Subsystem: tierSubsystem,
     Name: ttlbDistribution,
@@ -104,7 +104,7 @@ pub static tierTTLBMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDesc
 });
 
 // {srv_node}_{tier}_{requests_success}
-pub static tierRequestsSuccessMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
+pub(crate) static tierRequestsSuccessMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
     Namespace: nodeMetricNamespace,
     Subsystem: tierSubsystem,
     Name: tierRequestsSuccess,
@@ -112,7 +112,7 @@ pub static tierRequestsSuccessMD: LazyLock<MetricDescription> = LazyLock::new(||
     Type: counterMetric,
 });
 // {srv_node}_{tier}_{requests_failure}
-pub static tierRequestsFailureMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
+pub(crate) static tierRequestsFailureMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
     Namespace: nodeMetricNamespace,
     Subsystem: tierSubsystem,
     Name: tierRequestsFailure,

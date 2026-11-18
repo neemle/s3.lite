@@ -13,7 +13,7 @@ use super::*;
 
 impl SiteReplicationSys {
     /// PeerBucketMakeWithVersioningHandler - creates bucket and enables versioning.
-    pub async fn PeerBucketMakeWithVersioningHandler(&self, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub(crate) async fn PeerBucketMakeWithVersioningHandler(&self, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         let Some(objAPI) = self.deps().infra.object_layer() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
 
         // A create older than the local deletion tombstone is a replay: it must not resurrect the bucket (upstream #241).
@@ -62,7 +62,7 @@ impl SiteReplicationSys {
 
     /// PeerBucketConfigureReplHandler - configures replication remote and
     /// replication rules to all other peers for the local bucket.
-    pub async fn PeerBucketConfigureReplHandler(&self, repl: &ReplState, bucket: &str) -> Result<()> {
+    pub(crate) async fn PeerBucketConfigureReplHandler(&self, repl: &ReplState, bucket: &str) -> Result<()> {
         let deps = self.deps();
         let state = self.cloneState();
         let creds = match state.getPeerCreds(deps.iam) {
@@ -85,7 +85,7 @@ impl SiteReplicationSys {
 
     /// PeerBucketDeleteHandler - deletes bucket on local in response to a delete
     /// bucket request from a peer.
-    pub async fn PeerBucketDeleteHandler(&self, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    pub(crate) async fn PeerBucketDeleteHandler(&self, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
         if !self.isEnabled() {
             return Err(errSRNotEnabled.clone().into());
         }
@@ -188,7 +188,7 @@ impl SiteReplicationSys {
 
     /// PeerAddPolicyHandler - copies IAM policy to local. A nil policy argument,
     /// causes the named policy to be deleted.
-    pub async fn PeerAddPolicyHandler(&self, policyName: &str, p: Option<policy::Policy>, updatedAt: Timestamp) -> Result<()> {
+    pub(crate) async fn PeerAddPolicyHandler(&self, policyName: &str, p: Option<policy::Policy>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         // skip overwrite of local update if peer sent stale info
         if !timeIsZero(&updatedAt)

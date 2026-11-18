@@ -5,9 +5,9 @@ use crate::prelude::*;
 use crate::admin_types;
 use super::*;
 
-pub const defaultHealthCheckDuration: Duration = Duration::from_secs(5);
+pub(crate) const defaultHealthCheckDuration: Duration = Duration::from_secs(5);
 // default interval for reload of all remote target endpoints
-pub const defaultHealthCheckReloadDuration: Duration = Duration::from_secs(30 * 60);
+pub(crate) const defaultHealthCheckReloadDuration: Duration = Duration::from_secs(30 * 60);
 
 // helper: Go's url.URL.Host (host[:port])
 pub(super) fn urlHost(u: &url::Url) -> String {
@@ -19,7 +19,7 @@ pub(super) fn urlHost(u: &url::Url) -> String {
 }
 
 #[derive(Clone, Default)]
-pub struct arnTarget {
+pub(crate) struct arnTarget {
     pub Client: Option<Arc<TargetClient>>,
     pub lastRefresh: Timestamp,
 }
@@ -27,10 +27,9 @@ pub struct arnTarget {
 /// arnErrs represents number of errors seen for a ARN and if update is in progress
 /// to refresh remote targets from bucket metadata.
 #[derive(Clone, Default)]
-pub struct arnErrs {
+pub(crate) struct arnErrs {
     pub count: i64,
     pub updateInProgress: bool,
-    pub bucket: String,
 }
 
 /// BucketTargetSys represents bucket targets subsystem
@@ -38,13 +37,13 @@ pub struct arnErrs {
 // separate marker (RLock()/Lock() helpers) and each map has its own inner Mutex.
 pub struct BucketTargetSys {
     pub RWMutex: parking_lot::RwLock<()>,
-    pub arnRemotesMap: parking_lot::Mutex<HashMap<String, arnTarget>>,
+    pub(crate) arnRemotesMap: parking_lot::Mutex<HashMap<String, arnTarget>>,
     pub targetsMap: parking_lot::Mutex<HashMap<String, Vec<admin_types::BucketTarget>>>,
     pub hMutex: parking_lot::RwLock<()>,
-    pub hc: parking_lot::Mutex<HashMap<String, epHealth>>,
-    pub hcClient: Option<HealthClient>,
+    pub(crate) hc: parking_lot::Mutex<HashMap<String, epHealth>>,
+    pub(crate) hcClient: Option<HealthClient>,
     pub aMutex: parking_lot::RwLock<()>,
-    pub arnErrsMap: parking_lot::Mutex<HashMap<String, arnErrs>>, // map of ARN to error count of failures to get target
+    pub(crate) arnErrsMap: parking_lot::Mutex<HashMap<String, arnErrs>>, // map of ARN to error count of failures to get target
     // The replication state (bandwidth monitor, remote-target transport) and the bucket systems the targets are checked against.
     pub repl: &'static ReplState,
     pub buckets: &'static BucketsState,
@@ -60,7 +59,7 @@ impl BucketTargetSys {
 }
 
 #[derive(Clone, Default)]
-pub struct latencyStat {
+pub(crate) struct latencyStat {
     pub lastmin: lastMinuteLatency,
     pub curr: Duration,
     pub avg: Duration,
@@ -85,7 +84,7 @@ impl latencyStat {
 
 /// epHealth struct represents health of a replication target endpoint.
 #[derive(Clone, Default)]
-pub struct epHealth {
+pub(crate) struct epHealth {
     pub Endpoint: String,
     pub Scheme: String,
     pub Online: bool,
@@ -125,7 +124,7 @@ impl BucketTargetSys {
         }
     }
 
-    pub fn initHC(&self, ep: &url::Url) {
+    pub(crate) fn initHC(&self, ep: &url::Url) {
         let sys = self;
         {
             let _g = sys.hMutex.write();
@@ -143,7 +142,7 @@ impl BucketTargetSys {
 }
 
 /// newHCClient initializes an anonymous client for performing health check on the remote endpoints
-pub fn newHCClient() -> Option<HealthClient> {
+pub(crate) fn newHCClient() -> Option<HealthClient> {
     match HealthClient::new() {
         Ok(client) => Some(client),
         Err(_e) => {

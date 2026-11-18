@@ -71,16 +71,16 @@ pub fn getSTSConditionValues(form: &url::Values, _lc: &str, _cred: &auth::Creden
     m
 }
 
-pub type conditionValueSource = u8;
+pub(crate) type conditionValueSource = u8;
 
-pub const conditionValueFromHeader: conditionValueSource = 1 << 0;
-pub const conditionValueFromQuery: conditionValueSource = 1 << 1;
+pub(crate) const conditionValueFromHeader: conditionValueSource = 1 << 0;
+pub(crate) const conditionValueFromQuery: conditionValueSource = 1 << 1;
 
 // clientSuppliedConditionKeys records where each request-derived condition
 // value actually comes from. Most x-amz-* values are headers, list parameters
 // are query-only, and storage class retains the compatible query form consumed
 // by object operations.
-pub static clientSuppliedConditionKeys: LazyLock<HashMap<&'static str, conditionValueSource>> = LazyLock::new(|| {
+pub(crate) static clientSuppliedConditionKeys: LazyLock<HashMap<&'static str, conditionValueSource>> = LazyLock::new(|| {
     let mut m: HashMap<&'static str, conditionValueSource> = HashMap::new();
     m.insert("prefix", conditionValueFromQuery);
     m.insert("delimiter", conditionValueFromQuery);
@@ -97,7 +97,7 @@ pub static clientSuppliedConditionKeys: LazyLock<HashMap<&'static str, condition
     m
 });
 
-pub fn acceptsConditionValueSource(key: &str, source: conditionValueSource) -> bool {
+pub(crate) fn acceptsConditionValueSource(key: &str, source: conditionValueSource) -> bool {
     let name = key.to_lowercase();
     let allowed = match clientSuppliedConditionKeys.get(name.as_str()) {
         Some(a) => *a,
@@ -127,7 +127,7 @@ pub fn acceptsConditionValueSource(key: &str, source: conditionValueSource) -> b
 //
 // aws:SourceIp is still only as trustworthy as the forwarding headers it is
 // computed from, see the note on GetSourceIPFromHeaders.
-pub static internalConditionKeys: LazyLock<HashSet<String>> = LazyLock::new(|| {
+pub(crate) static internalConditionKeys: LazyLock<HashSet<String>> = LazyLock::new(|| {
     let mut keys: HashSet<String> = HashSet::with_capacity(2 * condition::AllSupportedKeys.len());
     for keyName in condition::AllSupportedKeys.iter() {
         let name = keyName.ToKey().Name();
@@ -146,9 +146,9 @@ pub static internalConditionKeys: LazyLock<HashSet<String>> = LazyLock::new(|| {
 
 // Tag conditions name one tag key each, so the variable forms are reserved by
 // prefix; the bare names come from the loop above.
-pub const internalConditionKeyPrefixes: [&str; 2] = ["ExistingObjectTag/", "RequestObjectTag/"];
+pub(crate) const internalConditionKeyPrefixes: [&str; 2] = ["ExistingObjectTag/", "RequestObjectTag/"];
 
-pub fn isInternalConditionKey(key: &str) -> bool {
+pub(crate) fn isInternalConditionKey(key: &str) -> bool {
     if internalConditionKeys.contains(key) {
         return true;
     }

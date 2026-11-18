@@ -8,9 +8,9 @@ use super::*;
 // Re-run the stringer command to generate them again.
 // (Go: var x [1]struct{}; _ = x[<const>-<n>] checks are compile-time only.)
 
-pub const _rebalanceMetric_name: &str = "RebalanceBucketsRebalanceBucketRebalanceObjectRebalanceRemoveObjectSaveMetadata";
+pub(crate) const _rebalanceMetric_name: &str = "RebalanceBucketsRebalanceBucketRebalanceObjectRebalanceRemoveObjectSaveMetadata";
 
-pub const _rebalanceMetric_index: [u8; 6] = [0, 16, 31, 46, 67, 79];
+pub(crate) const _rebalanceMetric_index: [u8; 6] = [0, 16, 31, 46, 67, 79];
 
 impl rebalanceMetric {
     pub fn String(&self) -> String {

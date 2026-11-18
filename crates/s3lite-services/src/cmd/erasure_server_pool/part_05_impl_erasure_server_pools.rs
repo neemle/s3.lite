@@ -11,7 +11,7 @@ impl erasureServerPools {
     // is present in-case there were duplicate writes to both pools, this function also returns the
     // additional index where the latest object exists, that is used to start the GetObject stream.
     // NOTE: returns (ObjectInfo, int, error) like Go; the error is Option because the other values are used on error.
-    pub async fn getLatestObjectInfoWithIdx(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (ObjectInfo, i32, Option<Error>) {
+    pub(crate) async fn getLatestObjectInfoWithIdx(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (ObjectInfo, i32, Option<Error>) {
         let object = encodeDirObject(object);
         struct result {
             zIdx: i32,
@@ -195,7 +195,7 @@ impl erasureServerPools {
         }
     }
 
-    pub async fn deletePrefix(&self, ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
+    pub(crate) async fn deletePrefix(&self, ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
         for pool in self.serverPools.iter() {
             pool.DeleteObject(ctx, bucket, prefix, ObjectOptions { DeletePrefix: true, ..Default::default() }).await?;
         }

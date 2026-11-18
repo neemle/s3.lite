@@ -29,7 +29,7 @@ pub enum KeyState {
 
 /// ReportItem is one line of what the bootstrap did (or found). It never carries a secret.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReportItem {
+pub(crate) enum ReportItem {
     BucketCreated(String),
     BucketExists(String),
     KeyCreated(String),
@@ -51,7 +51,7 @@ pub trait BootstrapPorts: Send + Sync {
 
 /// apply creates what `spec` describes under the cluster lock. `root` is the root access key (the owner
 /// of the extra key). The lock is released on every path.
-pub async fn apply(spec: &BootstrapSpec, root: &str, ports: &dyn BootstrapPorts) -> Result<Vec<ReportItem>> {
+pub(crate) async fn apply(spec: &BootstrapSpec, root: &str, ports: &dyn BootstrapPorts) -> Result<Vec<ReportItem>> {
     if spec.is_empty() {
         return Ok(Vec::new());
     }

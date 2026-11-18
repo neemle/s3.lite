@@ -15,7 +15,7 @@ pub struct SiteClient {
 }
 
 /// The error of a failed call: the message of the status and the transport errors behind it.
-pub fn rpc_err(status: tonic::Status) -> anyhow::Error {
+pub(crate) fn rpc_err(status: tonic::Status) -> anyhow::Error {
     let mut msg = status.message().to_string();
     let mut source = std::error::Error::source(&status);
     while let Some(err) = source {
@@ -59,7 +59,7 @@ impl SiteClient {
 
     /// Bucket operations; for make-with-versioning the bucket options (`lockEnabled`, `versioningEnabled`, `forceCreate`,
     /// `createdAt`) are in `opts`.
-    pub async fn bucket_ops(&self, bucket: &str, op: admin_types::BktOp, opts: Option<&HashMap<String, String>>) -> Result<()> {
+    pub(crate) async fn bucket_ops(&self, bucket: &str, op: admin_types::BktOp, opts: Option<&HashMap<String, String>>) -> Result<()> {
         done(self.rpc.clone().bucket_op(bucketOpToPb(bucket, &op, opts)).await).map(drop)
     }
 
@@ -98,7 +98,7 @@ impl SiteClient {
 
     /// The IAM revision protocol: the status of the peer and, with a batch, the application of its items. The reply carries
     /// the status and the errors of the items.
-    pub async fn iam_revisions(&self, batch: Option<&iamRevisionBatch>) -> Result<pb::IamRevisionsReply> {
+    pub(crate) async fn iam_revisions(&self, batch: Option<&iamRevisionBatch>) -> Result<pb::IamRevisionsReply> {
         let batch_json = batch.map(serde_json::to_vec).transpose()?.unwrap_or_default().into();
         done(self.rpc.clone().iam_revisions(pb::IamRevisionsRequest { batch_json }).await)
     }
@@ -136,7 +136,7 @@ fn siteTlsConfig(app: &AppState) -> Arc<rustls::ClientConfig> {
     Arc::new(crate::internal::http::RootsClientConfig(roots))
 }
 
-pub fn timeToPb(t: &Timestamp) -> pb::Time {
+pub(crate) fn timeToPb(t: &Timestamp) -> pb::Time {
     pb::Time { seconds: t.unix(), nanos: t.timestamp_subsec_nanos() }
 }
 
@@ -144,7 +144,7 @@ pub fn timeFromPb(t: Option<pb::Time>) -> Timestamp {
     t.map_or_else(Timestamp::default, |t| Timestamp::from_secs_nanos(t.seconds, i64::from(t.nanos)))
 }
 
-pub fn peerInfoToPb(p: &admin_types::PeerInfo) -> pb::PeerInfo {
+pub(crate) fn peerInfoToPb(p: &admin_types::PeerInfo) -> pb::PeerInfo {
     pb::PeerInfo {
         endpoint: p.Endpoint.clone(),
         name: p.Name.clone(),
@@ -167,7 +167,7 @@ pub fn peerInfoFromPb(p: pb::PeerInfo) -> admin_types::PeerInfo {
     }
 }
 
-pub fn peersToPb(peers: &HashMap<String, admin_types::PeerInfo>) -> HashMap<String, pb::PeerInfo> {
+pub(crate) fn peersToPb(peers: &HashMap<String, admin_types::PeerInfo>) -> HashMap<String, pb::PeerInfo> {
     peers.iter().map(|(id, p)| (id.clone(), peerInfoToPb(p))).collect()
 }
 
@@ -175,7 +175,7 @@ pub fn peersFromPb(peers: HashMap<String, pb::PeerInfo>) -> HashMap<String, admi
     peers.into_iter().map(|(id, p)| (id, peerInfoFromPb(p))).collect()
 }
 
-pub fn joinToPb(r: &admin_types::SRPeerJoinReq) -> pb::JoinRequest {
+pub(crate) fn joinToPb(r: &admin_types::SRPeerJoinReq) -> pb::JoinRequest {
     pb::JoinRequest {
         svc_acct_access_key: r.SvcAcctAccessKey.clone(),
         svc_acct_secret_key: r.SvcAcctSecretKey.clone(),
@@ -195,7 +195,7 @@ pub fn joinFromPb(r: pb::JoinRequest) -> admin_types::SRPeerJoinReq {
     }
 }
 
-pub fn statusOptsToPb(o: &admin_types::SRStatusOptions) -> pb::MetaInfoRequest {
+pub(crate) fn statusOptsToPb(o: &admin_types::SRStatusOptions) -> pb::MetaInfoRequest {
     pb::MetaInfoRequest {
         buckets: o.Buckets,
         policies: o.Policies,

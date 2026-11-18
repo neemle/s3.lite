@@ -7,7 +7,7 @@ use s3lite_promkit as prom;
 use crate::cmd::proc_self;
 use super::*;
 
-pub fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
@@ -150,7 +150,7 @@ pub fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getGoMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn getGoMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
@@ -172,7 +172,7 @@ pub fn getGoMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
 //
 // The toLowerAPILabels parameter is added for compatibility,
 // if set, it lowercases the `api` label values.
-pub fn getHistogramMetrics(hist: &prom::HistogramVec, desc: MetricDescription, toLowerAPILabels: bool, limitBuckets: bool) -> Vec<MetricV2> {
+pub(crate) fn getHistogramMetrics(hist: &prom::HistogramVec, desc: MetricDescription, toLowerAPILabels: bool, limitBuckets: bool) -> Vec<MetricV2> {
     // Converts the collected metrics into the internal []Metric type
     let mut metrics: Vec<MetricV2> = Vec::new();
     let mut buckets: HashMap<String, Vec<MetricV2>> = HashMap::with_capacity(v2MetricsMaxBuckets);
@@ -211,7 +211,7 @@ pub fn getHistogramMetrics(hist: &prom::HistogramVec, desc: MetricDescription, t
     metrics
 }
 
-pub fn getBucketTTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn getBucketTTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
@@ -223,7 +223,7 @@ pub fn getBucketTTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getS3TTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn getS3TTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
@@ -235,7 +235,7 @@ pub fn getS3TTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getTierMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn getTierMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
@@ -247,7 +247,7 @@ pub fn getTierMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
 }
 
 
-pub fn getTransitionPendingTasksMD() -> MetricDescription {
+pub(crate) fn getTransitionPendingTasksMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: ilmSubsystem,
@@ -257,7 +257,7 @@ pub fn getTransitionPendingTasksMD() -> MetricDescription {
     }
 }
 
-pub fn getTransitionActiveTasksMD() -> MetricDescription {
+pub(crate) fn getTransitionActiveTasksMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: ilmSubsystem,
@@ -267,7 +267,7 @@ pub fn getTransitionActiveTasksMD() -> MetricDescription {
     }
 }
 
-pub fn getTransitionMissedTasksMD() -> MetricDescription {
+pub(crate) fn getTransitionMissedTasksMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: ilmSubsystem,
@@ -277,7 +277,7 @@ pub fn getTransitionMissedTasksMD() -> MetricDescription {
     }
 }
 
-pub fn getExpiryPendingTasksMD() -> MetricDescription {
+pub(crate) fn getExpiryPendingTasksMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: ilmSubsystem,
@@ -287,7 +287,7 @@ pub fn getExpiryPendingTasksMD() -> MetricDescription {
     }
 }
 
-pub fn getBucketS3RequestsInFlightMD() -> MetricDescription {
+pub(crate) fn getBucketS3RequestsInFlightMD() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: requestsSubsystem,
@@ -297,7 +297,7 @@ pub fn getBucketS3RequestsInFlightMD() -> MetricDescription {
     }
 }
 
-pub fn getBucketS3RequestsTotalMD() -> MetricDescription {
+pub(crate) fn getBucketS3RequestsTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: requestsSubsystem,
@@ -307,7 +307,7 @@ pub fn getBucketS3RequestsTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getBucketS3Requests4xxErrorsMD() -> MetricDescription {
+pub(crate) fn getBucketS3Requests4xxErrorsMD() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: requestsSubsystem,
@@ -317,7 +317,7 @@ pub fn getBucketS3Requests4xxErrorsMD() -> MetricDescription {
     }
 }
 
-pub fn getBucketS3Requests5xxErrorsMD() -> MetricDescription {
+pub(crate) fn getBucketS3Requests5xxErrorsMD() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: requestsSubsystem,

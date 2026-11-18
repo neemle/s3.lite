@@ -54,17 +54,17 @@ pub struct restoreGeneration {
     pub disks: Vec<Option<Arc<dyn StorageAPI>>>,
     pub split: bool,
     pub ongoing: HashMap<String, bool>,
-    pub revs: Vec<Option<revisionKey>>,
+    pub(crate) revs: Vec<Option<revisionKey>>,
 }
 
 // restoreFieldKeys are the metadata keys a restore status write sets.
-pub static restoreFieldKeys: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![xhttp::AmzRestore, xhttp::AmzRestoreExpiryDays, xhttp::AmzRestoreRequestDate, restoreAttemptKey]);
+pub(crate) static restoreFieldKeys: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![xhttp::AmzRestore, xhttp::AmzRestoreExpiryDays, xhttp::AmzRestoreRequestDate, restoreAttemptKey]);
 
 // restoreHealMeta returns latest, the metadata heal copies to drives that
 // lack the version, with the restore fields that at least quorum drives of
 // that version hold. When some drive holds restore fields and no set of
 // them has the quorum, healing the version waits.
-pub fn restoreHealMeta(metas: &[FileInfo], latest: FileInfo, quorum: usize) -> (FileInfo, Option<Error>) {
+pub(crate) fn restoreHealMeta(metas: &[FileInfo], latest: FileInfo, quorum: usize) -> (FileInfo, Option<Error>) {
     let mut latest = latest;
     let mut counts: HashMap<String, usize> = HashMap::new();
     let mut fields: HashMap<String, HashMap<String, String>> = HashMap::new();
@@ -108,7 +108,7 @@ pub fn restoreHealMeta(metas: &[FileInfo], latest: FileInfo, quorum: usize) -> (
 }
 
 // restoreNeutralRevision is the revision of ver without its restore fields.
-pub fn restoreNeutralRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> (revisionKey, bool) {
+pub(crate) fn restoreNeutralRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> (revisionKey, bool) {
     let mut v = xlMetaV2Version::default();
     if v.unmarshalV(metaV, &ver.meta).is_err() || v.Type != ObjectType || v.ObjectV2.is_none() {
         return (revisionKey::default(), false);

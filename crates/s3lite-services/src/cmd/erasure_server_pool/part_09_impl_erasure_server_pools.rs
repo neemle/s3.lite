@@ -7,7 +7,7 @@ use crate::internal::logger;
 use super::*;
 
 impl erasureServerPools {
-    pub async fn listObjectsGeneric(&self, ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, delimiter: &str, maxKeys: i32, v1: bool) -> Result<ListObjectsInfo> {
+    pub(crate) async fn listObjectsGeneric(&self, ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, delimiter: &str, maxKeys: i32, v1: bool) -> Result<ListObjectsInfo> {
         let mut loi = ListObjectsInfo::default();
         let mut opts = listPathOptions {
             V1: v1,

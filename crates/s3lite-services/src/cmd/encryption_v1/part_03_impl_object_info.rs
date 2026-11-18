@@ -309,7 +309,7 @@ pub async fn DecryptObjectInfo(env: (&ConfigState, &Ctx), info: &mut ObjectInfo,
 }
 
 // (async because decryptObjectMeta needs the KMS)
-pub type objectMetaDecryptFn = Arc<dyn Fn(String, Vec<u8>) -> futures::future::BoxFuture<'static, Result<Vec<u8>>> + Send + Sync>;
+pub(crate) type objectMetaDecryptFn = Arc<dyn Fn(String, Vec<u8>) -> futures::future::BoxFuture<'static, Result<Vec<u8>>> + Send + Sync>;
 
 // metadataEncrypter returns a function that will read data from input,
 // encrypt it using the provided key and return the result.

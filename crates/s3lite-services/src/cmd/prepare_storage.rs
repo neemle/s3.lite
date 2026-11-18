@@ -9,7 +9,7 @@ use crate::internal::logger;
 
 
 // var printEndpointError = func() func(Endpoint, error, bool) { ... }()
-pub fn printEndpointError(rt: &RuntimeState, endpoint: &Endpoint, err: &Error, once: bool) {
+pub(crate) fn printEndpointError(rt: &RuntimeState, endpoint: &Endpoint, err: &Error, once: bool) {
     let reqInfo = Arc::new(logger::ReqInfo::default());
     reqInfo.AppendTags("endpoint", &endpoint.String());
     let ctx = logger::SetReqInfo(&GlobalContext, reqInfo);
@@ -105,7 +105,7 @@ pub fn bgFormatErasureCleanupTmp(host: RootXlStorageHost, diskPath: &str, sys: &
 
 // isServerResolvable - checks if the endpoint is resolvable
 // by sending a naked HTTP request with liveness checks.
-pub async fn isServerResolvable(infra: &InfraState, endpoint: &Endpoint, timeout: Duration) -> Result<()> {
+pub(crate) async fn isServerResolvable(infra: &InfraState, endpoint: &Endpoint, timeout: Duration) -> Result<()> {
     let serverURL = url::URL {
         Scheme: endpoint.Scheme.clone(),
         Host: endpoint.Host.clone(),
@@ -129,7 +129,7 @@ pub async fn isServerResolvable(infra: &InfraState, endpoint: &Endpoint, timeout
 /// The pool a format run is for: its endpoints, its shape and the deployment ID it joins (a parameter bundle of
 /// `waitForFormatErasure` / `connectLoadInitFormats`).
 #[derive(Clone, Copy)]
-pub struct FormatPool<'a> {
+pub(crate) struct FormatPool<'a> {
     pub firstDisk: bool,
     pub endpoints: &'a Endpoints,
     pub poolCount: usize,
@@ -141,7 +141,7 @@ pub struct FormatPool<'a> {
 // connect to list of endpoints and load all Erasure disk formats, validate the formats are correct
 // and are in quorum, if no formats are found attempt to initialize all of them for the first
 // time. additionally make sure to close all the disks used in this attempt.
-pub async fn connectLoadInitFormats(deps: &ObjectLayerDeps, verboseLogging: bool, storageDisks: &[Option<Arc<dyn StorageAPI>>], pool: &FormatPool<'_>) -> Result<formatErasureV3> {
+pub(crate) async fn connectLoadInitFormats(deps: &ObjectLayerDeps, verboseLogging: bool, storageDisks: &[Option<Arc<dyn StorageAPI>>], pool: &FormatPool<'_>) -> Result<formatErasureV3> {
     let FormatPool { firstDisk, endpoints, poolCount, setCount, setDriveCount, deploymentID } = *pool;
     // Attempt to load all `format.json` from all disks.
     let (formatConfigs, sErrs) = loadFormatErasureAll(storageDisks, false, &deps.sys).await;
@@ -226,7 +226,7 @@ pub async fn connectLoadInitFormats(deps: &ObjectLayerDeps, verboseLogging: bool
 }
 
 // Format disks before initialization of object layer.
-pub async fn waitForFormatErasure(deps: &ObjectLayerDeps, pool: &FormatPool<'_>) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, formatErasureV3)> {
+pub(crate) async fn waitForFormatErasure(deps: &ObjectLayerDeps, pool: &FormatPool<'_>) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, formatErasureV3)> {
     let FormatPool { endpoints, setCount, setDriveCount, .. } = *pool;
     let host = deps.engine.as_ref();
     if endpoints.is_empty() || setCount == 0 || setDriveCount == 0 {
@@ -321,7 +321,7 @@ pub async fn waitForFormatErasure(deps: &ObjectLayerDeps, pool: &FormatPool<'_>)
 
 // Format initialisation failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum FormatInitError {
+pub(crate) enum FormatInitError {
     /// Following error message is added to fix a regression in release
     /// RELEASE.2018-03-16T22-52-12Z after migrating v1 to v2 to v3. This
     /// migration failed to capture '.This' field properly which indicates

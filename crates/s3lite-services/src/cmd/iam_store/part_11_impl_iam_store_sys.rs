@@ -188,7 +188,7 @@ pub fn extractJWTClaims(auth: &AuthCtx, u: &UserIdentity) -> Result<jwt::MapClai
     jwtClaims
 }
 
-pub fn validateSvcExpirationInUTC(ctx: &Ctx, expirationInUTC: Timestamp) -> Result<()> {
+pub(crate) fn validateSvcExpirationInUTC(ctx: &Ctx, expirationInUTC: Timestamp) -> Result<()> {
     let (_, replicated) = iamReplicationTime(ctx);
     if replicated {
         // Issuance limits were checked at the source. Keep its absolute
@@ -214,7 +214,7 @@ pub fn validateSvcExpirationInUTC(ctx: &Ctx, expirationInUTC: Timestamp) -> Resu
 
 // Token signing key failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum TokenKeyError {
+pub(crate) enum TokenKeyError {
     #[error("token signing key unavailable")]
     SigningKeyUnavailable,
 }

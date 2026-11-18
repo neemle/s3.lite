@@ -17,7 +17,7 @@ pub struct warmBackendS3 {
 }
 
 impl warmBackendS3 {
-    pub fn ToObjectError(&self, err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
+    pub(crate) fn ToObjectError(&self, err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
         let mut object = "";
         if !params.is_empty() {
             object = params[0];
@@ -26,7 +26,7 @@ impl warmBackendS3 {
         err.map(|e| ErrorRespToObjectError(e, &[&self.Bucket, &self.getDest(object)]))
     }
 
-    pub fn getDest(&self, object: &str) -> String {
+    pub(crate) fn getDest(&self, object: &str) -> String {
         let mut destObj = object.to_string();
         if !self.Prefix.is_empty() {
             destObj = format!("{}/{}", self.Prefix, object);
@@ -90,7 +90,7 @@ impl WarmBackend for warmBackendS3 {
     }
 }
 
-pub fn newWarmBackendS3(repl: &ReplState, conf: admin_types::TierS3, tier: &str) -> Result<warmBackendS3> {
+pub(crate) fn newWarmBackendS3(repl: &ReplState, conf: admin_types::TierS3, tier: &str) -> Result<warmBackendS3> {
     let u = url::Url::parse(&conf.Endpoint)?;
 
     // Validation code

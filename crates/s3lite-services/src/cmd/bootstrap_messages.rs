@@ -4,7 +4,7 @@ use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::pubsub;
 
-pub const bootstrapTraceLimit: usize = 4 << 10;
+pub(crate) const bootstrapTraceLimit: usize = 4 << 10;
 
 #[derive(Default)]
 pub struct bootstrapTracer {

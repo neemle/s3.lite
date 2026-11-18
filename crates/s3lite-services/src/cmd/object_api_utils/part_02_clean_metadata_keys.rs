@@ -16,7 +16,7 @@ pub fn HasPrefix(s: &str, prefix: &str) -> bool {
 }
 
 // Validates if two strings are equal.
-pub fn isStringEqual(s1: &str, s2: &str) -> bool {
+pub(crate) fn isStringEqual(s1: &str, s2: &str) -> bool {
     s1 == s2
 }
 
@@ -43,7 +43,7 @@ pub fn isSysMetaBucket(sys: &SysDirs, bucketName: &str) -> bool {
 }
 
 // Returns true if input bucket is a reserved s3.lite bucket 's3.lite'.
-pub fn isSysReservedBucket(bucketName: &str) -> bool {
+pub(crate) fn isSysReservedBucket(bucketName: &str) -> bool {
     bucketName == sysReservedBucket
 }
 
@@ -71,7 +71,7 @@ pub fn isCompressible(cfg: &ConfigState, header: &::http::HeaderMap, object: &st
 }
 
 // Eliminate the non-compressible objects.
-pub fn excludeForCompression(header: &::http::HeaderMap, object: &str, cfg: &compress::Config) -> bool {
+pub(crate) fn excludeForCompression(header: &::http::HeaderMap, object: &str, cfg: &compress::Config) -> bool {
     let objStr = object;
     let contentType = header
         .get(xhttp::ContentType)
@@ -117,7 +117,7 @@ pub fn excludeForCompression(header: &::http::HeaderMap, object: &str, cfg: &com
 // Utility which returns if a string is present in the list.
 // Comparison is case insensitive. Explicit short-circuit if
 // the list contains the wildcard "*".
-pub fn hasStringSuffixInSlice<S: AsRef<str>>(str: &str, list: &[S]) -> bool {
+pub(crate) fn hasStringSuffixInSlice<S: AsRef<str>>(str: &str, list: &[S]) -> bool {
     let str = str.to_lowercase();
     for v in list.iter() {
         let v = v.as_ref();
@@ -133,7 +133,7 @@ pub fn hasStringSuffixInSlice<S: AsRef<str>>(str: &str, list: &[S]) -> bool {
 }
 
 // Returns true if any of the given wildcard patterns match the matchStr.
-pub fn hasPattern<S: AsRef<str>>(patterns: &[S], matchStr: &str) -> bool {
+pub(crate) fn hasPattern<S: AsRef<str>>(patterns: &[S], matchStr: &str) -> bool {
     for pattern in patterns.iter() {
         let ok = wildcard::MatchSimple(pattern.as_ref(), matchStr);
         if ok {
@@ -144,7 +144,7 @@ pub fn hasPattern<S: AsRef<str>>(patterns: &[S], matchStr: &str) -> bool {
 }
 
 
-pub fn partNumberToRangeSpec(oi: &ObjectInfo, partNumber: i32) -> Result<Option<HTTPRangeSpec>> {
+pub(crate) fn partNumberToRangeSpec(oi: &ObjectInfo, partNumber: i32) -> Result<Option<HTTPRangeSpec>> {
     if oi.Size == 0 || oi.Parts.is_empty() {
         return Ok(None);
     }

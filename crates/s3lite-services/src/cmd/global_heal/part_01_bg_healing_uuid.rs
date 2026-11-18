@@ -7,11 +7,11 @@ use crate::internal::config::storageclass;
 use crate::internal::logger;
 use tokio::sync::mpsc;
 
-pub const bgHealingUUID: &str = "0000-0000-0000-0000";
+pub(crate) const bgHealingUUID: &str = "0000-0000-0000-0000";
 
 // NewBgHealSequence creates a background healing sequence
 // operation which scans all objects and heal them.
-pub fn newBgHealSequence(app: &'static AppState) -> Arc<healSequence> {
+pub(crate) fn newBgHealSequence(app: &'static AppState) -> Arc<healSequence> {
     let reqInfo = logger::ReqInfo { API: "BackgroundHeal".to_string(), ..Default::default() };
     let ctx = logger::SetReqInfo(&GlobalContext, reqInfo).child(); let cancelCtx = ctx.clone();
 
@@ -117,7 +117,7 @@ pub async fn getLocalBackgroundHealStatus(heal: &HealState, drives: &LocalDrives
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct healEntryResult {
+pub(crate) struct healEntryResult {
     pub bytes: u64,
     pub success: bool,
     pub skipped: bool,

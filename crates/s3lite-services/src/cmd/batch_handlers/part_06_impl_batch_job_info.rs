@@ -7,7 +7,7 @@ use crate::pkg::console;
 use super::*;
 
 impl batchJobInfo {
-    pub fn getJobReportPath(&self) -> Result<String> {
+    pub(crate) fn getJobReportPath(&self) -> Result<String> {
         let ri = self;
         let fileName: &str;
         let t = admin_types::BatchJobType::from(ri.JobType.clone());
@@ -23,7 +23,7 @@ impl batchJobInfo {
         Ok(pathJoin(&[batchJobReportsPrefix, &ri.JobID, fileName]))
     }
 
-    pub async fn loadOrInit(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
+    pub(crate) async fn loadOrInit(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
         let ri = self;
         let err = ri.load(ctx, api, job).await;
         if let Err(e) = &err
@@ -51,7 +51,7 @@ impl batchJobInfo {
         self.loadByPath(ctx, api, &path).await
     }
 
-    pub async fn loadByPath(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, path: &str) -> Result<()> {
+    pub(crate) async fn loadByPath(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, path: &str) -> Result<()> {
         let ri = self;
         let format: u16;
         let version: u16;
@@ -147,7 +147,7 @@ impl batchJobInfo {
 
     // countItem counts the outcome of one item in the current attempt of a
     // replicate job, which resets its counters before it retries.
-    pub fn countItem(&mut self, size: i64, dmarker: bool, success: bool) {
+    pub(crate) fn countItem(&mut self, size: i64, dmarker: bool, success: bool) {
         self.Attempts += 1;
         if success && dmarker {
             self.DeleteMarkers += 1;
@@ -162,7 +162,7 @@ impl batchJobInfo {
         }
     }
 
-    pub async fn updateAfter(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, duration: Duration, job: &BatchJobRequest) -> Result<()> {
+    pub(crate) async fn updateAfter(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, duration: Duration, job: &BatchJobRequest) -> Result<()> {
         let ri = self;
         let now = UTCNow();
         let mu = ri.mu.clone();
@@ -225,11 +225,11 @@ impl batchJobInfo {
 
     // expireFailures reports whether an expiration job failed to remove an
     // object or a delete marker it matched.
-    pub fn expireFailures(&self) -> bool {
+    pub(crate) fn expireFailures(&self) -> bool {
         self.ObjectsFailed > 0 || self.DeleteMarkersFailed > 0
     }
 
-    pub fn trackCurrentBucketObject(&mut self, bucket: &str, info: &ObjectInfo, success: bool) {
+    pub(crate) fn trackCurrentBucketObject(&mut self, bucket: &str, info: &ObjectInfo, success: bool) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
@@ -240,7 +240,7 @@ impl batchJobInfo {
         self.countItem(info.Size, info.DeleteMarker, success);
     }
 
-    pub fn resetReplicationAttempt(&mut self) {
+    pub(crate) fn resetReplicationAttempt(&mut self) {
         let mu = self.mu.clone();
         let _g = mu.write();
         self.Complete = false;

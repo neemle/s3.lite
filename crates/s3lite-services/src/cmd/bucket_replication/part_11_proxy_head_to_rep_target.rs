@@ -10,7 +10,7 @@ use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use super::*;
 
-pub async fn proxyHeadToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets) -> (Option<Arc<TargetClient>>, ObjectInfo, proxyResult) {
+pub(crate) async fn proxyHeadToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets) -> (Option<Arc<TargetClient>>, ObjectInfo, proxyResult) {
     let mut oi = ObjectInfo::default();
     let mut proxy = proxyResult::default();
     // this option is set when active-active replication is in place between site A -> B,
@@ -163,7 +163,7 @@ pub async fn scheduleReplication(app: &'static AppState, ctx: &Ctx, oi: ObjectIn
 /// taggingProxyTarget keeps the exact client and tags that were authorized.
 /// A second discovery must not introduce an unauthorized destination.
 #[derive(Clone)]
-pub struct taggingProxyTarget {
+pub(crate) struct taggingProxyTarget {
     pub client: Arc<TargetClient>,
     pub tags: Option<tags::Tags>,
 }
@@ -181,7 +181,7 @@ async fn authorizeTaggingProxy(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what:
 /// readTaggingProxyTargets authorizes all present replicas before returning any
 /// tags or allowing any mutation. Missing replicas may simply lag replication;
 /// unreadable replicas must still fail closed.
-pub async fn readTaggingProxyTargets(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &ReqHead, action: crate::pkg::policy::Action) -> (Vec<taggingProxyTarget>, proxyResult, APIErrorCode) {
+pub(crate) async fn readTaggingProxyTargets(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &ReqHead, action: crate::pkg::policy::Action) -> (Vec<taggingProxyTarget>, proxyResult, APIErrorCode) {
     let repl = auth.repl;
     let mut targets: Vec<taggingProxyTarget> = Vec::new();
     for target in proxyTargets.Targets.iter() {

@@ -199,7 +199,7 @@ pub async fn compressSelfTest() {
 
 // getDiskInfos returns the disk information for the provided disks.
 // If a disk is nil or an error is returned the result will be nil as well.
-pub async fn getDiskInfos(disks: &[Option<Arc<dyn StorageAPI>>]) -> Vec<Option<DiskInfo>> {
+pub(crate) async fn getDiskInfos(disks: &[Option<Arc<dyn StorageAPI>>]) -> Vec<Option<DiskInfo>> {
     let mut res: Vec<Option<DiskInfo>> = vec![None; disks.len()];
     let opts = DiskInfoOptions::default();
     for (i, disk) in disks.iter().enumerate() {

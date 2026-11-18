@@ -96,7 +96,7 @@ fn log_item(item: &ReportItem) {
 }
 
 /// ServerPorts implements the bootstrap ports over the running server.
-pub struct ServerPorts {
+pub(crate) struct ServerPorts {
     obj: Arc<dyn ObjectLayer>,
     iam: Arc<IAMSys>,
     notify: &'static Svc<NotificationSys>,

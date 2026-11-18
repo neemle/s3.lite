@@ -7,26 +7,26 @@ use crate::internal::logger;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub const webhookQueueLength: &str = "queue_length";
-pub const webhookTotalMessages: &str = "total_messages";
-pub const webhookFailedMessages: &str = "failed_messages";
-pub const nameL: &str = "name";
-pub const endpointL: &str = "endpoint";
+pub(crate) const webhookQueueLength: &str = "queue_length";
+pub(crate) const webhookTotalMessages: &str = "total_messages";
+pub(crate) const webhookFailedMessages: &str = "failed_messages";
+pub(crate) const nameL: &str = "name";
+pub(crate) const endpointL: &str = "endpoint";
 
-pub static allWebhookLabels: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![nameL, endpointL]);
-pub static webhookFailedMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static allWebhookLabels: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![nameL, endpointL]);
+pub(crate) static webhookFailedMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewCounterMD(webhookFailedMessages, "Number of messages that failed to send", &allWebhookLabels)
 });
-pub static webhookQueueLengthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static webhookQueueLengthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(webhookQueueLength, "Webhook queue length", &allWebhookLabels)
 });
-pub static webhookTotalMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static webhookTotalMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewCounterMD(webhookTotalMessages, "Total number of messages sent to this target", &allWebhookLabels)
 });
 
 /// loadLoggerWebhookMetrics - `MetricsLoaderFn` for logger webhook
 /// such as failed messages and total messages.
-pub fn loadLoggerWebhookMetrics(_ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub(crate) fn loadLoggerWebhookMetrics(_ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let mut tgts = logger::SystemTargets();
     tgts.extend(logger::AuditTargets());
     for t in &tgts {

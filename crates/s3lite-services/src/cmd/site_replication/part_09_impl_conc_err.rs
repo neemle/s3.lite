@@ -16,16 +16,13 @@ impl concErr {
         "<nil>".to_string()
     }
 
-    pub fn Unwrap(&self) -> Option<Arc<anyhow::Error>> {
-        self.summaryErr.clone()
-    }
 }
 
-pub type SelfActionFn<'a> = Box<dyn Fn() -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
-pub type PeerActionFn<'a> = Box<dyn Fn(String, admin_types::PeerInfo) -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
+pub(crate) type SelfActionFn<'a> = Box<dyn Fn() -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
+pub(crate) type PeerActionFn<'a> = Box<dyn Fn(String, admin_types::PeerInfo) -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
 
 impl srState {
-    pub fn toErrorFromErrMap(&self, errMap: &HashMap<String, Result<()>>, actionName: &str) -> Result<()> {
+    pub(crate) fn toErrorFromErrMap(&self, errMap: &HashMap<String, Result<()>>, actionName: &str) -> Result<()> {
         if errMap.is_empty() {
             return Ok(());
         }
@@ -58,18 +55,15 @@ impl srState {
         Err(anyhow!("Site replication error(s): \n{}", msgs.join("\n")))
     }
 
-    pub fn newConcErr(&self, errMap: HashMap<String, Result<()>>, actionName: &str) -> concErr {
-        let summaryErr = self.toErrorFromErrMap(&errMap, actionName).err().map(Arc::new);
-        concErr {
-            errMap,
-            summaryErr,
-        }
+    pub(crate) fn newConcErr(&self, errMap: &HashMap<String, Result<()>>, actionName: &str) -> concErr {
+        let summaryErr = self.toErrorFromErrMap(errMap, actionName).err().map(Arc::new);
+        concErr { summaryErr }
     }
 
     /// concDo calls actions concurrently. selfActionFn is run for the current
     /// cluster and peerActionFn is run for each peer replication cluster. The state
     /// must be a snapshot or remain protected by the caller throughout the call.
-    pub async fn concDo(&self, repl: &ReplState, selfActionFn: Option<SelfActionFn<'_>>, peerActionFn: PeerActionFn<'_>, actionName: &str) -> Result<()> {
+    pub(crate) async fn concDo(&self, repl: &ReplState, selfActionFn: Option<SelfActionFn<'_>>, peerActionFn: PeerActionFn<'_>, actionName: &str) -> Result<()> {
         let mut depIDs: Vec<String> = Vec::with_capacity(self.Peers.len());
         for d in self.Peers.keys() {
             depIDs.push(d.clone());
@@ -104,17 +98,17 @@ impl srState {
                 }
             errMap.insert(depID.clone(), err);
         }
-        Err(self.newConcErr(errMap, actionName).into())
+        Err(self.newConcErr(&errMap, actionName).into())
     }
 
-    pub fn annotateErr(&self, annotation: &str, err: Result<()>) -> Result<()> {
+    pub(crate) fn annotateErr(&self, annotation: &str, err: Result<()>) -> Result<()> {
         match err {
             Ok(()) => Ok(()),
             Err(err) => Err(anyhow!("{}: {}: {}", self.Name, annotation, err)),
         }
     }
 
-    pub fn annotatePeerErr(&self, dstPeer: &str, annotation: &str, err: Result<()>) -> Result<()> {
+    pub(crate) fn annotatePeerErr(&self, dstPeer: &str, annotation: &str, err: Result<()>) -> Result<()> {
         match err {
             Ok(()) => Ok(()),
             Err(err) => Err(anyhow!("{}->{}: {}: {}", self.Name, dstPeer, annotation, err)),
@@ -128,14 +122,14 @@ impl SiteReplicationSys {
         self.state.read().Name.clone()
     }
 
-    pub fn annotateErr(&self, annotation: &str, err: Result<()>) -> Result<()> {
+    pub(crate) fn annotateErr(&self, annotation: &str, err: Result<()>) -> Result<()> {
         match err {
             Ok(()) => Ok(()),
             Err(err) => Err(anyhow!("{}: {}: {}", self.siteName(), annotation, err)),
         }
     }
 
-    pub fn annotatePeerErr(&self, dstPeer: &str, annotation: &str, err: Result<()>) -> Result<()> {
+    pub(crate) fn annotatePeerErr(&self, dstPeer: &str, annotation: &str, err: Result<()>) -> Result<()> {
         match err {
             Ok(()) => Ok(()),
             Err(err) => Err(anyhow!("{}->{}: {}: {}", self.siteName(), dstPeer, annotation, err)),
@@ -151,7 +145,7 @@ impl SiteReplicationSys {
 
 // Site replication failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum SrConfigError {
+pub(crate) enum SrConfigError {
     #[error("unable to find site replication configuration")]
     MissingConfig,
 }

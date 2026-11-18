@@ -7,7 +7,7 @@ use crate::pkg::sync::errgroup;
 use super::*;
 
 // Similar to rename but renames data from srcEntry to dstEntry at dataDir
-pub async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &str, srcEntry: &str, metadata: &Vec<FileInfo>, dstBucket: &str, dstEntry: &str, writeQuorum: isize) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, Vec<u8>, String)> {
+pub(crate) async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &str, srcEntry: &str, metadata: &Vec<FileInfo>, dstBucket: &str, dstEntry: &str, writeQuorum: isize) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, Vec<u8>, String)> {
     let writeQuorum = writeQuorum as i64;
     let g = errgroup::WithNErrs(disks.len());
 
@@ -109,7 +109,7 @@ pub async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &st
 }
 
 impl erasureObjects {
-    pub async fn putMetacacheObject(&self, key: &str, r: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn putMetacacheObject(&self, key: &str, r: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
         let data = &mut r.Reader;
 
         // No metadata is set, allocate a new one.

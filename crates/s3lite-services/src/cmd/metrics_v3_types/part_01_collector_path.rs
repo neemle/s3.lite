@@ -12,7 +12,7 @@ impl collectorPath {
     // metricPrefix converts a collector path to a metric name prefix. The path is
     // converted to snake-case (by replaced '/' and '-' with '_') and prefixed with
     // `srv_`.
-    pub fn metricPrefix(&self) -> String {
+    pub(crate) fn metricPrefix(&self) -> String {
         let s = self.0.strip_prefix(SlashSeparator).unwrap_or(self.0);
         let s = s.replace(SlashSeparator, "_");
         let s = s.replace("-", "_");
@@ -46,14 +46,14 @@ impl collectorPath {
 pub type MetricType = i32;
 
 // CounterMT - represents a counter metric.
-pub const CounterMT: MetricType = 0;
+pub(crate) const CounterMT: MetricType = 0;
 // GaugeMT - represents a gauge metric.
-pub const GaugeMT: MetricType = 1;
+pub(crate) const GaugeMT: MetricType = 1;
 // HistogramMT - represents a histogram metric.
-pub const HistogramMT: MetricType = 2;
+pub(crate) const HistogramMT: MetricType = 2;
 
 // rangeL - represents a range label.
-pub const rangeL: &str = "range";
+pub(crate) const rangeL: &str = "range";
 
 pub fn MetricType_String(mt: MetricType) -> String {
     match mt {
@@ -64,7 +64,7 @@ pub fn MetricType_String(mt: MetricType) -> String {
     }
 }
 
-pub fn MetricType_toProm(mt: MetricType) -> prom::Kind {
+pub(crate) fn MetricType_toProm(mt: MetricType) -> prom::Kind {
     match mt {
         CounterMT => prom::Kind::Counter,
         GaugeMT => prom::Kind::Gauge,
@@ -86,7 +86,7 @@ pub struct MetricDescriptor {
 }
 
 impl MetricDescriptor {
-    pub fn getLabelSet(&mut self) -> &HashSet<String> {
+    pub(crate) fn getLabelSet(&mut self) -> &HashSet<String> {
         if self.labelSet.is_some() {
             return self.labelSet.as_ref().unwrap();
         }
@@ -98,18 +98,18 @@ impl MetricDescriptor {
         self.labelSet.as_ref().unwrap()
     }
 
-    pub fn toPromName(&self, namePrefix: &str) -> String {
+    pub(crate) fn toPromName(&self, namePrefix: &str) -> String {
         prom::fq_name(namePrefix, "", self.Name.as_ref())
     }
 
-    pub fn toPromDesc(&self, namePrefix: &str, extraLabels: &HashMap<String, String>) -> prom::Desc {
+    pub(crate) fn toPromDesc(&self, namePrefix: &str, extraLabels: &HashMap<String, String>) -> prom::Desc {
         prom::Desc::new(self.toPromName(namePrefix), self.Help.clone(), self.VariableLabels.clone(), extraLabels.clone())
             .expect("metric descriptor")
     }
 }
 
 /// NewCounterMD - creates a new counter metric descriptor.
-pub fn NewCounterMD(name: impl Into<MetricName>, help: &str, labels: &[&str]) -> MetricDescriptor {
+pub(crate) fn NewCounterMD(name: impl Into<MetricName>, help: &str, labels: &[&str]) -> MetricDescriptor {
     MetricDescriptor {
         Name: name.into(),
         Type: CounterMT,
@@ -120,7 +120,7 @@ pub fn NewCounterMD(name: impl Into<MetricName>, help: &str, labels: &[&str]) ->
 }
 
 /// NewGaugeMD - creates a new gauge metric descriptor.
-pub fn NewGaugeMD(name: impl Into<MetricName>, help: &str, labels: &[&str]) -> MetricDescriptor {
+pub(crate) fn NewGaugeMD(name: impl Into<MetricName>, help: &str, labels: &[&str]) -> MetricDescriptor {
     MetricDescriptor {
         Name: name.into(),
         Type: GaugeMT,
@@ -131,7 +131,7 @@ pub fn NewGaugeMD(name: impl Into<MetricName>, help: &str, labels: &[&str]) -> M
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct metricValue {
+pub(crate) struct metricValue {
     pub Labels: HashMap<String, String>,
     pub Value: f64,
 }
@@ -139,12 +139,12 @@ pub struct metricValue {
 /// MetricValues - type to set metric values retrieved while loading metrics. A
 /// value of this type is passed to the `MetricsLoaderFn`.
 #[derive(Debug, Clone, Default)]
-pub struct MetricValues {
+pub(crate) struct MetricValues {
     pub values: HashMap<MetricName, Vec<metricValue>>,
     pub descriptors: HashMap<MetricName, MetricDescriptor>,
 }
 
-pub fn newMetricValues(d: HashMap<MetricName, MetricDescriptor>) -> MetricValues {
+pub(crate) fn newMetricValues(d: HashMap<MetricName, MetricDescriptor>) -> MetricValues {
     MetricValues {
         values: HashMap::with_capacity(d.len()),
         descriptors: d,
@@ -155,7 +155,7 @@ impl MetricValues {
     /// ToPromMetrics - converts the internal metric values to Prometheus
     /// adding the given name prefix. The extraLabels are added to each metric as
     /// constant labels.
-    pub fn ToPromMetrics(&self, namePrefix: &str, extraLabels: &HashMap<String, String>) -> Vec<prom::Sample> {
+    pub(crate) fn ToPromMetrics(&self, namePrefix: &str, extraLabels: &HashMap<String, String>) -> Vec<prom::Sample> {
         let mut metrics: Vec<prom::Sample> = Vec::with_capacity(self.values.len());
         for (metricName, mv) in &self.values {
             let desc = self.descriptors.get(metricName).cloned().unwrap_or_default();
@@ -229,7 +229,7 @@ impl MetricValues {
     ///
     /// `extraLabels` are additional labels to add to each metric. They are ordered
     /// label name and value pairs.
-    pub fn SetHistogram(
+    pub(crate) fn SetHistogram(
         &mut self,
         name: impl Into<MetricName>,
         hist: &prom::HistogramVec,
@@ -283,7 +283,7 @@ impl MetricValues {
 
 /// SetHistogramValues - sets values for the given MetricName using the provided map of
 /// range to value.
-pub fn SetHistogramValues<V: Copy + Into<f64>>(m: &mut MetricValues, name: impl Into<MetricName>, values: &HashMap<String, V>, labels: &[&str]) {
+pub(crate) fn SetHistogramValues<V: Copy + Into<f64>>(m: &mut MetricValues, name: impl Into<MetricName>, values: &HashMap<String, V>, labels: &[&str]) {
     let name: MetricName = name.into();
     for (rng, val) in values {
         let mut l: Vec<&str> = labels.to_vec();
@@ -298,12 +298,12 @@ pub fn SetHistogramValues<V: Copy + Into<f64>>(m: &mut MetricValues, name: impl 
 ///
 /// Note that returning an error here will cause the Metrics handler to return a
 /// 500 Internal Server Error.
-pub type MetricsLoaderFn = Arc<dyn Fn(&Ctx, &mut MetricValues, &metricsCache) -> Result<()> + Send + Sync>;
+pub(crate) type MetricsLoaderFn = Arc<dyn Fn(&Ctx, &mut MetricValues, &metricsCache) -> Result<()> + Send + Sync>;
 
 /// JoinLoaders - joins multiple loaders into a single loader. The returned
 /// loader will call each of the given loaders in order. If any of the loaders
 /// return an error, the returned loader will return that error.
-pub fn JoinLoaders(loaders: Vec<MetricsLoaderFn>) -> MetricsLoaderFn {
+pub(crate) fn JoinLoaders(loaders: Vec<MetricsLoaderFn>) -> MetricsLoaderFn {
     Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| -> Result<()> {
         for loader in &loaders {
             loader(ctx, m, c)?;
@@ -317,11 +317,11 @@ pub fn JoinLoaders(loaders: Vec<MetricsLoaderFn>) -> MetricsLoaderFn {
 ///
 /// Note that returning an error here will cause the Metrics handler to return a
 /// 500 Internal Server Error.
-pub type BucketMetricsLoaderFn = Arc<dyn Fn(&Ctx, &mut MetricValues, &metricsCache, &[String]) -> Result<()> + Send + Sync>;
+pub(crate) type BucketMetricsLoaderFn = Arc<dyn Fn(&Ctx, &mut MetricValues, &metricsCache, &[String]) -> Result<()> + Send + Sync>;
 
 /// JoinBucketLoaders - joins multiple bucket loaders into a single loader,
 /// similar to `JoinLoaders`.
-pub fn JoinBucketLoaders(loaders: Vec<BucketMetricsLoaderFn>) -> BucketMetricsLoaderFn {
+pub(crate) fn JoinBucketLoaders(loaders: Vec<BucketMetricsLoaderFn>) -> BucketMetricsLoaderFn {
     Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache, b: &[String]| -> Result<()> {
         for loader in &loaders {
             loader(ctx, m, c, b)?;
@@ -354,8 +354,8 @@ pub struct MetricsGroup {
 
     /// Loader functions to load metrics. Only one of these will be set. Metrics
     /// returned by these functions must be present in the `Descriptors` list.
-    pub loader: Option<MetricsLoaderFn>,
-    pub bucketLoader: Option<BucketMetricsLoaderFn>,
+    pub(crate) loader: Option<MetricsLoaderFn>,
+    pub(crate) bucketLoader: Option<BucketMetricsLoaderFn>,
 
     /// Cache for all metrics groups. Set via `.SetCache` method.
     pub cache: Option<Arc<metricsCache>>,

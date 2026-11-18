@@ -76,7 +76,7 @@ pub fn applyReplicatedObjectLock(metadata: &mut HashMap<String, String>, stored:
 // which for a stored removal means clearing the incoming value and keeping only
 // the removal's timestamp. Only the two lock keys and their reserved timestamps
 // move; a non-replica write never sets the flag that invokes this.
-pub fn reconcileStoredObjectLock(metadata: &mut HashMap<String, String>, stored: objectLockState) {
+pub(crate) fn reconcileStoredObjectLock(metadata: &mut HashMap<String, String>, stored: objectLockState) {
     let incoming = storedObjectLockState(metadata);
 
     let incomingRetentionTS = parseRFC3339Nano(&incoming.retentionTimestamp).unwrap_or_else(|_| goZeroTime());

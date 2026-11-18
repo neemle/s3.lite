@@ -56,7 +56,7 @@ pub fn WithNPeers(nerrs: usize) -> NotificationGroup {
 // WithNPeersThrottled returns a new NotificationGroup with length of errs slice upto nerrs,
 // upon Wait() errors are returned collected from all tasks, optionally allows for X workers
 // only "per" parallel task.
-pub fn WithNPeersThrottled(nerrs: usize, wks: usize) -> NotificationGroup {
+pub(crate) fn WithNPeersThrottled(nerrs: usize, wks: usize) -> NotificationGroup {
     let (mut nerrs, mut wks) = (nerrs, wks);
     if nerrs <= 0 {
         nerrs = 1;
@@ -74,7 +74,7 @@ pub fn WithNPeersThrottled(nerrs: usize, wks: usize) -> NotificationGroup {
 
 impl NotificationGroup {
     // WithRetries sets the retry count for all function calls from the Go method.
-    pub fn WithRetries(mut self, retryCount: i32) -> NotificationGroup {
+    pub(crate) fn WithRetries(mut self, retryCount: i32) -> NotificationGroup {
         let g = &mut self;
         g.retryCount = retryCount;
         self

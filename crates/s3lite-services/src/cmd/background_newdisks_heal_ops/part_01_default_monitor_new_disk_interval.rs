@@ -38,12 +38,12 @@ use s3lite_ctx::Ctx;
 
 pub use s3lite_ports::cmd::healing_tracker::*;
 
-pub const defaultMonitorNewDiskInterval: Duration = Duration::from_secs(10);
+pub(crate) const defaultMonitorNewDiskInterval: Duration = Duration::from_secs(10);
 
 // Go shares one *healingTracker between the heal loop and its workers (`healErasureSet`) and mutates it under `mu`.
 // sharedHealingTracker is that shared pointer: the tracker sits behind a lock, every method takes `&self`, and no
 // lock is ever held across an await point (update/save marshal under the lock and write to the disk afterwards).
-pub struct sharedHealingTracker {
+pub(crate) struct sharedHealingTracker {
     inner: parking_lot::RwLock<healingTracker>,
     // the state the tracker publishes its status to and looks up its pool location in
     app: &'static AppState,
@@ -79,10 +79,6 @@ impl sharedHealingTracker {
 
     pub fn QueuedBuckets(&self) -> Vec<String> {
         self.inner.read().QueuedBuckets.clone()
-    }
-
-    pub fn resetHealing(&self) {
-        self.inner.write().resetHealing()
     }
 
     pub fn getLastUpdate(&self) -> Timestamp {
@@ -121,10 +117,6 @@ impl sharedHealingTracker {
     // bucketDone should be called when a bucket is done healing.
     pub fn bucketDone(&self, bucket: &str) {
         self.inner.write().bucketDone(bucket)
-    }
-
-    pub fn setQueuedBuckets(&self, buckets: &[BucketInfo]) {
-        self.inner.write().setQueuedBuckets(buckets)
     }
 
     // update will update the tracker on the disk.

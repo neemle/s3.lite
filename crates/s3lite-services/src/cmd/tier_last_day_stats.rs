@@ -42,7 +42,7 @@ impl Default for lastDayTierStats {
 }
 
 impl lastDayTierStats {
-    pub fn addStats(&mut self, ts: tierStats) {
+    pub(crate) fn addStats(&mut self, ts: tierStats) {
         let now = Timestamp::now();
         self.forwardTo(now);
 

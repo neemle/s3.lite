@@ -41,22 +41,19 @@ pub const ReleaseTag: &str = "DEVELOPMENT.GOGET";
 /// CommitID - latest commit id.
 pub const CommitID: &str = "DEVELOPMENT.GOGET";
 
-/// ShortCommitID - first 12 characters from CommitID.
-pub const ShortCommitID: &str = "DEVELOPMENT.GOGET";
-
 /// CopyrightYear - dynamic value of the copyright end year
-pub const CopyrightYear: &str = "0000";
+pub(crate) const CopyrightYear: &str = "0000";
 
 /// SrvReleaseTagTimeLayout - release tag time layout.
 pub const SrvReleaseTagTimeLayout: &str = "2006-01-02T15-04-05Z";
 
 /// SrvOSARCH - OS and ARCH.
-pub static srvOSARCH: std::sync::LazyLock<String> =
+pub(crate) static srvOSARCH: std::sync::LazyLock<String> =
     std::sync::LazyLock::new(|| format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH));
 
 /// SrvReleaseBaseURL is retained for source compatibility. s3.lite does not
 /// provide an in-place update endpoint.
-pub const SrvReleaseBaseURL: &str = "";
+pub(crate) const SrvReleaseBaseURL: &str = "";
 
 /// SrvReleaseURL - release URL.
 pub static SrvReleaseURL: std::sync::LazyLock<String> =
@@ -67,7 +64,7 @@ pub static SrvReleaseURL: std::sync::LazyLock<String> =
 pub const SrvStoreName: &str = "s3.lite";
 
 /// SrvUAName - s3.lite user agent name.
-pub const SrvUAName: &str = "s3.lite";
+pub(crate) const SrvUAName: &str = "s3.lite";
 
 /// SrvBannerName - s3.lite banner name for startup message.
 pub const SrvBannerName: &str = "s3.lite Object Storage Server";

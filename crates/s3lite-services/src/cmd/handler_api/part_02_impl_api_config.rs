@@ -3,7 +3,7 @@ use super::super::*;
 use super::*;
 
 impl apiConfig {
-    pub fn getReplicationOpts(&self) -> replicationPoolOpts {
+    pub(crate) fn getReplicationOpts(&self) -> replicationPoolOpts {
         let t = self.mu.read();
 
         if t.replicationPriority.is_empty() {
@@ -21,7 +21,7 @@ impl apiConfig {
         }
     }
 
-    pub fn getTransitionWorkers(&self) -> isize {
+    pub(crate) fn getTransitionWorkers(&self) -> isize {
         let t = self.mu.read();
 
         if t.transitionWorkers <= 0 {
@@ -31,7 +31,7 @@ impl apiConfig {
         t.transitionWorkers as isize
     }
 
-    pub fn isSyncEventsEnabled(&self) -> bool {
+    pub(crate) fn isSyncEventsEnabled(&self) -> bool {
         let t = self.mu.read();
 
         t.syncEvents

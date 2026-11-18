@@ -15,7 +15,7 @@ pub struct replicatedTargetInfo {
     pub Arn: String,
     pub Size: i64,
     pub Duration: Duration,
-    pub ReplicationAction: replicationAction, // full or metadata only
+    pub(crate) ReplicationAction: replicationAction, // full or metadata only
     pub OpType: replication::Type,            // whether incoming replication, existing object, healing etc..
     pub ReplicationStatus: replication::StatusType,
     pub PrevReplicationStatus: replication::StatusType,
@@ -35,28 +35,16 @@ impl replicatedTargetInfo {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct replicatedInfos {
+pub(crate) struct replicatedInfos {
     pub ReplicationTimeStamp: Timestamp,
     pub Targets: Vec<replicatedTargetInfo>,
 }
 
 impl replicatedInfos {
-    pub fn CompletedSize(&self) -> i64 {
-        let mut sz: i64 = 0;
-        for t in self.Targets.iter() {
-            if t.Empty() {
-                continue;
-            }
-            if t.ReplicationStatus == *replication::Completed && t.PrevReplicationStatus != *replication::Completed {
-                sz += t.Size;
-            }
-        }
-        sz
-    }
 
     /// ReplicationAttempted returns true if replication was attempted on any of the targets for the object version
     /// queued
-    pub fn ReplicationResynced(&self) -> bool {
+    pub(crate) fn ReplicationResynced(&self) -> bool {
         for t in self.Targets.iter() {
             if t.Empty() || !t.ReplicationResynced {
                 continue;
@@ -143,7 +131,7 @@ impl replicatedInfos {
 
 /// parse k-v pairs of target ARN to stringified ReplicateTargetDecision delimited by ',' into a
 /// ReplicateDecision struct
-pub fn parseReplicateDecision(_ctx: &Ctx, _bucket: &str, s: &str) -> (ReplicateDecision, Option<Error>) {
+pub(crate) fn parseReplicateDecision(_ctx: &Ctx, _bucket: &str, s: &str) -> (ReplicateDecision, Option<Error>) {
     let mut r = ReplicateDecision {
         targetsMap: HashMap::new(),
     };
@@ -171,7 +159,7 @@ pub fn parseReplicateDecision(_ctx: &Ctx, _bucket: &str, s: &str) -> (ReplicateD
 
 // Replicate decision failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum ReplicateDecisionError {
+pub(crate) enum ReplicateDecisionError {
     #[error("ReplicateDecision has invalid format")]
     InvalidFormat,
 }

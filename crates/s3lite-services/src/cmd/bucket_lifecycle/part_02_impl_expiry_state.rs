@@ -10,13 +10,13 @@ use crate::pkg::net as xnet;
 use super::*;
 
 impl expiryState {
-    pub fn getWorkerCh(&self, h: u64) -> Option<mpsc::Sender<expiryOpMsg>> {
+    pub(crate) fn getWorkerCh(&self, h: u64) -> Option<mpsc::Sender<expiryOpMsg>> {
         let w = self.workers.read().clone();
         let workers = w.filter(|w| !w.is_empty())?;
         Some(workers[(h % (workers.len() as u64)) as usize].clone())
     }
 
-    pub fn ResizeWorkers(self: &Arc<Self>, n: i32) {
+    pub(crate) fn ResizeWorkers(self: &Arc<Self>, n: i32) {
         let mut n = n;
         if n == 0 {
             n = 100;
@@ -58,7 +58,7 @@ impl expiryState {
     // 3. Expiry of free-versions, for remote objects of transitioned object which have been expired since.
     // 4. Expiry of remote objects corresponding to objects in a
     // non-versioned/version suspended buckets
-    pub async fn Worker(self: Arc<Self>, input: Arc<tokio::sync::Mutex<mpsc::Receiver<expiryOpMsg>>>) {
+    pub(crate) async fn Worker(self: Arc<Self>, input: Arc<tokio::sync::Mutex<mpsc::Receiver<expiryOpMsg>>>) {
         let es = self;
         loop {
             tokio::select! {
@@ -148,22 +148,22 @@ pub fn initBackgroundExpiry(app: &'static AppState, ctx: Ctx, objectAPI: Arc<dyn
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct noncurrentVersionsTask {
+pub(crate) struct noncurrentVersionsTask {
     pub bucket: String,
     pub versions: Vec<ObjectToDelete>,
     pub events: Vec<lifecycle::Event>,
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct transitionTask {
+pub(crate) struct transitionTask {
     pub objInfo: ObjectInfo,
     pub src: lcEventSrc,
     pub event: lifecycle::Event,
 }
 
 pub struct transitionState {
-    pub transitionCh: mpsc::Sender<transitionTask>,
-    pub transitionChRx: Arc<tokio::sync::Mutex<mpsc::Receiver<transitionTask>>>,
+    pub(crate) transitionCh: mpsc::Sender<transitionTask>,
+    pub(crate) transitionChRx: Arc<tokio::sync::Mutex<mpsc::Receiver<transitionTask>>>,
 
     pub ctx: Ctx,
     pub objAPI: parking_lot::RwLock<Option<Arc<dyn ObjectLayer>>>,
@@ -182,7 +182,7 @@ pub struct transitionState {
 }
 
 impl transitionState {
-    pub fn queueTransitionTask(&self, oi: ObjectInfo, event: lifecycle::Event, src: lcEventSrc) {
+    pub(crate) fn queueTransitionTask(&self, oi: ObjectInfo, event: lifecycle::Event, src: lcEventSrc) {
         let task = transitionTask { objInfo: oi, event: event, src: src };
         if self.ctx.is_cancelled() {
         } else if self.transitionCh.try_send(task).is_err()
@@ -234,18 +234,18 @@ impl transitionState {
 
     // PendingTasks returns the number of ILM transition tasks waiting for a worker
     // goroutine.
-    pub fn PendingTasks(&self) -> usize {
+    pub(crate) fn PendingTasks(&self) -> usize {
         self.transitionCh.max_capacity() - self.transitionCh.capacity()
     }
 
     // ActiveTasks returns the number of active (ongoing) ILM transition tasks.
-    pub fn ActiveTasks(&self) -> i64 {
+    pub(crate) fn ActiveTasks(&self) -> i64 {
         self.activeTasks.load(Ordering::SeqCst)
     }
 
     // MissedImmediateTasks returns the number of tasks - deferred to scanner due
     // to tasks channel being backlogged.
-    pub fn MissedImmediateTasks(&self) -> i64 {
+    pub(crate) fn MissedImmediateTasks(&self) -> i64 {
         self.missedImmediateTasks.load(Ordering::SeqCst)
     }
 
@@ -288,7 +288,7 @@ impl transitionState {
         }
     }
 
-    pub fn addLastDayStats(&self, tier: &str, ts: tierStats) {
+    pub(crate) fn addLastDayStats(&self, tier: &str, ts: tierStats) {
         let _guard = self.lastDayMu.write();
 
         let mut stats = self.lastDayStats.lock();
@@ -311,7 +311,7 @@ impl transitionState {
 
     // UpdateWorkers at the end of this function leaves n goroutines waiting for
     // transition tasks
-    pub fn UpdateWorkers(self: &Arc<Self>, n: i32) {
+    pub(crate) fn UpdateWorkers(self: &Arc<Self>, n: i32) {
         let _guard = self.mu.lock();
         if self.objAPI.read().is_none() { // Init hasn't been called yet.
             return;
@@ -319,7 +319,7 @@ impl transitionState {
         self.updateWorkers(n);
     }
 
-    pub fn updateWorkers(self: &Arc<Self>, n: i32) {
+    pub(crate) fn updateWorkers(self: &Arc<Self>, n: i32) {
         let mut n = n;
         if n == 0 {
             n = 100;

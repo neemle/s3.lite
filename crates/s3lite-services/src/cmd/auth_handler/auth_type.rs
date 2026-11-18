@@ -8,8 +8,8 @@ use s3lite_urlkit as url;
 /// SigV4 and SigV2 algorithm names, and the payload hashes of the streaming uploads.
 pub const signV4Algorithm: &str = "AWS4-HMAC-SHA256";
 pub const signV2Algorithm: &str = "AWS";
-pub const streamingContentSHA256: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD";
-pub const streamingContentSHA256Trailer: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER";
+pub(crate) const streamingContentSHA256: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD";
+pub(crate) const streamingContentSHA256Trailer: &str = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER";
 pub const unsignedPayloadTrailer: &str = "STREAMING-UNSIGNED-PAYLOAD-TRAILER";
 
 // Authorization type.
@@ -35,7 +35,7 @@ pub enum authType {
 
 // The type of the authorization of a request given as plain parts: its method, headers and parsed query (None when the query
 // does not parse). The order of the checks is the one of the old request-based function.
-pub fn classifyAuthType(method: &str, header: &::http::HeaderMap, form: Option<&url::Values>) -> authType {
+pub(crate) fn classifyAuthType(method: &str, header: &::http::HeaderMap, form: Option<&url::Values>) -> authType {
     let Some(form) = form else {
         return authTypeUnknown;
     };

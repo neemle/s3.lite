@@ -27,7 +27,7 @@ use crate::internal::logger;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 
-pub fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &str, at: Timestamp, created: Timestamp, detail: &str) {
+pub(crate) fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &str, at: Timestamp, created: Timestamp, detail: &str) {
     // LogOnceIf compares error text as well as its key. Keep both stable; changing
     // times and peer errors belong in ReqInfo, not in the error's message.
     let req = logger::ReqInfo { API: "SiteReplicationMetadata".to_string(), BucketName: bucket.to_string().into(), ..Default::default() };
@@ -39,7 +39,7 @@ pub fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &
         &("bucket-metadata/".to_string() + bucket + "/" + file + "/" + reason), &[logger::WarningKind]);
 }
 
-pub fn initialBucketConfigReplicationEvent(repl: &ReplState, mut meta: BucketMetadata, file: &str) -> Result<(admin_types::SRBucketMeta, bool)> {
+pub(crate) fn initialBucketConfigReplicationEvent(repl: &ReplState, mut meta: BucketMetadata, file: &str) -> Result<(admin_types::SRBucketMeta, bool)> {
     let name = meta.Name.clone();
     let created = meta.Created;
     let lockEnabled = !meta.ObjectLockConfigXML.is_empty();
@@ -51,7 +51,7 @@ pub fn initialBucketConfigReplicationEvent(repl: &ReplState, mut meta: BucketMet
     Ok((newBucketConfigReplicationEvent(&name, file, &state), true))
 }
 
-pub fn bucketConfigStateFromInfo(bucket: &str, file: &str, meta: &admin_types::SRBucketInfo) -> Result<bucketConfigState> {
+pub(crate) fn bucketConfigStateFromInfo(bucket: &str, file: &str, meta: &admin_types::SRBucketInfo) -> Result<bucketConfigState> {
     let mut payload: Option<String> = None;
     let mut at = Timestamp::default();
     match file {
@@ -88,7 +88,7 @@ pub fn bucketConfigStateFromInfo(bucket: &str, file: &str, meta: &admin_types::S
     newBucketConfigState(bucket, file, data, at, meta.CreatedAt, lockEnabled)
 }
 
-pub fn newBucketConfigReplicationEvent(bucket: &str, file: &str, state: &bucketConfigState) -> admin_types::SRBucketMeta {
+pub(crate) fn newBucketConfigReplicationEvent(bucket: &str, file: &str, state: &bucketConfigState) -> admin_types::SRBucketMeta {
     let mut event = admin_types::SRBucketMeta { Bucket: bucket.to_string(), UpdatedAt: state.at, ..Default::default() };
     let mut payload: Option<String> = None;
     if !state.data.is_empty() {
@@ -125,7 +125,7 @@ pub fn newBucketConfigReplicationEvent(bucket: &str, file: &str, state: &bucketC
     event
 }
 
-pub fn latestBucketConfig(bucket: &str, file: &str, info: &srStatusInfo) -> (bucketConfigState, bool) {
+pub(crate) fn latestBucketConfig(bucket: &str, file: &str, info: &srStatusInfo) -> (bucketConfigState, bool) {
     let mut latest = bucketConfigState::default();
     let mut found = false;
     if let Some(stats) = info.BucketStats.get(bucket) {
@@ -147,7 +147,7 @@ pub fn latestBucketConfig(bucket: &str, file: &str, info: &srStatusInfo) -> (buc
 }
 
 impl SiteReplicationSys {
-    pub async fn healBucketConfig(&self, ctx: &Ctx, bucket: &str, file: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healBucketConfig(&self, ctx: &Ctx, bucket: &str, file: &str, info: &srStatusInfo) -> Result<()> {
         let c = self;
         let (state, ok) = c.stateSnapshot();
         if !ok {

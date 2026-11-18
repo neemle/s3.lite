@@ -5,5 +5,4 @@ mod part_01_batch_key_rotation_type;
 mod part_02_impl_batch_job_key_rotate_v1;
 mod part_03_impl_batch_job_key_rotate_v1;
 pub use part_01_batch_key_rotation_type::*;
-pub use part_02_impl_batch_job_key_rotate_v1::*;
-pub use part_03_impl_batch_job_key_rotate_v1::*;
+pub(crate) use part_02_impl_batch_job_key_rotate_v1::*;

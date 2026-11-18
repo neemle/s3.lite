@@ -10,11 +10,11 @@ use crate::internal::auth;
 use crate::internal::jwt as xjwt;
 use crate::pkg::policy;
 
-pub const jwtAlgorithm: &str = "Bearer";
+pub(crate) const jwtAlgorithm: &str = "Bearer";
 
 
 // Inter-node JWT token expiry is 100 years approx.
-pub const defaultInterNodeJWTExpiry: Duration = Duration::from_secs(100 * 365 * 24 * 60 * 60);
+pub(crate) const defaultInterNodeJWTExpiry: Duration = Duration::from_secs(100 * 365 * 24 * 60 * 60);
 
 pub fn authenticateNode(accessKey: &str, secretKey: &str) -> Result<String> {
     let mut claims = xjwt::NewStandardClaims();
@@ -29,7 +29,7 @@ pub fn authenticateNode(accessKey: &str, secretKey: &str) -> Result<String> {
 
 /// The bearer token of the Authorization header: the value without a leading "Bearer " (any case), `None` when the
 /// header is absent or empty.
-pub fn authorization_token(req: &ReqHead) -> Option<String> {
+pub(crate) fn authorization_token(req: &ReqHead) -> Option<String> {
     bearer_token(&xhttp::hdr::get(&req.headers, "Authorization"))
 }
 
@@ -45,7 +45,7 @@ pub fn bearer_token(value: &str) -> Option<String> {
 }
 
 /// `iss` claim check of the metrics bearer token: the claim must be present and equal `want`.
-pub fn issuer_is(claims: &serde_json::Map<String, serde_json::Value>, want: &str) -> bool {
+pub(crate) fn issuer_is(claims: &serde_json::Map<String, serde_json::Value>, want: &str) -> bool {
     match claims.get("iss").and_then(|v| v.as_str()) {
         Some(iss) if !iss.is_empty() => subtle::ConstantTimeEq::ct_eq(iss.as_bytes(), want.as_bytes()).into(),
         _ => false,
@@ -86,7 +86,7 @@ async fn metricsSigningKeyWith(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) -> Re
 // Check if the request is authenticated.
 // Returns nil if the request is authenticated. AuthTokenError::NoAuthToken if token missing.
 // Returns AuthTokenError::Authentication for all other errors.
-pub async fn metricsRequestAuthenticateWith(auth: &AuthCtx<'_>, ctx: &Ctx, req: &ReqHead) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
+pub(crate) async fn metricsRequestAuthenticateWith(auth: &AuthCtx<'_>, ctx: &Ctx, req: &ReqHead) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
     let Some(token) = authorization_token(req) else {
         return Err(AuthTokenError::NoAuthToken.into());
     };

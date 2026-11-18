@@ -10,7 +10,7 @@ use crate::internal::bucket::replication as sreplication;
 use super::*;
 
 impl SiteReplicationSys {
-    pub async fn healCORSMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healCORSMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
         let (state, ok) = self.stateSnapshot();
         if !ok {
             return Ok(());
@@ -64,18 +64,18 @@ impl SiteReplicationSys {
         Ok(())
     }
 
-    pub async fn healOLockConfigMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healOLockConfigMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
         self.healBucketConfig(&GlobalContext, bucket, objectLockConfig, info).await
     }
 
-    pub async fn purgeDeletedBucket(&self, objAPI: &Arc<dyn ObjectLayer>, bucket: &str) {
+    pub(crate) async fn purgeDeletedBucket(&self, objAPI: &Arc<dyn ObjectLayer>, bucket: &str) {
         // TODO(port): Go type assertion objAPI.(*erasureServerPools)
         let Some(z) = objAPI.as_any().downcast_ref::<erasureServerPools>() else { return };
         let _ = z.s3Peer.DeleteBucket(&GlobalContext, &pathJoin(&[objAPI.sys_dirs().meta(), bucketMetaPrefix, deletedBucketsPrefix, bucket]), DeleteBucketOptions::default()).await; // Go ignores the returned error
     }
 
     /// healBucket creates/deletes the bucket according to latest state across clusters participating in site replication.
-    pub async fn healBucket(&self, objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healBucket(&self, objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
         let empty: HashMap<String, srBucketStatsSummary> = HashMap::new();
         let bs = info.BucketStats.get(bucket).unwrap_or(&empty);
         let (state, ok) = self.stateSnapshot();
@@ -221,7 +221,7 @@ impl SiteReplicationSys {
         Ok(())
     }
 
-    pub async fn healBucketReplicationConfig(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo, opts: &validateReplicationDestinationOptions) -> Result<()> {
+    pub(crate) async fn healBucketReplicationConfig(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo, opts: &validateReplicationDestinationOptions) -> Result<()> {
         let repl = &self.deps().repl;
         let empty: HashMap<String, srBucketStatsSummary> = HashMap::new();
         let bs = info.BucketStats.get(bucket).unwrap_or(&empty);
@@ -292,7 +292,7 @@ impl SiteReplicationSys {
         Ok(())
     }
 
-    pub async fn healIAMSystem(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn healIAMSystem(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
         // A peer rejecting a deletion must not stop unrelated live updates from
         // reaching healthy peers. Retain and report the error for the next retry.
         let deletionErr = self.healIAMDeletions(&GlobalContext).await;

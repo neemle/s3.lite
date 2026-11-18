@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 
 // hasSpaceFor returns whether the disks in `di` have space for and object of a given size.
-pub fn hasSpaceFor(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size: i64) -> Result<bool> {
+pub(crate) fn hasSpaceFor(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size: i64) -> Result<bool> {
     // We multiply the size by 2 to account for erasure coding.
     size *= 2;
     if size < 0 {

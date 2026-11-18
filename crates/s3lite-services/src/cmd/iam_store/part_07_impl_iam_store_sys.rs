@@ -20,7 +20,7 @@ impl IAMStoreSys {
 
     // UserNotificationHandler - handles updating a user/STS account/service account
     // from storage.
-    pub async fn UserNotificationHandler(&self, ctx: &Ctx, accessKey: &str, userType: IAMUserType) -> Result<()> {
+    pub(crate) async fn UserNotificationHandler(&self, ctx: &Ctx, accessKey: &str, userType: IAMUserType) -> Result<()> {
         if accessKey.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -308,7 +308,7 @@ impl IAMStoreSys {
 
     // revokeTempUser applies an immutable token's replicated tombstone without
     // touching the parent, its policies, or other (including newer) tokens.
-    pub async fn revokeTempUser(&self, ctx: &Ctx, key: &str, expiresAt: Timestamp) -> Result<()> {
+    pub(crate) async fn revokeTempUser(&self, ctx: &Ctx, key: &str, expiresAt: Timestamp) -> Result<()> {
         let mut cache = self.lock().await;
         let mut u = UserIdentity { Version: 1, Deleted: true, ExpiresAt: expiresAt, ..Default::default() };
         self.saveUserIdentity(ctx, &mut cache, key, stsUser, &mut u, vec![]).await?;
@@ -323,7 +323,7 @@ impl IAMStoreSys {
     // DeleteUsers - given a set of users or access keys, deletes them along with
     // any derived credentials (STS or service accounts) and any associated policy
     // mappings.
-    pub async fn DeleteUsers(&self, ctx: &Ctx, users: Vec<String>) -> Result<()> {
+    pub(crate) async fn DeleteUsers(&self, ctx: &Ctx, users: Vec<String>) -> Result<()> {
         let cache = self.rlock();
         let usersToDelete = set::CreateStringSet(users);
         let mut targets: HashMap<String, IAMUserType> = HashMap::new();
@@ -358,7 +358,7 @@ impl IAMStoreSys {
 
 // ParentUserInfo contains extra info about a the parent user.
 #[derive(Default, Clone)]
-pub struct ParentUserInfo {
+pub(crate) struct ParentUserInfo {
     pub subClaimValue: String,
     pub roleArns: set::StringSet,
 }

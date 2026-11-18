@@ -6,68 +6,68 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub const erasureSetOverallWriteQuorum: &str = "overall_write_quorum";
-pub const erasureSetOverallHealth: &str = "overall_health";
-pub const erasureSetReadQuorum: &str = "read_quorum";
-pub const erasureSetWriteQuorum: &str = "write_quorum";
-pub const erasureSetOnlineDrivesCount: &str = "online_drives_count";
-pub const erasureSetHealingDrivesCount: &str = "healing_drives_count";
-pub const erasureSetHealth: &str = "health";
-pub const erasureSetReadTolerance: &str = "read_tolerance";
-pub const erasureSetWriteTolerance: &str = "write_tolerance";
-pub const erasureSetReadHealth: &str = "read_health";
-pub const erasureSetWriteHealth: &str = "write_health";
+pub(crate) const erasureSetOverallWriteQuorum: &str = "overall_write_quorum";
+pub(crate) const erasureSetOverallHealth: &str = "overall_health";
+pub(crate) const erasureSetReadQuorum: &str = "read_quorum";
+pub(crate) const erasureSetWriteQuorum: &str = "write_quorum";
+pub(crate) const erasureSetOnlineDrivesCount: &str = "online_drives_count";
+pub(crate) const erasureSetHealingDrivesCount: &str = "healing_drives_count";
+pub(crate) const erasureSetHealth: &str = "health";
+pub(crate) const erasureSetReadTolerance: &str = "read_tolerance";
+pub(crate) const erasureSetWriteTolerance: &str = "write_tolerance";
+pub(crate) const erasureSetReadHealth: &str = "read_health";
+pub(crate) const erasureSetWriteHealth: &str = "write_health";
 
-pub const poolIDL: &str = "pool_id";
-pub const setIDL: &str = "set_id";
+pub(crate) const poolIDL: &str = "pool_id";
+pub(crate) const setIDL: &str = "set_id";
 
-pub static erasureSetOverallWriteQuorumMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static erasureSetOverallWriteQuorumMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(erasureSetOverallWriteQuorum, "Overall write quorum across pools and sets", &[])
 });
-pub static erasureSetOverallHealthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static erasureSetOverallHealthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(erasureSetOverallHealth, "Overall health across pools and sets (1=healthy, 0=unhealthy)", &[])
 });
-pub static erasureSetReadQuorumMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static erasureSetReadQuorumMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(erasureSetReadQuorum, "Read quorum for the erasure set in a pool", &[poolIDL, setIDL])
 });
-pub static erasureSetWriteQuorumMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static erasureSetWriteQuorumMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(erasureSetWriteQuorum, "Write quorum for the erasure set in a pool", &[poolIDL, setIDL])
 });
-pub static erasureSetOnlineDrivesCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static erasureSetOnlineDrivesCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(erasureSetOnlineDrivesCount, "Count of online drives in the erasure set in a pool", &[poolIDL, setIDL])
 });
-pub static erasureSetHealingDrivesCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static erasureSetHealingDrivesCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(erasureSetHealingDrivesCount, "Count of healing drives in the erasure set in a pool", &[poolIDL, setIDL])
 });
-pub static erasureSetHealthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static erasureSetHealthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(
         erasureSetHealth,
         "Health of the erasure set in a pool (1=healthy, 0=unhealthy)",
         &[poolIDL, setIDL],
     )
 });
-pub static erasureSetReadToleranceMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static erasureSetReadToleranceMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(
         erasureSetReadTolerance,
         "No of drive failures that can be tolerated without disrupting read operations",
         &[poolIDL, setIDL],
     )
 });
-pub static erasureSetWriteToleranceMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static erasureSetWriteToleranceMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(
         erasureSetWriteTolerance,
         "No of drive failures that can be tolerated without disrupting write operations",
         &[poolIDL, setIDL],
     )
 });
-pub static erasureSetReadHealthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static erasureSetReadHealthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(
         erasureSetReadHealth,
         "Health of the erasure set in a pool for read operations (1=healthy, 0=unhealthy)",
         &[poolIDL, setIDL],
     )
 });
-pub static erasureSetWriteHealthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static erasureSetWriteHealthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(
         erasureSetWriteHealth,
         "Health of the erasure set in a pool for write operations (1=healthy, 0=unhealthy)",
@@ -75,7 +75,7 @@ pub static erasureSetWriteHealthMD: LazyLock<MetricDescriptor> = LazyLock::new(|
     )
 });
 
-pub fn b2f(v: bool) -> f64 {
+pub(crate) fn b2f(v: bool) -> f64 {
     if v {
         return 1.0;
     }
@@ -84,7 +84,7 @@ pub fn b2f(v: bool) -> f64 {
 
 /// loadClusterErasureSetMetrics - `MetricsLoaderFn` for cluster storage erasure
 /// set metrics.
-pub fn loadClusterErasureSetMetrics(_ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub(crate) fn loadClusterErasureSetMetrics(_ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let result = c.esetHealthResult.Get().unwrap_or_default();
 
     m.Set(erasureSetOverallWriteQuorum, result.WriteQuorum as f64, &[]);

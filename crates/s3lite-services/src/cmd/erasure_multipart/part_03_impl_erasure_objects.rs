@@ -14,7 +14,7 @@ use super::*;
 impl erasureObjects {
     // listMultipartUploadsExact preserves the hashed exact-object lookup used by
     // multipart write placement and nonempty public listing prefixes.
-    pub async fn listMultipartUploadsExact(&self, bucket: &str, object: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str, maxUploads: i32) -> Result<ListMultipartsInfo> {
+    pub(crate) async fn listMultipartUploadsExact(&self, bucket: &str, object: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str, maxUploads: i32) -> Result<ListMultipartsInfo> {
         auditObjectErasureSet(&GlobalContext, "ListMultipartUploads", object, self);
 
         let mut result = ListMultipartsInfo::default();
@@ -310,7 +310,7 @@ impl erasureObjects {
     }
 
     // renamePart - renames multipart part to its relevant location under uploadID.
-    pub async fn renamePart(&self, disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &str, srcEntry: &str, dstBucket: &str, dstEntry: &str, optsMeta: &[u8], writeQuorum: isize, skipParent: &str) -> (Vec<Option<Arc<dyn StorageAPI>>>, Result<()>) {
+    pub(crate) async fn renamePart(&self, disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &str, srcEntry: &str, dstBucket: &str, dstEntry: &str, optsMeta: &[u8], writeQuorum: isize, skipParent: &str) -> (Vec<Option<Arc<dyn StorageAPI>>>, Result<()>) {
         let paths: Vec<String> = vec![
             dstEntry.to_string(),
             format!("{}.meta", dstEntry),

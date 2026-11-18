@@ -10,7 +10,7 @@ use s3lite_promkit as prom;
 use super::*;
 
 // ReportMetrics reports serialized metrics to the channel passed for the metrics generated.
-pub fn ReportMetrics(app: &'static AppState, ctx: &Ctx, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> mpsc::Receiver<MetricV2> {
+pub(crate) fn ReportMetrics(app: &'static AppState, ctx: &Ctx, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> mpsc::Receiver<MetricV2> {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
     let (ch, rx) = mpsc::channel::<MetricV2>(1);
     tokio::spawn(async move {
@@ -40,7 +40,7 @@ pub fn ReportMetrics(app: &'static AppState, ctx: &Ctx, metricsGroups: Vec<Arc<M
 // srvNodeCollector is the Custom Collector
 //
 //msgp:ignore srvNodeCollector
-pub struct srvNodeCollector {
+pub(crate) struct srvNodeCollector {
     pub app: &'static AppState,
     pub metricsGroups: Vec<Arc<MetricsGroupV2>>,
 }
@@ -81,7 +81,7 @@ impl prom::SampleSource for srvNodeCollector {
     }
 }
 
-pub fn getOrderedLabelValueArrays(labelsWithValue: &HashMap<String, String>) -> (Vec<String>, Vec<String>) {
+pub(crate) fn getOrderedLabelValueArrays(labelsWithValue: &HashMap<String, String>) -> (Vec<String>, Vec<String>) {
     let mut labels: Vec<String> = Vec::with_capacity(labelsWithValue.len());
     let mut values: Vec<String> = Vec::with_capacity(labelsWithValue.len());
     for (l, v) in labelsWithValue.iter() {
@@ -93,14 +93,14 @@ pub fn getOrderedLabelValueArrays(labelsWithValue: &HashMap<String, String>) -> 
 
 // newSrvCollectorNode describes the collector
 // and returns reference of srvCollector for version 2
-pub fn newSrvCollectorNode(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvNodeCollector> {
+pub(crate) fn newSrvCollectorNode(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvNodeCollector> {
     Arc::new(srvNodeCollector { app, metricsGroups })
 }
 
 // A scrape handler is built when the router is registered, which can be before the collectors exist (`init_metrics_v2` /
 // `init_metrics_resource` fill the telemetry slots), so the collector is looked up on every scrape; until it exists the
 // scrape is answered 503 ServerNotInitialized instead of unwrapping an empty slot at registration.
-pub type SampleSlot = fn(&TeleState) -> Option<Arc<dyn prom::SampleSource>>;
+pub(crate) type SampleSlot = fn(&TeleState) -> Option<Arc<dyn prom::SampleSource>>;
 
 /// A scrape endpoint of the v2 metrics: the samples of one collector, optionally merged with the families of a registry.
 pub struct ScrapeSource {
@@ -126,7 +126,7 @@ impl ScrapeSource {
 }
 
 // metricsHTTPHandler serves the samples of the collector in the Prometheus text format.
-pub fn metricsHTTPHandler(tele: &'static TeleState, slot: SampleSlot, funcName: &'static str) -> ScrapeSource {
+pub(crate) fn metricsHTTPHandler(tele: &'static TeleState, slot: SampleSlot, funcName: &'static str) -> ScrapeSource {
     ScrapeSource { tele, slot, extra: None, funcName }
 }
 
@@ -148,7 +148,7 @@ pub fn metricsNodeHandler(tele: &'static TeleState) -> ScrapeSource {
     ScrapeSource { tele, slot: |t| t.node_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), extra: Some(Arc::new(registry)), funcName: "handler.MetricsNode" }
 }
 
-pub fn toSnake(camel: &str) -> String {
+pub(crate) fn toSnake(camel: &str) -> String {
     let mut b = String::new();
     let _chars: Vec<char> = camel.chars().collect();
     let bytes = camel.as_bytes();

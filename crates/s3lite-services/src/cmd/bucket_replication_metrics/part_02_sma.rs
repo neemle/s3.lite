@@ -8,16 +8,16 @@ pub use s3lite_types::reloc::replication::{SMA, newSMA, defaultWindowSize};
 // TODO(port): Go embeds sync.RWMutex next to the fields and uses sync/atomic on the counters;
 // Rust folds the guarded fields into the lock, so the counters are plain u64 under it.
 #[derive(Default)]
-pub struct proxyStatsCacheData {
+pub(crate) struct proxyStatsCacheData {
     pub srProxyStats: ProxyMetric,
     pub bucketStats: HashMap<String, ProxyMetric>,
 }
 
-pub struct proxyStatsCache {
+pub(crate) struct proxyStatsCache {
     pub RWMutex: RWMutex<proxyStatsCacheData>, // mutex for proxy stats
 }
 
-pub fn newProxyStatsCache() -> proxyStatsCache {
+pub(crate) fn newProxyStatsCache() -> proxyStatsCache {
     proxyStatsCache {
         RWMutex: RWMutex::new(proxyStatsCacheData {
             bucketStats: HashMap::new(),
@@ -27,7 +27,7 @@ pub fn newProxyStatsCache() -> proxyStatsCache {
 }
 
 impl proxyStatsCache {
-    pub fn inc(&self, bucket: &str, api: replProxyAPI, isErr: bool) {
+    pub(crate) fn inc(&self, bucket: &str, api: replProxyAPI, isErr: bool) {
         let mut p = self.RWMutex.write();
         let mut v = p.bucketStats.get(bucket).cloned().unwrap_or_default();
         if api == putObjectTaggingAPI {
@@ -76,7 +76,7 @@ impl proxyStatsCache {
         p.bucketStats.insert(bucket.to_string(), v);
     }
 
-    pub fn getBucketStats(&self, bucket: &str) -> ProxyMetric {
+    pub(crate) fn getBucketStats(&self, bucket: &str) -> ProxyMetric {
         let p = self.RWMutex.read();
         let Some(v) = p.bucketStats.get(bucket) else {
             return ProxyMetric::default();
@@ -96,7 +96,7 @@ impl proxyStatsCache {
         }
     }
 
-    pub fn getSiteStats(&self) -> ProxyMetric {
+    pub(crate) fn getSiteStats(&self) -> ProxyMetric {
         let p = self.RWMutex.read();
         let v = &p.srProxyStats;
         ProxyMetric {

@@ -6,13 +6,13 @@ use s3lite_promkit as prom;
 use std::sync::LazyLock;
 use super::*;
 
-pub static httpRequestsDuration: LazyLock<prom::HistogramVec> = LazyLock::new(|| {
+pub(crate) static httpRequestsDuration: LazyLock<prom::HistogramVec> = LazyLock::new(|| {
     ttfbHistogram("Time taken by requests served by current s3.lite server instance", &["api"])
 });
-pub static bucketHTTPRequestsDuration: LazyLock<prom::HistogramVec> = LazyLock::new(|| {
+pub(crate) static bucketHTTPRequestsDuration: LazyLock<prom::HistogramVec> = LazyLock::new(|| {
     ttfbHistogram("Time taken by requests served by current s3.lite server instance per bucket", &["api", "bucket"])
 });
-pub static srvVersionInfo: LazyLock<prom::GaugeVec> = LazyLock::new(|| {
+pub(crate) static srvVersionInfo: LazyLock<prom::GaugeVec> = LazyLock::new(|| {
     prom::GaugeVec::new(
         prom::Opts::new("version_info", "Version of current s3.lite server instance").namespace("minio"),
         // current version, commit-id of the current version
@@ -26,13 +26,12 @@ fn ttfbHistogram(help: &str, labels: &[&str]) -> prom::HistogramVec {
     prom::HistogramVec::new(opts, labels).expect("s3_ttfb_seconds histogram")
 }
 
-pub const healMetricsNamespace: &str = "self_heal";
-pub const cacheNamespace: &str = "cache";
+pub(crate) const healMetricsNamespace: &str = "self_heal";
 pub const s3Namespace: &str = "s3";
-pub const bucketNamespace: &str = "bucket";
-pub const srvNamespace: &str = "minio";
-pub const diskNamespace: &str = "disk";
-pub const interNodeNamespace: &str = "internode";
+pub(crate) const bucketNamespace: &str = "bucket";
+pub(crate) const srvNamespace: &str = "minio";
+pub(crate) const diskNamespace: &str = "disk";
+pub(crate) const interNodeNamespace: &str = "internode";
 
 // Go `func init()` of metrics.go. TODO(port): must be called once at startup.
 pub fn init_metrics(app: &'static AppState) {
@@ -43,12 +42,12 @@ pub fn init_metrics(app: &'static AppState) {
 }
 
 // newSrvCollector describes the collector: one placeholder descriptor, the samples are produced on every scrape.
-pub fn newSrvCollector(app: &'static AppState) -> prom::Unchecked {
+pub(crate) fn newSrvCollector(app: &'static AppState) -> prom::Unchecked {
     prom::Unchecked::new("minio_stats", "Statistics exposed by s3.lite server", move || srvSamples(app)).expect("minio_stats descriptor")
 }
 
 // srvSamples is the Collect of the server collector.
-pub fn srvSamples(app: &'static AppState) -> Vec<prom::Sample> {
+pub(crate) fn srvSamples(app: &'static AppState) -> Vec<prom::Sample> {
     let tele = &app.tele;
     // Expose s3.lite's version information
     srvVersionInfo.with_label_values(&[Version, CommitID]).set(1.0);
@@ -68,7 +67,7 @@ pub(super) fn constMetric(ns: &str, sub: &str, name: &str, help: &str, labels: &
     prom::Sample::new(prom::fq_name(ns, sub, name), help, vt, v).labels(labels, lv)
 }
 
-pub fn nodeHealthMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
+pub(crate) fn nodeHealthMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let (nodesUp, nodesDown) = app.notify.notification_sys.GetPeerOnlineCount();
     out.push(constMetric(
         srvNamespace, "nodes", "online",
@@ -90,7 +89,7 @@ pub fn nodeHealthMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) 
 
 // collects healing specific metrics for s3.lite instance in Prometheus specific format
 // and sends to given channel
-pub fn healingMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
+pub(crate) fn healingMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let (bgSeq, exists) = app.heal.background_heal_state.getHealSequenceByToken(bgHealingUUID);
     if !exists {
         return;
@@ -144,7 +143,7 @@ pub fn healingMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
 
 // collects http metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
-pub fn httpMetricsPrometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
+pub(crate) fn httpMetricsPrometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
     let httpStats = tele.http_stats.toServerHTTPStats(true);
 
     for (api, value) in &httpStats.CurrentS3Requests.APIStats {
@@ -194,7 +193,7 @@ pub fn httpMetricsPrometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
 
 // collects network metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
-pub fn networkMetricsPrometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
+pub(crate) fn networkMetricsPrometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
     let connStats = tele.conn_stats.toServerConnStats();
 
     // Network Sent/Received Bytes (internode)
@@ -238,7 +237,7 @@ pub fn networkMetricsPrometheus(tele: &TeleState, out: &mut Vec<prom::Sample>) {
 
 // Populates prometheus with bucket usage metrics, this metrics
 // is only enabled if scanner is enabled.
-pub fn bucketUsageMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
+pub(crate) fn bucketUsageMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let objLayer = app.infra.object_layer();
     // Service not initialized yet
     let Some(objLayer) = objLayer else { return };

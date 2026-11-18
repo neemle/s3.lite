@@ -12,7 +12,7 @@ use super::*;
 
 impl SiteReplicationSys {
 
-    pub async fn validateIDPSettings(&self, peers: &[PeerSiteInfo]) -> Result<()> {
+    pub(crate) async fn validateIDPSettings(&self, peers: &[PeerSiteInfo]) -> Result<()> {
         let deps = self.deps();
         let mut s: Vec<admin_types::IDPSettings> = Vec::with_capacity(peers.len());
         for v in peers {
@@ -102,12 +102,12 @@ impl SiteReplicationSys {
     }
 }
 
-pub const makeBucketWithVersion: &str = "MakeBucketWithVersioning";
-pub const configureReplication: &str = "ConfigureReplication";
-pub const deleteBucket: &str = "DeleteBucket";
-pub const replicateIAMItem: &str = "SRPeerReplicateIAMItem";
-pub const replicateBucketMetadata: &str = "SRPeerReplicateBucketMeta";
-pub const siteReplicationEdit: &str = "SiteReplicationEdit";
+pub(crate) const makeBucketWithVersion: &str = "MakeBucketWithVersioning";
+pub(crate) const configureReplication: &str = "ConfigureReplication";
+pub(crate) const deleteBucket: &str = "DeleteBucket";
+pub(crate) const replicateIAMItem: &str = "SRPeerReplicateIAMItem";
+pub(crate) const replicateBucketMetadata: &str = "SRPeerReplicateBucketMeta";
+pub(crate) const siteReplicationEdit: &str = "SiteReplicationEdit";
 
 // ---- more local helpers for Go stdlib bits (errors.Unwrap, encoding/xml, time.IsZero, net/url Host) ----
 pub(crate) fn errors_Unwrap(e: Result<()>) -> Result<()> {
@@ -275,7 +275,7 @@ impl SiteReplicationSys {
 /// created or adopted. With lockEnabled, Object Lock requires every object to
 /// be versioned: the S3 API rejects suspended or prefix-excluded versioning on
 /// a locked bucket, so such a configuration is replaced rather than preserved.
-pub fn enablePeerBucketVersioning(meta: &mut BucketMetadata, lockEnabled: bool) -> Result<()> {
+pub(crate) fn enablePeerBucketVersioning(meta: &mut BucketMetadata, lockEnabled: bool) -> Result<()> {
     if meta.VersioningConfigXML.is_empty() {
         meta.VersioningConfigXML = enabledBucketVersioningConfig.to_vec();
         if timeIsZero(&meta.VersioningConfigUpdatedAt) {

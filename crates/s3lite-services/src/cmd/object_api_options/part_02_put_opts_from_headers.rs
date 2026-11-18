@@ -9,7 +9,7 @@ use crate::s3_client::pkg::encrypt;
 use s3lite_ctx::Ctx;
 use super::*;
 
-pub fn putOptsFromHeaders(_ctx: &Ctx, hdr: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
+pub(crate) fn putOptsFromHeaders(_ctx: &Ctx, hdr: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
     let (mut mtimeStr, mut retaintimeStr, mut lholdtimeStr, mut tagtimeStr, mut etag) = (String::new(), String::new(), String::new(), String::new(), String::new());
     if trustedReplication {
         mtimeStr = xhttp::hdr::get(hdr, xhttp::SrvSourceMTime).trim().to_string();

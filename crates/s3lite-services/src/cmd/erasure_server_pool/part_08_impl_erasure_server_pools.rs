@@ -251,7 +251,7 @@ impl erasureServerPools {
     }
 }
 
-pub fn maxKeysPlusOne(maxKeys: i32, addOne: bool) -> i32 {
+pub(crate) fn maxKeysPlusOne(maxKeys: i32, addOne: bool) -> i32 {
     let mut maxKeys = maxKeys;
     if maxKeys < 0 || maxKeys as i64 > maxObjectList {
         maxKeys = maxObjectList as i32;

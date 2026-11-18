@@ -8,7 +8,7 @@ use super::*;
 use crate::admin_types::gomap::GoMap;
 
 #[derive(Clone, Debug, Default)]
-pub struct srPolicyMapping {
+pub(crate) struct srPolicyMapping {
     pub SRPolicyMapping: admin_types::SRPolicyMapping,
     pub DeploymentID: String,
 }
@@ -20,7 +20,7 @@ impl std::ops::Deref for srPolicyMapping {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct srUserInfo {
+pub(crate) struct srUserInfo {
     pub UserInfo: admin_types::UserInfo,
     pub DeploymentID: String,
 }
@@ -32,7 +32,7 @@ impl std::ops::Deref for srUserInfo {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct srGroupDesc {
+pub(crate) struct srGroupDesc {
     pub GroupDesc: admin_types::GroupDesc,
     pub DeploymentID: String,
 }
@@ -44,7 +44,7 @@ impl std::ops::Deref for srGroupDesc {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct srILMExpiryRule {
+pub(crate) struct srILMExpiryRule {
     pub ILMExpiryRule: admin_types::ILMExpiryRule,
     pub DeploymentID: String,
 }
@@ -142,4 +142,4 @@ impl SiteReplicationSys {
     }
 }
 
-pub const replicationStatus: &str = "ReplicationStatus";
+pub(crate) const replicationStatus: &str = "ReplicationStatus";

@@ -11,7 +11,7 @@ use super::*;
 // directory and a completed restore. Restore fields are written alike on
 // every drive: the request POST recorded, or for a direct caller the one
 // the authoritative generation auth holds.
-pub fn restorePublished(base: &FileInfo, auth: &FileInfo, st: &restoreStage, slot: usize) -> FileInfo {
+pub(crate) fn restorePublished(base: &FileInfo, auth: &FileInfo, st: &restoreStage, slot: usize) -> FileInfo {
     let mut fi = base.clone();
     fi.Metadata = base.Metadata.clone();
     for k in restoreFieldKeys.iter() {
@@ -43,7 +43,7 @@ pub fn restorePublished(base: &FileInfo, auth: &FileInfo, st: &restoreStage, slo
 // restoreUnrestored is the entry a convergence writes on the drive in slot s:
 // the version as the commit read it, with no restore fields, so that its tier
 // copy serves reads again and a later POST can restore it.
-pub fn restoreUnrestored(base: &FileInfo, slot: usize) -> FileInfo {
+pub(crate) fn restoreUnrestored(base: &FileInfo, slot: usize) -> FileInfo {
     let mut fi = base.clone();
     fi.Metadata = base.Metadata.clone();
     for k in restoreFieldKeys.iter() {
@@ -67,7 +67,7 @@ impl erasureObjects {
     // It returns nil when the copy reached a write quorum. Otherwise it returns
     // an error, and a publication when some drive may already have the copy; the
     // caller must then converge, see convergeRestore.
-    pub async fn commitRestore(&self, ctx: &Ctx, bucket: &str, object: &str, st: &restoreStage, opts: &ObjectOptions, placed: Option<Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync>>) -> (Option<restorePublication>, Option<Error>) {
+    pub(crate) async fn commitRestore(&self, ctx: &Ctx, bucket: &str, object: &str, st: &restoreStage, opts: &ObjectOptions, placed: Option<Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync>>) -> (Option<restorePublication>, Option<Error>) {
         let er = self;
         if let Some(placed) = &placed
             && let Err(err) = placed(ctx.clone()).await {
@@ -225,7 +225,7 @@ impl erasureObjects {
 
 // restoreConvergence is the outcome of one convergence pass.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum restoreConvergence {
+pub(crate) enum restoreConvergence {
     // restoreIncomplete: the drives are not settled yet; try again.
     restoreIncomplete = 0,
     // restoreConverged: every drive that holds the version holds it
@@ -290,7 +290,7 @@ impl erasureObjects {
     // that holds the version. It deletes no directory: an unreferenced staged
     // directory is left to abandoned-data cleanup. Any other entry stops it, so
     // that it never overwrites what someone else wrote between two passes.
-    pub async fn convergeRestore(&self, ctx: &Ctx, pubn: &restorePublication) -> (restoreConvergence, Option<Error>) {
+    pub(crate) async fn convergeRestore(&self, ctx: &Ctx, pubn: &restorePublication) -> (restoreConvergence, Option<Error>) {
         let er = self;
         let disks = er.getDisks();
         let (held, published, _) = match pubn.classify(ctx, &disks).await {
@@ -333,7 +333,7 @@ impl erasureObjects {
     // time, each pass under the object lock taken afresh. A restart loses the
     // retries; the version then stays as the drives hold it, see the design's
     // excluded residuals.
-    pub fn recoverRestorePublication(&self, pubn: restorePublication, lock: Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>) {
+    pub(crate) fn recoverRestorePublication(&self, pubn: restorePublication, lock: Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>) {
         let er = self.clone();
         tokio::spawn(async move {
             let mut err: Option<Error> = Some(anyhow::Error::new(RestoreError::RestoreNotConverged));
@@ -368,7 +368,7 @@ impl erasureObjects {
         });
     }
 
-    pub fn logRestoreNotConverged(&self, pubn: &restorePublication, err: Option<&Error>) {
+    pub(crate) fn logRestoreNotConverged(&self, pubn: &restorePublication, err: Option<&Error>) {
         let _er = self;
         let mut attempt = String::new();
         if let Some(a) = &pubn.attempt {

@@ -4,6 +4,6 @@
 mod part_01_ctx_err;
 mod part_02_authoritative_history;
 mod part_03_lock_revisions_ordered;
-pub use part_01_ctx_err::*;
+pub(crate) use part_01_ctx_err::*;
 pub use part_02_authoritative_history::*;
 pub use part_03_lock_revisions_ordered::*;

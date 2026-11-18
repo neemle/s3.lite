@@ -53,13 +53,13 @@ impl erasureServerPools {
     // uploadIDNSLock returns the guard of one upload ID. It is chosen by the
     // upload's object, as PutObjectPart locks it in that object's set; the name
     // locked stays object/uploadID.
-    pub fn uploadIDNSLock(&self, bucket: &str, object: &str, uploadID: &str) -> Arc<dyn RWLocker> {
+    pub(crate) fn uploadIDNSLock(&self, bucket: &str, object: &str, uploadID: &str) -> Arc<dyn RWLocker> {
         self.objectNSLock(bucket, object, &pathJoin(&[object, uploadID]))
     }
 
     // objectNSLock returns the lock of resource, a name owned by object, in the
     // lock domain of object.
-    pub fn objectNSLock(&self, bucket: &str, object: &str, resource: &str) -> Arc<dyn RWLocker> {
+    pub(crate) fn objectNSLock(&self, bucket: &str, object: &str, resource: &str) -> Arc<dyn RWLocker> {
         if self.SinglePool() {
             return self.serverPools[0].getHashedSet(&encodeDirObject(object)).NewNSLock(bucket, resource);
         }
@@ -126,7 +126,7 @@ impl erasureServerPools {
 }
 
 // nsLockRequest is one lock of a transactional acquisition.
-pub struct nsLockRequest<'a> {
+pub(crate) struct nsLockRequest<'a> {
     // newLock returns a new instance of the lock for each attempt. An
     // instance names its holder, and a distributed unlock retries in the
     // background; a later attempt with the same instance could be released
@@ -141,9 +141,9 @@ pub struct nsLockRequest<'a> {
 }
 
 // nsLockTryTimeout bounds each wait for a lock while holding another.
-pub const nsLockTryTimeout: Duration = Duration::from_secs(2);
+pub(crate) const nsLockTryTimeout: Duration = Duration::from_secs(2);
 // nsLockRetryWait is the longest random pause before a new attempt.
-pub const nsLockRetryWait: Duration = Duration::from_millis(250);
+pub(crate) const nsLockRetryWait: Duration = Duration::from_millis(250);
 
 // getNSLocks acquires every lock of locks, in their order, or none. While it
 // holds a lock it waits for the next one only up to nsLockTryTimeout; then it
@@ -156,7 +156,7 @@ pub const nsLockRetryWait: Duration = Duration::from_millis(250);
 // holds nothing can last for the rest of the timeout. Each lock is taken in
 // the context of the one before, so the returned context ends when any
 // lease is lost.
-pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dynamicTimeout) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
+pub(crate) async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dynamicTimeout) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
     struct held {
         lock: Arc<dyn RWLocker>,
         write: bool,
@@ -309,7 +309,7 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
 impl erasureSets {
     // sharesLocalNSLock reports whether every set of the pool uses one local lock
     // table, as a single node does: there all sets are one lock domain.
-    pub fn sharesLocalNSLock(&self) -> bool {
+    pub(crate) fn sharesLocalNSLock(&self) -> bool {
         let first = &self.sets[0].nsMutex;
         if first.isDistErasure {
             return false;
@@ -338,7 +338,7 @@ impl erasureServerPools {
     // Each result is written only by the group of its object and keeps its
     // position in objects. Replication, events and auditing stay with the
     // callers, on the merged results.
-    pub async fn deleteObjectsInSets(&self, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete], opts: ObjectOptions, dobjects: &mut Vec<DeletedObject>, derrs: &mut Vec<Option<Error>>, timeout: &dynamicTimeout) {
+    pub(crate) async fn deleteObjectsInSets(&self, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete], opts: ObjectOptions, dobjects: &mut Vec<DeletedObject>, derrs: &mut Vec<Option<Error>>, timeout: &dynamicTimeout) {
         let pool = &self.serverPools[0];
         let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
         for (i, obj) in objects.iter().enumerate() {
@@ -373,5 +373,5 @@ impl erasureServerPools {
 
 // deleteSetGroupsDefault bounds how many sets a bulk delete of one pool works
 // on at once; a test can lower it through deleteSetGroupsLimit.
-pub const deleteSetGroupsDefault: i32 = 16;
+pub(crate) const deleteSetGroupsDefault: i32 = 16;
 

@@ -12,7 +12,7 @@ pub struct BatchJobPool {
     pub mu: parking_lot::Mutex<()>,
     pub jobCh: tokio::sync::mpsc::Sender<Arc<BatchJobRequest>>,
     pub jobChRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Arc<BatchJobRequest>>>>,
-    pub jmu: parking_lot::Mutex<batchJobPoolState>, // protects jobOwners and discoveryDone
+    pub(crate) jmu: parking_lot::Mutex<batchJobPoolState>, // protects jobOwners and discoveryDone
     pub workerKillCh: tokio::sync::mpsc::Sender<()>,
     pub workerKillRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>,
     pub workerSize: std::sync::atomic::AtomicI64,
@@ -85,7 +85,7 @@ fn spawnBatchWorker(j: &Arc<BatchJobPool>) {
 }
 
 impl BatchJobPool {
-    pub async fn cleanupReports(&self, randomWait: &(dyn Fn() -> Duration + Send + Sync)) {
+    pub(crate) async fn cleanupReports(&self, randomWait: &(dyn Fn() -> Duration + Send + Sync)) {
         let j = self;
         let mut wait = randomWait();
 
@@ -160,7 +160,7 @@ impl BatchJobPool {
 
     // resumeOnce returns whether discovery was incomplete. Already removed or
     // canceled manifests are settled; uncertain reads remain eligible for retry.
-    pub async fn resumeOnce(&self, admitted: &mut HashSet<String>) -> bool {
+    pub(crate) async fn resumeOnce(&self, admitted: &mut HashSet<String>) -> bool {
         let j = self;
         let (resultsTx, mut results) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
         let ctx = j.ctx.child();
@@ -238,7 +238,7 @@ impl BatchJobPool {
     }
 
     // AddWorker adds a replication worker to the pool
-    pub async fn AddWorker(&self) {
+    pub(crate) async fn AddWorker(&self) {
         let j = self;
         loop {
             tokio::select! {
@@ -277,7 +277,7 @@ impl BatchJobPool {
 
 impl BatchJobPool {
     // ResizeWorkers sets replication workers pool to new size
-    pub fn ResizeWorkers(self: &Arc<Self>, n: i64) {
+    pub(crate) fn ResizeWorkers(self: &Arc<Self>, n: i64) {
         let j = self;
 
         let _g = j.mu.lock();
@@ -364,8 +364,8 @@ pub struct batchJobMetrics {
 //msgp:ignore batchJobMetric
 //go:generate stringer -type=batchJobMetric -trimprefix=batchJobMetric $GOFILE
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct batchJobMetric(pub u8);
+pub(crate) struct batchJobMetric(pub u8);
 
-pub const batchJobMetricReplication: batchJobMetric = batchJobMetric(0);
-pub const batchJobMetricKeyRotation: batchJobMetric = batchJobMetric(1);
-pub const batchJobMetricExpire: batchJobMetric = batchJobMetric(2);
+pub(crate) const batchJobMetricReplication: batchJobMetric = batchJobMetric(0);
+pub(crate) const batchJobMetricKeyRotation: batchJobMetric = batchJobMetric(1);
+pub(crate) const batchJobMetricExpire: batchJobMetric = batchJobMetric(2);

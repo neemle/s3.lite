@@ -75,7 +75,7 @@ impl BucketMetadataSys {
     }
 
     // concurrently load bucket metadata to speed up loading bucket metadata.
-    pub async fn concurrentLoad(&self, ctx: &Ctx, buckets: &[String]) {
+    pub(crate) async fn concurrentLoad(&self, ctx: &Ctx, buckets: &[String]) {
         let objAPI = self.objAPI.read().clone().unwrap();
         // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
         let results: Vec<Result<BucketMetadata>> = futures::future::join_all((0..buckets.len()).map(|index| {
@@ -132,7 +132,7 @@ impl BucketMetadataSys {
         }
     }
 
-    pub async fn refreshBucketsMetadataLoop(&self, ctx: &Ctx) {
+    pub(crate) async fn refreshBucketsMetadataLoop(&self, ctx: &Ctx) {
         const bucketMetadataRefresh: Duration = Duration::from_secs(15 * 60);
 
         let objAPI = self.objAPI.read().clone().unwrap();

@@ -22,7 +22,7 @@ use crate::internal::logger;
 use crate::pkg::env;
 
 // globalRootCertStore converts globalRootCAs (DER list) into a rustls root store.
-pub fn globalRootCertStore(rt: &RuntimeState) -> Option<Arc<rustls::RootCertStore>> {
+pub(crate) fn globalRootCertStore(rt: &RuntimeState) -> Option<Arc<rustls::RootCertStore>> {
     let cas = rt.root_c_as.read().clone()?;
     let mut store = rustls::RootCertStore::empty();
     let ders: Vec<rustls::pki_types::CertificateDer<'static>> = cas.iter().map(|d| rustls::pki_types::CertificateDer::from(d.clone())).collect();
@@ -31,12 +31,12 @@ pub fn globalRootCertStore(rt: &RuntimeState) -> Option<Arc<rustls::RootCertStor
 }
 
 // globalRootCADers is globalRootCAs: the DER certificates of the trusted roots (what the etcd client verifies against).
-pub fn globalRootCADers(rt: &RuntimeState) -> Option<Vec<Vec<u8>>> {
+pub(crate) fn globalRootCADers(rt: &RuntimeState) -> Option<Vec<Vec<u8>>> {
     rt.root_c_as.read().clone().map(|cas| cas.iter().cloned().collect())
 }
 
 // cfgHTTPClient is the HTTP client (Go: NewHTTPTransport()) handed to config lookups.
-pub fn cfgHTTPClient(rt: &RuntimeState) -> Option<reqwest::Client> {
+pub(crate) fn cfgHTTPClient(rt: &RuntimeState) -> Option<reqwest::Client> {
     let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).pool_idle_timeout(Duration::from_secs(60));
     if let Some(cas) = rt.root_c_as.read().as_ref() {
         for der in cas.iter() {
@@ -49,11 +49,11 @@ pub fn cfgHTTPClient(rt: &RuntimeState) -> Option<reqwest::Client> {
 }
 
 // drainRespFn is xhttp.DrainBody: dropping the response closes its body.
-pub fn drainRespFn() -> Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>> {
+pub(crate) fn drainRespFn() -> Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>> {
     Some(Arc::new(|_resp: reqwest::Response| {}))
 }
 
-pub async fn validateSubSysConfig(app: &AppState, ctx: &Ctx, s: &config::Config, subSys: &str, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
+pub(crate) async fn validateSubSysConfig(app: &AppState, ctx: &Ctx, s: &config::Config, subSys: &str, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
     let (cfg, rt) = (&app.cfg, &app.rt);
     let mut subSys = subSys;
     match subSys {

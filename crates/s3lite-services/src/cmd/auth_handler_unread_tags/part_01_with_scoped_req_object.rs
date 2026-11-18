@@ -58,7 +58,7 @@ pub async fn withScopedReqObject<Fut: std::future::Future<Output = APIErrorCode>
     fn_().await
 }
 
-pub fn objectVersionAction(base: policy::Action, versionID: &str) -> (policy::Action, bool) {
+pub(crate) fn objectVersionAction(base: policy::Action, versionID: &str) -> (policy::Action, bool) {
     if versionID.is_empty() {
         return (base, false);
     }
@@ -72,7 +72,7 @@ pub fn objectVersionAction(base: policy::Action, versionID: &str) -> (policy::Ac
 }
 
 impl IAMSys {
-    pub async fn policySetsForExplicitDeny(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
+    pub(crate) async fn policySetsForExplicitDeny(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
         let derived = cred.IsTemp() || cred.IsServiceAccount();
         let mut name = cred.AccessKey.clone();
         if derived {
@@ -135,7 +135,7 @@ impl IAMSys {
     }
 }
 
-pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> bool {
+pub(crate) async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> bool {
     let TagCtx { existing: _existingTags, request: _requestTags } = tags;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
@@ -230,7 +230,7 @@ pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
     false
 }
 
-pub async fn authorizeVersionedRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
+pub(crate) async fn authorizeVersionedRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
     let (baseAction, versionID) = what;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
@@ -273,7 +273,7 @@ pub async fn authorizeVersionedRequestWithPotentialTags(auth: &AuthCtx<'_>, ctx:
     authorizeVersionedRequestWithTagCandidates(auth, ctx, r, what, s3Err).await
 }
 
-pub async fn authorizeVersionedRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), s3Err: APIErrorCode) -> APIErrorCode {
+pub(crate) async fn authorizeVersionedRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), s3Err: APIErrorCode) -> APIErrorCode {
     let (baseAction, versionID) = what;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {

@@ -35,7 +35,7 @@ impl IAMSys {
         Ok((tmpAcc.Credentials, embeddedPolicy))
     }
 
-    pub async fn getTempAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
+    pub(crate) async fn getTempAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
         use base64::Engine;
         let (tmpAcc, claims) = match self.getAccountWithClaims(ctx, accessKey).await {
             Ok(v) => v,
@@ -62,7 +62,7 @@ impl IAMSys {
     }
 
     // getAccountWithClaims - gets information about an account with claims
-    pub async fn getAccountWithClaims(&self, _ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, jwt::MapClaims)> {
+    pub(crate) async fn getAccountWithClaims(&self, _ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, jwt::MapClaims)> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -128,30 +128,9 @@ impl IAMSys {
         Ok(updatedAt)
     }
 
-    // SetUserSecretKey - sets user secret key
-    pub async fn SetUserSecretKey(&self, ctx: &Ctx, accessKey: &str, secretKey: &str) -> Result<()> {
-        if !self.Initialized() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-
-        if *self.usersSysType.read() != SrvUsersSysType {
-            return Err(IamError::IAMActionNotAllowed.into());
-        }
-
-        if !auth::IsAccessKeyValid(accessKey) {
-            return Err(anyhow::Error::new(auth::CredentialError::InvalidAccessKeyLength));
-        }
-
-        if !auth::IsSecretKeyValid(secretKey) {
-            return Err(anyhow::Error::new(auth::CredentialError::InvalidSecretKeyLength));
-        }
-
-        self.store().UpdateUserSecretKey(ctx, accessKey, secretKey).await
-    }
-
     // purgeExpiredCredentialsForExternalSSO - validates if local credentials are still valid
     // by checking remote IDP if the relevant users are still active and present.
-    pub async fn purgeExpiredCredentialsForExternalSSO(&self, ctx: &Ctx) {
+    pub(crate) async fn purgeExpiredCredentialsForExternalSSO(&self, ctx: &Ctx) {
         let parentUsersMap = self.store().GetAllParentUsers();
         let mut expiredUsers: Vec<String> = Vec::new();
         for (parentUser, puInfo) in parentUsersMap.iter() {
@@ -191,7 +170,7 @@ impl IAMSys {
 
     // purgeExpiredCredentialsForLDAP - validates if local credentials are still
     // valid by checking LDAP server if the relevant users are still present.
-    pub async fn purgeExpiredCredentialsForLDAP(&self, ctx: &Ctx) {
+    pub(crate) async fn purgeExpiredCredentialsForLDAP(&self, ctx: &Ctx) {
         let parentUsers = self.store().GetAllParentUsers();
         let mut allDistNames: Vec<String> = Vec::new();
         for (parentUser, info) in parentUsers.iter() {
@@ -221,7 +200,7 @@ impl IAMSys {
     }
 
     // updateGroupMembershipsForLDAP - updates the list of groups associated with the credential.
-    pub async fn updateGroupMembershipsForLDAP(&self, ctx: &Ctx) {
+    pub(crate) async fn updateGroupMembershipsForLDAP(&self, ctx: &Ctx) {
         // 1. Collect all LDAP users with active creds.
         let allCreds = self.store().GetSTSAndServiceAccounts();
         // List of unique LDAP (parent) user DNs that have active creds

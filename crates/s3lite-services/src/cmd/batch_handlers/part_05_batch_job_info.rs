@@ -72,7 +72,7 @@ pub struct batchJobInfo {
 // Go shares *batchJobInfo between goroutines; this is the same pointer in Rust.
 // TODO(port): replace with Arc<Mutex<batchJobInfo>> in the compile pass.
 #[derive(Clone, Copy)]
-pub struct batchJobInfoRef(pub *mut batchJobInfo);
+pub(crate) struct batchJobInfoRef(pub *mut batchJobInfo);
 unsafe impl Send for batchJobInfoRef {}
 unsafe impl Sync for batchJobInfoRef {}
 impl batchJobInfoRef {
@@ -82,7 +82,7 @@ impl batchJobInfoRef {
 }
 
 // json.Marshal(ri): the json:"-" fields are left out.
-pub fn batchJobInfoJSON(ri: &batchJobInfo) -> Result<Vec<u8>> {
+pub(crate) fn batchJobInfoJSON(ri: &batchJobInfo) -> Result<Vec<u8>> {
     let mut v = serde_json::to_value(ri)?;
     if let Some(m) = v.as_object_mut() {
         m.remove("Version");
@@ -92,21 +92,20 @@ pub fn batchJobInfoJSON(ri: &batchJobInfo) -> Result<Vec<u8>> {
     Ok(serde_json::to_vec(&v)?)
 }
 
-pub const batchReplName: &str = "batch-replicate.bin";
-pub const batchReplFormat: u16 = 1;
-pub const batchReplVersionV1: u16 = 1;
-pub const batchReplVersion: u16 = batchReplVersionV1;
-pub const batchJobName: &str = "job.bin";
+pub(crate) const batchReplName: &str = "batch-replicate.bin";
+pub(crate) const batchReplFormat: u16 = 1;
+pub(crate) const batchReplVersionV1: u16 = 1;
+pub(crate) const batchReplVersion: u16 = batchReplVersionV1;
 // The envelope rejects old decoders before they can ignore Submitter.
-pub const batchJobEnvelope: &str = "SILO-BATCH\x02";
-pub const batchAuthorizedReportVersion: u16 = 2;
+pub(crate) const batchJobEnvelope: &str = "SILO-BATCH\x02";
+pub(crate) const batchAuthorizedReportVersion: u16 = 2;
 pub const batchJobPrefix: &str = "batch-jobs";
 pub const batchJobReportsPrefix: &str = "batch-jobs/reports"; // batchJobPrefix + "/reports"
 
-pub const batchReplJobAPIVersion: &str = "v1";
-pub const batchReplJobDefaultRetries: i64 = 3;
-pub const batchReplJobDefaultRetryDelay: i64 = 1_000_000_000; // time.Second (ns)
+pub(crate) const batchReplJobAPIVersion: &str = "v1";
+pub(crate) const batchReplJobDefaultRetries: i64 = 3;
+pub(crate) const batchReplJobDefaultRetryDelay: i64 = 1_000_000_000; // time.Second (ns)
 
-pub fn getJobPath(job: &BatchJobRequest) -> String {
+pub(crate) fn getJobPath(job: &BatchJobRequest) -> String {
     pathJoin(&[batchJobPrefix, &job.ID])
 }

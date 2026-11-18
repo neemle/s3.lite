@@ -13,7 +13,7 @@ use std::hash::Hasher;
 use super::*;
 
 // Initialize new set of erasure coded sets.
-pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: Vec<Option<Arc<dyn StorageAPI>>>, format: formatErasureV3, defaultParityCount: usize, poolIdx: usize, deps: Arc<ObjectLayerDeps>) -> Result<Arc<erasureSets>> {
+pub(crate) async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: Vec<Option<Arc<dyn StorageAPI>>>, format: formatErasureV3, defaultParityCount: usize, poolIdx: usize, deps: Arc<ObjectLayerDeps>) -> Result<Arc<erasureSets>> {
     let setCount = format.Erasure.Sets.len();
     let setDriveCount = format.Erasure.Sets[0].len();
 
@@ -176,7 +176,7 @@ impl erasureSets {
     // cleanup ".trash/" folder every 5m minutes with sufficient sleep cycles, between each
     // deletes a dynamic sleeper is used with a factor of 10 ratio with max delay between
     // deletes to be 2 seconds.
-    pub async fn cleanupDeletedObjects(&self, ctx: &Ctx) {
+    pub(crate) async fn cleanupDeletedObjects(&self, ctx: &Ctx) {
         let s = self;
         let mut timer = Box::pin(tokio::time::sleep(self.deps.cfg.api_config.getDeleteCleanupInterval()));
 
@@ -203,7 +203,7 @@ impl erasureSets {
         }
     }
 
-    pub async fn cleanupStaleUploads(&self, ctx: &Ctx) {
+    pub(crate) async fn cleanupStaleUploads(&self, ctx: &Ctx) {
         let s = self;
         let mut timer = Box::pin(tokio::time::sleep(self.deps.cfg.api_config.getStaleUploadsCleanupInterval()));
         let changed = self.deps.infra.stale_uploads_cleanup_interval_changed_ch.1.clone();
@@ -236,7 +236,7 @@ impl erasureSets {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct auditObjectOp {
+pub(crate) struct auditObjectOp {
     #[serde(rename = "name")]
     pub Name: String,
     #[serde(rename = "poolId")]
@@ -254,7 +254,7 @@ impl auditObjectOp {
 }
 
 // Add erasure set information to the current context
-pub fn auditObjectErasureSet(ctx: &Ctx, api: &str, object: &str, set: &erasureObjects) {
+pub(crate) fn auditObjectErasureSet(ctx: &Ctx, api: &str, object: &str, set: &erasureObjects) {
     if logger::AuditTargets().is_empty() {
         return;
     }
@@ -279,13 +279,6 @@ impl erasureSets {
     pub fn SetDriveCount(&self) -> usize {
         let s = self;
         s.setDriveCount
-    }
-
-    // ParityCount returns the default parity count used while erasure
-    // coding objects
-    pub fn ParityCount(&self) -> usize {
-        let s = self;
-        s.defaultParityCount
     }
 
     // StorageInfo - combines output of StorageInfo across all erasure coded object sets.
@@ -337,7 +330,7 @@ impl erasureSets {
 // - CRCMOD
 // - SIPMOD
 // - all new algos.
-pub fn sipHashMod(key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
+pub(crate) fn sipHashMod(key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
     if cardinality <= 0 {
         return -1;
     }
@@ -351,7 +344,7 @@ pub fn sipHashMod(key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
     (sum64 % (cardinality as u64)) as i32
 }
 
-pub fn crcHashMod(key: &str, cardinality: i32) -> i32 {
+pub(crate) fn crcHashMod(key: &str, cardinality: i32) -> i32 {
     if cardinality <= 0 {
         return -1;
     }
@@ -359,7 +352,7 @@ pub fn crcHashMod(key: &str, cardinality: i32) -> i32 {
     (keyCrc % (cardinality as u32)) as i32
 }
 
-pub fn hashKey(algo: &str, key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
+pub(crate) fn hashKey(algo: &str, key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
     if algo == formatErasureVersionV2DistributionAlgoV1 {
         crcHashMod(key, cardinality)
     } else if algo == formatErasureVersionV3DistributionAlgoV2 || algo == formatErasureVersionV3DistributionAlgoV3 {
@@ -378,7 +371,7 @@ impl erasureSets {
     }
 
     // Returns always a same erasure coded set for a given input.
-    pub fn getHashedSet(&self, input: &str) -> Arc<erasureObjects> {
+    pub(crate) fn getHashedSet(&self, input: &str) -> Arc<erasureObjects> {
         let s = self;
         s.sets[s.getHashedSetIndex(input) as usize].clone()
     }

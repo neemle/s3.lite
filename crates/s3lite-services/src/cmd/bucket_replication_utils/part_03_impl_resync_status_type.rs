@@ -84,14 +84,14 @@ pub struct BucketReplicationResyncStatus {
 }
 
 impl BucketReplicationResyncStatus {
-    pub fn cloneTgtStats(&self) -> HashMap<String, TargetReplicationResyncStatus> {
+    pub(crate) fn cloneTgtStats(&self) -> HashMap<String, TargetReplicationResyncStatus> {
         let mut m: HashMap<String, TargetReplicationResyncStatus> = HashMap::new();
         m.extend(self.TargetsMap.iter().map(|(k, v)| (k.clone(), v.clone())));
         m
     }
 }
 
-pub fn newBucketResyncStatus(_bucket: &str) -> BucketReplicationResyncStatus {
+pub(crate) fn newBucketResyncStatus(_bucket: &str) -> BucketReplicationResyncStatus {
     BucketReplicationResyncStatus {
         TargetsMap: HashMap::new(),
         Version: resyncMetaVersion,
@@ -99,10 +99,10 @@ pub fn newBucketResyncStatus(_bucket: &str) -> BucketReplicationResyncStatus {
     }
 }
 
-pub static contentRangeRegexp: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)").unwrap());
+pub(crate) static contentRangeRegexp: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)").unwrap());
 
 /// parse size from content-range header
-pub fn parseSizeFromContentRange(h: &::http::HeaderMap) -> Result<i64> {
+pub(crate) fn parseSizeFromContentRange(h: &::http::HeaderMap) -> Result<i64> {
     let cr = xhttp::hdr::get(h, xhttp::ContentRange);
     if cr.is_empty() {
         return Err(anyhow!("Content-Range not set"));
@@ -128,10 +128,10 @@ pub fn extractReplicateDiffOpts(q: &url::Values) -> admin_types::ReplDiffOpts {
     opts
 }
 
-pub static replicationMRFDir: LazyLock<String> = LazyLock::new(|| format!("{}{}{}{}{}", bucketMetaPrefix, SlashSeparator, replicationDir, SlashSeparator, "mrf"));
-pub const mrfMetaFormat: i32 = 1;
-pub const mrfMetaVersionV1: i32 = 1;
-pub const mrfMetaVersion: i32 = mrfMetaVersionV1;
+pub(crate) static replicationMRFDir: LazyLock<String> = LazyLock::new(|| format!("{}{}{}{}{}", bucketMetaPrefix, SlashSeparator, replicationDir, SlashSeparator, "mrf"));
+pub(crate) const mrfMetaFormat: i32 = 1;
+pub(crate) const mrfMetaVersionV1: i32 = 1;
+pub(crate) const mrfMetaVersion: i32 = mrfMetaVersionV1;
 
 /// MRFReplicateEntry mrf entry to save to disk
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

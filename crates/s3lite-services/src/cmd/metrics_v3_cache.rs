@@ -14,14 +14,14 @@ use crate::admin_types;
 pub struct metricsCache {
     pub dataUsageInfo: Arc<cachevalue::Cache<DataUsageInfo>>,
     pub esetHealthResult: Arc<cachevalue::Cache<HealthResult>>,
-    pub driveMetrics: Arc<cachevalue::Cache<storageMetrics>>,
+    pub(crate) driveMetrics: Arc<cachevalue::Cache<storageMetrics>>,
     pub memoryMetrics: Arc<cachevalue::Cache<admin_types::MemInfo>>,
     pub cpuMetrics: Arc<cachevalue::Cache<admin_types::CPUMetrics>>,
-    pub clusterDriveMetrics: Arc<cachevalue::Cache<storageMetrics>>,
-    pub nodesUpDown: Arc<cachevalue::Cache<nodesOnline>>,
+    pub(crate) clusterDriveMetrics: Arc<cachevalue::Cache<storageMetrics>>,
+    pub(crate) nodesUpDown: Arc<cachevalue::Cache<nodesOnline>>,
 }
 
-pub fn newMetricsCache(app: &'static AppState) -> Arc<metricsCache> {
+pub(crate) fn newMetricsCache(app: &'static AppState) -> Arc<metricsCache> {
     Arc::new(metricsCache {
         dataUsageInfo: newDataUsageInfoCache(app),
         esetHealthResult: newESetHealthResultCache(app),
@@ -34,12 +34,12 @@ pub fn newMetricsCache(app: &'static AppState) -> Arc<metricsCache> {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct nodesOnline {
+pub(crate) struct nodesOnline {
     pub Online: isize,
     pub Offline: isize,
 }
 
-pub fn newNodesUpDownCache(notify: &'static NotifyState) -> Arc<cachevalue::Cache<nodesOnline>> {
+pub(crate) fn newNodesUpDownCache(notify: &'static NotifyState) -> Arc<cachevalue::Cache<nodesOnline>> {
     let loadNodesUpDown = move || -> Result<nodesOnline> {
         let mut v = nodesOnline::default();
         let (online, offline) = notify.notification_sys.GetPeerOnlineCount();
@@ -55,7 +55,7 @@ pub fn newNodesUpDownCache(notify: &'static NotifyState) -> Arc<cachevalue::Cach
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct driveIOStatMetrics {
+pub(crate) struct driveIOStatMetrics {
     pub readsPerSec: f64,
     pub readsKBPerSec: f64,
     pub readsAwait: f64,
@@ -67,7 +67,7 @@ pub struct driveIOStatMetrics {
 
 /// storageMetrics - cached storage metrics.
 #[derive(Debug, Clone, Default)]
-pub struct storageMetrics {
+pub(crate) struct storageMetrics {
     pub storageInfo: admin_types::StorageInfo,
     pub ioStats: HashMap<String, driveIOStatMetrics>,
     pub onlineDrives: isize,
@@ -75,7 +75,7 @@ pub struct storageMetrics {
     pub totalDrives: isize,
 }
 
-pub fn newDataUsageInfoCache(app: &'static AppState) -> Arc<cachevalue::Cache<DataUsageInfo>> {
+pub(crate) fn newDataUsageInfoCache(app: &'static AppState) -> Arc<cachevalue::Cache<DataUsageInfo>> {
     let loadDataUsage = move || -> Result<DataUsageInfo> {
         let u = DataUsageInfo::default();
         let objLayer = app.infra.object_layer();
@@ -91,7 +91,7 @@ pub fn newDataUsageInfoCache(app: &'static AppState) -> Arc<cachevalue::Cache<Da
     )
 }
 
-pub fn newESetHealthResultCache(app: &'static AppState) -> Arc<cachevalue::Cache<HealthResult>> {
+pub(crate) fn newESetHealthResultCache(app: &'static AppState) -> Arc<cachevalue::Cache<HealthResult>> {
     let loadHealth = move || -> Result<HealthResult> {
         let r = HealthResult::default();
         let objLayer = app.infra.object_layer();
@@ -122,7 +122,7 @@ pub fn getDiffStats(initialStats: &admin_types::DiskIOStats, currentStats: &admi
     }
 }
 
-pub fn getDriveIOStatMetrics(ioStats: &admin_types::DiskIOStats, duration: Duration) -> driveIOStatMetrics {
+pub(crate) fn getDriveIOStatMetrics(ioStats: &admin_types::DiskIOStats, duration: Duration) -> driveIOStatMetrics {
     let mut m = driveIOStatMetrics::default();
     let durationSecs = duration.as_secs_f64();
 
@@ -144,7 +144,7 @@ pub fn getDriveIOStatMetrics(ioStats: &admin_types::DiskIOStats, duration: Durat
     m
 }
 
-pub fn newDriveMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<storageMetrics>> {
+pub(crate) fn newDriveMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<storageMetrics>> {
     // prevDriveIOStats is used to calculate "per second"
     // values for IOStat related disk metrics e.g. reads/sec.
     // (prevDriveIOStats, prevDriveIOStatsRefreshedAt) guarded by prevDriveIOStatsMu
@@ -198,7 +198,7 @@ pub fn newDriveMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<sto
     )
 }
 
-pub fn newCPUMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<admin_types::CPUMetrics>> {
+pub(crate) fn newCPUMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<admin_types::CPUMetrics>> {
     let loadCPUMetrics = move || -> Result<admin_types::CPUMetrics> {
         let mut v = admin_types::CPUMetrics::default();
         let types = admin_types::MetricsCPU;
@@ -229,7 +229,7 @@ pub fn newCPUMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<admin
     )
 }
 
-pub fn newMemoryMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<admin_types::MemInfo>> {
+pub(crate) fn newMemoryMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<admin_types::MemInfo>> {
     let loadMemoryMetrics = move || -> Result<admin_types::MemInfo> {
         let mut v = admin_types::MemInfo::default();
         let types = admin_types::MetricsMem;
@@ -261,7 +261,7 @@ pub fn newMemoryMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<ad
     )
 }
 
-pub fn newClusterStorageInfoCache(app: &'static AppState) -> Arc<cachevalue::Cache<storageMetrics>> {
+pub(crate) fn newClusterStorageInfoCache(app: &'static AppState) -> Arc<cachevalue::Cache<storageMetrics>> {
     let loadStorageInfo = move || -> Result<storageMetrics> {
         let objLayer = app.infra.object_layer();
         let Some(objLayer) = objLayer else { return Ok(storageMetrics::default()) };

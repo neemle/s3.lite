@@ -10,7 +10,7 @@ use super::*;
 impl replicationResyncer {
     /// resyncBucket resyncs all qualifying objects as per replication rules for the target
     /// ARN
-    pub async fn resyncBucket(self: &Arc<Self>, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, heal: bool, opts: resyncOpts) {
+    pub(crate) async fn resyncBucket(self: &Arc<Self>, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, heal: bool, opts: resyncOpts) {
         let s = self;
         let app = s.app;
         let repl = &app.repl;
@@ -318,7 +318,7 @@ impl replicationResyncer {
     }
 }
 
-pub fn replicationResyncTrace(nodeName: String, resyncID: &str, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> admin_types::TraceInfo {
+pub(crate) fn replicationResyncTrace(nodeName: String, resyncID: &str, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> admin_types::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();

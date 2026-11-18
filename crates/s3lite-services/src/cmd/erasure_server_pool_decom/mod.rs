@@ -9,6 +9,6 @@ mod part_05_decom_metrics;
 mod part_06_impl_erasure_server_pools;
 pub use part_01_ctx_err::*;
 pub use part_02_impl_pool_meta::*;
-pub use part_03_impl_erasure_server_pools::*;
+pub(crate) use part_03_impl_erasure_server_pools::*;
 pub use part_05_decom_metrics::*;
-pub use part_06_impl_erasure_server_pools::*;
+pub(crate) use part_06_impl_erasure_server_pools::*;

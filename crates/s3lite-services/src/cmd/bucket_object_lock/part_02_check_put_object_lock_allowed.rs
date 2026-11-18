@@ -161,7 +161,7 @@ pub fn storedObjectLockState(metadata: &HashMap<String, String>) -> objectLockSt
 // so neither pool enumeration nor the starting copy can change the result.
 // Active COMPLIANCE takes precedence over revisions; among those copies the
 // longest retention wins. Only expired COMPLIANCE may lose to a removal.
-pub fn reducePoolLockState(copies: &[PoolObjInfo], readState: &dyn Fn(&HashMap<String, String>) -> objectLockState) -> objectLockState {
+pub(crate) fn reducePoolLockState(copies: &[PoolObjInfo], readState: &dyn Fn(&HashMap<String, String>) -> objectLockState) -> objectLockState {
     let mut now = goZeroTime();
     let mut clockRead = false;
     let mut state = readState(&copies[0].ObjInfo.UserDefined);
@@ -196,7 +196,7 @@ pub fn reducePoolLockState(copies: &[PoolObjInfo], readState: &dyn Fn(&HashMap<S
     state
 }
 
-pub fn compareLockRevision(a: &str, b: &str) -> i32 {
+pub(crate) fn compareLockRevision(a: &str, b: &str) -> i32 {
     let (ta, aok) = lockRevisionTime(a);
     let (tb, bok) = lockRevisionTime(b);
     if aok != bok {
@@ -211,7 +211,7 @@ pub fn compareLockRevision(a: &str, b: &str) -> i32 {
     ta.cmp(&tb) as i32
 }
 
-pub fn comparePoolRetention(a: &objectLockState, b: &objectLockState, now: Timestamp) -> i32 {
+pub(crate) fn comparePoolRetention(a: &objectLockState, b: &objectLockState, now: Timestamp) -> i32 {
     let aur = parseRFC3339Nano(&a.retainUntil);
     let bur = parseRFC3339Nano(&b.retainUntil);
     let ae = aur.is_err();

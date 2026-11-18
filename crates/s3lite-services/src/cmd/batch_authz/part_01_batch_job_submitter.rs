@@ -88,14 +88,14 @@ pub struct batchJobSubmitter {
     pub Binding: Vec<u8>,
 }
 
-pub const batchJobSubmitterVersion: i64 = 1;
+pub(crate) const batchJobSubmitterVersion: i64 = 1;
 
 // Submitter types. A credential is classified in the order IsAllowed
 // evaluates it.
-pub const batchSubmitterRoot: &str = "root";
-pub const batchSubmitterUser: &str = "user";
-pub const batchSubmitterTemporary: &str = "temporary";
-pub const batchSubmitterService: &str = "service-account";
+pub(crate) const batchSubmitterRoot: &str = "root";
+pub(crate) const batchSubmitterUser: &str = "user";
+pub(crate) const batchSubmitterTemporary: &str = "temporary";
+pub(crate) const batchSubmitterService: &str = "service-account";
 
 //msgp:ignore batchJobAuthzError
 
@@ -125,11 +125,11 @@ pub fn isBatchJobAuthzError(err: &Error) -> bool {
     err.chain().any(|e| s3lite_errkit::find::<_, batchJobAuthzError>(&e).is_some())
 }
 
-pub static errBatchJobResubmit: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "the batch job does not record who submitted it; submit it again".to_string() });
-pub static errBatchJobChanged: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "the credential that submitted the batch job has changed since submission; submit it again".to_string() });
-pub static errBatchJobInvalid: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "the credential that submitted the batch job is no longer valid".to_string() });
+pub(crate) static errBatchJobResubmit: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "the batch job does not record who submitted it; submit it again".to_string() });
+pub(crate) static errBatchJobChanged: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "the credential that submitted the batch job has changed since submission; submit it again".to_string() });
+pub(crate) static errBatchJobInvalid: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "the credential that submitted the batch job is no longer valid".to_string() });
 
-pub fn batchSubmitterType(cred: &auth::Credentials) -> String {
+pub(crate) fn batchSubmitterType(cred: &auth::Credentials) -> String {
     if cred.IsTemp() {
         batchSubmitterTemporary.to_string()
     } else if cred.IsServiceAccount() {
@@ -142,7 +142,7 @@ pub fn batchSubmitterType(cred: &auth::Credentials) -> String {
 // batchSubmitterBinding is a fingerprint of one credential keyed with its own
 // secret. It changes when the secret, the session token or the parent
 // changes, and a new credential that reuses the access key does not have it.
-pub fn batchSubmitterBinding(typ: &str, cred: &auth::Credentials) -> Vec<u8> {
+pub(crate) fn batchSubmitterBinding(typ: &str, cred: &auth::Credentials) -> Vec<u8> {
     let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(cred.SecretKey.as_bytes()).unwrap();
     for s in ["s3.lite batch-job submitter v1", typ, &cred.AccessKey, &cred.ParentUser, &cred.SessionToken] {
         let n: [u8; 8] = (s.len() as u64).to_be_bytes();
@@ -159,7 +159,7 @@ pub(super) fn hmacEqual(a: &[u8], b: &[u8]) -> bool {
 
 impl IAMSys {
     // identityRecord returns the stored identity of a non-root access key.
-    pub fn identityRecord(&self, accessKey: &str) -> Result<(UserIdentity, bool)> {
+    pub(crate) fn identityRecord(&self, accessKey: &str) -> Result<(UserIdentity, bool)> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -384,7 +384,7 @@ impl batchJobSubmitterPtr for Option<Arc<batchJobSubmitter>> {
 // A request decodes it while verifying its token, except when an
 // authorization plugin is configured; a batch job decodes it always, so the
 // session policy also limits what the plugin allows.
-pub fn decodeBatchSessionPolicy(claims: &mut HashMap<String, serde_json::Value>) -> Result<()> {
+pub(crate) fn decodeBatchSessionPolicy(claims: &mut HashMap<String, serde_json::Value>) -> Result<()> {
     let sp = match claims.get(policy::SessionPolicyName) {
         Some(sp) => sp.clone(),
         None => return Ok(()),
@@ -422,4 +422,4 @@ pub struct batchAuthzRequest {
 
 // batchAuthzMarker marks the condition values of a batch job for an
 // authorization plugin. Requests cannot set s3:authType.
-pub const batchAuthzMarker: &str = "batch-job";
+pub(crate) const batchAuthzMarker: &str = "batch-job";

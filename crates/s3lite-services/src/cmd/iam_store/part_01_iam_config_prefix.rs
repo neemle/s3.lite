@@ -10,12 +10,12 @@ use super::*;
 pub use s3lite_types::reloc::iam::{iamConfigGroupsPrefix, iamConfigPoliciesPrefix, iamConfigPolicyDBGroupsPrefix, iamConfigPolicyDBPrefix, iamConfigPolicyDBServiceAccountsPrefix, iamConfigPolicyDBSTSUsersPrefix, iamConfigPolicyDBUsersPrefix, iamConfigPrefix, iamConfigSTSPrefix, iamConfigServiceAccountsPrefix, iamConfigUsersPrefix, iamGroupMembersFile, iamIdentityFile, iamPolicyFile};
 
 // IAM format file
-pub const iamFormatFile: &str = "format.json";
+pub(crate) const iamFormatFile: &str = "format.json";
 
-pub const iamFormatVersion1: i64 = 1;
+pub(crate) const iamFormatVersion1: i64 = 1;
 
-pub static minServiceAccountExpiry: LazyLock<std::time::Duration> = LazyLock::new(|| 15 * std::time::Duration::from_secs(60));
-pub static maxServiceAccountExpiry: LazyLock<std::time::Duration> = LazyLock::new(|| 365 * 24 * std::time::Duration::from_secs(3600));
+pub(crate) static minServiceAccountExpiry: LazyLock<std::time::Duration> = LazyLock::new(|| 15 * std::time::Duration::from_secs(60));
+pub(crate) static maxServiceAccountExpiry: LazyLock<std::time::Duration> = LazyLock::new(|| 365 * 24 * std::time::Duration::from_secs(3600));
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct iamFormat {
@@ -23,17 +23,17 @@ pub struct iamFormat {
     pub Version: i64,
 }
 
-pub fn newIAMFormatVersion1() -> iamFormat {
+pub(crate) fn newIAMFormatVersion1() -> iamFormat {
     iamFormat { Version: iamFormatVersion1 }
 }
 
-pub fn getIAMFormatFilePath() -> String {
+pub(crate) fn getIAMFormatFilePath() -> String {
     iamConfigPrefix.to_string() + SlashSeparator + iamFormatFile
 }
 
 pub use s3lite_types::reloc::iam::getUserIdentityPath;
 
-pub async fn saveIAMFormat(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI) -> Result<()> {
+pub(crate) async fn saveIAMFormat(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI) -> Result<()> {
     bootstrapTraceMsg(auth, "Load IAM format file");
     let mut iamFmt = iamFormat::default();
     let path = getIAMFormatFilePath();
@@ -84,7 +84,7 @@ pub use s3lite_ports::cmd::iam_cache::{iamCache, iamMappingLoader, newIamCache};
 
 // Service account failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum SvcAcctError {
+pub(crate) enum SvcAcctError {
     #[error("invalid service account expiration")]
     InvalidExpiration,
 }

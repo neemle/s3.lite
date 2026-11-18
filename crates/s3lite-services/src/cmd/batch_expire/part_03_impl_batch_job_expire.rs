@@ -375,8 +375,6 @@ impl BatchJobExpire {
 
 //msgp:ignore batchExpireJobError
 #[derive(Clone, Debug, Default)]
-pub struct batchExpireJobError {
-    pub Code: String,
+pub(crate) struct batchExpireJobError {
     pub Description: String,
-    pub HTTPStatusCode: i64,
 }

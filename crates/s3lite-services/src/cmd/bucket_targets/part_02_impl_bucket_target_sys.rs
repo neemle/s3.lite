@@ -9,7 +9,7 @@ use super::*;
 
 impl BucketTargetSys {
     /// heartBeat performs liveness check on remote endpoints.
-    pub async fn heartBeat(&self, ctx: Ctx) {
+    pub(crate) async fn heartBeat(&self, ctx: Ctx) {
         let sys = self;
         let hcTimer = tokio::time::sleep(defaultHealthCheckDuration);
         tokio::pin!(hcTimer);
@@ -96,7 +96,7 @@ impl BucketTargetSys {
 
     /// periodically rebuild the healthCheck map from list of targets to clear
     /// out stale endpoints
-    pub fn reloadHealthCheckers(&self, ctx: &Ctx) {
+    pub(crate) fn reloadHealthCheckers(&self, ctx: &Ctx) {
         let sys = self;
         let mut m: HashMap<String, epHealth> = HashMap::new();
         let tgts = sys.ListTargets(ctx, "", "");
@@ -127,7 +127,7 @@ impl BucketTargetSys {
         *hc = m;
     }
 
-    pub fn healthStats(&self) -> HashMap<String, epHealth> {
+    pub(crate) fn healthStats(&self) -> HashMap<String, epHealth> {
         let sys = self;
         let _g = sys.hMutex.read();
         let hc = sys.hc.lock();
@@ -333,7 +333,7 @@ impl BucketTargetSys {
         Ok(())
     }
 
-    pub fn updateBandwidthLimit(&self, bucket: &str, arn: &str, limit: i64) {
+    pub(crate) fn updateBandwidthLimit(&self, bucket: &str, arn: &str, limit: i64) {
         let repl = &self.repl;
         if limit == 0 {
             repl.bucket_monitor.DeleteBucketThrottle(bucket, arn);

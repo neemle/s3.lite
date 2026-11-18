@@ -6,7 +6,7 @@ use crate::admin_types;
 use super::*;
 
 impl erasureServerPools {
-    pub async fn getDecommissionPoolSpaceInfo(&self, idx: i32) -> Result<poolSpaceInfo> {
+    pub(crate) async fn getDecommissionPoolSpaceInfo(&self, idx: i32) -> Result<poolSpaceInfo> {
         if idx < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -92,7 +92,7 @@ impl erasureServerPools {
         res
     }
 
-    pub async fn DecommissionFailed(&self, ctx: &Ctx, idx: i32) -> Result<()> {
+    pub(crate) async fn DecommissionFailed(&self, ctx: &Ctx, idx: i32) -> Result<()> {
         if idx < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -121,7 +121,7 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub async fn CompleteDecommission(&self, ctx: &Ctx, idx: i32) -> Result<()> {
+    pub(crate) async fn CompleteDecommission(&self, ctx: &Ctx, idx: i32) -> Result<()> {
         if idx < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -150,7 +150,7 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub async fn getBucketsToDecommission(&self, ctx: &Ctx) -> Result<Vec<decomBucketInfo>> {
+    pub(crate) async fn getBucketsToDecommission(&self, ctx: &Ctx) -> Result<Vec<decomBucketInfo>> {
         let buckets = self.ListBuckets(ctx, BucketOptions::default()).await?;
 
         let mut decomBuckets: Vec<decomBucketInfo> = Vec::with_capacity(buckets.len());
@@ -225,7 +225,7 @@ impl erasureServerPools {
     }
 }
 
-pub async fn auditLogDecom(rt: &RuntimeState, ctx: &Ctx, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
+pub(crate) async fn auditLogDecom(rt: &RuntimeState, ctx: &Ctx, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();

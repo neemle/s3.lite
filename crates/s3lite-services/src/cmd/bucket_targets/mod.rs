@@ -9,4 +9,4 @@ mod part_05_health_probe;
 pub use part_01_default_health_check_duration::*;
 pub use part_03_impl_bucket_target_sys::*;
 pub use part_04_parse_bucket_target_config::*;
-pub use part_05_health_probe::*;
+pub(crate) use part_05_health_probe::*;

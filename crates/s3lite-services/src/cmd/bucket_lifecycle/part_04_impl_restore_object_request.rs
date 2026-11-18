@@ -91,7 +91,7 @@ pub async fn postRestoreOpts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, buc
 // expires by its own reason: lifecycle expires the restored copy of this
 // version, its restore deadline is valid and has passed, its transition is
 // complete and no restore is running. Another rule falling due is no reason.
-pub async fn restoredCopyExpires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lr: lock::Retention, rcfg: Option<&replication::Config>, oi: &ObjectInfo) -> bool {
+pub(crate) async fn restoredCopyExpires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lr: lock::Retention, rcfg: Option<&replication::Config>, oi: &ObjectInfo) -> bool {
     if !evalActionFromLifecycle(ctx, lc.clone(), lr, rcfg, oi.clone()).await.Action.DeleteRestored() {
         return false;
     }

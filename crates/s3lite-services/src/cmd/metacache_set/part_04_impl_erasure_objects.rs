@@ -14,7 +14,7 @@ impl erasureObjects {
     // resolveListEntry keeps the existing walk resolution and fallback eligibility.
     // Eligible latest-only disagreements are resolved at the pool merger, where a
     // current absence can replace the entire same-name group, including stale walks.
-    pub fn resolveListEntry(self: &Arc<Self>, entries: &mut metaCacheEntries, errs: &[Option<Error>], resolver: &mut metadataResolutionParams) -> Option<metaCacheEntry> {
+    pub(crate) fn resolveListEntry(self: &Arc<Self>, entries: &mut metaCacheEntries, errs: &[Option<Error>], resolver: &mut metadataResolutionParams) -> Option<metaCacheEntry> {
         let er = self;
         let (entry, ok) = entries.resolve(resolver);
         if ok {
@@ -155,7 +155,7 @@ impl erasureObjects {
 
 //msgp:ignore metaCacheRPC
 // TODO(port): Go keeps `mu sync.Mutex` next to `meta *metacache`; here the mutex owns the metacache.
-pub struct metaCacheRPC {
+pub(crate) struct metaCacheRPC {
     pub o: listPathOptions,
     pub mu: tokio::sync::Mutex<metacache>,
     pub rpc: MetacachePeerRef,
@@ -182,7 +182,7 @@ impl metaCacheRPC {
 
     // getErr will return an error if the listing failed.
     // The error is not type safe.
-    pub async fn getErr(&self) -> Option<Error> {
+    pub(crate) async fn getErr(&self) -> Option<Error> {
         let m = self;
         let g = m.mu.lock().await;
         if g.status == scanStateError {
@@ -193,7 +193,7 @@ impl metaCacheRPC {
 }
 
 impl erasureObjects {
-    pub async fn saveMetaCacheStream(self: &Arc<Self>, ctx: &Ctx, mc: &Arc<metaCacheRPC>, entries: Receiver<metaCacheEntry>) -> Result<()> {
+    pub(crate) async fn saveMetaCacheStream(self: &Arc<Self>, ctx: &Ctx, mc: &Arc<metaCacheRPC>, entries: Receiver<metaCacheEntry>) -> Result<()> {
         let er = self;
         let o = mc.o.clone();
         o.debugf(&(color::Green("saveMetaCacheStream:") + " with options: %#v"), &[&o]);

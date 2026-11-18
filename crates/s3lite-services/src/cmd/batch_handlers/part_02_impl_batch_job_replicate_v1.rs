@@ -15,7 +15,7 @@ impl BatchJobReplicateV1 {
     // ReplicateFromSource copies one version from the remote source to the local
     // target. A write that would replace a version protected by Object Lock
     // returns ObjectLocked and leaves it.
-    pub async fn ReplicateFromSource(&self, ctx: &Ctx, api: &dyn ObjectLayer, core: &s3c::Core, srcObjInfo: ObjectInfo, _retry: bool, who: BatchActor<'_>) -> Result<()> {
+    pub(crate) async fn ReplicateFromSource(&self, ctx: &Ctx, api: &dyn ObjectLayer, core: &s3c::Core, srcObjInfo: ObjectInfo, _retry: bool, who: BatchActor<'_>) -> Result<()> {
         let BatchActor { app, sub } = who;
         let r = self;
         let srcBucket = r.Source.Bucket.clone();
@@ -115,7 +115,7 @@ impl BatchJobReplicateV1 {
         res
     }
 
-    pub async fn copyWithMultipartfromSource(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, mut opts: ObjectOptions, partsCount: i64) -> Result<()> {
+    pub(crate) async fn copyWithMultipartfromSource(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, mut opts: ObjectOptions, partsCount: i64) -> Result<()> {
         let r = self;
         let srcBucket = r.Source.Bucket.clone();
         let tgtBucket = r.Target.Bucket.clone();

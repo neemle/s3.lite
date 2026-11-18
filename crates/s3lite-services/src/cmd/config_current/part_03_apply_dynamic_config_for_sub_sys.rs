@@ -4,17 +4,16 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::internal::config;
-use super::*;
 
 // configLogOnceConsoleFn adapts configLogOnceConsoleIf to the logger targets' LogOnce callback.
-pub fn configLogOnceConsoleFn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
+pub(crate) fn configLogOnceConsoleFn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
     Arc::new(|ctx: tokio_util::sync::CancellationToken, err: &Error, id: &str| {
         configLogOnceConsoleIf(&Ctx::from(ctx), err, id, &[]);
     })
 }
 
 // configLogOnceFn adapts configLogOnceIf to the logger targets' LogOnce callback.
-pub fn configLogOnceFn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
+pub(crate) fn configLogOnceFn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
     Arc::new(|ctx: tokio_util::sync::CancellationToken, err: &Error, id: &str| {
         configLogOnceIf(&Ctx::from(ctx), err, id, &[]);
     })
@@ -115,19 +114,6 @@ pub fn GetHelp(subSys: &str, key: &str, envOnly: bool) -> Result<Help> {
 
 pub fn newServerConfig() -> config::Config {
     config::New()
-}
-
-/// newSrvConfig - initialize a new server config, saves env parameters if
-/// found, otherwise use default parameters
-pub async fn newSrvConfigWith(app: &AppState, objAPI: &dyn ObjectLayer) -> Result<()> {
-    // Initialize server config.
-    let srvCfg = newServerConfig();
-
-    // hold the mutex lock before a new config is assigned.
-    ConfigApplier::new(app).setServerConfig(srvCfg.clone());
-
-    // Save config into file.
-    saveServerConfigWith(&app.cfg, &GlobalContext, objAPI, &srvCfg).await
 }
 
 

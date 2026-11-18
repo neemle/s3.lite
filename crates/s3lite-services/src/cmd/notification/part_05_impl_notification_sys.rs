@@ -201,7 +201,7 @@ impl NotificationSys {
         std::mem::take(&mut *reply.lock().unwrap())
     }
 
-    pub fn addNodeErr(&self, nodeInfo: &mut dyn admin_types::NodeInfo, peerClient: &Arc<peerRESTClient>, err: &Error) {
+    pub(crate) fn addNodeErr(&self, nodeInfo: &mut dyn admin_types::NodeInfo, peerClient: &Arc<peerRESTClient>, err: &Error) {
         let _sys = self;
         let addr = peerClient.host.String();
         let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("remotePeer", &addr); r };
@@ -295,7 +295,7 @@ impl NotificationSys {
 
 // Construct a list of offline disks information for a given node.
 // If offlineHost is empty, do it for the local disks.
-pub fn getOfflineDisks(offlineHost: &str, endpoints: &EndpointServerPools) -> Vec<admin_types::Disk> {
+pub(crate) fn getOfflineDisks(offlineHost: &str, endpoints: &EndpointServerPools) -> Vec<admin_types::Disk> {
     let mut offlineDisks: Vec<admin_types::Disk> = Vec::new();
     for pool in endpoints.iter() {
         for ep in pool.Endpoints.iter() {

@@ -245,7 +245,7 @@ pub async fn setObjectHeaders(env: &HeaderEnv<'_>, w: &mut ::http::HeaderMap, ob
 
 // needsEncoding reports whether s contains any bytes that need to be encoded.
 // see mime.needsEncoding
-pub fn needsMimeEncoding(s: &str) -> bool {
+pub(crate) fn needsMimeEncoding(s: &str) -> bool {
     for b in s.chars() {
         if (b < ' ' || b > '~') && b != '\t' {
             return true;

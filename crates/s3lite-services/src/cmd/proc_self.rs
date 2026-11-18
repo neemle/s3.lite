@@ -5,7 +5,7 @@ use anyhow::Result;
 
 /// Counters of /proc/self/io.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct ProcIo {
+pub(crate) struct ProcIo {
     pub rchar: u64,
     pub wchar: u64,
     pub syscr: u64,
@@ -16,14 +16,14 @@ pub struct ProcIo {
 
 /// Soft limits of /proc/self/limits (`u64::MAX` is "unlimited").
 #[derive(Debug, Clone, Copy, Default)]
-pub struct ProcLimits {
+pub(crate) struct ProcLimits {
     pub open_files: u64,
     pub address_space: u64,
 }
 
 /// Figures of /proc/self/stat in SI units.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct ProcStat {
+pub(crate) struct ProcStat {
     pub cpu_seconds: f64,
     pub resident_bytes: u64,
     pub virtual_bytes: u64,
@@ -42,7 +42,7 @@ mod imp {
         }
     }
 
-    pub fn open_fds() -> Result<usize> {
+    pub(crate) fn open_fds() -> Result<usize> {
         Ok(Process::myself()?.fd_count()?)
     }
 
@@ -76,7 +76,7 @@ mod imp {
 }
 
 /// Number of open file descriptors of this process.
-pub fn open_fds() -> Result<usize> {
+pub(crate) fn open_fds() -> Result<usize> {
     imp::open_fds()
 }
 

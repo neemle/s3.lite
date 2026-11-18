@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use crate::internal::logger;
 use super::*;
 
-pub fn getNodeHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getNodeHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
@@ -30,7 +30,7 @@ pub fn getNodeHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> A
     Arc::new(mg)
 }
 
-pub fn getSrvHealingMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getSrvHealingMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,
@@ -58,7 +58,7 @@ pub fn getSrvHealingMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> A
     Arc::new(mg)
 }
 
-pub fn getFailedItems(seq: &healSequence) -> Vec<MetricV2> {
+pub(crate) fn getFailedItems(seq: &healSequence) -> Vec<MetricV2> {
     let items = seq.getHealFailedItemsMap();
     let mut m: Vec<MetricV2> = Vec::with_capacity(items.len());
     for (k, v) in items.iter() {
@@ -72,7 +72,7 @@ pub fn getFailedItems(seq: &healSequence) -> Vec<MetricV2> {
     m
 }
 
-pub fn getHealedItems(seq: &healSequence) -> Vec<MetricV2> {
+pub(crate) fn getHealedItems(seq: &healSequence) -> Vec<MetricV2> {
     let items = seq.getHealedItemsMap();
     let mut m: Vec<MetricV2> = Vec::with_capacity(items.len());
     for (k, v) in items.iter() {
@@ -86,7 +86,7 @@ pub fn getHealedItems(seq: &healSequence) -> Vec<MetricV2> {
     m
 }
 
-pub fn getObjectsScanned(seq: &healSequence) -> Vec<MetricV2> {
+pub(crate) fn getObjectsScanned(seq: &healSequence) -> Vec<MetricV2> {
     let items = seq.getScannedItemsMap();
     let mut m: Vec<MetricV2> = Vec::with_capacity(items.len());
     for (k, v) in items.iter() {
@@ -100,7 +100,7 @@ pub fn getObjectsScanned(seq: &healSequence) -> Vec<MetricV2> {
     m
 }
 
-pub fn getDistLockMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getDistLockMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(1),
         metricsGroupOpts: opts,
@@ -152,7 +152,7 @@ pub fn getDistLockMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc
     Arc::new(mg)
 }
 
-pub fn getNotificationMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getNotificationMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,

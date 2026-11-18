@@ -11,7 +11,7 @@ use super::*;
 //
 // `xlStorage::WalkDir` belongs to the drive crate (s3lite-xl-storage) and forwards here through `XlStorageHost::walk_dir`
 // (`RootXlStorageHost`); this function is the walker the engine provides.
-pub async fn xlStorageWalkDir(s: &xlStorage, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
+pub(crate) async fn xlStorageWalkDir(s: &xlStorage, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
     let legacyFS = s.fsType != xfs && s.fsType != ext4;
 
     let legacy = {

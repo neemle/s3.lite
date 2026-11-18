@@ -31,12 +31,12 @@ impl connStats {
     }
 
     // Return internode total input bytes
-    pub fn getInternodeInputBytes(&self) -> u64 {
+    pub(crate) fn getInternodeInputBytes(&self) -> u64 {
         self.internodeInputBytes.load(Ordering::SeqCst)
     }
 
     // Return total output bytes
-    pub fn getInternodeOutputBytes(&self) -> u64 {
+    pub(crate) fn getInternodeOutputBytes(&self) -> u64 {
         self.internodeOutputBytes.load(Ordering::SeqCst)
     }
 
@@ -51,17 +51,17 @@ impl connStats {
     }
 
     // Return S3 total input bytes
-    pub fn getS3InputBytes(&self) -> u64 {
+    pub(crate) fn getS3InputBytes(&self) -> u64 {
         self.s3InputBytes.load(Ordering::SeqCst)
     }
 
     // Return S3 total output bytes
-    pub fn getS3OutputBytes(&self) -> u64 {
+    pub(crate) fn getS3OutputBytes(&self) -> u64 {
         self.s3OutputBytes.load(Ordering::SeqCst)
     }
 
     // Return connection stats (total input/output bytes and total s3 input/output bytes)
-    pub fn toServerConnStats(&self) -> serverConnStats {
+    pub(crate) fn toServerConnStats(&self) -> serverConnStats {
         serverConnStats {
             internodeInputBytes: self.getInternodeInputBytes(), // Traffic internode received
             internodeOutputBytes: self.getInternodeOutputBytes(), // Traffic internode sent
@@ -73,12 +73,12 @@ impl connStats {
 }
 
 // Prepare new ConnStats structure
-pub fn newConnStats() -> Arc<connStats> {
+pub(crate) fn newConnStats() -> Arc<connStats> {
     Arc::new(connStats::default())
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct bucketS3RXTX {
+pub(crate) struct bucketS3RXTX {
     pub s3InputBytes: u64,
     pub s3OutputBytes: u64,
 }
@@ -95,10 +95,10 @@ pub struct bucketHTTPAPIStats {
 // NOTE(port): embedded sync.RWMutex + map -> single PLRwLock around the map.
 #[derive(Debug, Default)]
 pub struct bucketHTTPStats {
-    pub httpStats: PLRwLock<HashMap<String, bucketHTTPAPIStats>>,
+    pub(crate) httpStats: PLRwLock<HashMap<String, bucketHTTPAPIStats>>,
 }
 
-pub fn newBucketHTTPStats() -> Arc<bucketHTTPStats> {
+pub(crate) fn newBucketHTTPStats() -> Arc<bucketHTTPStats> {
     Arc::new(bucketHTTPStats {
         httpStats: PLRwLock::new(HashMap::new()),
     })
@@ -181,17 +181,17 @@ impl bucketHTTPStats {
 
 #[derive(Debug, Default)]
 pub struct bucketConnStats {
-    pub stats: PLRwLock<HashMap<String, bucketS3RXTX>>,
+    pub(crate) stats: PLRwLock<HashMap<String, bucketS3RXTX>>,
 }
 
-pub fn newBucketConnStats() -> Arc<bucketConnStats> {
+pub(crate) fn newBucketConnStats() -> Arc<bucketConnStats> {
     Arc::new(bucketConnStats {
         stats: PLRwLock::new(HashMap::new()),
     })
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct inOutBytes {
+pub(crate) struct inOutBytes {
     pub In: u64,
     pub Out: u64,
 }
@@ -230,7 +230,7 @@ impl bucketConnStats {
     }
 
     // Return S3 total input bytes for input bucket
-    pub fn getS3InOutBytes(&self) -> Option<HashMap<String, inOutBytes>> {
+    pub(crate) fn getS3InOutBytes(&self) -> Option<HashMap<String, inOutBytes>> {
         let s = self.stats.read();
 
         if s.is_empty() {
@@ -248,7 +248,7 @@ impl bucketConnStats {
     }
 
     // Return S3 total input/output bytes for each
-    pub fn getBucketS3InOutBytes(&self, buckets: &[String]) -> Option<HashMap<String, inOutBytes>> {
+    pub(crate) fn getBucketS3InOutBytes(&self, buckets: &[String]) -> Option<HashMap<String, inOutBytes>> {
         let s = self.stats.read();
 
         if s.is_empty() || buckets.is_empty() {

@@ -30,7 +30,7 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn decodeIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), data: &[u8], path: &str) -> Result<()> {
+    pub(crate) async fn decodeIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), data: &[u8], path: &str) -> Result<()> {
         let data = decryptDataWith(&self.auth, ctx, data, path).await?;
         self.index.observe(path, &data);
         unmarshalIamAny(&data, item)
@@ -41,7 +41,7 @@ impl IAMEtcdStore {
         unmarshalIamAny(&data, item)
     }
 
-    pub async fn loadIAMConfigBytes(&self, ctx: &Ctx, path: &str) -> Result<Vec<u8>> {
+    pub(crate) async fn loadIAMConfigBytes(&self, ctx: &Ctx, path: &str) -> Result<Vec<u8>> {
         let data = readKeyEtcd(ctx, &self.client, path).await?;
         let data = decryptDataWith(&self.auth, ctx, &data, path).await;
         if let Ok(data) = &data {
@@ -81,7 +81,7 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn getPolicyDocKV(&self, ctx: &Ctx, kvs: &KeyValue, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    pub(crate) async fn getPolicyDocKV(&self, ctx: &Ctx, kvs: &KeyValue, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let key = kvs.key.clone();
         let data = match decryptDataWith(&self.auth, ctx, &kvs.value, &key).await {
             Ok(d) => d,
@@ -126,7 +126,7 @@ impl IAMEtcdStore {
         ctx.err().map_or(Ok(()), |e| Err(e.into()))
     }
 
-    pub async fn getUserKV(&self, ctx: &Ctx, userkv: &KeyValue, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>, basePrefix: &str) -> Result<()> {
+    pub(crate) async fn getUserKV(&self, ctx: &Ctx, userkv: &KeyValue, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>, basePrefix: &str) -> Result<()> {
         let mut u = UserIdentity::default();
         let key = userkv.key.clone();
         if let Err(err) = self.decodeIAMConfig(ctx, &mut u, &userkv.value, &key).await {
@@ -139,7 +139,7 @@ impl IAMEtcdStore {
         return self.addUser(ctx, &user, userType, u, m).await;
     }
 
-    pub async fn addUser(&self, ctx: &Ctx, user: &str, userType: IAMUserType, mut u: UserIdentity, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
+    pub(crate) async fn addUser(&self, ctx: &Ctx, user: &str, userType: IAMUserType, mut u: UserIdentity, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
         if u.Deleted {
             if userType == stsUser && !u.ExpiresAt.is_zero() && UTCNow().is_after(&u.ExpiresAt) {
                 bestEffortIAMExpiration(&self.auth, ctx, self, &getUserIdentityPath(user, userType)).await;
@@ -279,7 +279,7 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn getMappedPolicy(&self, ctx: &Ctx, kv: &KeyValue, m: &MappedPolicyMap, basePrefix: &str) -> Result<()> {
+    pub(crate) async fn getMappedPolicy(&self, ctx: &Ctx, kv: &KeyValue, m: &MappedPolicyMap, basePrefix: &str) -> Result<()> {
         let mut p = MappedPolicy::default();
         let key = kv.key.clone();
         if let Err(err) = self.decodeIAMConfig(ctx, &mut p, &kv.value, &key).await {

@@ -2,7 +2,7 @@
 use std::borrow::Cow;
 use super::*;
 
-pub fn getBucketTrafficReceivedBytes() -> MetricDescription {
+pub(crate) fn getBucketTrafficReceivedBytes() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: trafficSubsystem,
@@ -12,7 +12,7 @@ pub fn getBucketTrafficReceivedBytes() -> MetricDescription {
     }
 }
 
-pub fn getBucketTrafficSentBytes() -> MetricDescription {
+pub(crate) fn getBucketTrafficSentBytes() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: trafficSubsystem,
@@ -22,7 +22,7 @@ pub fn getBucketTrafficSentBytes() -> MetricDescription {
     }
 }
 
-pub fn getBucketUsageTotalBytesMD() -> MetricDescription {
+pub(crate) fn getBucketUsageTotalBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: usageSubsystem,
@@ -32,7 +32,7 @@ pub fn getBucketUsageTotalBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterUsageTotalBytesMD() -> MetricDescription {
+pub(crate) fn getClusterUsageTotalBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: usageSubsystem,
@@ -42,7 +42,7 @@ pub fn getClusterUsageTotalBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterUsageObjectsTotalMD() -> MetricDescription {
+pub(crate) fn getClusterUsageObjectsTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: usageSubsystem,
@@ -52,7 +52,7 @@ pub fn getClusterUsageObjectsTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterUsageVersionsTotalMD() -> MetricDescription {
+pub(crate) fn getClusterUsageVersionsTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: usageSubsystem,
@@ -62,7 +62,7 @@ pub fn getClusterUsageVersionsTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterUsageDeleteMarkersTotalMD() -> MetricDescription {
+pub(crate) fn getClusterUsageDeleteMarkersTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: usageSubsystem,
@@ -72,7 +72,7 @@ pub fn getClusterUsageDeleteMarkersTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getBucketUsageObjectsTotalMD() -> MetricDescription {
+pub(crate) fn getBucketUsageObjectsTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: usageSubsystem,
@@ -82,7 +82,7 @@ pub fn getBucketUsageObjectsTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getBucketUsageVersionsTotalMD() -> MetricDescription {
+pub(crate) fn getBucketUsageVersionsTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: usageSubsystem,
@@ -92,7 +92,7 @@ pub fn getBucketUsageVersionsTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getBucketUsageDeleteMarkersTotalMD() -> MetricDescription {
+pub(crate) fn getBucketUsageDeleteMarkersTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: usageSubsystem,
@@ -102,7 +102,7 @@ pub fn getBucketUsageDeleteMarkersTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterObjectDistributionMD() -> MetricDescription {
+pub(crate) fn getClusterObjectDistributionMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: objectsSubsystem,
@@ -112,7 +112,7 @@ pub fn getClusterObjectDistributionMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterObjectVersionsMD() -> MetricDescription {
+pub(crate) fn getClusterObjectVersionsMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: objectsSubsystem,
@@ -122,7 +122,7 @@ pub fn getClusterObjectVersionsMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterRepLinkLatencyCurrMD() -> MetricDescription {
+pub(crate) fn getClusterRepLinkLatencyCurrMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: replicationSubsystem,
@@ -132,7 +132,7 @@ pub fn getClusterRepLinkLatencyCurrMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterRepLinkOnlineMD() -> MetricDescription {
+pub(crate) fn getClusterRepLinkOnlineMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: replicationSubsystem,
@@ -142,7 +142,7 @@ pub fn getClusterRepLinkOnlineMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterRepLinkCurrOfflineDurationMD() -> MetricDescription {
+pub(crate) fn getClusterRepLinkCurrOfflineDurationMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: replicationSubsystem,
@@ -152,7 +152,7 @@ pub fn getClusterRepLinkCurrOfflineDurationMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterRepLinkTotalOfflineDurationMD() -> MetricDescription {
+pub(crate) fn getClusterRepLinkTotalOfflineDurationMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: replicationSubsystem,
@@ -162,7 +162,7 @@ pub fn getClusterRepLinkTotalOfflineDurationMD() -> MetricDescription {
     }
 }
 
-pub fn getBucketRepLatencyMD() -> MetricDescription {
+pub(crate) fn getBucketRepLatencyMD() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: replicationSubsystem,
@@ -172,7 +172,7 @@ pub fn getBucketRepLatencyMD() -> MetricDescription {
     }
 }
 
-pub fn getRepFailedBytesLastMinuteMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn getRepFailedBytesLastMinuteMD(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
         Namespace: namespace,
         Subsystem: replicationSubsystem,
@@ -182,7 +182,7 @@ pub fn getRepFailedBytesLastMinuteMD(namespace: MetricNamespace) -> MetricDescri
     }
 }
 
-pub fn getRepFailedOperationsLastMinuteMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn getRepFailedOperationsLastMinuteMD(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
         Namespace: namespace,
         Subsystem: replicationSubsystem,
@@ -192,7 +192,7 @@ pub fn getRepFailedOperationsLastMinuteMD(namespace: MetricNamespace) -> MetricD
     }
 }
 
-pub fn getRepFailedBytesLastHourMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn getRepFailedBytesLastHourMD(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
         Namespace: namespace,
         Subsystem: replicationSubsystem,
@@ -202,7 +202,7 @@ pub fn getRepFailedBytesLastHourMD(namespace: MetricNamespace) -> MetricDescript
     }
 }
 
-pub fn getRepFailedOperationsLastHourMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn getRepFailedOperationsLastHourMD(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
         Namespace: namespace,
         Subsystem: replicationSubsystem,
@@ -212,7 +212,7 @@ pub fn getRepFailedOperationsLastHourMD(namespace: MetricNamespace) -> MetricDes
     }
 }
 
-pub fn getRepFailedBytesTotalMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn getRepFailedBytesTotalMD(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
         Namespace: namespace,
         Subsystem: replicationSubsystem,
@@ -222,7 +222,7 @@ pub fn getRepFailedBytesTotalMD(namespace: MetricNamespace) -> MetricDescription
     }
 }
 
-pub fn getRepFailedOperationsTotalMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn getRepFailedOperationsTotalMD(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
         Namespace: namespace,
         Subsystem: replicationSubsystem,
@@ -232,7 +232,7 @@ pub fn getRepFailedOperationsTotalMD(namespace: MetricNamespace) -> MetricDescri
     }
 }
 
-pub fn getRepSentBytesMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn getRepSentBytesMD(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
         Namespace: namespace,
         Subsystem: replicationSubsystem,
@@ -242,7 +242,7 @@ pub fn getRepSentBytesMD(namespace: MetricNamespace) -> MetricDescription {
     }
 }
 
-pub fn getRepSentOperationsMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn getRepSentOperationsMD(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
         Namespace: namespace,
         Subsystem: replicationSubsystem,
@@ -252,7 +252,7 @@ pub fn getRepSentOperationsMD(namespace: MetricNamespace) -> MetricDescription {
     }
 }
 
-pub fn getRepReceivedBytesMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn getRepReceivedBytesMD(namespace: MetricNamespace) -> MetricDescription {
     let mut helpText = "Total number of bytes replicated to this bucket from another source bucket".to_string();
     if namespace == clusterMetricNamespace {
         helpText = "Total number of bytes replicated to this cluster from site replication peer".to_string();
@@ -266,7 +266,7 @@ pub fn getRepReceivedBytesMD(namespace: MetricNamespace) -> MetricDescription {
     }
 }
 
-pub fn getRepReceivedOperationsMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn getRepReceivedOperationsMD(namespace: MetricNamespace) -> MetricDescription {
     let mut help = "Total number of objects received by this cluster".to_string();
     if namespace == bucketMetricNamespace {
         help = "Total number of objects received by this bucket from another source bucket".to_string();
@@ -280,7 +280,7 @@ pub fn getRepReceivedOperationsMD(namespace: MetricNamespace) -> MetricDescripti
     }
 }
 
-pub fn getClusterReplMRFFailedOperationsMD() -> MetricDescription {
+pub(crate) fn getClusterReplMRFFailedOperationsMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: replicationSubsystem,
@@ -290,7 +290,7 @@ pub fn getClusterReplMRFFailedOperationsMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterReplMRFDroppedOperationsMD() -> MetricDescription {
+pub(crate) fn getClusterReplMRFDroppedOperationsMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: replicationSubsystem,
@@ -300,7 +300,7 @@ pub fn getClusterReplMRFDroppedOperationsMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterReplMRFDroppedBytesMD() -> MetricDescription {
+pub(crate) fn getClusterReplMRFDroppedBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: replicationSubsystem,
@@ -310,7 +310,7 @@ pub fn getClusterReplMRFDroppedBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterRepCredentialErrorsMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn getClusterRepCredentialErrorsMD(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
         Namespace: namespace,
         Subsystem: replicationSubsystem,
@@ -320,7 +320,7 @@ pub fn getClusterRepCredentialErrorsMD(namespace: MetricNamespace) -> MetricDesc
     }
 }
 
-pub fn getClusterReplCurrQueuedOperationsMD() -> MetricDescription {
+pub(crate) fn getClusterReplCurrQueuedOperationsMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: replicationSubsystem,
@@ -330,7 +330,7 @@ pub fn getClusterReplCurrQueuedOperationsMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterReplCurrQueuedBytesMD() -> MetricDescription {
+pub(crate) fn getClusterReplCurrQueuedBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: replicationSubsystem,
@@ -340,7 +340,7 @@ pub fn getClusterReplCurrQueuedBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterReplActiveWorkersCountMD() -> MetricDescription {
+pub(crate) fn getClusterReplActiveWorkersCountMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: replicationSubsystem,
@@ -350,7 +350,7 @@ pub fn getClusterReplActiveWorkersCountMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterReplAvgActiveWorkersCountMD() -> MetricDescription {
+pub(crate) fn getClusterReplAvgActiveWorkersCountMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: replicationSubsystem,
@@ -360,7 +360,7 @@ pub fn getClusterReplAvgActiveWorkersCountMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterReplMaxActiveWorkersCountMD() -> MetricDescription {
+pub(crate) fn getClusterReplMaxActiveWorkersCountMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: replicationSubsystem,

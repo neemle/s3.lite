@@ -79,7 +79,7 @@ impl replicationConfigResync for replicationConfig {
 
 pub use s3lite_types::reloc::replication::targetResetHeader;
 
-pub fn resyncTarget(oi: &ObjectInfo, arn: &str, resetID: &str, resetBeforeDate: Timestamp, tgtStatus: &replication::StatusType) -> ResyncTargetDecision {
+pub(crate) fn resyncTarget(oi: &ObjectInfo, arn: &str, resetID: &str, resetBeforeDate: Timestamp, tgtStatus: &replication::StatusType) -> ResyncTargetDecision {
     let mut rd = ResyncTargetDecision {
         ResetID: resetID.to_string(),
         ResetBeforeDate: resetBeforeDate,
@@ -119,11 +119,11 @@ pub fn resyncTarget(oi: &ObjectInfo, arn: &str, resetID: &str, resetBeforeDate: 
     rd
 }
 
-pub const resyncTimeInterval: Duration = Duration::from_secs(60);
+pub(crate) const resyncTimeInterval: Duration = Duration::from_secs(60);
 
 impl replicationResyncer {
     /// PersistToDisk persists in-memory resync metadata stats to disk at periodic intervals
-    pub async fn PersistToDisk(&self, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn PersistToDisk(&self, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>) {
         let s = self;
         let resyncTimer = tokio::time::sleep(resyncTimeInterval);
         tokio::pin!(resyncTimer);
@@ -173,11 +173,11 @@ impl replicationResyncer {
 }
 
 /// limit of number of bucket resyncs is progress at any given time
-pub const resyncWorkerCnt: usize = 10;
+pub(crate) const resyncWorkerCnt: usize = 10;
 /// number of parallel resync ops per bucket
-pub const resyncParallelRoutines: usize = 10;
+pub(crate) const resyncParallelRoutines: usize = 10;
 
-pub fn newresyncer(app: &'static AppState) -> replicationResyncer {
+pub(crate) fn newresyncer(app: &'static AppState) -> replicationResyncer {
     let (workerCh, workerChRx) = tokio::sync::mpsc::channel::<()>(resyncWorkerCnt);
     let rs = replicationResyncer {
         statusMap: parking_lot::Mutex::new(HashMap::new()),
@@ -196,12 +196,12 @@ pub fn newresyncer(app: &'static AppState) -> replicationResyncer {
 
 #[derive(Debug, Clone, Copy, Default, thiserror::Error)]
 #[error("replication resync canceled")]
-pub struct errResyncCanceled;
+pub(crate) struct errResyncCanceled;
 
 impl replicationResyncer {
     /// Registration and cancellation share the status lock. A queued run therefore
     /// cannot miss cancellation between publishing its status and taking a slot.
-    pub async fn registerResync(&self, parent: &Ctx, opts: &resyncOpts) -> Option<(Ctx, Ctx)> {
+    pub(crate) async fn registerResync(&self, parent: &Ctx, opts: &resyncOpts) -> Option<(Ctx, Ctx)> {
         let s = self;
         let _g = s.RWMutex.write().await;
         let st = match s.statusMap.lock().get(&opts.bucket).and_then(|m| m.TargetsMap.get(&opts.arn)).cloned() {
@@ -222,7 +222,7 @@ impl replicationResyncer {
         Some((ctx, cancel))
     }
 
-    pub async fn cancelResyncID(&self, resyncID: &str) {
+    pub(crate) async fn cancelResyncID(&self, resyncID: &str) {
         let s = self;
         let _g = s.RWMutex.write().await;
         {
@@ -248,7 +248,7 @@ impl replicationResyncer {
     }
 
     /// mark status of replication resync on remote target for the bucket
-    pub async fn markStatus(&self, status: ResyncStatusType, opts: &resyncOpts, objAPI: Arc<dyn ObjectLayer>) -> ResyncStatusType {
+    pub(crate) async fn markStatus(&self, status: ResyncStatusType, opts: &resyncOpts, objAPI: Arc<dyn ObjectLayer>) -> ResyncStatusType {
         let s = self;
         let mut status = status;
         let _g = s.RWMutex.write().await;
@@ -276,7 +276,7 @@ impl replicationResyncer {
     }
 
     /// update replication resync stats for bucket's remote target
-    pub async fn incStats(&self, ts: &TargetReplicationResyncStatus, opts: &resyncOpts) -> bool {
+    pub(crate) async fn incStats(&self, ts: &TargetReplicationResyncStatus, opts: &resyncOpts) -> bool {
         let s = self;
         let _g = s.RWMutex.write().await;
         let mut m = s.statusMap.lock().get(&opts.bucket).cloned().unwrap_or_default();
@@ -300,16 +300,15 @@ impl replicationResyncer {
 /// pool and applies each to the in-memory resync status via apply. It centralizes
 /// the finalization ordering so a status persisted after finish() returns always
 /// reflects every result.
-pub struct resyncResults {
+pub(crate) struct resyncResults {
     pub ch: Option<tokio::sync::mpsc::Sender<TargetReplicationResyncStatus>>,
-    pub apply: Arc<dyn Fn(TargetReplicationResyncStatus) -> futures::future::BoxFuture<'static, ()> + Send + Sync>,
     pub wg: Option<tokio::task::JoinHandle<()>>, // sync.WaitGroup for the consumer goroutine
 }
 
 impl replicationResyncer {
     /// newResyncResults starts the result-consuming goroutine that folds each worker
     /// result into the bucket's resync status.
-    pub fn newResyncResults(self: &Arc<Self>, opts: &resyncOpts) -> resyncResults {
+    pub(crate) fn newResyncResults(self: &Arc<Self>, opts: &resyncOpts) -> resyncResults {
         let s = self.clone();
         let app = self.app;
         let repl = &app.repl;
@@ -329,17 +328,15 @@ impl replicationResyncer {
 /// startResyncResults starts a goroutine that applies every received result with
 /// apply. Injecting the apply action keeps the shutdown ordering in finish()
 /// testable.
-pub fn startResyncResults(apply: Arc<dyn Fn(TargetReplicationResyncStatus) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> resyncResults {
+pub(crate) fn startResyncResults(apply: Arc<dyn Fn(TargetReplicationResyncStatus) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> resyncResults {
     let (tx, mut rx) = tokio::sync::mpsc::channel::<TargetReplicationResyncStatus>(1);
-    let apply2 = apply.clone();
     let wg = tokio::spawn(async move {
         while let Some(r) = rx.recv().await {
-            apply2(r).await;
+            apply(r).await;
         }
     });
     resyncResults {
         ch: Some(tx),
-        apply: apply,
         wg: Some(wg),
     }
 }

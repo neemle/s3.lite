@@ -7,7 +7,7 @@ use crate::internal::dsync;
 use std::sync::LazyLock;
 
 // list all errors that can be ignore in a bucket operation.
-pub static bucketOpIgnoredErrs: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
+pub(crate) static bucketOpIgnoredErrs: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
     let mut v: Vec<StorageError> = baseIgnoredErrs.to_vec();
     v.push(StorageError::DiskAccessDenied);
     v.push(StorageError::UnformattedDisk);
@@ -15,7 +15,7 @@ pub static bucketOpIgnoredErrs: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
 });
 
 // list all errors that can be ignored in a bucket metadata operation.
-pub static bucketMetadataOpIgnoredErrs: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
+pub(crate) static bucketMetadataOpIgnoredErrs: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
     let mut v: Vec<StorageError> = bucketOpIgnoredErrs.clone();
     v.push(StorageError::VolumeNotFound);
     v
@@ -97,7 +97,7 @@ impl erasureObjects {
     }
 
     // defaultWQuorum write quorum based on setDriveCount and defaultParityCount
-    pub fn defaultWQuorum(&self) -> usize {
+    pub(crate) fn defaultWQuorum(&self) -> usize {
         let er = self;
         let dataCount = er.setDriveCount - er.defaultParityCount;
         if dataCount == er.defaultParityCount {
@@ -107,13 +107,13 @@ impl erasureObjects {
     }
 
     // defaultRQuorum read quorum based on setDriveCount and defaultParityCount
-    pub fn defaultRQuorum(&self) -> usize {
+    pub(crate) fn defaultRQuorum(&self) -> usize {
         let er = self;
         er.setDriveCount - er.defaultParityCount
     }
 }
 
-pub fn diskErrToDriveState(err: Option<&Error>) -> String {
+pub(crate) fn diskErrToDriveState(err: Option<&Error>) -> String {
     let state: String;
     match err {
         Some(e) if s3lite_errkit::has(e, &StorageError::DiskNotFound) || s3lite_ctx::is_deadline_exceeded(e) => {
@@ -197,7 +197,7 @@ pub fn getOnlineOfflineDisksStats(disksInfo: &[admin_types::Disk]) -> (admin_typ
 }
 
 // getDisksInfo - fetch disks info across all other storage API.
-pub async fn getDisksInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> Vec<admin_types::Disk> {
+pub(crate) async fn getDisksInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> Vec<admin_types::Disk> {
     let mut disksInfo: Vec<admin_types::Disk> = vec![admin_types::Disk::default(); disks.len()];
 
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
@@ -268,7 +268,7 @@ pub async fn getDisksInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[En
 }
 
 // Get an aggregated storage info across all disks.
-pub async fn getStorageInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> StorageInfo {
+pub(crate) async fn getStorageInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> StorageInfo {
     let mut disksInfo = getDisksInfo(disks, endpoints, metrics).await;
 
     // Sort so that the first element is the smallest.

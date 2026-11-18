@@ -148,7 +148,7 @@ impl IAMStoreSys {
     }
 
     // updateGroups updates the group from the persistent store, and also related policy mapping if any.
-    pub async fn updateGroups(&self, ctx: &Ctx, cache: &mut iamCache) -> Result<Vec<String>> {
+    pub(crate) async fn updateGroups(&self, ctx: &Ctx, cache: &mut iamCache) -> Result<Vec<String>> {
         let mut groupSet = set::NewStringSet();
         if let Some(iamOS) = self.IAMStorageAPI.as_any().downcast_ref::<IAMObjectStore>() {
             let listedConfigItems = iamOS.listAllIAMConfigItems(ctx).await?;
@@ -210,7 +210,7 @@ impl IAMStoreSys {
     }
 
     // listGroups - lists groups - fetch groups from cache
-    pub async fn listGroups(&self, _ctx: &Ctx) -> Result<Vec<String>> {
+    pub(crate) async fn listGroups(&self, _ctx: &Ctx) -> Result<Vec<String>> {
         let cache = self.rlock();
 
         let mut res: Vec<String> = Vec::new();
@@ -230,7 +230,7 @@ impl IAMStoreSys {
 
     // PolicyDBUpdate - adds or removes given policies to/from the user or group's
     // policy associations.
-    pub async fn PolicyDBUpdate(&self, ctx: &Ctx, name: &str, isGroup: bool,
+    pub(crate) async fn PolicyDBUpdate(&self, ctx: &Ctx, name: &str, isGroup: bool,
         userType: IAMUserType, policies: Vec<String>, isAttach: bool) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
         if name.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));

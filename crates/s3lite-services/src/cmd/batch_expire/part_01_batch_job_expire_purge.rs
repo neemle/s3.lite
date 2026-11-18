@@ -259,9 +259,9 @@ impl BatchJobExpireFilter {
 }
 
 // BatchJobExpireObject - object type
-pub const BatchJobExpireObject: &str = "object";
+pub(crate) const BatchJobExpireObject: &str = "object";
 // BatchJobExpireDeleted - delete marker type
-pub const BatchJobExpireDeleted: &str = "deleted";
+pub(crate) const BatchJobExpireDeleted: &str = "deleted";
 
 // BatchJobExpire represents configuration parameters for a batch expiration
 // job typically supplied in yaml form
@@ -276,7 +276,7 @@ pub struct BatchJobExpire {
     #[serde(rename = "bucket", default)]
     pub Bucket: String,
     #[serde(rename = "prefix", default)]
-    pub Prefix: BatchJobPrefix,
+    pub(crate) Prefix: BatchJobPrefix,
     #[serde(rename = "notify", default)]
     pub NotificationCfg: BatchJobNotification,
     #[serde(rename = "retry", default)]
@@ -319,16 +319,16 @@ impl BatchJobExpire {
     }
 }
 
-pub const batchExpireName: &str = "batch-expire.bin";
-pub const batchExpireFormat: u16 = 1;
-pub const batchExpireVersionV1: u16 = 1;
-pub const batchExpireVersion: u16 = batchExpireVersionV1;
-pub const batchExpireAPIVersion: &str = "v1";
-pub const batchExpireJobDefaultRetries: i64 = 3;
-pub const batchExpireJobDefaultRetryDelay: Duration = Duration::from_millis(250);
+pub(crate) const batchExpireName: &str = "batch-expire.bin";
+pub(crate) const batchExpireFormat: u16 = 1;
+pub(crate) const batchExpireVersionV1: u16 = 1;
+pub(crate) const batchExpireVersion: u16 = batchExpireVersionV1;
+pub(crate) const batchExpireAPIVersion: &str = "v1";
+pub(crate) const batchExpireJobDefaultRetries: i64 = 3;
+pub(crate) const batchExpireJobDefaultRetryDelay: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Default)]
-pub struct expireObjInfo {
+pub(crate) struct expireObjInfo {
     pub ObjectInfo: ObjectInfo,
     pub ExpireAll: bool,
     pub DeleteMarkerCount: i64,

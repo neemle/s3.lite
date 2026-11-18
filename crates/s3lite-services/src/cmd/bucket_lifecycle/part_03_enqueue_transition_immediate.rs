@@ -32,7 +32,7 @@ pub async fn enqueueTransitionImmediate(app: &AppState, obj: ObjectInfo, src: lc
 //
 // 1. when a restored (via PostRestoreObject API) object expires.
 // 2. when a transitioned object expires (based on an ILM rule).
-pub async fn expireTransitionedObject(app: &'static AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: lcAuditEvent) -> Result<()> {
+pub(crate) async fn expireTransitionedObject(app: &'static AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: lcAuditEvent) -> Result<()> {
     let lcEvent = lae.Event.clone();
     let traceFn = app.ilm.lifecycle_sys.trace(oi.clone());
     let mut opts = ObjectOptions {
@@ -137,7 +137,7 @@ pub async fn expireTransitionedObject(app: &'static AppState, ctx: &Ctx, objectA
 }
 
 // generate an object name for transitioned object
-pub fn genTransitionObjName(deploymentID: &str, bucket: &str) -> Result<String> {
+pub(crate) fn genTransitionObjName(deploymentID: &str, bucket: &str) -> Result<String> {
     let u = uuid::Uuid::new_v4();
     let us = u.to_string();
     let hash = xxh3_64(pathJoin(&[deploymentID, bucket]).as_bytes());
@@ -149,7 +149,7 @@ pub fn genTransitionObjName(deploymentID: &str, bucket: &str) -> Result<String> 
 // storage specified by the transition ARN, the metadata is left behind on source cluster and original content
 // is moved to the transition tier. Note that in the case of encrypted objects, entire encrypted stream is moved
 // to the transition tier without decrypting or re-encrypting.
-pub async fn transitionObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: lcAuditEvent) -> Result<()> {
+pub(crate) async fn transitionObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, oi: &ObjectInfo, lae: lcAuditEvent) -> Result<()> {
     let timeILM = app.scanner.scanner_metrics.timeILM(lae.Event.Action);
     let opts = ObjectOptions {
         Transition: TransitionOptions {
@@ -174,7 +174,7 @@ pub async fn transitionObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<dyn Obje
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct auditTierOp {
+pub(crate) struct auditTierOp {
     #[serde(rename = "tier")]
     pub Tier: String,
     #[serde(rename = "timeToResponseNS")]
@@ -194,7 +194,7 @@ impl auditTierOp {
     }
 }
 
-pub fn auditTierActions(tiers: &'static TiersState, ctx: &Ctx, tier: &str, bytes: i64) -> Box<dyn Fn(Option<&Error>) + Send + Sync> {
+pub(crate) fn auditTierActions(tiers: &'static TiersState, ctx: &Ctx, tier: &str, bytes: i64) -> Box<dyn Fn(Option<&Error>) + Send + Sync> {
     let startTime = Timestamp::now();
     let ctx = ctx.clone();
     let tier = tier.to_string();

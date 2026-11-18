@@ -7,7 +7,7 @@ use super::*;
 
 impl healSequence {
     // getScannedItemsCount - returns a count of all scanned items
-    pub fn getScannedItemsCount(&self) -> i64 {
+    pub(crate) fn getScannedItemsCount(&self) -> i64 {
         let mut count: i64 = 0;
         let h = self.mutex.read();
 
@@ -18,7 +18,7 @@ impl healSequence {
     }
 
     // getScannedItemsMap - returns map of all scanned items against type
-    pub fn getScannedItemsMap(&self) -> HashMap<admin_types::HealItemType, i64> {
+    pub(crate) fn getScannedItemsMap(&self) -> HashMap<admin_types::HealItemType, i64> {
         let h = self.mutex.read();
 
         // Make a copy before returning the value
@@ -29,7 +29,7 @@ impl healSequence {
     }
 
     // getHealedItemsMap - returns the map of all healed items against type
-    pub fn getHealedItemsMap(&self) -> HashMap<admin_types::HealItemType, i64> {
+    pub(crate) fn getHealedItemsMap(&self) -> HashMap<admin_types::HealItemType, i64> {
         let h = self.mutex.read();
 
         // Make a copy before returning the value
@@ -41,7 +41,7 @@ impl healSequence {
 
     // getHealFailedItemsMap - returns map of all items where heal failed against
     // drive endpoint and status
-    pub fn getHealFailedItemsMap(&self) -> HashMap<admin_types::HealItemType, i64> {
+    pub(crate) fn getHealFailedItemsMap(&self) -> HashMap<admin_types::HealItemType, i64> {
         let h = self.mutex.read();
 
         // Make a copy before returning the value
@@ -51,21 +51,21 @@ impl healSequence {
         retMap
     }
 
-    pub fn countFailed(&self, healType: admin_types::HealItemType) {
+    pub(crate) fn countFailed(&self, healType: admin_types::HealItemType) {
         let mut h = self.mutex.write();
 
         *h.healFailedItemsMap.entry(healType).or_insert(0) += 1;
         h.lastHealActivity = Some(UTCNow());
     }
 
-    pub fn countScanned(&self, healType: admin_types::HealItemType) {
+    pub(crate) fn countScanned(&self, healType: admin_types::HealItemType) {
         let mut h = self.mutex.write();
 
         *h.scannedItemsMap.entry(healType).or_insert(0) += 1;
         h.lastHealActivity = Some(UTCNow());
     }
 
-    pub fn countHealed(&self, healType: admin_types::HealItemType) {
+    pub(crate) fn countHealed(&self, healType: admin_types::HealItemType) {
         let mut h = self.mutex.write();
 
         *h.healedItemsMap.entry(healType).or_insert(0) += 1;
@@ -74,7 +74,7 @@ impl healSequence {
 
     // isQuitting - determines if the heal sequence is quitting (due to an
     // external signal)
-    pub fn isQuitting(&self) -> bool {
+    pub(crate) fn isQuitting(&self) -> bool {
         // select { case <-h.ctx.Done(): true; default: false }
         self.ctx.is_cancelled()
     }
@@ -102,7 +102,7 @@ impl healSequence {
     // sequence. When the client consumes further records, the heal
     // sequence automatically resumes. The return value indicates if the
     // operation succeeded.
-    pub async fn pushHealResultItem(&self, mut r: admin_types::HealResultItem) -> Result<()> {
+    pub(crate) async fn pushHealResultItem(&self, mut r: admin_types::HealResultItem) -> Result<()> {
         // start a timer to keep an upper time limit to find an empty
         // slot to add the given heal result - if no slot is found it
         // means that the server is holding the maximum amount of
@@ -161,7 +161,7 @@ impl healSequence {
     // routine for completion, and (2) listens for external stop
     // signals. When either event happens, it sets the finish status for
     // the heal-sequence.
-    pub async fn healSequenceStart(self: Arc<Self>, objAPI: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn healSequenceStart(self: Arc<Self>, objAPI: Arc<dyn ObjectLayer>) {
         // Set status as running
         {
             let mut h = self.mutex.write();
@@ -215,7 +215,7 @@ impl healSequence {
         }
     }
 
-    pub async fn queueHealTask(&self, source: healSource, healType: admin_types::HealItemType) -> Result<()> {
+    pub(crate) async fn queueHealTask(&self, source: healSource, healType: admin_types::HealItemType) -> Result<()> {
         // Send heal request
         let mut task = healTask {
             bucket: source.bucket.clone(),
@@ -310,12 +310,12 @@ impl healSequence {
         }
     }
 
-    pub async fn healDiskMeta(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn healDiskMeta(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         // Start healing the config prefix.
         (self.healSrvSysMeta(objAPI, sysConfigPrefix))().await
     }
 
-    pub async fn healItems(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn healItems(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         if self.clientToken == bgHealingUUID {
             // For background heal do nothing.
             return Ok(());
@@ -336,7 +336,7 @@ impl healSequence {
     // quit signal is received, this routine cannot quit immediately and
     // has to wait until a safe point is reached, such as between scanning
     // two objects.
-    pub async fn traverseAndHeal(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn traverseAndHeal(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) {
         let res = self.healItems(objAPI).await;
         let tx = self.traverseAndHealDoneCh.tx.lock().clone();
         if let Some(tx) = tx {

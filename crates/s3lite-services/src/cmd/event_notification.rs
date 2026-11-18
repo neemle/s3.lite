@@ -145,7 +145,7 @@ pub struct eventArgs {
 
 impl eventArgs {
     // ToEvent - converts to notification event.
-    pub fn ToEvent(&self, app: &AppState, escape: bool) -> event::Event {
+    pub(crate) fn ToEvent(&self, app: &AppState, escape: bool) -> event::Event {
         let args = self;
         let eventTime = UTCNow();
         let mut uniqueID = format!("{:X}", eventTime.timestamp_nanos_opt().unwrap_or(0));

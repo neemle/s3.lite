@@ -15,10 +15,10 @@ use crate::internal::config::identity::tls as xtls;
 
 pub use s3lite_types::reloc::iam::{statusDisabled, statusEnabled, LDAPUsersSysType, SrvUsersSysType, UsersSysType};
 
-pub const embeddedPolicyType: &str = "embedded-policy";
+pub(crate) const embeddedPolicyType: &str = "embedded-policy";
 pub const inheritedPolicyType: &str = "inherited-policy";
 
-pub const maxSVCSessionPolicySize: usize = 4096;
+pub(crate) const maxSVCSessionPolicySize: usize = 4096;
 
 // IAMSys - config system.
 // NOTE: Go mutates these fields through a pointer under the embedded sync.Mutex; the mutable ones

@@ -127,7 +127,7 @@ pub async fn collectLocalMetrics(app: &AppState, types: admin_types::MetricType,
     m
 }
 
-pub async fn collectLocalDisksMetrics(app: &AppState, disks: &HashSet<String>) -> HashMap<String, admin_types::DiskMetric> {
+pub(crate) async fn collectLocalDisksMetrics(app: &AppState, disks: &HashSet<String>) -> HashMap<String, admin_types::DiskMetric> {
     let objLayer = app.infra.object_layer();
     let Some(objLayer) = objLayer else { return HashMap::new() };
 

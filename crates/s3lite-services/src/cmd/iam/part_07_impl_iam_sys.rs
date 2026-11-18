@@ -109,7 +109,7 @@ impl IAMSys {
         (skippedAccessKeys, None)
     }
 
-    pub async fn getStoredLDAPPolicyMappingKeys(&self, _ctx: &Ctx, isGroup: bool) -> set::StringSet {
+    pub(crate) async fn getStoredLDAPPolicyMappingKeys(&self, _ctx: &Ctx, isGroup: bool) -> set::StringSet {
         let mut entityKeysInStorage = set::NewStringSet();
         let store = self.store();
         let cache = store.rlock();
@@ -294,7 +294,7 @@ impl IAMSys {
     }
 
     // Notify all other s3.lite peers to load group.
-    pub async fn notifyForGroup(&self, ctx: &Ctx, group: &str) {
+    pub(crate) async fn notifyForGroup(&self, ctx: &Ctx, group: &str) {
         if !self.HasWatcher() {
             for nerr in self.auth.notify.notification_sys.LoadGroup(ctx, group).await.iter() {
                 if let Some(e) = &nerr.Err {

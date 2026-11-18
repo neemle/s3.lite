@@ -8,7 +8,7 @@ use super::*;
 impl IAMSys {
     // IsAllowedServiceAccount - checks if the given service account is allowed to perform
     // actions. The permission of the parent user is checked first
-    pub async fn IsAllowedServiceAccount(&self, args: policy::Args, parentUser: &str) -> bool {
+    pub(crate) async fn IsAllowedServiceAccount(&self, args: policy::Args, parentUser: &str) -> bool {
         // Verify if the parent claim matches the parentUser.
         match args.Claims.get(parentClaim) {
             Some(p) => {
@@ -116,7 +116,7 @@ impl IAMSys {
     // IsAllowedSTS is meant for STS based temporary credentials,
     // which implements claims validation and verification other than
     // applying policies.
-    pub async fn IsAllowedSTS(&self, args: policy::Args, parentUser: &str) -> bool {
+    pub(crate) async fn IsAllowedSTS(&self, args: policy::Args, parentUser: &str) -> bool {
         // 1. Determine mapped policies
 
         let isOwnerDerived = parentUser == self.auth.iam.active_cred.read().AccessKey;

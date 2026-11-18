@@ -14,14 +14,14 @@ impl IAMStoreSys {
     // parent user. The dummy role ARN is associated with parent users from
     // policy-claim based OpenID providers. The root credential as a parent
     // user is not included in the result.
-    pub fn GetAllParentUsers(&self) -> HashMap<String, ParentUserInfo> {
+    pub(crate) fn GetAllParentUsers(&self) -> HashMap<String, ParentUserInfo> {
         let cache = self.rlock();
 
         self.getParentUsers(&cache)
     }
 
     // assumes store is locked by caller.
-    pub fn getParentUsers(&self, cache: &iamCache) -> HashMap<String, ParentUserInfo> {
+    pub(crate) fn getParentUsers(&self, cache: &iamCache) -> HashMap<String, ParentUserInfo> {
         let mut res: HashMap<String, ParentUserInfo> = HashMap::new();
         for (_, ui) in &cache.iamUsersMap {
             let cred = &ui.Credentials;
@@ -95,7 +95,7 @@ impl IAMStoreSys {
     // GetAllSTSUserMappings - Loads all STS user policy mappings from storage and
     // returns them. Also gets any STS users that do not have policy mappings but have
     // Service Accounts or STS keys (This is useful if the user is part of a group)
-    pub async fn GetAllSTSUserMappings(&self, userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>) -> Result<HashMap<String, String>> {
+    pub(crate) async fn GetAllSTSUserMappings(&self, userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>) -> Result<HashMap<String, String>> {
         let cache = self.rlock();
 
         let mut stsMap: HashMap<String, String> = HashMap::new();
@@ -123,7 +123,7 @@ impl IAMStoreSys {
     }
 
     // Assumes store is locked by caller. If userMap is empty, returns all user mappings.
-    pub async fn listUserPolicyMappings(&self, cache: &iamCache, userMap: &HashMap<String, set::StringSet>,
+    pub(crate) async fn listUserPolicyMappings(&self, cache: &iamCache, userMap: &HashMap<String, set::StringSet>,
         userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
     ) -> Vec<admin_types::UserPolicyEntities> {
         let stsMap = MappedPolicyMap::new();
@@ -196,7 +196,7 @@ impl IAMStoreSys {
     }
 
     // Assumes store is locked by caller. If groups is empty, returns all group mappings.
-    pub fn listGroupPolicyMappings(&self, cache: &iamCache, groupsSet: set::StringSet,
+    pub(crate) fn listGroupPolicyMappings(&self, cache: &iamCache, groupsSet: set::StringSet,
         groupPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
     ) -> Vec<admin_types::GroupPolicyEntities> {
         let mut r: Vec<admin_types::GroupPolicyEntities> = Vec::new();

@@ -16,7 +16,7 @@ pub type RawMessage = Option<Box<RawValue>>;
 // TODO(port): `omitempty` on json.RawMessage fields is expressed via skip_serializing_if + default.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct strictIAMStatementWire {
+pub(crate) struct strictIAMStatementWire {
     #[serde(rename = "Sid", default, skip_serializing_if = "policy::ID::is_empty")]
     pub SID: policy::ID,
     #[serde(rename = "Effect", default)]
@@ -35,7 +35,7 @@ pub struct strictIAMStatementWire {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct strictIAMPolicyWire {
+pub(crate) struct strictIAMPolicyWire {
     #[serde(rename = "ID", default, skip_serializing_if = "policy::ID::is_empty")]
     pub ID: policy::ID,
     #[serde(rename = "Version", default)]
@@ -46,14 +46,14 @@ pub struct strictIAMPolicyWire {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct strictPrincipalWire {
+pub(crate) struct strictPrincipalWire {
     #[serde(rename = "AWS")]
     pub AWS: Box<RawValue>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct strictBucketStatementWire {
+pub(crate) struct strictBucketStatementWire {
     #[serde(rename = "Sid", default, skip_serializing_if = "policy::ID::is_empty")]
     pub SID: policy::ID,
     #[serde(rename = "Effect", default)]
@@ -74,7 +74,7 @@ pub struct strictBucketStatementWire {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct strictBucketPolicyWire {
+pub(crate) struct strictBucketPolicyWire {
     #[serde(rename = "ID", default, skip_serializing_if = "policy::ID::is_empty")]
     pub ID: policy::ID,
     #[serde(rename = "Version", default)]
@@ -96,7 +96,7 @@ fn bytesTrimSpace(b: &[u8]) -> &[u8] {
     &b[s..e]
 }
 
-pub fn validateStrictIAMPolicyWire(data: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn validateStrictIAMPolicyWire(data: &[u8]) -> Result<Vec<u8>> {
     let trimmed = bytesTrimSpace(data);
     if trimmed.is_empty() || trimmed[0] != b'{' {
         return Err(policy::Errorf("policy must be a JSON object"));
@@ -136,7 +136,7 @@ pub fn parsePolicySnapshotBytes(data: &[u8]) -> Result<policy::Policy> {
     policy::ParseConfig(&mut std::io::Cursor::new(trimmed))
 }
 
-pub fn validateStrictPrincipalWire(raw: &RawMessage) -> Result<()> {
+pub(crate) fn validateStrictPrincipalWire(raw: &RawMessage) -> Result<()> {
     let rawStr: &str = raw.as_ref().map_or("", |r| r.get());
     let trimmed = bytesTrimSpace(rawStr.as_bytes());
     if trimmed.is_empty() || trimmed[0] != b'{' {

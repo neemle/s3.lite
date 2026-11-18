@@ -8,7 +8,7 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 // helper function - does not take locks.
-pub fn filterPolicies(cache: &iamCache, policyName: &str, bucketName: &str) -> (String, policy::Policy) {
+pub(crate) fn filterPolicies(cache: &iamCache, policyName: &str, bucketName: &str) -> (String, policy::Policy) {
     let mut policies: Vec<String> = Vec::new();
     let mp = newMappedPolicy(policyName);
     let mut toMerge: Vec<policy::Policy> = Vec::new();
@@ -105,7 +105,7 @@ impl IAMStoreSys {
     // GetBucketUsers - returns users (not STS or service accounts) that have access
     // to the bucket. User is included even if a group policy that grants access to
     // the bucket is disabled.
-    pub fn GetBucketUsers(&self, bucket: &str) -> Result<HashMap<String, admin_types::UserInfo>> {
+    pub(crate) fn GetBucketUsers(&self, bucket: &str) -> Result<HashMap<String, admin_types::UserInfo>> {
         if bucket.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -149,7 +149,7 @@ impl IAMStoreSys {
     }
 
     // GetUsers - returns all users (not STS or service accounts).
-    pub fn GetUsers(&self) -> HashMap<String, admin_types::UserInfo> {
+    pub(crate) fn GetUsers(&self) -> HashMap<String, admin_types::UserInfo> {
         let cache = self.rlock();
 
         let mut result: HashMap<String, admin_types::UserInfo> = HashMap::new();
@@ -174,20 +174,6 @@ impl IAMStoreSys {
             });
         }
 
-        result
-    }
-
-    // GetUsersWithMappedPolicies - safely returns the name of access keys with associated policies
-    pub fn GetUsersWithMappedPolicies(&self) -> HashMap<String, String> {
-        let cache = self.rlock();
-
-        let mut result: HashMap<String, String> = HashMap::new();
-        for (k, v) in snapshot(&cache.iamUserPolicyMap) {
-            result.insert(k, v.Policies);
-        }
-        for (k, v) in snapshot(&cache.iamSTSPolicyMap) {
-            result.insert(k, v.Policies);
-        }
         result
     }
 
@@ -259,7 +245,7 @@ impl IAMStoreSys {
     }
 
     // PolicyMappingNotificationHandler - handles updating a policy mapping from storage.
-    pub async fn PolicyMappingNotificationHandler(&self, ctx: &Ctx, userOrGroup: &str, isGroup: bool, userType: IAMUserType) -> Result<()> {
+    pub(crate) async fn PolicyMappingNotificationHandler(&self, ctx: &Ctx, userOrGroup: &str, isGroup: bool, userType: IAMUserType) -> Result<()> {
         if userOrGroup.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -290,7 +276,7 @@ impl IAMStoreSys {
     // UserDeletionNotificationHandler refreshes all cached state affected by a
     // parent deletion. Reloading only a recreated parent would retain the older
     // children, policy, and group memberships in this node's cache.
-    pub async fn UserDeletionNotificationHandler(&self, ctx: &Ctx, accessKey: &str) -> Result<()> {
+    pub(crate) async fn UserDeletionNotificationHandler(&self, ctx: &Ctx, accessKey: &str) -> Result<()> {
         if accessKey.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }

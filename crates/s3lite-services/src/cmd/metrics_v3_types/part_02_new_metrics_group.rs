@@ -9,7 +9,7 @@ use super::*;
 /// metrics with a `bucket` dimension (label), use `NewBucketMetricsGroup`.
 ///
 /// The `loader` function loads metrics from the cache and the system.
-pub fn NewMetricsGroup(path: collectorPath, descriptors: Vec<MetricDescriptor>, loader: MetricsLoaderFn) -> MetricsGroup {
+pub(crate) fn NewMetricsGroup(path: collectorPath, descriptors: Vec<MetricDescriptor>, loader: MetricsLoaderFn) -> MetricsGroup {
     let mut mg = MetricsGroup {
         CollectorPath: path,
         Descriptors: descriptors,
@@ -31,7 +31,7 @@ pub fn NewMetricsGroup(path: collectorPath, descriptors: Vec<MetricDescriptor>, 
 ///
 /// The `loader` function loads metrics from the cache and the system for a given
 /// list of buckets.
-pub fn NewBucketMetricsGroup(path: collectorPath, descriptors: Vec<MetricDescriptor>, loader: BucketMetricsLoaderFn) -> MetricsGroup {
+pub(crate) fn NewBucketMetricsGroup(path: collectorPath, descriptors: Vec<MetricDescriptor>, loader: BucketMetricsLoaderFn) -> MetricsGroup {
     let mut mg = MetricsGroup {
         CollectorPath: path,
         Descriptors: descriptors,
@@ -52,7 +52,7 @@ impl MetricsGroup {
     /// AddExtraLabels - adds extra (constant) label KV pairs to the metrics group.
     /// This is a helper to initialize the `ExtraLabels` field. The argument is a
     /// list of ordered label name and value pairs.
-    pub fn AddExtraLabels(&mut self, labels: &[&str]) {
+    pub(crate) fn AddExtraLabels(&mut self, labels: &[&str]) {
         if !labels.len().is_multiple_of(2) {
             panic!("Labels must be an ordered list of name value pairs");
         }
@@ -65,12 +65,12 @@ impl MetricsGroup {
 
     /// IsBucketMetricsGroup - returns true if the given MetricsGroup is a bucket
     /// metrics group.
-    pub fn IsBucketMetricsGroup(&self) -> bool {
+    pub(crate) fn IsBucketMetricsGroup(&self) -> bool {
         self.bucketLoader.is_some()
     }
 
     /// Describe - the descriptors of all metrics of the group.
-    pub fn Describe(&self) -> Vec<prom::Desc> {
+    pub(crate) fn Describe(&self) -> Vec<prom::Desc> {
         let prefix = self.CollectorPath.metricPrefix();
         self.Descriptors.iter().map(|d| d.toPromDesc(&prefix, &self.ExtraLabels)).collect()
     }
@@ -135,7 +135,7 @@ impl MetricsGroup {
     }
 
     /// SetCache is a helper to initialize MetricsGroup. It sets the cache object.
-    pub fn SetCache(&mut self, c: Arc<metricsCache>) {
+    pub(crate) fn SetCache(&mut self, c: Arc<metricsCache>) {
         self.cache = Some(c);
     }
 }

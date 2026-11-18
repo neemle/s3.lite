@@ -48,7 +48,7 @@ use super::*;
 // The returned cache will always be valid, but may not be updated from the existing.
 // Before each operation sleepDuration is called which can be used to temporarily halt the scanner.
 // If the supplied context is canceled the function will return at the first chance.
-pub async fn scanDataFolder(
+pub(crate) async fn scanDataFolder(
     svc: ScannerService,
     ctx: &Ctx,
     disks: Vec<Arc<dyn StorageAPI>>,
@@ -145,7 +145,7 @@ pub async fn scanDataFolder(
 impl folderScanner {
     // sendUpdate() should be called on a regular basis when the newCache contains more recent total than previously.
     // May or may not send an update upstream.
-    pub fn sendUpdate(&mut self) {
+    pub(crate) fn sendUpdate(&mut self) {
         // Send at most an update every minute.
         if self.updates.is_none() || (Timestamp::now() - self.lastUpdate).num_seconds() < 60 {
             return;

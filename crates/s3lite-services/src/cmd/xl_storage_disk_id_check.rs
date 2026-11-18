@@ -7,7 +7,7 @@ use super::*;
 use crate::prelude::*;
 use crate::admin_types;
 
-pub fn scannerTrace(s: scannerMetric, startTime: std::time::SystemTime, duration: Duration, path: &str, custom: HashMap<String, String>) -> admin_types::TraceInfo {
+pub(crate) fn scannerTrace(s: scannerMetric, startTime: std::time::SystemTime, duration: Duration, path: &str, custom: HashMap<String, String>) -> admin_types::TraceInfo {
     admin_types::TraceInfo {
         TraceType: admin_types::TraceScanner,
         Time: startTime.into(),

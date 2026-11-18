@@ -8,7 +8,7 @@ use crate::domain::kernel::units;
 use s3lite_rt::supervisor::spawn_supervised;
 use super::*;
 
-pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
+pub(crate) async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     let Some(z) = objAPI.as_any().downcast_ref::<erasureServerPools>() else {
         return;
     };
@@ -37,7 +37,7 @@ pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     });
 }
 
-pub async fn getLocalDisksToHeal(drives: &LocalDrives, rt: &RuntimeState) -> Endpoints {
+pub(crate) async fn getLocalDisksToHeal(drives: &LocalDrives, rt: &RuntimeState) -> Endpoints {
     let mut disksToHeal: Vec<Endpoint> = Vec::new();
     let localDrives = drives.snapshot();
     for disk in localDrives.iter().flatten() {
@@ -61,7 +61,7 @@ pub async fn getLocalDisksToHeal(drives: &LocalDrives, rt: &RuntimeState) -> End
 }
 
 
-pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint) -> Result<()> {
+pub(crate) async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint) -> Result<()> {
     let (poolIdx, setIdx) = (endpoint.PoolIdx, endpoint.SetIdx);
     let disk = getStorageViaEndpoint(&z.deps.drives, &endpoint);
     if disk.is_none() {
@@ -216,7 +216,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
 // monitorLocalDisksAndHeal - ensures that detected new disks are healed
 //  1. Only the concerned erasure set will be listed and healed
 //  2. Only the node hosting the disk is responsible to perform the heal
-pub async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
+pub(crate) async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
     let heal = z.deps.heal;
     // Perform automatic disk healing when a disk is replaced locally.
     // (Go timer Reset after each fire == sleep per loop iteration)
@@ -267,7 +267,7 @@ pub async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
 
 // Auto heal failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum AutoHealError {
+pub(crate) enum AutoHealError {
     #[error("some items failed to heal, we will retry healing this drive again")]
     RetryHealing,
 }

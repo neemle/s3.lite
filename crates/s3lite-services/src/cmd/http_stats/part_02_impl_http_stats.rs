@@ -76,7 +76,7 @@ impl HTTPStats {
 }
 
 // Prepare new HTTPStats structure
-pub fn newHTTPStats() -> Arc<HTTPStats> {
+pub(crate) fn newHTTPStats() -> Arc<HTTPStats> {
     Arc::new(HTTPStats::default())
 }
 

@@ -8,7 +8,7 @@ use std::time::UNIX_EPOCH;
 use crate::internal::bucket::lifecycle;
 use super::*;
 
-pub fn getBucketS3RequestsCanceledMD() -> MetricDescription {
+pub(crate) fn getBucketS3RequestsCanceledMD() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: requestsSubsystem,
@@ -20,7 +20,7 @@ pub fn getBucketS3RequestsCanceledMD() -> MetricDescription {
 
 
 
-pub fn getILMNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn getILMNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
@@ -123,7 +123,7 @@ pub fn getILMNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getScannerNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn getScannerNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
@@ -220,7 +220,7 @@ pub fn getScannerNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub fn getIAMNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getIAMNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         metricsGroupOpts: opts,

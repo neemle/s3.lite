@@ -6,71 +6,71 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub const replicationAverageActiveWorkers: &str = "average_active_workers";
-pub const replicationAverageQueuedBytes: &str = "average_queued_bytes";
-pub const replicationAverageQueuedCount: &str = "average_queued_count";
-pub const replicationAverageDataTransferRate: &str = "average_data_transfer_rate";
-pub const replicationCurrentActiveWorkers: &str = "current_active_workers";
-pub const replicationCurrentDataTransferRate: &str = "current_data_transfer_rate";
-pub const replicationLastMinuteQueuedBytes: &str = "last_minute_queued_bytes";
-pub const replicationLastMinuteQueuedCount: &str = "last_minute_queued_count";
-pub const replicationMaxActiveWorkers: &str = "max_active_workers";
-pub const replicationMaxQueuedBytes: &str = "max_queued_bytes";
-pub const replicationMaxQueuedCount: &str = "max_queued_count";
-pub const replicationMaxDataTransferRate: &str = "max_data_transfer_rate";
-pub const replicationRecentBacklogCount: &str = "recent_backlog_count";
-pub const replicationMRFDroppedOperations: &str = "mrf_dropped_operations_total";
-pub const replicationMRFDroppedBytes: &str = "mrf_dropped_bytes_total";
+pub(crate) const replicationAverageActiveWorkers: &str = "average_active_workers";
+pub(crate) const replicationAverageQueuedBytes: &str = "average_queued_bytes";
+pub(crate) const replicationAverageQueuedCount: &str = "average_queued_count";
+pub(crate) const replicationAverageDataTransferRate: &str = "average_data_transfer_rate";
+pub(crate) const replicationCurrentActiveWorkers: &str = "current_active_workers";
+pub(crate) const replicationCurrentDataTransferRate: &str = "current_data_transfer_rate";
+pub(crate) const replicationLastMinuteQueuedBytes: &str = "last_minute_queued_bytes";
+pub(crate) const replicationLastMinuteQueuedCount: &str = "last_minute_queued_count";
+pub(crate) const replicationMaxActiveWorkers: &str = "max_active_workers";
+pub(crate) const replicationMaxQueuedBytes: &str = "max_queued_bytes";
+pub(crate) const replicationMaxQueuedCount: &str = "max_queued_count";
+pub(crate) const replicationMaxDataTransferRate: &str = "max_data_transfer_rate";
+pub(crate) const replicationRecentBacklogCount: &str = "recent_backlog_count";
+pub(crate) const replicationMRFDroppedOperations: &str = "mrf_dropped_operations_total";
+pub(crate) const replicationMRFDroppedBytes: &str = "mrf_dropped_bytes_total";
 
-pub static replicationAverageActiveWorkersMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationAverageActiveWorkersMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationAverageActiveWorkers, "Average number of active replication workers", &[])
 });
-pub static replicationAverageQueuedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationAverageQueuedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationAverageQueuedBytes, "Average number of bytes queued for replication since server start", &[])
 });
-pub static replicationAverageQueuedCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationAverageQueuedCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationAverageQueuedCount, "Average number of objects queued for replication since server start", &[])
 });
-pub static replicationAverageDataTransferRateMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationAverageDataTransferRateMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationAverageDataTransferRate, "Average replication data transfer rate in bytes/sec", &[])
 });
-pub static replicationCurrentActiveWorkersMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationCurrentActiveWorkersMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationCurrentActiveWorkers, "Total number of active replication workers", &[])
 });
-pub static replicationCurrentDataTransferRateMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationCurrentDataTransferRateMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationCurrentDataTransferRate, "Current replication data transfer rate in bytes/sec", &[])
 });
-pub static replicationLastMinuteQueuedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationLastMinuteQueuedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationLastMinuteQueuedBytes, "Number of bytes queued for replication in the last full minute", &[])
 });
-pub static replicationLastMinuteQueuedCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationLastMinuteQueuedCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationLastMinuteQueuedCount, "Number of objects queued for replication in the last full minute", &[])
 });
-pub static replicationMaxActiveWorkersMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationMaxActiveWorkersMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationMaxActiveWorkers, "Maximum number of active replication workers seen since server start", &[])
 });
-pub static replicationMaxQueuedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationMaxQueuedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationMaxQueuedBytes, "Maximum number of bytes queued for replication since server start", &[])
 });
-pub static replicationMaxQueuedCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationMaxQueuedCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationMaxQueuedCount, "Maximum number of objects queued for replication since server start", &[])
 });
-pub static replicationMaxDataTransferRateMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationMaxDataTransferRateMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationMaxDataTransferRate, "Maximum replication data transfer rate in bytes/sec seen since server start", &[])
 });
-pub static replicationRecentBacklogCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationRecentBacklogCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(replicationRecentBacklogCount, "Total number of objects seen in replication backlog in the last 5 minutes", &[])
 });
-pub static replicationMRFDroppedOperationsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationMRFDroppedOperationsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewCounterMD(replicationMRFDroppedOperations, "Total number of replication MRF entries dropped since server start; entries may refer to the same object", &[])
 });
-pub static replicationMRFDroppedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+pub(crate) static replicationMRFDroppedBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewCounterMD(replicationMRFDroppedBytes, "Total known bytes of replication MRF entries dropped since server start; delete entries count as zero bytes", &[])
 });
 
 /// loadClusterReplicationMetrics - `MetricsLoaderFn` for cluster replication metrics
 /// such as transfer rate and objects queued.
-pub fn loadClusterReplicationMetrics(app: &AppState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub(crate) fn loadClusterReplicationMetrics(app: &AppState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let Some(st) = app.repl.replication_stats.load_full() else { return Ok(()) };
 
     let qs = st.getNodeQueueStatsSummary();

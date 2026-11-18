@@ -74,7 +74,7 @@ pub struct SRStatus {
 }
 
 impl SRStats {
-    pub fn update(&self, st: &replStat, dID: &str) {
+    pub(crate) fn update(&self, st: &replStat, dID: &str) {
         let sr = self;
         let _l = sr.lock.write(); // defer sr.lock.Unlock()
         let mut m = sr.M.write();

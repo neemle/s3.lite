@@ -17,22 +17,22 @@ use crate::internal::event;
 // An expiry of all versions of a key can also be refused because a version
 // is in a remote tier, or because the latest version changed since a batch
 // matched it, and it can stop at its budget after it removed some versions.
-pub const ilmIncompleteNotApplicable: &str = "not_applicable";
-pub const ilmIncompleteLocked: &str = "locked";
-pub const ilmIncompleteHistoryUnavailable: &str = "history_unavailable";
-pub const ilmIncompleteError: &str = "error";
-pub const ilmIncompleteTierUnsupported: &str = "tier_unsupported";
-pub const ilmIncompleteBudget: &str = "budget";
-pub const ilmIncompleteChanged: &str = "changed";
+pub(crate) const ilmIncompleteNotApplicable: &str = "not_applicable";
+pub(crate) const ilmIncompleteLocked: &str = "locked";
+pub(crate) const ilmIncompleteHistoryUnavailable: &str = "history_unavailable";
+pub(crate) const ilmIncompleteError: &str = "error";
+pub(crate) const ilmIncompleteTierUnsupported: &str = "tier_unsupported";
+pub(crate) const ilmIncompleteBudget: &str = "budget";
+pub(crate) const ilmIncompleteChanged: &str = "changed";
 // ilmIncompleteTierSkipped counts the scanner's observations of a key
 // whose expiry of all versions it did not queue, because a version it
 // holds is in a remote tier and the purge would refuse it. Each drive's
 // scanner of the key observes it, once per cycle.
-pub const ilmIncompleteTierSkipped: &str = "tier_unsupported_skipped";
+pub(crate) const ilmIncompleteTierSkipped: &str = "tier_unsupported_skipped";
 
 // ilmIncompleteReasons are the reasons expiry_incomplete_total counts, a
 // bounded set of label values.
-pub static ilmIncompleteReasons: &[&str] = &[
+pub(crate) static ilmIncompleteReasons: &[&str] = &[
     ilmIncompleteNotApplicable,
     ilmIncompleteLocked,
     ilmIncompleteHistoryUnavailable,
@@ -44,11 +44,11 @@ pub static ilmIncompleteReasons: &[&str] = &[
 ];
 
 // ilmIncompleteStats counts incomplete ILM expiries by reason.
-pub struct ilmIncompleteStats {
+pub(crate) struct ilmIncompleteStats {
     pub counts: HashMap<String, Arc<AtomicI64>>,
 }
 
-pub fn newILMIncompleteStats(reasons: &[&str]) -> Box<ilmIncompleteStats> {
+pub(crate) fn newILMIncompleteStats(reasons: &[&str]) -> Box<ilmIncompleteStats> {
     let mut s = Box::new(ilmIncompleteStats { counts: HashMap::with_capacity(reasons.len()) });
     for r in reasons.iter() {
         s.counts.insert(r.to_string(), Arc::new(AtomicI64::new(0)));
@@ -76,7 +76,7 @@ impl ilmIncompleteStats {
 
 // ilmExpiryNotDone classifies the error of an ILM expiry that did not remove
 // what it addressed. A version that is already gone is not counted.
-pub fn ilmExpiryNotDone(err: Option<&Error>) -> (String, bool) {
+pub(crate) fn ilmExpiryNotDone(err: Option<&Error>) -> (String, bool) {
     let Some(err) = err else { return ("".to_string(), false) };
     if isErrObjectNotFound(err) || isErrVersionNotFound(err) {
         return ("".to_string(), false);
@@ -100,7 +100,7 @@ pub fn ilmExpiryNotDone(err: Option<&Error>) -> (String, bool) {
 
 // ilmExpiryRefused reports whether reason is a refusal, which changes
 // nothing, rather than a failure.
-pub fn ilmExpiryRefused(reason: &str) -> bool {
+pub(crate) fn ilmExpiryRefused(reason: &str) -> bool {
     match reason {
         ilmIncompleteNotApplicable | ilmIncompleteLocked | ilmIncompleteTierUnsupported | ilmIncompleteChanged => {
             return true;
@@ -113,7 +113,7 @@ pub fn ilmExpiryRefused(reason: &str) -> bool {
 // reportILMExpiryNotDone reports an ILM expiry of oi that ended with err. It
 // reports nothing and returns false when err says the version is already
 // gone; the caller reports that as it did before.
-pub fn reportILMExpiryNotDone(app: &AppState, ctx: &Ctx, oi: &ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc, err: Option<&Error>, logID: &str, traceFn: &dyn Fn(&str, HashMap<String, String>, Option<&Error>)) -> bool {
+pub(crate) fn reportILMExpiryNotDone(app: &AppState, ctx: &Ctx, oi: &ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc, err: Option<&Error>, logID: &str, traceFn: &dyn Fn(&str, HashMap<String, String>, Option<&Error>)) -> bool {
     let (reason, counted) = ilmExpiryNotDone(err);
     if !counted {
         return false;
@@ -148,7 +148,7 @@ pub fn reportILMExpiryNotDone(app: &AppState, ctx: &Ctx, oi: &ObjectInfo, lcEven
 // that marker, also when the marker takes the null version ID of the version
 // it replaces. Any other expiry removed the version it addressed, also when
 // that version was itself a delete marker.
-pub fn ilmExpiryEventName(requestedVersionID: &str, result: &ObjectInfo) -> event::Name {
+pub(crate) fn ilmExpiryEventName(requestedVersionID: &str, result: &ObjectInfo) -> event::Name {
     if requestedVersionID.is_empty() && result.DeleteMarker {
         return event::ObjectRemovedDeleteMarkerCreated;
     }

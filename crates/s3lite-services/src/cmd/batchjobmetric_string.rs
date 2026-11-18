@@ -13,9 +13,9 @@ use super::*;
 // 	_ = x[batchJobMetricExpire-2]
 // }
 
-pub const _batchJobMetric_name: &str = "ReplicationKeyRotationExpire";
+pub(crate) const _batchJobMetric_name: &str = "ReplicationKeyRotationExpire";
 
-pub static _batchJobMetric_index: [u8; 4] = [0, 11, 22, 28];
+pub(crate) static _batchJobMetric_index: [u8; 4] = [0, 11, 22, 28];
 
 impl batchJobMetric {
     pub fn String(&self) -> String {

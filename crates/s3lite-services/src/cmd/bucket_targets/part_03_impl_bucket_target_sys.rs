@@ -71,7 +71,7 @@ impl BucketTargetSys {
         Ok(())
     }
 
-    pub fn markRefreshInProgress(&self, bucket: &str, arn: &str) {
+    pub(crate) fn markRefreshInProgress(&self, _bucket: &str, arn: &str) {
         let sys = self;
         let _g = sys.aMutex.write();
         let mut m = sys.arnErrsMap.lock();
@@ -81,12 +81,11 @@ impl BucketTargetSys {
             m.insert(arn.to_string(), arnErrs {
                 updateInProgress: true,
                 count: v.count + 1,
-                bucket: bucket.to_string(),
             });
         }
     }
 
-    pub fn markRefreshDone(&self, bucket: &str, arn: &str) {
+    pub(crate) fn markRefreshDone(&self, _bucket: &str, arn: &str) {
         let sys = self;
         let _g = sys.aMutex.write();
         let mut m = sys.arnErrsMap.lock();
@@ -94,12 +93,11 @@ impl BucketTargetSys {
             m.insert(arn.to_string(), arnErrs {
                 updateInProgress: false,
                 count: v.count,
-                bucket: bucket.to_string(),
             });
         }
     }
 
-    pub fn isReloadingTarget(&self, _bucket: &str, arn: &str) -> bool {
+    pub(crate) fn isReloadingTarget(&self, _bucket: &str, arn: &str) -> bool {
         let sys = self;
         let _g = sys.aMutex.read();
         if let Some(v) = sys.arnErrsMap.lock().get(arn) {
@@ -108,7 +106,7 @@ impl BucketTargetSys {
         false
     }
 
-    pub fn incTargetErr(&self, _bucket: &str, arn: &str) {
+    pub(crate) fn incTargetErr(&self, _bucket: &str, arn: &str) {
         let sys = self;
         let _g = sys.aMutex.write();
         let mut m = sys.arnErrsMap.lock();
@@ -116,7 +114,6 @@ impl BucketTargetSys {
             m.insert(arn.to_string(), arnErrs {
                 updateInProgress: v.updateInProgress,
                 count: v.count + 1,
-                ..Default::default()
             });
         }
     }
@@ -283,7 +280,7 @@ impl BucketTargetSys {
     }
 
     /// Returns a S3 client Client configured to access remote host described in replication target config.
-    pub fn getRemoteTargetClient(&self, tcfg: &admin_types::BucketTarget) -> Result<TargetClient> {
+    pub(crate) fn getRemoteTargetClient(&self, tcfg: &admin_types::BucketTarget) -> Result<TargetClient> {
         let config = tcfg.Credentials.clone();
         let creds = credentials::NewStaticV4(&config.AccessKey, &config.SecretKey, "");
 
@@ -343,7 +340,7 @@ impl BucketTargetSys {
     }
 
     /// getRemoteARNForPeer returns the remote target for a peer site in site replication
-    pub fn getRemoteARNForPeer(&self, bucket: &str, peer: &admin_types::PeerInfo) -> String {
+    pub(crate) fn getRemoteARNForPeer(&self, bucket: &str, peer: &admin_types::PeerInfo) -> String {
         let sys = self;
         let _g = sys.RLock();
         let tgts = sys.targetsMap.lock().get(bucket).cloned().unwrap_or_default();
@@ -367,7 +364,7 @@ impl BucketTargetSys {
 }
 
 /// generate ARN that is unique to this target type
-pub fn generateARN(t: &admin_types::BucketTarget, deplID: &str) -> String {
+pub(crate) fn generateARN(t: &admin_types::BucketTarget, deplID: &str) -> String {
     let mut uuid = deplID.to_string();
     if uuid.is_empty() {
         uuid = mustGetUUID();

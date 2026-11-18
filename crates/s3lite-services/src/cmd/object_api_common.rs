@@ -14,13 +14,13 @@ use crate::domain::kernel::units;
 // so blockSizeV2 should be used for all future purposes.
 // this value is kept here to calculate the max API
 // requests based on RAM size for existing content.
-pub const blockSizeV1: i64 = 10 * units::MIB;
+pub(crate) const blockSizeV1: i64 = 10 * units::MIB;
 
 // Buckets meta prefix (defined in s3lite-types, next to the other storage layout constants).
 pub use s3lite_types::reloc::misc::bucketMetaPrefix;
 
 // Deleted Buckets prefix.
-pub const deletedBucketsPrefix: &str = ".deleted";
+pub(crate) const deletedBucketsPrefix: &str = ".deleted";
 
 
 
@@ -33,7 +33,7 @@ use s3lite_xl_storage::host::XlStorageHost;
 // Depending on the disk type network or local, initialize storage API.
 /// What the drives of a node are opened with: the hosts of the local and the remote drives, the grid of the remote ones
 /// and the system directory.
-pub struct StorageHosts<'a> {
+pub(crate) struct StorageHosts<'a> {
     pub rpc: Arc<dyn RpcClientHost>,
     pub xl: Arc<dyn XlStorageHost>,
     pub grid: &'a arc_swap::ArcSwapOption<crate::internal::grid::Manager>,
@@ -41,7 +41,7 @@ pub struct StorageHosts<'a> {
 }
 
 /// The adapters behind `newStorageAPI` (the engine calls this through `EngineHost::new_storage_api`).
-pub fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts, hosts: StorageHosts<'_>) -> Result<Arc<dyn StorageAPI>> {
+pub(crate) fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts, hosts: StorageHosts<'_>) -> Result<Arc<dyn StorageAPI>> {
     if endpoint.IsLocal {
         let storage = newXLStorage(endpoint, opts.cleanUp, hosts.xl, hosts.sys)?;
         return Ok(newXLStorageDiskIDCheck(storage, opts.healthCheck));

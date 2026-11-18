@@ -10,7 +10,7 @@ use super::*;
 impl erasureServerPools {
     // NOTE: Go returns (PoolObjInfo, []poolErrs, error) and callers use the first two values
     // even when the error is non-nil, so the error is returned as an Option in a 3-tuple.
-    pub async fn getPoolInfoExistingWithOpts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (PoolObjInfo, Vec<poolErrs>, Option<Error>) {
+    pub(crate) async fn getPoolInfoExistingWithOpts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (PoolObjInfo, Vec<poolErrs>, Option<Error>) {
         let noReadQuorumPools: Vec<poolErrs> = Vec::new();
         let mut poolOpts: Vec<ObjectOptions> = Vec::with_capacity(self.serverPools.len());
         for _i in 0..self.serverPools.len() {
@@ -106,7 +106,7 @@ impl erasureServerPools {
 
     // return all pools with read quorum error or no error for an object with given opts.Note that this array is
     // returned in the order of recency of object ModTime.
-    pub fn poolsWithObject(&self, pools: &[PoolObjInfo], opts: &ObjectOptions) -> Vec<poolErrs> {
+    pub(crate) fn poolsWithObject(&self, pools: &[PoolObjInfo], opts: &ObjectOptions) -> Vec<poolErrs> {
         let mut errs: Vec<poolErrs> = Vec::new();
         for pool in pools {
             if opts.SkipDecommissioned && self.IsSuspended(pool.Index) {
@@ -123,7 +123,7 @@ impl erasureServerPools {
         errs
     }
 
-    pub async fn getPoolIdxExistingWithOpts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<i32> {
+    pub(crate) async fn getPoolIdxExistingWithOpts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<i32> {
         let (pinfo, _, err) = self.getPoolInfoExistingWithOpts(ctx, bucket, object, opts).await;
         if let Some(err) = err {
             return Err(err);
@@ -136,7 +136,7 @@ impl erasureServerPools {
     // If the object does not exist ObjectNotFound error is returned.
     // If any other error is found, it is returned.
     // The check is skipped if there is only one pool, and 0, nil is always returned in that case.
-    pub async fn getPoolIdxExistingNoLock(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<i32> {
+    pub(crate) async fn getPoolIdxExistingNoLock(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<i32> {
         self.getPoolIdxExistingWithOpts(ctx, bucket, object, ObjectOptions {
             NoLock: true,
             SkipDecommissioned: true,
@@ -145,7 +145,7 @@ impl erasureServerPools {
         }).await
     }
 
-    pub async fn getPoolIdxNoLock(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
+    pub(crate) async fn getPoolIdxNoLock(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
         let idx = match self.getPoolIdxExistingNoLock(ctx, bucket, object).await {
             Ok(i) => i,
             Err(err) => {
@@ -166,13 +166,13 @@ impl erasureServerPools {
     // getPoolIdx returns the found previous object and its corresponding pool idx,
     // if none are found falls back to most available space pool, this function is
     // designed to be only used by PutObject, CopyObject (newObject creation) and NewMultipartUpload.
-    pub async fn getPoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
+    pub(crate) async fn getPoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
         self.getWritePoolIdx(ctx, bucket, object, size, false).await
     }
 
     // getWritePoolIdx keeps the write-allocation policy when the caller already
     // holds the pools-layer object lock and must not reacquire a set read lock.
-    pub async fn getWritePoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64, noLock: bool) -> Result<i32> {
+    pub(crate) async fn getWritePoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64, noLock: bool) -> Result<i32> {
         let (pinfo, _, err) = self.getPoolInfoExistingWithOpts(ctx, bucket, object, ObjectOptions {
             NoLock: noLock,
             SkipDecommissioned: true,

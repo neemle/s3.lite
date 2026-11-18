@@ -53,7 +53,7 @@ pub fn toObjectInfo(bucket: &str, object: &str, objInfo: s3c::ObjectInfo) -> Obj
 impl BatchJobReplicateV1 {
     // pushAuthzRequests are the reads of one source version that a push copies to
     // the target: the version itself, and its tags, retention and legal hold.
-    pub fn pushAuthzRequests(&self, oi: &ObjectInfo) -> Vec<batchAuthzRequest> {
+    pub(crate) fn pushAuthzRequests(&self, oi: &ObjectInfo) -> Vec<batchAuthzRequest> {
         let r = self;
         let bucket = r.Source.Bucket.clone();
         let object = oi.Name.clone();
@@ -82,7 +82,7 @@ impl BatchJobReplicateV1 {
     }
 
     // ReplicateToTarget read from source and replicate to configured target
-    pub async fn ReplicateToTarget(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, who: BatchActor<'_>) -> Result<()> {
+    pub(crate) async fn ReplicateToTarget(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, who: BatchActor<'_>) -> Result<()> {
         let BatchActor { app, sub } = who;
         let r = self;
         let srcBucket = r.Source.Bucket.clone();

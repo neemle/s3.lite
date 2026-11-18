@@ -5,7 +5,7 @@ use super::*;
 use crate::admin_types;
 
 /// GetTotalCapacity gets the total capacity in the cluster.
-pub fn GetTotalCapacity(diskInfo: &[admin_types::Disk]) -> u64 {
+pub(crate) fn GetTotalCapacity(diskInfo: &[admin_types::Disk]) -> u64 {
     let mut capacity: u64 = 0;
     for disk in diskInfo {
         capacity += disk.TotalSpace;
@@ -31,7 +31,7 @@ pub fn GetTotalUsableCapacity(diskInfo: &[admin_types::Disk], s: &StorageInfo) -
 }
 
 /// GetTotalCapacityFree gets the total capacity free in the cluster.
-pub fn GetTotalCapacityFree(diskInfo: &[admin_types::Disk]) -> u64 {
+pub(crate) fn GetTotalCapacityFree(diskInfo: &[admin_types::Disk]) -> u64 {
     let mut capacity: u64 = 0;
     for d in diskInfo {
         capacity += d.AvailableSpace;

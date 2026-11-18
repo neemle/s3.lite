@@ -11,7 +11,7 @@ impl erasureObjects {
     // checkAbandonedParts will check if an object has abandoned parts,
     // meaning data-dirs or inlined data that are no longer referenced by the xl.meta
     // Errors are generally ignored by this function.
-    pub async fn checkAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &admin_types::HealOpts) -> Result<()> {
+    pub(crate) async fn checkAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &admin_types::HealOpts) -> Result<()> {
         if !opts.Remove || opts.DryRun {
             return Ok(());
         }
@@ -48,7 +48,7 @@ impl erasureObjects {
 
     // healObjectDir - heals object directory specifically, this special call
     // is needed since we do not have a special backend format for directories.
-    pub async fn healObjectDir(&self, ctx: &Ctx, bucket: &str, object: &str, dryRun: bool, remove: bool) -> (admin_types::HealResultItem, Option<Error>) {
+    pub(crate) async fn healObjectDir(&self, ctx: &Ctx, bucket: &str, object: &str, dryRun: bool, remove: bool) -> (admin_types::HealResultItem, Option<Error>) {
         let storageDisks = (self.getDisks)();
         let storageEndpoints = (self.getEndpoints)();
 
@@ -136,7 +136,7 @@ impl erasureObjects {
 
     // Populates default heal result item entries with possible values when we are returning prematurely.
     // This is to ensure that in any circumstance we are not returning empty arrays with wrong values.
-    pub fn defaultHealResult(&self, lfi: &FileInfo, storageDisks: &[Option<Arc<dyn StorageAPI>>], storageEndpoints: &[Endpoint], errs: &[Option<Error>], bucket: &str, object: &str, versionID: &str) -> admin_types::HealResultItem {
+    pub(crate) fn defaultHealResult(&self, lfi: &FileInfo, storageDisks: &[Option<Arc<dyn StorageAPI>>], storageEndpoints: &[Endpoint], errs: &[Option<Error>], bucket: &str, object: &str, versionID: &str) -> admin_types::HealResultItem {
         // Initialize heal result object
         let mut result = admin_types::HealResultItem {
             Type: admin_types::HealItemObject,
@@ -188,7 +188,7 @@ impl erasureObjects {
 }
 
 // Stat all directories.
-pub async fn statAllDirs(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, prefix: &str) -> Vec<Option<Error>> {
+pub(crate) async fn statAllDirs(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, prefix: &str) -> Vec<Option<Error>> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     let mut futs = Vec::with_capacity(storageDisks.len());
     for (index, disk) in storageDisks.iter().enumerate() {
@@ -210,14 +210,14 @@ pub async fn statAllDirs(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>]
     futures::future::join_all(futs).await
 }
 
-pub fn isAllVolumeNotFound(errs: &[Option<Error>]) -> bool {
+pub(crate) fn isAllVolumeNotFound(errs: &[Option<Error>]) -> bool {
     countErrs(errs, Some(&StorageError::VolumeNotFound)) as usize == errs.len()
 }
 
 // isAllNotFound will return if any element of the error slice is not
 // StorageError::FileNotFound, StorageError::FileVersionNotFound or StorageError::VolumeNotFound.
 // A 0 length slice will always return false.
-pub fn isAllNotFound(errs: &[Option<Error>]) -> bool {
+pub(crate) fn isAllNotFound(errs: &[Option<Error>]) -> bool {
     for err in errs {
         if let Some(err) = err {
             let s = err.to_string();
@@ -252,7 +252,7 @@ pub fn isAllBucketsNotFound(errs: &[Option<Error>]) -> bool {
 // if total disks - a combination of corrupted and missing
 // files is lesser than N/2+1 number of disks.
 // If no files were found false will be returned.
-pub fn isObjectDirDangling(errs: &[Option<Error>]) -> bool {
+pub(crate) fn isObjectDirDangling(errs: &[Option<Error>]) -> bool {
     let mut found: i64 = 0;
     let mut notFound: i64 = 0;
     let mut foundNotEmpty: i64 = 0;
@@ -272,7 +272,7 @@ pub fn isObjectDirDangling(errs: &[Option<Error>]) -> bool {
     found < notFound && found > 0
 }
 
-pub fn danglingMetaErrsCount(cerrs: &[Option<Error>]) -> (i64, i64) {
+pub(crate) fn danglingMetaErrsCount(cerrs: &[Option<Error>]) -> (i64, i64) {
     let mut notFoundCount: i64 = 0;
     let mut nonActionableCount: i64 = 0;
     for readErr in cerrs {
@@ -287,7 +287,7 @@ pub fn danglingMetaErrsCount(cerrs: &[Option<Error>]) -> (i64, i64) {
     (notFoundCount, nonActionableCount)
 }
 
-pub fn danglingPartErrsCount(results: &[i32]) -> (i64, i64) {
+pub(crate) fn danglingPartErrsCount(results: &[i32]) -> (i64, i64) {
     let mut notFoundCount: i64 = 0;
     let mut nonActionableCount: i64 = 0;
     for partResult in results {
@@ -306,7 +306,7 @@ pub fn danglingPartErrsCount(results: &[i32]) -> (i64, i64) {
 // Object is considered dangling/corrupted if and only
 // if total disks - a combination of corrupted and missing
 // files is lesser than number of data blocks.
-pub fn isObjectDangling(metaArr: &[FileInfo], errs: &[Option<Error>], dataErrsByPart: &HashMap<usize, Vec<i32>>) -> (FileInfo, bool) {
+pub(crate) fn isObjectDangling(metaArr: &[FileInfo], errs: &[Option<Error>], dataErrsByPart: &HashMap<usize, Vec<i32>>) -> (FileInfo, bool) {
     let mut validMeta = FileInfo::default();
     // We can consider an object data not reliable
     // when xl.meta is not found in read quorum disks.

@@ -14,7 +14,7 @@ impl erasureObjects {
 
     // Send the successful but partial upload/delete, however ignore
     // if the channel is blocked by other items.
-    pub fn addPartial(&self, bucket: &str, object: &str, versionID: &str) {
+    pub(crate) fn addPartial(&self, bucket: &str, object: &str, versionID: &str) {
         self.deps.heal.addPartialOp(PartialOperation {
             Bucket: bucket.to_string(),
             Object: object.to_string(),
@@ -193,7 +193,7 @@ impl erasureObjects {
         res
     }
 
-    pub async fn updateObjectMetaWithOpts(&self, bucket: &str, object: &str, fi: &FileInfo, onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>, opts: UpdateMetadataOpts) -> Result<()> {
+    pub(crate) async fn updateObjectMetaWithOpts(&self, bucket: &str, object: &str, fi: &FileInfo, onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>, opts: UpdateMetadataOpts) -> Result<()> {
         if fi.Metadata.is_empty() {
             return Ok(());
         }
@@ -222,7 +222,7 @@ impl erasureObjects {
     }
 
     // updateObjectMeta will update the metadata of a file.
-    pub async fn updateObjectMeta(&self, bucket: &str, object: &str, fi: &FileInfo, onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
+    pub(crate) async fn updateObjectMeta(&self, bucket: &str, object: &str, fi: &FileInfo, onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
         self.updateObjectMetaWithOpts(bucket, object, fi, onlineDisks, UpdateMetadataOpts::default()).await
     }
 

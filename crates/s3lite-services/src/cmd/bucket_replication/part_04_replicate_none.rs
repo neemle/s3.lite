@@ -9,20 +9,20 @@ use crate::internal::bucket::replication;
 use crate::internal::http as xhttp;
 use super::*;
 
-pub const replicateNone: replicationAction = replicationAction("none");
-pub const replicateAll: replicationAction = replicationAction("all");
+pub(crate) const replicateNone: replicationAction = replicationAction("none");
+pub(crate) const replicateAll: replicationAction = replicationAction("all");
 pub use s3lite_types::reloc::replication::equals;
 
 /// nullVersionExcludedFromResync reports the exclusion at the head of getReplicationAction, kept
 /// verbatim from upstream: an existing object resync leaves a null version alone when the source
 /// modification time is later than the one the target reports, without comparing anything else.
-pub fn nullVersionExcludedFromResync(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: replication::Type) -> bool {
+pub(crate) fn nullVersionExcludedFromResync(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: replication::Type) -> bool {
     opType == replication::ExistingObjectReplicationType &&
         oi1.ModTime.timestamp() > oi2.LastModified.timestamp() && oi1.VersionID == nullVersionID
 }
 
 /// returns replicationAction by comparing metadata between source and target
-pub fn getReplicationAction(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: replication::Type) -> replicationAction {
+pub(crate) fn getReplicationAction(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: replication::Type) -> replicationAction {
     if nullVersionExcludedFromResync(oi1, oi2, opType) {
         return replicateNone;
     }
@@ -158,7 +158,7 @@ impl objectRetentionGetter for TargetClient {
 /// the timestamp alone when the mode is empty (cmd/bucket-object-lock.go:388-399,
 /// cmd/object-handlers.go:1782-1797). A present ordering timestamp paired with a non-empty mode is
 /// a retention that was set, not removed, and must not be mistaken for one.
-pub fn retentionRemovedAtSource(oi: &ObjectInfo) -> bool {
+pub(crate) fn retentionRemovedAtSource(oi: &ObjectInfo) -> bool {
     let lkMap = caseInsensitiveMap(&oi.UserDefined);
     // Representation (1): an object lock key is present with an empty value.
     for k in [xhttp::AmzObjectLockMode, xhttp::AmzObjectLockRetainUntilDate] {
@@ -190,7 +190,7 @@ pub fn retentionRemovedAtSource(oi: &ObjectInfo) -> bool {
 /// configuration but is also what a destination answers when its own read of that configuration
 /// fails (cmd/bucket-object-lock.go:39-50 returns an error with a zero Retention, discarded at
 /// cmd/object-handlers.go:3275).
-pub async fn targetRetentionConfirmedAbsent(ctx: &Ctx, tgt: &dyn objectRetentionGetter, bucket: &str, object: &str, versionID: &str) -> bool {
+pub(crate) async fn targetRetentionConfirmedAbsent(ctx: &Ctx, tgt: &dyn objectRetentionGetter, bucket: &str, object: &str, versionID: &str) -> bool {
     let (mode, _) = match tgt.GetObjectRetention(ctx, bucket, object, versionID).await {
         Err(err) => {
             return s3c::ToErrorResponse(&err).Code == "NoSuchObjectLockConfiguration";
@@ -208,7 +208,7 @@ pub async fn targetRetentionConfirmedAbsent(ctx: &Ctx, tgt: &dyn objectRetention
 /// replicationActionForTarget returns the action for a source version against a destination that
 /// answered HEAD. It is getReplicationAction plus the confirmation that a removed retention which
 /// compares as in sync really is: see targetRetentionConfirmedAbsent.
-pub async fn replicationActionForTarget(ctx: &Ctx, oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: replication::Type, tgt: &dyn objectRetentionGetter, bucket: &str, object: &str) -> replicationAction {
+pub(crate) async fn replicationActionForTarget(ctx: &Ctx, oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: replication::Type, tgt: &dyn objectRetentionGetter, bucket: &str, object: &str) -> replicationAction {
     let rAction = getReplicationAction(oi1, oi2, opType);
     if rAction != replicateNone || !retentionRemovedAtSource(oi1) {
         return rAction;

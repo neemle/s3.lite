@@ -21,11 +21,6 @@ fn accessTier(storageClass: &str) -> String {
     AZURE_ACCESS_TIERS.iter().find(|t| t.eq_ignore_ascii_case(storageClass)).map_or_default(std::string::ToString::to_string)
 }
 
-impl warmBackendAzure {
-    pub fn getDest(&self, object: &str) -> String {
-        self.tier.getDest(object)
-    }
-}
 
 #[async_trait]
 impl WarmBackend for warmBackendAzure {
@@ -55,7 +50,7 @@ impl WarmBackend for warmBackendAzure {
 }
 
 #[derive(Clone, Default)]
-pub struct azureConf {
+pub(crate) struct azureConf {
     pub TierAzure: admin_types::TierAzure,
 }
 
@@ -79,7 +74,7 @@ impl azureConf {
 
     /// The blob store of the configuration: shared key or service principal credentials, the default or the given
     /// endpoint (plain HTTP endpoints, as of the emulators and test servers, are allowed).
-    pub fn NewStore(&self) -> Result<Arc<dyn object_store::ObjectStore>> {
+    pub(crate) fn NewStore(&self) -> Result<Arc<dyn object_store::ObjectStore>> {
         let conf = &self.TierAzure;
         self.Validate()?;
 
@@ -100,7 +95,7 @@ impl azureConf {
     }
 }
 
-pub fn newWarmBackendAzure(conf: admin_types::TierAzure, _: &str) -> Result<warmBackendAzure> {
+pub(crate) fn newWarmBackendAzure(conf: admin_types::TierAzure, _: &str) -> Result<warmBackendAzure> {
     let store = azureConf { TierAzure: conf.clone() }.NewStore()?;
 
     Ok(warmBackendAzure {

@@ -5,7 +5,7 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 impl erasureObjects {
-    pub async fn readMultipartUploadCandidate(&self, s: &multipartScan, bucket: &str, candidate: &str, source: Option<&dyn StorageAPI>) -> Result<(MultipartInfo, bool, bool)> {
+    pub(crate) async fn readMultipartUploadCandidate(&self, s: &multipartScan, bucket: &str, candidate: &str, source: Option<&dyn StorageAPI>) -> Result<(MultipartInfo, bool, bool)> {
         if s.ctx.err().is_some() {
             return Err(SlowDown {}.into());
         }
@@ -110,7 +110,7 @@ impl erasureObjects {
         Ok((info, true, false))
     }
 
-    pub async fn scanMultipartUploads(&self, s: &multipartScan, bucket: &str, poolIdx: i64, setIdx: i64) -> Result<Vec<MultipartInfo>> {
+    pub(crate) async fn scanMultipartUploads(&self, s: &multipartScan, bucket: &str, poolIdx: i64, setIdx: i64) -> Result<Vec<MultipartInfo>> {
         let disks = (self.getDisks)();
         let mut report = multipartScanSet { Pool: poolIdx, Set: setIdx, Drives: self.setDriveCount as i64, ..Default::default() };
         let mut resultErr: Option<Error> = None;
@@ -262,7 +262,7 @@ pub async fn scanStoredMultipartUploads(slots: &'static tokio::sync::Semaphore, 
 impl erasureServerPools {
     // listStoredMultipartUploads returns the open uploads of the bucket that are on the drives of every set of every
     // pool: the persistent view, which does not depend on what this process has seen since it started.
-    pub async fn listStoredMultipartUploads(&self, ctx: &Ctx, bucket: &str) -> Result<Vec<MultipartInfo>> {
+    pub(crate) async fn listStoredMultipartUploads(&self, ctx: &Ctx, bucket: &str) -> Result<Vec<MultipartInfo>> {
         let mut sets: Vec<(i64, i64, &erasureObjects)> = Vec::new();
         for (p, pool) in self.serverPools.iter().enumerate() {
             for (i, set) in pool.sets.iter().enumerate() {
@@ -274,7 +274,7 @@ impl erasureServerPools {
 
     // listKeyMultipartUploads asks the hashed set of the key the prefix names (as a whole) for its uploads. The scan
     // lists only uploads that carry an identity record; this lookup also finds the ones written without it.
-    pub async fn listKeyMultipartUploads(&self, bucket: &str, key: &str) -> Result<Vec<MultipartInfo>> {
+    pub(crate) async fn listKeyMultipartUploads(&self, bucket: &str, key: &str) -> Result<Vec<MultipartInfo>> {
         let mut found: Vec<MultipartInfo> = Vec::new();
         for pool in self.serverPools.iter() {
             let r = pool.getHashedSet(key).listMultipartUploadsExact(bucket, key, "", "", "", maxUploadsList as i32).await?;

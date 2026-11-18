@@ -19,10 +19,10 @@ use sha2::{Digest, Sha256};
 
 /// purgeRecordRetention is how long a confirmed record keeps rejecting a late creation (covers the replication
 /// retry horizon). An unconfirmed record is never reclaimed: its heal has not converged.
-pub const purgeRecordRetention: Duration = Duration::from_secs(30 * 24 * 3600);
+pub(crate) const purgeRecordRetention: Duration = Duration::from_secs(30 * 24 * 3600);
 
 /// purgedMarkersDir is the name of the record directory under the bucket's system prefix.
-pub const purgedMarkersDir: &str = ".purged-markers";
+pub(crate) const purgedMarkersDir: &str = ".purged-markers";
 
 /// purgeRecord is the body of one record.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,7 +163,7 @@ fn barredCreation(object: &str, opts: &ObjectOptions) -> ObjectInfo {
 }
 
 /// sweepPurgedMarkers is one pass of the residue heal over every bucket; the scanner leader runs it once per cycle.
-pub async fn sweepPurgedMarkers(ctx: &Ctx, z: &erasureServerPools) {
+pub(crate) async fn sweepPurgedMarkers(ctx: &Ctx, z: &erasureServerPools) {
     let buckets = match z.ListBuckets(ctx, BucketOptions::default()).await {
         Ok(b) => b,
         Err(err) => return replLogIf(ctx, err, &[]),

@@ -14,7 +14,7 @@ pub(super) fn parseRFC3339(s: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc)))
 }
 
-pub fn getDefaultOpts(header: &::http::HeaderMap, copySource: bool, metadata: Option<HashMap<String, String>>) -> (ObjectOptions, Option<Error>) {
+pub(crate) fn getDefaultOpts(header: &::http::HeaderMap, copySource: bool, metadata: Option<HashMap<String, String>>) -> (ObjectOptions, Option<Error>) {
     let clientKey: [u8; 32];
     let sse: encrypt::ServerSide;
     let err: Option<Error> = None;
@@ -114,7 +114,7 @@ pub async fn getOpts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, bucket: &st
 
 
 
-pub fn parseBoolHeader(bucket: &str, object: &str, h: &::http::HeaderMap, headerName: &str) -> Result<bool> {
+pub(crate) fn parseBoolHeader(bucket: &str, object: &str, h: &::http::HeaderMap, headerName: &str) -> Result<bool> {
     let value = xhttp::hdr::get(h, headerName).trim().to_string();
     if !value.is_empty() {
         match value.as_str() {
@@ -188,7 +188,7 @@ pub async fn putOptsFromReq(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, obj:
     putOpts(buckets, ctx, bucket, object, &r.form().Get(xhttp::VersionID), &r.headers, metadata, isTrustedReplication(ctx)).await
 }
 
-pub async fn putOpts(buckets: &BucketsState, ctx: &Ctx, bucket: &str, object: &str, vid: &str, hdrs: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
+pub(crate) async fn putOpts(buckets: &BucketsState, ctx: &Ctx, bucket: &str, object: &str, vid: &str, hdrs: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
     let versioned = buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await;
     let versionSuspended = buckets.bucket_versioning_sys.PrefixSuspended(bucket, object).await;
 

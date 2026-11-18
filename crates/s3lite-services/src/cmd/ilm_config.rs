@@ -7,19 +7,19 @@ use crate::internal::config::ilm;
 
 
 // NOTE: Go keeps `mu sync.RWMutex` next to `cfg`; here cfg is additionally wrapped for interior mutability.
-pub struct ilmConfig {
+pub(crate) struct ilmConfig {
     pub mu: PLRwLock<()>,
     pub cfg: PLRwLock<ilm::Config>,
 }
 
 impl ilmConfig {
-    pub fn getExpirationWorkers(&self) -> i64 {
+    pub(crate) fn getExpirationWorkers(&self) -> i64 {
         let _g = self.mu.read();
 
         self.cfg.read().ExpirationWorkers as i64
     }
 
-    pub fn getTransitionWorkers(&self) -> i64 {
+    pub(crate) fn getTransitionWorkers(&self) -> i64 {
         let _g = self.mu.read();
 
         self.cfg.read().TransitionWorkers as i64

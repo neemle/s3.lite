@@ -34,7 +34,7 @@ use crate::pkg::env;
 //	path: 'bucket/' or '/bucket/' => Heal bucket
 //	path: 'bucket/object' => Heal object
 #[derive(Clone, Default, Debug)]
-pub struct healTask {
+pub(crate) struct healTask {
     pub bucket: String,
     pub object: String,
     pub versionID: String,
@@ -50,20 +50,20 @@ pub struct healResult {
 }
 
 // healRoutine receives heal tasks, to heal buckets, objects and format.json
-pub struct healRoutine {
+pub(crate) struct healRoutine {
     pub tasks: tokio::sync::mpsc::Sender<healTask>,
     // receiving half of `tasks` (a Go chan is both); shared by all workers
     pub tasksRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<healTask>>>,
     pub workers: usize,
 }
 
-pub fn activeListeners(app: &AppState) -> i64 {
+pub(crate) fn activeListeners(app: &AppState) -> i64 {
     // http trace is not costly, it is okay to ignore them
     // while counting the number of concurrent connections
     app.tele.trace.Subscribers() as i64
 }
 
-pub async fn waitForLowIO(maxIO: i64, maxWait: Duration, currentIO: impl Fn() -> i64) {
+pub(crate) async fn waitForLowIO(maxIO: i64, maxWait: Duration, currentIO: impl Fn() -> i64) {
     // No need to wait run at full speed.
     if maxIO <= 0 {
         return;
@@ -88,7 +88,7 @@ pub async fn waitForLowIO(maxIO: i64, maxWait: Duration, currentIO: impl Fn() ->
     }
 }
 
-pub fn currentHTTPIO(app: &AppState) -> i64 {
+pub(crate) fn currentHTTPIO(app: &AppState) -> i64 {
     let httpServer = newHTTPServerOf(app);
     if httpServer.is_none() {
         return 0;
@@ -97,12 +97,12 @@ pub fn currentHTTPIO(app: &AppState) -> i64 {
     httpServer.unwrap().GetRequestCount() as i64 - activeListeners(app)
 }
 
-pub async fn waitForLowHTTPReq(app: &AppState) {
+pub(crate) async fn waitForLowHTTPReq(app: &AppState) {
     let (maxIO, maxWait, _) = app.heal.heal_config.read().Clone();
     waitForLowIO(maxIO, maxWait, || currentHTTPIO(app)).await;
 }
 
-pub async fn initBackgroundHealing(app: &'static AppState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
+pub(crate) async fn initBackgroundHealing(app: &'static AppState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     let (heal, rt) = (&app.heal, &app.rt);
     let bgSeq = newBgHealSequence(app);
     // Run the background healer
@@ -119,7 +119,7 @@ pub async fn initBackgroundHealing(app: &'static AppState, ctx: &Ctx, objAPI: Ar
 
 impl healRoutine {
     // Wait for heal requests and process them
-    pub async fn AddWorker(&self, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bgSeq: Option<Arc<healSequence>>) {
+    pub(crate) async fn AddWorker(&self, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bgSeq: Option<Arc<healSequence>>) {
         loop {
             let task = tokio::select! {
                 task = async { self.tasksRx.lock().await.recv().await } => {
@@ -170,7 +170,7 @@ impl healRoutine {
     }
 }
 
-pub fn newHealRoutine() -> healRoutine {
+pub(crate) fn newHealRoutine() -> healRoutine {
     let mut workers: usize = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2;
 
     let envHealWorkers = env::Get("_S3LITE_HEAL_WORKERS", "");
@@ -200,7 +200,7 @@ pub fn newHealRoutine() -> healRoutine {
 
 // healDiskFormat - heals format.json, return value indicates if a
 // failure error occurred.
-pub async fn healDiskFormat(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+pub(crate) async fn healDiskFormat(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
     let res = objAPI.HealFormat(ctx, opts.DryRun).await;
 
     // return any error, ignore error returned when disks have

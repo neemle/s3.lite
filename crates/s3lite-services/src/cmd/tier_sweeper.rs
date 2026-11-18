@@ -94,7 +94,7 @@ impl objSweeper {
     // removed from remote tier. If remote object is to be deleted, returns the
     // corresponding tier deletion journal entry and true. Otherwise returns empty
     // jentry value and false.
-    pub fn shouldRemoveRemoteObject(&self) -> (jentry, bool) {
+    pub(crate) fn shouldRemoveRemoteObject(&self) -> (jentry, bool) {
         if self.TransitionStatus != lifecycle::TransitionComplete {
             return (jentry::default(), false);
         }
@@ -140,7 +140,7 @@ impl objSweeper {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct jentry {
+pub(crate) struct jentry {
     pub Bucket: String,
     pub Object: String,
     pub RemoteObject: String,
@@ -148,7 +148,7 @@ pub struct jentry {
     pub TierName: String,
 }
 
-pub async fn deleteObjectFromRemoteTier(tiers: &TiersState, ctx: &Ctx, objName: &str, rvID: &str, tierName: &str) -> Result<()> {
+pub(crate) async fn deleteObjectFromRemoteTier(tiers: &TiersState, ctx: &Ctx, objName: &str, rvID: &str, tierName: &str) -> Result<()> {
     let w = tiers.tier_config_mgr.getDriver(ctx, tierName).await?;
     w.Remove(objName, remoteVersionID(rvID.to_string())).await
 }

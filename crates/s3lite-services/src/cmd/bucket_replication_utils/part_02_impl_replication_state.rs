@@ -30,7 +30,7 @@ impl ReplicationStateTargetState for ReplicationState {
 }
 
 /// getReplicationState returns replication state using target replicated info for the targets
-pub fn getReplicationState(rinfos: &replicatedInfos, prevState: &ReplicationState, _vID: &str) -> ReplicationState {
+pub(crate) fn getReplicationState(rinfos: &replicatedInfos, prevState: &ReplicationState, _vID: &str) -> ReplicationState {
     let mut rs = ReplicationState {
         ReplicateDecisionStr: prevState.ReplicateDecisionStr.clone(),
         ResetStatusesMap: prevState.ResetStatusesMap.clone(),
@@ -59,7 +59,7 @@ pub fn getReplicationState(rinfos: &replicatedInfos, prevState: &ReplicationStat
 }
 
 /// getHealReplicateObjectInfo returns info needed by heal replication in ReplicateObjectInfo
-pub async fn getHealReplicateObjectInfo(app: &'static AppState, mut oi: ObjectInfo, rcfg: &replicationConfig) -> ReplicateObjectInfo {
+pub(crate) async fn getHealReplicateObjectInfo(app: &'static AppState, mut oi: ObjectInfo, rcfg: &replicationConfig) -> ReplicateObjectInfo {
     let mut userDefined = cloneMSS(&oi.UserDefined);
     if let Some(cfg) = rcfg.Config.as_ref()
         && !cfg.RoleArn.is_empty()
@@ -195,11 +195,11 @@ pub struct replicationResyncer {
     pub app: &'static AppState,
 }
 
-pub const replicationDir: &str = ".replication";
-pub const resyncFileName: &str = "resync.bin";
-pub const resyncMetaFormat: i32 = 1;
-pub const resyncMetaVersionV1: i32 = 1;
-pub const resyncMetaVersion: i32 = resyncMetaVersionV1;
+pub(crate) const replicationDir: &str = ".replication";
+pub(crate) const resyncFileName: &str = "resync.bin";
+pub(crate) const resyncMetaFormat: i32 = 1;
+pub(crate) const resyncMetaVersionV1: i32 = 1;
+pub(crate) const resyncMetaVersion: i32 = resyncMetaVersionV1;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct resyncOpts {
@@ -215,14 +215,14 @@ pub struct resyncOpts {
 pub struct ResyncStatusType(pub i32);
 
 /// NoResync - no resync in progress
-pub const NoResync: ResyncStatusType = ResyncStatusType(0);
+pub(crate) const NoResync: ResyncStatusType = ResyncStatusType(0);
 /// ResyncPending - resync pending
-pub const ResyncPending: ResyncStatusType = ResyncStatusType(1);
+pub(crate) const ResyncPending: ResyncStatusType = ResyncStatusType(1);
 /// ResyncCanceled - resync canceled
-pub const ResyncCanceled: ResyncStatusType = ResyncStatusType(2);
+pub(crate) const ResyncCanceled: ResyncStatusType = ResyncStatusType(2);
 /// ResyncStarted -  resync in progress
-pub const ResyncStarted: ResyncStatusType = ResyncStatusType(3);
+pub(crate) const ResyncStarted: ResyncStatusType = ResyncStatusType(3);
 /// ResyncCompleted -  resync finished
-pub const ResyncCompleted: ResyncStatusType = ResyncStatusType(4);
+pub(crate) const ResyncCompleted: ResyncStatusType = ResyncStatusType(4);
 /// ResyncFailed -  resync failed
-pub const ResyncFailed: ResyncStatusType = ResyncStatusType(5);
+pub(crate) const ResyncFailed: ResyncStatusType = ResyncStatusType(5);

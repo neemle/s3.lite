@@ -8,13 +8,13 @@ use super::*;
 pub use s3lite_types::reloc::misc::mpartMetaPrefix;
 
 // DNS separator (period), used for bucket name validation.
-pub const dnsDelimiter: &str = ".";
+pub(crate) const dnsDelimiter: &str = ".";
 // On compressed files bigger than this;
-pub const compReadAheadSize: i64 = 100 << 20;
+pub(crate) const compReadAheadSize: i64 = 100 << 20;
 // Read this many buffers ahead.
-pub const compReadAheadBuffers: usize = 5;
+pub(crate) const compReadAheadBuffers: usize = 5;
 // Size of each buffer.
-pub const compReadAheadBufSize: usize = 1 << 20;
+pub(crate) const compReadAheadBufSize: usize = 1 << 20;
 // Pad Encrypted+Compressed files to a multiple of this.
 pub const compPadEncrypted: usize = 256;
 // Disable compressed file indices below this size
@@ -27,7 +27,7 @@ pub fn getKeySeparator() -> String {
 }
 
 // IsValidBucketOrSysName is IsValidBucketName with the special case of the system directory of the deployment.
-pub fn IsValidBucketOrSysName(sys: &SysDirs, bucket: &str) -> bool {
+pub(crate) fn IsValidBucketOrSysName(sys: &SysDirs, bucket: &str) -> bool {
     sys.is_meta_bucket(bucket) || IsValidBucketName(bucket)
 }
 
@@ -76,7 +76,7 @@ pub fn IsValidBucketName(bucket: &str) -> bool {
 }
 
 // checkObjectNameForLengthAndSlash -check for the validity of object name length and prefis as slash
-pub fn checkObjectNameForLengthAndSlash(bucket: &str, object: &str) -> Result<()> {
+pub(crate) fn checkObjectNameForLengthAndSlash(bucket: &str, object: &str) -> Result<()> {
     // Check for the length of object name
     if object.len() > 1024 {
         return Err(ObjectNameTooLong {
@@ -107,7 +107,7 @@ pub use crate::domain::kernel::objnames::retainSlash;
 
 // pathsJoinPrefix - like pathJoin retains trailing SlashSeparator
 // for all elements, prepends them with 'prefix' respectively.
-pub fn pathsJoinPrefix(prefix: &str, elem: &[&str]) -> Vec<String> {
+pub(crate) fn pathsJoinPrefix(prefix: &str, elem: &[&str]) -> Vec<String> {
     let mut paths: Vec<String> = vec![String::new(); elem.len()];
     for (i, e) in elem.iter().enumerate() {
         paths[i] = pathJoin(&[prefix, e]);
@@ -137,7 +137,7 @@ pub fn concat(ss: &[&str]) -> String {
 pub use s3lite_kernel::domain::kernel::pathjoin::{hasSuffixByte, pathJoin, pathNeedsClean};
 
 // Create an s3 compatible MD5sum for complete multipart transaction.
-pub fn getCompleteMultipartMD5(parts: &[CompletePart]) -> String {
+pub(crate) fn getCompleteMultipartMD5(parts: &[CompletePart]) -> String {
     let mut finalMD5Bytes: Vec<u8> = Vec::new();
     for part in parts.iter() {
         match hex::decode(canonicalizeETag(&part.ETag)) {

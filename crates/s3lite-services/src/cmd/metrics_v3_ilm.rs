@@ -6,22 +6,22 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub const expiryPendingTasks: &str = "expiry_pending_tasks";
-pub const transitionActiveTasks: &str = "transition_active_tasks";
-pub const transitionPendingTasks: &str = "transition_pending_tasks";
-pub const transitionMissedImmediateTasks: &str = "transition_missed_immediate_tasks";
-pub const versionsScanned: &str = "versions_scanned";
-pub const expiryIncompleteTotal: &str = "expiry_incomplete_total";
+pub(crate) const expiryPendingTasks: &str = "expiry_pending_tasks";
+pub(crate) const transitionActiveTasks: &str = "transition_active_tasks";
+pub(crate) const transitionPendingTasks: &str = "transition_pending_tasks";
+pub(crate) const transitionMissedImmediateTasks: &str = "transition_missed_immediate_tasks";
+pub(crate) const versionsScanned: &str = "versions_scanned";
+pub(crate) const expiryIncompleteTotal: &str = "expiry_incomplete_total";
 
-pub static ilmExpiryPendingTasksMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(expiryPendingTasks, "Number of pending ILM expiry tasks in the queue", &[]));
-pub static ilmTransitionActiveTasksMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(transitionActiveTasks, "Number of active ILM transition tasks", &[]));
-pub static ilmTransitionPendingTasksMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(transitionPendingTasks, "Number of pending ILM transition tasks in the queue", &[]));
-pub static ilmTransitionMissedImmediateTasksMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(transitionMissedImmediateTasks, "Number of missed immediate ILM transition tasks", &[]));
-pub static ilmVersionsScannedMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(versionsScanned, "Total number of object versions checked for ILM actions since server start", &[]));
-pub static ilmExpiryIncompleteTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(expiryIncompleteTotal, "Total number of ILM expiry attempts since server start that ended without removing what they addressed, by reason; tier_unsupported_skipped counts the scanner's per-drive observations of an expiry of all versions it did not queue", &["reason"]));
+pub(crate) static ilmExpiryPendingTasksMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(expiryPendingTasks, "Number of pending ILM expiry tasks in the queue", &[]));
+pub(crate) static ilmTransitionActiveTasksMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(transitionActiveTasks, "Number of active ILM transition tasks", &[]));
+pub(crate) static ilmTransitionPendingTasksMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(transitionPendingTasks, "Number of pending ILM transition tasks in the queue", &[]));
+pub(crate) static ilmTransitionMissedImmediateTasksMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(transitionMissedImmediateTasks, "Number of missed immediate ILM transition tasks", &[]));
+pub(crate) static ilmVersionsScannedMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(versionsScanned, "Total number of object versions checked for ILM actions since server start", &[]));
+pub(crate) static ilmExpiryIncompleteTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(expiryIncompleteTotal, "Total number of ILM expiry attempts since server start that ended without removing what they addressed, by reason; tier_unsupported_skipped counts the scanner's per-drive observations of an expiry of all versions it did not queue", &["reason"]));
 
 /// loadILMMetrics - `MetricsLoaderFn` for ILM metrics.
-pub fn loadILMMetrics(app: &AppState, _: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub(crate) fn loadILMMetrics(app: &AppState, _: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     if let Some(expState) = app.ilm.expiry_state.read().as_ref() {
         m.Set(expiryPendingTasks, expState.PendingTasks() as f64, &[]);
     }

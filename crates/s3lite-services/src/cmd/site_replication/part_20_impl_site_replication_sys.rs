@@ -8,7 +8,7 @@ use super::*;
 
 impl SiteReplicationSys {
 
-    pub async fn healGroups(&self, _objAPI: &Arc<dyn ObjectLayer>, group: &str, info: &srStatusInfo) -> Result<()> {
+    pub(crate) async fn healGroups(&self, _objAPI: &Arc<dyn ObjectLayer>, group: &str, info: &srStatusInfo) -> Result<()> {
         if !self.isEnabled() {
             return Ok(());
         }
@@ -73,7 +73,7 @@ impl SiteReplicationSys {
     }
 }
 
-pub fn isGroupDescEqual(g1: &admin_types::GroupDesc, g2: &admin_types::GroupDesc) -> bool {
+pub(crate) fn isGroupDescEqual(g1: &admin_types::GroupDesc, g2: &admin_types::GroupDesc) -> bool {
     if g1.Name != g2.Name || g1.Status != g2.Status || g1.Policy != g2.Policy {
         return false;
     }
@@ -92,7 +92,7 @@ pub fn isGroupDescEqual(g1: &admin_types::GroupDesc, g2: &admin_types::GroupDesc
     true
 }
 
-pub fn isUserInfoEqual(u1: &admin_types::UserInfo, u2: &admin_types::UserInfo) -> bool {
+pub(crate) fn isUserInfoEqual(u1: &admin_types::UserInfo, u2: &admin_types::UserInfo) -> bool {
     // Full-site summaries omit secrets and claims. Equal status alone cannot
     // distinguish a recreated identity or an edited service-account policy.
     if u1.UpdatedAt != u2.UpdatedAt || u1.PolicyName != u2.PolicyName || u1.Status != u2.Status || u1.SecretKey != u2.SecretKey {
@@ -113,7 +113,7 @@ pub fn isUserInfoEqual(u1: &admin_types::UserInfo, u2: &admin_types::UserInfo) -
     true
 }
 
-pub fn isPolicyMappingEqual(p1: &srPolicyMapping, p2: &srPolicyMapping) -> bool {
+pub(crate) fn isPolicyMappingEqual(p1: &srPolicyMapping, p2: &srPolicyMapping) -> bool {
     p1.Policy == p2.Policy && p1.IsGroup == p2.IsGroup && p1.UserOrGroup == p2.UserOrGroup
 }
 

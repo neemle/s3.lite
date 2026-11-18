@@ -27,7 +27,7 @@ pub const minPartSize: i64 = 1024 * 1024 * 128; // chosen by us to be optimal fo
 ///
 ///    maxPartsCount - 10000
 ///    maxMultipartPutObjectSize - 5TiB
-pub fn optimalPartSize(objectSize: i64) -> Result<i64> {
+pub(crate) fn optimalPartSize(objectSize: i64) -> Result<i64> {
     let mut objectSize = objectSize;
     // object size is '-1' set it to 5TiB.
     if objectSize == -1 {
@@ -55,11 +55,11 @@ pub fn optimalPartSize(objectSize: i64) -> Result<i64> {
 
 impl warmBackendRemote {
     // embedded warmBackendS3 delegation
-    pub fn ToObjectError(&self, err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
+    pub(crate) fn ToObjectError(&self, err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
         self.warmBackendS3.ToObjectError(err, params)
     }
 
-    pub fn getDest(&self, object: &str) -> String {
+    pub(crate) fn getDest(&self, object: &str) -> String {
         self.warmBackendS3.getDest(object)
     }
 }
@@ -100,7 +100,7 @@ impl WarmBackend for warmBackendRemote {
     }
 }
 
-pub fn newWarmBackendSrv(repl: &ReplState, conf: admin_types::TierSrv, tier: &str) -> Result<warmBackendRemote> {
+pub(crate) fn newWarmBackendSrv(repl: &ReplState, conf: admin_types::TierSrv, tier: &str) -> Result<warmBackendRemote> {
     // Validation of credentials
     if conf.AccessKey.is_empty() || conf.SecretKey.is_empty() {
         return Err(anyhow::anyhow!("both access and secret keys are required"));

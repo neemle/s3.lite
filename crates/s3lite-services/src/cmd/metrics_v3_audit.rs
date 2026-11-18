@@ -7,24 +7,24 @@ use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use crate::internal::logger;
 
-pub const auditFailedMessages: MetricName = Cow::Borrowed("failed_messages");
-pub const auditTargetQueueLength: MetricName = Cow::Borrowed("target_queue_length");
-pub const auditTotalMessages: MetricName = Cow::Borrowed("total_messages");
+pub(crate) const auditFailedMessages: MetricName = Cow::Borrowed("failed_messages");
+pub(crate) const auditTargetQueueLength: MetricName = Cow::Borrowed("target_queue_length");
+pub(crate) const auditTotalMessages: MetricName = Cow::Borrowed("total_messages");
 pub const targetID: &str = "target_id";
 
-pub static auditFailedMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(auditFailedMessages,
+pub(crate) static auditFailedMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(auditFailedMessages,
     "Total number of messages that failed to send since start",
     &[targetID]));
-pub static auditTargetQueueLengthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(auditTargetQueueLength,
+pub(crate) static auditTargetQueueLengthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(auditTargetQueueLength,
     "Number of unsent messages in queue for target",
     &[targetID]));
-pub static auditTotalMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(auditTotalMessages,
+pub(crate) static auditTotalMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(auditTotalMessages,
     "Total number of messages sent since start",
     &[targetID]));
 
 // loadAuditMetrics - `MetricsLoaderFn` for audit
 // such as failed messages and total messages.
-pub async fn loadAuditMetrics(_ctx: &CancellationToken, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub(crate) async fn loadAuditMetrics(_ctx: &CancellationToken, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let audit = logger::CurrentStats();
     for (id, st) in audit.iter() {
         let labels = [targetID, id.as_str()];

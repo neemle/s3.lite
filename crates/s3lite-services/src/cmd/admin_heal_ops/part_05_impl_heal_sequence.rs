@@ -8,7 +8,7 @@ impl healSequence {
 
     // healSrvSysMeta - heals all files under a given meta prefix, returns a function
     // which in-turn heals the respective meta directory path and any files in int.
-    pub fn healSrvSysMeta(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>, metaPrefix: &str) -> Box<dyn Fn() -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync> {
+    pub(crate) fn healSrvSysMeta(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>, metaPrefix: &str) -> Box<dyn Fn() -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync> {
         let h = self.clone();
         let metaPrefix = metaPrefix.to_string();
         Box::new(move || {
@@ -42,7 +42,7 @@ impl healSequence {
     }
 
     // healBuckets - check for all buckets heal or just particular bucket.
-    pub async fn healBuckets(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn healBuckets(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
         if self.isQuitting() {
             return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
         }
@@ -68,7 +68,7 @@ impl healSequence {
     }
 
     // healBucket - traverses and heals given bucket
-    pub async fn healBucket(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>, bucket: &str, bucketsOnly: bool) -> Result<()> {
+    pub(crate) async fn healBucket(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>, bucket: &str, bucketsOnly: bool) -> Result<()> {
         self.queueHealTask(healSource { bucket: bucket.to_string(), ..Default::default() }, admin_types::HealItemBucket).await?;
 
         if bucketsOnly {

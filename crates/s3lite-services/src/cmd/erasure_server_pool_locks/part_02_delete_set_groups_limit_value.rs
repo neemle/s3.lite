@@ -9,7 +9,7 @@ use super::*;
 impl erasureServerPools {
     // deleteObjectsInSet deletes the members of objects, which all hash to er,
     // under er's lock, and writes their results. Nothing else writes them.
-    pub async fn deleteObjectsInSet(&self, ctx: &Ctx, bucket: &str, er: &erasureObjects, objects: &[ObjectToDelete], members: &[usize], opts: ObjectOptions, shared: &parking_lot::Mutex<(Vec<DeletedObject>, Vec<Option<Error>>)>, timeout: &dynamicTimeout) {
+    pub(crate) async fn deleteObjectsInSet(&self, ctx: &Ctx, bucket: &str, er: &erasureObjects, objects: &[ObjectToDelete], members: &[usize], opts: ObjectOptions, shared: &parking_lot::Mutex<(Vec<DeletedObject>, Vec<Option<Error>>)>, timeout: &dynamicTimeout) {
         // dobjects, derrs := &shared.0, &shared.1
         let fail = |err: Error| {
             let err = s3lite_errkit::Shared::new(err);

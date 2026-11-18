@@ -11,7 +11,7 @@ use super::*;
 impl MetricsGroupV2 {
     // RegisterRead register the metrics populator function to be used
     // to populate new values upon cache invalidation.
-    pub fn RegisterRead<F, Fut>(&mut self, app: &'static AppState, read: F)
+    pub(crate) fn RegisterRead<F, Fut>(&mut self, app: &'static AppState, read: F)
     where
         F: Fn(Ctx) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Vec<MetricV2>> + Send + 'static,
@@ -106,7 +106,7 @@ impl MetricV2 {
 }
 
 
-pub fn getClusterBucketsTotalMD() -> MetricDescription {
+pub(crate) fn getClusterBucketsTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: bucketsSubsystem,
@@ -116,7 +116,7 @@ pub fn getClusterBucketsTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterCapacityTotalBytesMD() -> MetricDescription {
+pub(crate) fn getClusterCapacityTotalBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: capacityRawSubsystem,
@@ -126,7 +126,7 @@ pub fn getClusterCapacityTotalBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterCapacityFreeBytesMD() -> MetricDescription {
+pub(crate) fn getClusterCapacityFreeBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: capacityRawSubsystem,
@@ -136,7 +136,7 @@ pub fn getClusterCapacityFreeBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterCapacityUsageBytesMD() -> MetricDescription {
+pub(crate) fn getClusterCapacityUsageBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: capacityUsableSubsystem,
@@ -146,7 +146,7 @@ pub fn getClusterCapacityUsageBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterCapacityUsageFreeBytesMD() -> MetricDescription {
+pub(crate) fn getClusterCapacityUsageFreeBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: capacityUsableSubsystem,
@@ -156,7 +156,7 @@ pub fn getClusterCapacityUsageFreeBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeDriveAPILatencyMD() -> MetricDescription {
+pub(crate) fn getNodeDriveAPILatencyMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: driveSubsystem,
@@ -166,7 +166,7 @@ pub fn getNodeDriveAPILatencyMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeDriveUsedBytesMD() -> MetricDescription {
+pub(crate) fn getNodeDriveUsedBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: driveSubsystem,
@@ -176,7 +176,7 @@ pub fn getNodeDriveUsedBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeDriveTimeoutErrorsMD() -> MetricDescription {
+pub(crate) fn getNodeDriveTimeoutErrorsMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: driveSubsystem,
@@ -186,7 +186,7 @@ pub fn getNodeDriveTimeoutErrorsMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeDriveIOErrorsMD() -> MetricDescription {
+pub(crate) fn getNodeDriveIOErrorsMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: driveSubsystem,
@@ -196,7 +196,7 @@ pub fn getNodeDriveIOErrorsMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeDriveAvailabilityErrorsMD() -> MetricDescription {
+pub(crate) fn getNodeDriveAvailabilityErrorsMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: driveSubsystem,
@@ -206,7 +206,7 @@ pub fn getNodeDriveAvailabilityErrorsMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeDriveWaitingIOMD() -> MetricDescription {
+pub(crate) fn getNodeDriveWaitingIOMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: driveSubsystem,
@@ -216,7 +216,7 @@ pub fn getNodeDriveWaitingIOMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeDriveFreeBytesMD() -> MetricDescription {
+pub(crate) fn getNodeDriveFreeBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: driveSubsystem,
@@ -226,7 +226,7 @@ pub fn getNodeDriveFreeBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterDrivesOfflineTotalMD() -> MetricDescription {
+pub(crate) fn getClusterDrivesOfflineTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: driveSubsystem,
@@ -236,7 +236,7 @@ pub fn getClusterDrivesOfflineTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterDrivesOnlineTotalMD() -> MetricDescription {
+pub(crate) fn getClusterDrivesOnlineTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: driveSubsystem,
@@ -246,7 +246,7 @@ pub fn getClusterDrivesOnlineTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getClusterDrivesTotalMD() -> MetricDescription {
+pub(crate) fn getClusterDrivesTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: clusterMetricNamespace,
         Subsystem: driveSubsystem,
@@ -256,7 +256,7 @@ pub fn getClusterDrivesTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeDrivesOfflineTotalMD() -> MetricDescription {
+pub(crate) fn getNodeDrivesOfflineTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: driveSubsystem,
@@ -266,7 +266,7 @@ pub fn getNodeDrivesOfflineTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeDrivesOnlineTotalMD() -> MetricDescription {
+pub(crate) fn getNodeDrivesOnlineTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: driveSubsystem,
@@ -276,7 +276,7 @@ pub fn getNodeDrivesOnlineTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeDrivesTotalMD() -> MetricDescription {
+pub(crate) fn getNodeDrivesTotalMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: driveSubsystem,
@@ -286,7 +286,7 @@ pub fn getNodeDrivesTotalMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeStandardParityMD() -> MetricDescription {
+pub(crate) fn getNodeStandardParityMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: storageClassSubsystem,
@@ -296,7 +296,7 @@ pub fn getNodeStandardParityMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeRRSParityMD() -> MetricDescription {
+pub(crate) fn getNodeRRSParityMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: storageClassSubsystem,
@@ -306,7 +306,7 @@ pub fn getNodeRRSParityMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeDrivesFreeInodesMD() -> MetricDescription {
+pub(crate) fn getNodeDrivesFreeInodesMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: driveSubsystem,
@@ -316,7 +316,7 @@ pub fn getNodeDrivesFreeInodesMD() -> MetricDescription {
     }
 }
 
-pub fn getNodeDriveTotalBytesMD() -> MetricDescription {
+pub(crate) fn getNodeDriveTotalBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: nodeMetricNamespace,
         Subsystem: driveSubsystem,
@@ -326,7 +326,7 @@ pub fn getNodeDriveTotalBytesMD() -> MetricDescription {
     }
 }
 
-pub fn getUsageLastScanActivityMD() -> MetricDescription {
+pub(crate) fn getUsageLastScanActivityMD() -> MetricDescription {
     MetricDescription {
         Namespace: srvMetricNamespace,
         Subsystem: usageSubsystem,
@@ -336,7 +336,7 @@ pub fn getUsageLastScanActivityMD() -> MetricDescription {
     }
 }
 
-pub fn getBucketUsageLastScanActivityMD() -> MetricDescription {
+pub(crate) fn getBucketUsageLastScanActivityMD() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: usageSubsystem,
@@ -346,7 +346,7 @@ pub fn getBucketUsageLastScanActivityMD() -> MetricDescription {
     }
 }
 
-pub fn getBucketUsageQuotaTotalBytesMD() -> MetricDescription {
+pub(crate) fn getBucketUsageQuotaTotalBytesMD() -> MetricDescription {
     MetricDescription {
         Namespace: bucketMetricNamespace,
         Subsystem: quotaSubsystem,

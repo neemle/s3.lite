@@ -6,7 +6,7 @@ use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};
 
 // listingSetOf recovers the erasure set a walk entry came from: the listing cache keeps it as an opaque handle.
-pub fn listingSetOf(ls: &ListingSet) -> Option<Arc<erasureObjects>> {
+pub(crate) fn listingSetOf(ls: &ListingSet) -> Option<Arc<erasureObjects>> {
     ls.clone().downcast::<erasureObjects>().ok()
 }
 
@@ -160,7 +160,7 @@ impl erasureServerPools {
     // listMerged will list across all sets and return a merged results stream.
     // The result channel is closed when no more results are expected.
     // TODO(port): receiver is &Arc<Self> to match listPath/listAndSave callers.
-    pub async fn listMerged(self: &Arc<Self>, ctx: &Ctx, o: listPathOptions, results: Sender<metaCacheEntry>) -> Result<()> {
+    pub(crate) async fn listMerged(self: &Arc<Self>, ctx: &Ctx, o: listPathOptions, results: Sender<metaCacheEntry>) -> Result<()> {
         let z = self;
         let errs: Arc<std::sync::Mutex<Vec<Option<Error>>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
         let allAtEOF: Arc<std::sync::Mutex<bool>> = Arc::new(std::sync::Mutex::new(true));

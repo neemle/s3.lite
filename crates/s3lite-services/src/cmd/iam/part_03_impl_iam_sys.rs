@@ -16,7 +16,7 @@ use super::*;
 
 impl IAMSys {
     /// Starts the watcher of the IAM config changes (iamStorageWatcher); supervised, a panic restarts the watch.
-    pub fn startIAMWatcher(self: &Arc<Self>, ctx: &Ctx) {
+    pub(crate) fn startIAMWatcher(self: &Arc<Self>, ctx: &Ctx) {
         let watcher = self.store().IAMStorageAPI.clone().as_watcher();
         let Some(watcher) = watcher else { return };
         let (sys, ctx) = (self.clone(), ctx.clone());
@@ -37,7 +37,7 @@ impl IAMSys {
     }
 
     /// Starts the periodic IAM refresh, supervised: a panic restarts the loop.
-    pub fn startIAMRefresh(self: &Arc<Self>, ctx: &Ctx, refreshInterval: Duration) {
+    pub(crate) fn startIAMRefresh(self: &Arc<Self>, ctx: &Ctx, refreshInterval: Duration) {
         let (sys, c) = (self.clone(), ctx.clone());
         spawn_supervised("IAM periodic refresh", ctx.to_token(), move || {
             let (sys, c) = (sys.clone(), c.clone());
@@ -45,7 +45,7 @@ impl IAMSys {
         });
     }
 
-    pub async fn periodicRoutines(self: &Arc<Self>, ctx: &Ctx, baseInterval: Duration) {
+    pub(crate) async fn periodicRoutines(self: &Arc<Self>, ctx: &Ctx, baseInterval: Duration) {
 
         use rand::SeedableRng;
         let mut r = rand::rngs::StdRng::seed_from_u64(SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64);
@@ -108,7 +108,7 @@ impl IAMSys {
     }
 
     // Prints IAM role ARNs.
-    pub fn printIAMRoles(&self) {
+    pub(crate) fn printIAMRoles(&self) {
         if self.rolesMap.read().is_empty() {
             return;
         }
@@ -127,11 +127,11 @@ impl IAMSys {
 
     // HasWatcher - returns if the IAM system has a watcher to be notified of
     // changes.
-    pub fn HasWatcher(&self) -> bool {
+    pub(crate) fn HasWatcher(&self) -> bool {
         self.store().HasWatcher()
     }
 
-    pub async fn loadWatchedEvent(&self, ctx: &Ctx, event: iamWatchEvent) -> Result<()> {
+    pub(crate) async fn loadWatchedEvent(&self, ctx: &Ctx, event: iamWatchEvent) -> Result<()> {
         let usersPrefix = event.keyPath.starts_with(iamConfigUsersPrefix);
         let groupsPrefix = event.keyPath.starts_with(iamConfigGroupsPrefix);
         let stsPrefix = event.keyPath.starts_with(iamConfigSTSPrefix);
@@ -175,11 +175,6 @@ impl IAMSys {
             err = self.store().PolicyMappingNotificationHandler(ctx, user, true, regUser).await;
         }
         err
-    }
-
-    // HasRolePolicy - returns if a role policy is configured for IAM.
-    pub fn HasRolePolicy(&self) -> bool {
-        !self.rolesMap.read().is_empty()
     }
 
     // GetRolePolicy - returns policies associated with a role ARN.
@@ -269,7 +264,7 @@ impl IAMSys {
     }
 
     // ListPolicyDocs - lists all canned policy docs.
-    pub async fn ListPolicyDocs(&self, ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
+    pub(crate) async fn ListPolicyDocs(&self, ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -370,7 +365,7 @@ impl IAMSys {
         Ok(policies)
     }
 
-    pub async fn notifyForUser(&self, ctx: &Ctx, accessKey: &str, isTemp: bool) {
+    pub(crate) async fn notifyForUser(&self, ctx: &Ctx, accessKey: &str, isTemp: bool) {
         // Notify all other s3.lite peers to reload user.
         if !self.HasWatcher() {
             for nerr in self.auth.notify.notification_sys.LoadUser(ctx, accessKey, isTemp).await.iter() {

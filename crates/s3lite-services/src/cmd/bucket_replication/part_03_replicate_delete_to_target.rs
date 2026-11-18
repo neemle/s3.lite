@@ -16,7 +16,7 @@ use crate::internal::http as xhttp;
 use crate::internal::kms;
 use super::*;
 
-pub async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, dobj: &DeletedObjectReplicationInfo, tgt: &TargetClient) -> replicatedTargetInfo {
+pub(crate) async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, dobj: &DeletedObjectReplicationInfo, tgt: &TargetClient) -> replicatedTargetInfo {
     let repl = &app.repl;
     let isPurge = dobj.isVersionPurge();
     let mut versionID = dobj.DeletedObject.DeleteMarkerVersionID.clone();
@@ -213,7 +213,7 @@ pub(super) fn parseRFC3339Nano(s: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc)))
 }
 
-pub struct caseInsensitiveMap<'a>(pub &'a HashMap<String, String>);
+pub(crate) struct caseInsensitiveMap<'a>(pub &'a HashMap<String, String>);
 
 impl<'a> caseInsensitiveMap<'a> {
     /// Lookup map entry case insensitively.
@@ -237,7 +237,7 @@ impl<'a> caseInsensitiveMap<'a> {
 
 /// replicationTaggingTimestamp carries a recorded removal even when tags are
 /// empty. Only legacy nonempty tags use ModTime; absence is not a tombstone.
-pub fn replicationTaggingTimestamp(objInfo: &ObjectInfo) -> Result<Timestamp> {
+pub(crate) fn replicationTaggingTimestamp(objInfo: &ObjectInfo) -> Result<Timestamp> {
     let (stamp, ok) = caseInsensitiveMap(&objInfo.UserDefined).Lookup(&format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}"));
     if ok {
         return parseRFC3339Nano(&stamp);
@@ -248,7 +248,7 @@ pub fn replicationTaggingTimestamp(objInfo: &ObjectInfo) -> Result<Timestamp> {
     Ok(Timestamp::default())
 }
 
-pub async fn putReplicationOpts(cfg: &'static ConfigState, _ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub(crate) async fn putReplicationOpts(cfg: &'static ConfigState, _ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     let mut sc = sc.to_string();
     let mut meta: HashMap<String, String> = HashMap::new();
     let isSSEC = crypto::SSEC.IsEncrypted(&objInfo.UserDefined);
@@ -391,6 +391,6 @@ pub async fn putReplicationOpts(cfg: &'static ConfigState, _ctx: &Ctx, sc: &str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub struct replicationAction(pub &'static str);
+pub(crate) struct replicationAction(pub &'static str);
 
-pub const replicateMetadata: replicationAction = replicationAction("metadata");
+pub(crate) const replicateMetadata: replicationAction = replicationAction("metadata");

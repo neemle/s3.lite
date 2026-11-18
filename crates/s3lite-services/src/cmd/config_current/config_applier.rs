@@ -121,7 +121,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     /// Initial load: DNS store, etcd, site, auto-encryption, target lists, then the dynamic groups.
-    pub async fn lookupConfigs(&self, s: &mut config::Config, objAPI: Option<&dyn ObjectLayer>) {
+    pub(crate) async fn lookupConfigs(&self, s: &mut config::Config, objAPI: Option<&dyn ObjectLayer>) {
         let ctx = &GlobalContext;
         self.lookup_dns_webhook(ctx).await;
         let etcdCfg = self.lookup_etcd(ctx, s).await;

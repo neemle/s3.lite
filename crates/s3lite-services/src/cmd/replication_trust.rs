@@ -10,9 +10,9 @@ use crate::pkg::policy;
 
 /// Context values: whether the request carries a trusted replication marker / comes from a trusted replica.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub struct replicationTrust(pub bool);
+pub(crate) struct replicationTrust(pub bool);
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub struct replicaTrust(pub bool);
+pub(crate) struct replicaTrust(pub bool);
 
 // hasReplicationMarker reports whether the internal replication marker has
 // its one accepted wire value. Header presence alone is never a trust signal.
@@ -29,7 +29,7 @@ pub fn hasReplicaStatus(h: &::http::HeaderMap) -> bool {
     xhttp::hdr::get(h, xhttp::AmzBucketReplicationStatus) == objectreplication::Replica.String()
 }
 
-pub fn withReplicationTrust(ctx: &Ctx, trusted: bool, replicaTrusted: bool) -> Ctx {
+pub(crate) fn withReplicationTrust(ctx: &Ctx, trusted: bool, replicaTrusted: bool) -> Ctx {
     let ctx = ctx.with_value(replicationTrust(trusted));
     ctx.with_value(replicaTrust(trusted && replicaTrusted))
 }
@@ -62,7 +62,7 @@ pub async fn replicationPermissionAllowed(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
 // replicationHeadersSigned binds every internal control to the authenticated
 // header signature. Query grants and SigV2 requests cannot confer peer trust.
 // Call only after the request's signature has been verified.
-pub fn replicationHeadersSigned(r: &ReqHead) -> bool {
+pub(crate) fn replicationHeadersSigned(r: &ReqHead) -> bool {
     let Some(signed) = sigv4_verify::signed_header_names(r) else {
         return false;
     };
@@ -92,7 +92,7 @@ pub async fn evaluateReplicationTrust(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead
 // only after signature verification when a request has not earned replication
 // trust. Public S3/SSE/checksum headers, proxy loop guards, and replication
 // validity/readiness probes are intentionally not listed here.
-pub static replicationRequestHeaders: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+pub(crate) static replicationRequestHeaders: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     vec![
         xhttp::SrvSourceReplicationRequest,
         xhttp::SrvSourceETag,
@@ -115,7 +115,7 @@ pub static replicationRequestHeaders: LazyLock<Vec<&'static str>> = LazyLock::ne
 // ssecReplicaSealHeaders are the internal headers a source site attaches to a
 // raw SSE-C replica write. Their presence means the body is source ciphertext
 // that the destination can neither decrypt nor re-frame.
-pub static ssecReplicaSealHeaders: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+pub(crate) static ssecReplicaSealHeaders: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     vec![
         "X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm",
         "X-Minio-Replication-Server-Side-Encryption-Sealed-Key",
@@ -139,7 +139,7 @@ pub fn isRawSSECReplica(h: &::http::HeaderMap, replicaTrusted: bool) -> bool {
     false
 }
 
-pub fn stripReplicationRequestHeaders(h: &mut ::http::HeaderMap) {
+pub(crate) fn stripReplicationRequestHeaders(h: &mut ::http::HeaderMap) {
     for name in replicationRequestHeaders.iter() {
         h.remove(*name);
     }
@@ -154,7 +154,7 @@ pub fn hasReplicationRequestHeaders(h: &::http::HeaderMap) -> bool {
     false
 }
 
-pub fn cloneRequestWithoutReplicationHeaders(r: &ReqHead) -> ReqHead {
+pub(crate) fn cloneRequestWithoutReplicationHeaders(r: &ReqHead) -> ReqHead {
     let mut clone = r.clone();
     stripReplicationRequestHeaders(&mut clone.headers);
     clone

@@ -239,7 +239,7 @@ pub fn copyRewritesObjectData(metadataOnly: bool, srcOpts: &ObjectOptions, dstOp
     true
 }
 
-pub fn isRemoteTaggingNotFound(err: Option<&Error>) -> bool {
+pub(crate) fn isRemoteTaggingNotFound(err: Option<&Error>) -> bool {
     if err.is_none() {
         return false;
     }
@@ -258,21 +258,21 @@ pub const encryptBufferSize: i64 = 1 << 20;
 
 
 // error returned when remote tier is not found
-pub static errTierNotFound: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+pub(crate) static errTierNotFound: LazyLock<AdminError> = LazyLock::new(|| AdminError {
     Code: "XMinioAdminTierNotFound".to_string(),
     Message: "Specified remote tier was not found".to_string(),
     StatusCode: 404, // http.StatusNotFound
 });
 
 // error returned when remote tier name is not in uppercase
-pub static errTierNameNotUppercase: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+pub(crate) static errTierNameNotUppercase: LazyLock<AdminError> = LazyLock::new(|| AdminError {
     Code: "XMinioAdminTierNameNotUpperCase".to_string(),
     Message: "Tier name must be in uppercase".to_string(),
     StatusCode: 400, // http.StatusBadRequest
 });
 
 // error returned when remote tier already exists
-pub static errTierAlreadyExists: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+pub(crate) static errTierAlreadyExists: LazyLock<AdminError> = LazyLock::new(|| AdminError {
     Code: "XMinioAdminTierAlreadyExists".to_string(),
     Message: "Specified remote tier already exists".to_string(),
     StatusCode: 409, // http.StatusConflict
@@ -314,7 +314,7 @@ pub fn canonicalizeETag(etag: &str) -> String {
     etagRegex.replace_all(etag, "$1").to_string()
 }
 
-pub async fn deleteObjectVersions(
+pub(crate) async fn deleteObjectVersions(
     app: &AppState,
     o: &dyn ObjectLayer,
     bucket: &str,
@@ -506,7 +506,7 @@ pub fn getUserAgent(mode: impl AsRef<str>) -> String {
 
 // serverConnStats holds transferred bytes from/to the server
 #[derive(Debug, Clone, Default)]
-pub struct serverConnStats {
+pub(crate) struct serverConnStats {
     pub internodeInputBytes: u64,
     pub internodeOutputBytes: u64,
     pub s3InputBytes: u64,
@@ -997,7 +997,7 @@ pub fn prepareMultipartChecksumReader(reader: &hash::Reader, metadata: &HashMap<
 // returns it.
 // This is not a critical function, and it is allowed
 // to fail with a ten seconds timeout, returning nil.
-pub async fn getClusterMetaInfo(app: &'static AppState, ctx: &Ctx) -> Vec<u8> {
+pub(crate) async fn getClusterMetaInfo(app: &'static AppState, ctx: &Ctx) -> Vec<u8> {
     let objectAPI = app.infra.objects.clone();
     if objectAPI.is_none() {
         return Vec::new();
@@ -1069,10 +1069,6 @@ pub async fn getClusterMetaInfo(app: &'static AppState, ctx: &Ctx) -> Vec<u8> {
     }
 }
 
-pub const xSrvErrCodeHeader: &str = "x-minio-error-code";
-
-pub const xSrvErrDescHeader: &str = "x-minio-error-desc";
-
 // Admin API errors
 pub const AdminUpdateUnexpectedFailure: &str = "XMinioAdminUpdateUnexpectedFailure";
 
@@ -1102,7 +1098,7 @@ pub struct Proxied {
     pub reply: Option<ProxiedReply>,
 }
 
-pub async fn proxyRequestByToken(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), token: &str, returnErr: bool) -> (String, Proxied) {
+pub(crate) async fn proxyRequestByToken(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), token: &str, returnErr: bool) -> (String, Proxied) {
     let (subToken, nodeIndex) = parseRequestToken(token);
     if nodeIndex < 0 {
         return (subToken, Proxied::default());
@@ -1129,10 +1125,10 @@ pub fn parseRequestToken(token: &str) -> (String, i32) {
 
 
 
-pub static etagRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
+pub(crate) static etagRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
 
 
-pub async fn proxyRequestByNodeIndex(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), index: i32, returnErr: bool) -> Proxied {
+pub(crate) async fn proxyRequestByNodeIndex(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), index: i32, returnErr: bool) -> Proxied {
     let endpoint = usize::try_from(index).ok().and_then(|i| pc.rt.proxy_endpoints.read().get(i).cloned());
     let Some(ep) = endpoint.filter(|ep| !ep.IsLocal) else {
         return Proxied::default();
@@ -1175,7 +1171,7 @@ pub fn IsDocker() -> bool {
 }
 
 // IsDCOS returns true if s3.lite is running in DCOS.
-pub fn IsDCOS() -> bool {
+pub(crate) fn IsDCOS() -> bool {
     // http://mesos.apache.org/documentation/latest/docker-containerizer/
     // Mesos docker containerizer sets this value
     !env::Get("MESOS_CONTAINER_NAME", "").is_empty()
@@ -1191,7 +1187,7 @@ pub fn IsKubernetes() -> bool {
 }
 
 // IsBOSH returns true if s3.lite is deployed from a bosh package
-pub fn IsBOSH() -> bool {
+pub(crate) fn IsBOSH() -> bool {
     // "/var/vcap/bosh" exists in BOSH deployed instance.
     let res = std::fs::metadata("/var/vcap/bosh");
     let err: Option<Error> = res.err().map(std::convert::Into::into);
@@ -1208,7 +1204,7 @@ pub fn IsBOSH() -> bool {
 // s3.lite Helm chart uses DownwardAPIFile to write pod label info to /podinfo/labels
 // More info: https://kubernetes.io/docs/tasks/inject-data-application/downward-api-volume-expose-pod-information/#store-pod-fields
 // Check if this is Helm package installation and report helm chart version
-pub fn getHelmVersion(helmInfoFilePath: &str) -> String {
+pub(crate) fn getHelmVersion(helmInfoFilePath: &str) -> String {
     // Read the file exists.
     let helmInfoFile = match Open(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), helmInfoFilePath) {
         Ok(f) => f,
@@ -1240,13 +1236,13 @@ pub fn getHelmVersion(helmInfoFilePath: &str) -> String {
 
 // IsSourceBuild - returns if this binary is a non-official build from
 // source code.
-pub fn IsSourceBuild() -> bool {
+pub(crate) fn IsSourceBuild() -> bool {
     let err = srvVersionToReleaseTime(Version).err();
     err.is_some()
 }
 
 // IsPCFTile returns if server is running in PCF
-pub fn IsPCFTile() -> bool {
+pub(crate) fn IsPCFTile() -> bool {
     !env::Get("S3LITE_PCF_TILE_VERSION", "").is_empty()
 }
 

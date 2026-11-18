@@ -11,7 +11,7 @@ use super::*;
 impl IAMStoreSys {
 
     // Assumes store is locked by caller. If policies is empty, returns all policy mappings.
-    pub async fn listPolicyMappings(&self, cache: &iamCache, queryPolSet: set::StringSet,
+    pub(crate) async fn listPolicyMappings(&self, cache: &iamCache, queryPolSet: set::StringSet,
         userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, groupPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
     ) -> Vec<admin_types::PolicyEntities> {
         let mut policyToUsersMap: HashMap<String, set::StringSet> = HashMap::new();
@@ -168,7 +168,7 @@ impl IAMStoreSys {
     }
 
     // ListPolicyMappings - return users/groups mapped to policies.
-    pub async fn ListPolicyMappings(&self, q: cleanEntitiesQuery,
+    pub(crate) async fn ListPolicyMappings(&self, q: cleanEntitiesQuery,
         userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, groupPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
     ) -> admin_types::PolicyEntitiesResult {
         let cache = self.rlock();

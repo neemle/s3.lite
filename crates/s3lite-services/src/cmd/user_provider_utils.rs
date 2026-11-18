@@ -83,7 +83,7 @@ pub fn populateProviderInfoFromClaims(auth: &AuthCtx<'_>, claims: &HashMap<Strin
     }
 }
 
-pub fn getOpenIDCfgNameFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> (String, bool) {
+pub(crate) fn getOpenIDCfgNameFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> (String, bool) {
     let roleArn = claims.get(roleArnClaim);
 
     let s = auth.cfg.server_config.read().clone().unwrap_or_default();
@@ -99,7 +99,7 @@ pub fn getOpenIDCfgNameFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<Strin
     (String::new(), false)
 }
 
-pub fn getOpenIDInfoFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> admin_types::OpenIDSpecificAccessKeyInfo {
+pub(crate) fn getOpenIDInfoFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> admin_types::OpenIDSpecificAccessKeyInfo {
     let mut info = admin_types::OpenIDSpecificAccessKeyInfo::default();
 
     let (cfgName, ok) = getOpenIDCfgNameFromClaimsWith(auth, claims);
@@ -124,7 +124,7 @@ pub fn getOpenIDInfoFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, 
     info
 }
 
-pub fn getLDAPInfoFromClaims(claims: &HashMap<String, serde_json::Value>) -> admin_types::LDAPSpecificAccessKeyInfo {
+pub(crate) fn getLDAPInfoFromClaims(claims: &HashMap<String, serde_json::Value>) -> admin_types::LDAPSpecificAccessKeyInfo {
     let mut info = admin_types::LDAPSpecificAccessKeyInfo::default();
 
     if let Some(name) = claims.get(ldapUser).and_then(|v| v.as_str()) {

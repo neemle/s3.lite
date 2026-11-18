@@ -6,16 +6,15 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 /// The outcome of the probe of one endpoint.
-pub struct TargetHealth {
+pub(crate) struct TargetHealth {
     pub Endpoint: ::url::Url,
     pub Online: bool,
-    pub Latency: admin_types::LatencyStat,
     pub Error: Option<Error>,
 }
 
 /// The client of the probes: no credentials, the default transport.
 #[derive(Clone)]
-pub struct HealthClient {
+pub(crate) struct HealthClient {
     http: reqwest::Client,
 }
 
@@ -41,17 +40,15 @@ async fn probe(http: &reqwest::Client, ctx: &CancellationToken, server: &admin_t
     let scheme = if server.Scheme.is_empty() { "http" } else { server.Scheme.as_str() };
     let url = match ::url::Url::parse(&format!("{scheme}://{}/minio/health/live", server.Endpoint)) {
         Ok(url) => url,
-        Err(err) => return TargetHealth { Endpoint: ::url::Url::parse("http://invalid").expect("a constant URL"), Online: false, Latency: Default::default(), Error: Some(err.into()) },
+        Err(err) => return TargetHealth { Endpoint: ::url::Url::parse("http://invalid").expect("a constant URL"), Online: false, Error: Some(err.into()) },
     };
-    let start = std::time::Instant::now();
     let sent = tokio::select! {
         () = ctx.cancelled() => Err(anyhow!("context canceled")),
         sent = http.get(url.clone()).send() => sent.map_err(anyhow::Error::from),
     };
-    let elapsed = start.elapsed();
     match sent {
-        Ok(resp) => TargetHealth { Endpoint: url, Online: resp.status().as_u16() == 200, Latency: admin_types::LatencyStat { Curr: elapsed, Avg: elapsed, Max: elapsed }, Error: None },
-        Err(err) => TargetHealth { Endpoint: url, Online: false, Latency: Default::default(), Error: Some(err) },
+        Ok(resp) => TargetHealth { Endpoint: url, Online: resp.status().as_u16() == 200, Error: None },
+        Err(err) => TargetHealth { Endpoint: url, Online: false, Error: Some(err) },
     }
 }
 
@@ -85,13 +82,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_target_that_answers_200_is_online_with_its_latency() {
+    async fn a_target_that_answers_200_is_online() {
         let addr = serve("200 OK").await;
         let mut rx = HealthClient::new().unwrap().alive(&CancellationToken::new(), vec![server(&addr, "")]);
         let r = rx.recv().await.unwrap();
         assert!(r.Online && r.Error.is_none());
         assert_eq!(r.Endpoint.path(), "/minio/health/live");
-        assert!(r.Latency.Curr > Duration::ZERO);
     }
 
     #[tokio::test]

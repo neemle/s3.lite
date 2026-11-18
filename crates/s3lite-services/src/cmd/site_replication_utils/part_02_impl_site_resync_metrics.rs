@@ -5,7 +5,7 @@ use super::*;
 
 impl siteResyncMetrics {
     // update resync metrics per object
-    pub fn updateMetric(&self, repl: &ReplState, r: &TargetReplicationResyncStatus, resyncID: &str) {
+    pub(crate) fn updateMetric(&self, repl: &ReplState, r: &TargetReplicationResyncStatus, resyncID: &str) {
         let sm = self;
         if !repl.site_replication_sys.isEnabled() {
             return;
@@ -36,7 +36,7 @@ impl siteResyncMetrics {
     }
 
     // Status returns latest resync status for this deployment
-    pub async fn siteStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, dID: &str) -> Result<SiteResyncStatus> {
+    pub(crate) async fn siteStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, dID: &str) -> Result<SiteResyncStatus> {
         let sm = self;
         if !repl.site_replication_sys.isEnabled() {
             return Err(errSRNotEnabled.clone().into());

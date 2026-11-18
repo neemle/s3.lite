@@ -4,7 +4,7 @@ use crate::prelude::*;
 use super::*;
 
 // NOTE(port): Go mutates the `errs` slice in place and returns it; here `errs` is `&mut` and only the FileInfo slice is returned.
-pub fn pickLatestQuorumFilesInfo(rawFileInfos: &Vec<RawFileInfo>, errs: &mut Vec<Option<Error>>, bucket: &str, object: &str, readData: bool, inclFreeVers: bool) -> Vec<FileInfo> {
+pub(crate) fn pickLatestQuorumFilesInfo(rawFileInfos: &Vec<RawFileInfo>, errs: &mut Vec<Option<Error>>, bucket: &str, object: &str, readData: bool, inclFreeVers: bool) -> Vec<FileInfo> {
     let mut metadataArray: Vec<Option<xlMetaV2>> = (0..rawFileInfos.len()).map(|_| None).collect();
     let mut metaFileInfos: Vec<FileInfo> = vec![FileInfo::default(); rawFileInfos.len()];
     let mut metadataShallowVersions: Vec<Vec<xlMetaV2ShallowVersion>> = vec![Vec::new(); rawFileInfos.len()];
@@ -109,7 +109,7 @@ pub fn pickLatestQuorumFilesInfo(rawFileInfos: &Vec<RawFileInfo>, errs: &mut Vec
 }
 
 // g14_ignoredTargets views objectOpIgnoredErrs as `&dyn ErrMatch` entries.
-pub fn g14_ignoredTargets() -> Vec<&'static dyn s3lite_errkit::ErrMatch> {
+pub(crate) fn g14_ignoredTargets() -> Vec<&'static dyn s3lite_errkit::ErrMatch> {
     objectOpIgnoredErrs.to_vec()
 }
 
@@ -117,7 +117,7 @@ pub fn g14_ignoredTargets() -> Vec<&'static dyn s3lite_errkit::ErrMatch> {
 // definitive answer that it has none. Offline drives keep StorageError::DiskOngoingReq
 // in getObjectFileInfo; unreachable ones return StorageError::DiskNotFound or a
 // transport error.
-pub fn allDrivesAnswered(errs: &Vec<Option<Error>>) -> bool {
+pub(crate) fn allDrivesAnswered(errs: &Vec<Option<Error>>) -> bool {
     for err in errs.iter().flatten() {
         if !IsErr(err, &[&StorageError::FileNotFound, &StorageError::FileVersionNotFound, &StorageError::FileCorrupt, &StorageError::VolumeNotFound]) {
             return false;
@@ -128,7 +128,7 @@ pub fn allDrivesAnswered(errs: &Vec<Option<Error>>) -> bool {
 
 // hasVersion reports whether a drive's xl.meta holds a version a read can
 // return.
-pub fn hasVersion(xl: Option<&xlMetaV2>, inclFreeVers: bool) -> bool {
+pub(crate) fn hasVersion(xl: Option<&xlMetaV2>, inclFreeVers: bool) -> bool {
     let Some(xl) = xl else {
         return false;
     };
@@ -146,7 +146,7 @@ pub fn hasVersion(xl: Option<&xlMetaV2>, inclFreeVers: bool) -> bool {
 //	  errs: errors from reading xl.meta in all disks
 //	   err: reduced errs
 //	bucket: the object name in question
-pub fn shouldCheckForDangling(err: &Error, errs: &Vec<Option<Error>>, bucket: &str, sys: &SysDirs) -> bool {
+pub(crate) fn shouldCheckForDangling(err: &Error, errs: &Vec<Option<Error>>, bucket: &str, sys: &SysDirs) -> bool {
     // Avoid data in .minio.sys for now
     if bucket == sys.meta() {
         return false;
@@ -162,7 +162,7 @@ pub fn shouldCheckForDangling(err: &Error, errs: &Vec<Option<Error>>, bucket: &s
     false
 }
 
-pub async fn readAllXL(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, object: &str, readData: bool, inclFreeVers: bool) -> (Vec<FileInfo>, Vec<Option<Error>>) {
+pub(crate) async fn readAllXL(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, object: &str, readData: bool, inclFreeVers: bool) -> (Vec<FileInfo>, Vec<Option<Error>>) {
     let (rawFileInfos, mut errs) = readAllRawFileInfo(disks, bucket, object, readData).await;
     let metaArr = pickLatestQuorumFilesInfo(&rawFileInfos, &mut errs, bucket, object, readData, inclFreeVers);
     (metaArr, errs)
@@ -173,7 +173,7 @@ impl erasureObjects {
     // recovery. Ordinary GET keeps its fast-read, healing and dangling semantics.
     // Absence is proved before decoding can replace a native storage error: every
     // configured slot must have returned FileNotFound in this read.
-    pub async fn readListingFileInfo(&self, bucket: &str, object: &str) -> Result<(FileInfo, bool)> {
+    pub(crate) async fn readListingFileInfo(&self, bucket: &str, object: &str) -> Result<(FileInfo, bool)> {
         let disks = self.getDisks();
         if disks.is_empty() || disks.len() != self.setDriveCount as usize {
             return Err(listingReadQuorumError(bucket, object));
@@ -222,6 +222,6 @@ impl erasureObjects {
     }
 }
 
-pub fn listingReadQuorumError(bucket: &str, object: &str) -> Error {
+pub(crate) fn listingReadQuorumError(bucket: &str, object: &str) -> Error {
     InsufficientReadQuorum { Bucket: bucket.to_string(), Object: decodeDirObject(object), Err: Some(anyhow::Error::new(ErasureError::ReadQuorum).into()), Type: RQInconsistentMeta }.into()
 }

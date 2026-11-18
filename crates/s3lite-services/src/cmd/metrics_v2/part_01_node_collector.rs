@@ -15,7 +15,7 @@ use super::*;
 
 // v2MetricsMaxBuckets enforces a bucket count limit on metrics for v2 calls.
 // If people hit this limit, they should move to v3, as certain calls explode with high bucket count.
-pub const v2MetricsMaxBuckets: usize = 100;
+pub(crate) const v2MetricsMaxBuckets: usize = 100;
 
 // Go: func init()
 pub fn init_metrics_v2(app: &'static AppState) {
@@ -87,183 +87,176 @@ pub fn init_metrics_v2(app: &'static AppState) {
 }
 
 // MetricNamespace is top level grouping of metrics to create the metric name.
-pub type MetricNamespace = Cow<'static, str>;
+pub(crate) type MetricNamespace = Cow<'static, str>;
 
 // MetricSubsystem is the sub grouping for metrics within a namespace.
-pub type MetricSubsystem = Cow<'static, str>;
+pub(crate) type MetricSubsystem = Cow<'static, str>;
 
-pub const bucketMetricNamespace: MetricNamespace = Cow::Borrowed("minio_bucket");
-pub const clusterMetricNamespace: MetricNamespace = Cow::Borrowed("minio_cluster");
-pub const healMetricNamespace: MetricNamespace = Cow::Borrowed("minio_heal");
-pub const interNodeMetricNamespace: MetricNamespace = Cow::Borrowed("minio_inter_node");
-pub const nodeMetricNamespace: MetricNamespace = Cow::Borrowed("minio_node");
-pub const srvMetricNamespace: MetricNamespace = Cow::Borrowed("minio");
-pub const s3MetricNamespace: MetricNamespace = Cow::Borrowed("minio_s3");
+pub(crate) const bucketMetricNamespace: MetricNamespace = Cow::Borrowed("minio_bucket");
+pub(crate) const clusterMetricNamespace: MetricNamespace = Cow::Borrowed("minio_cluster");
+pub(crate) const healMetricNamespace: MetricNamespace = Cow::Borrowed("minio_heal");
+pub(crate) const interNodeMetricNamespace: MetricNamespace = Cow::Borrowed("minio_inter_node");
+pub(crate) const nodeMetricNamespace: MetricNamespace = Cow::Borrowed("minio_node");
+pub(crate) const srvMetricNamespace: MetricNamespace = Cow::Borrowed("minio");
+pub(crate) const s3MetricNamespace: MetricNamespace = Cow::Borrowed("minio_s3");
 
-pub const cacheSubsystem: MetricSubsystem = Cow::Borrowed("cache");
-pub const capacityRawSubsystem: MetricSubsystem = Cow::Borrowed("capacity_raw");
-pub const capacityUsableSubsystem: MetricSubsystem = Cow::Borrowed("capacity_usable");
-pub const driveSubsystem: MetricSubsystem = Cow::Borrowed("drive");
-pub const interfaceSubsystem: MetricSubsystem = Cow::Borrowed("if");
-pub const memSubsystem: MetricSubsystem = Cow::Borrowed("mem");
-pub const cpuSubsystem: MetricSubsystem = Cow::Borrowed("cpu_avg");
-pub const storageClassSubsystem: MetricSubsystem = Cow::Borrowed("storage_class");
-pub const fileDescriptorSubsystem: MetricSubsystem = Cow::Borrowed("file_descriptor");
-pub const goRoutines: MetricSubsystem = Cow::Borrowed("go_routine");
-pub const ioSubsystem: MetricSubsystem = Cow::Borrowed("io");
-pub const nodesSubsystem: MetricSubsystem = Cow::Borrowed("nodes");
-pub const objectsSubsystem: MetricSubsystem = Cow::Borrowed("objects");
-pub const bucketsSubsystem: MetricSubsystem = Cow::Borrowed("bucket");
-pub const processSubsystem: MetricSubsystem = Cow::Borrowed("process");
-pub const replicationSubsystem: MetricSubsystem = Cow::Borrowed("replication");
-pub const requestsSubsystem: MetricSubsystem = Cow::Borrowed("requests");
-pub const requestsRejectedSubsystem: MetricSubsystem = Cow::Borrowed("requests_rejected");
-pub const timeSubsystem: MetricSubsystem = Cow::Borrowed("time");
-pub const ttfbSubsystem: MetricSubsystem = Cow::Borrowed("requests_ttfb");
-pub const trafficSubsystem: MetricSubsystem = Cow::Borrowed("traffic");
-pub const softwareSubsystem: MetricSubsystem = Cow::Borrowed("software");
-pub const sysCallSubsystem: MetricSubsystem = Cow::Borrowed("syscall");
-pub const usageSubsystem: MetricSubsystem = Cow::Borrowed("usage");
-pub const quotaSubsystem: MetricSubsystem = Cow::Borrowed("quota");
-pub const ilmSubsystem: MetricSubsystem = Cow::Borrowed("ilm");
-pub const tierSubsystem: MetricSubsystem = Cow::Borrowed("tier");
-pub const scannerSubsystem: MetricSubsystem = Cow::Borrowed("scanner");
-pub const iamSubsystem: MetricSubsystem = Cow::Borrowed("iam");
-pub const kmsSubsystem: MetricSubsystem = Cow::Borrowed("kms");
-pub const notifySubsystem: MetricSubsystem = Cow::Borrowed("notify");
-pub const auditSubsystem: MetricSubsystem = Cow::Borrowed("audit");
-pub const webhookSubsystem: MetricSubsystem = Cow::Borrowed("webhook");
+pub(crate) const capacityRawSubsystem: MetricSubsystem = Cow::Borrowed("capacity_raw");
+pub(crate) const capacityUsableSubsystem: MetricSubsystem = Cow::Borrowed("capacity_usable");
+pub(crate) const driveSubsystem: MetricSubsystem = Cow::Borrowed("drive");
+pub(crate) const interfaceSubsystem: MetricSubsystem = Cow::Borrowed("if");
+pub(crate) const memSubsystem: MetricSubsystem = Cow::Borrowed("mem");
+pub(crate) const cpuSubsystem: MetricSubsystem = Cow::Borrowed("cpu_avg");
+pub(crate) const storageClassSubsystem: MetricSubsystem = Cow::Borrowed("storage_class");
+pub(crate) const fileDescriptorSubsystem: MetricSubsystem = Cow::Borrowed("file_descriptor");
+pub(crate) const goRoutines: MetricSubsystem = Cow::Borrowed("go_routine");
+pub(crate) const ioSubsystem: MetricSubsystem = Cow::Borrowed("io");
+pub(crate) const nodesSubsystem: MetricSubsystem = Cow::Borrowed("nodes");
+pub(crate) const objectsSubsystem: MetricSubsystem = Cow::Borrowed("objects");
+pub(crate) const bucketsSubsystem: MetricSubsystem = Cow::Borrowed("bucket");
+pub(crate) const processSubsystem: MetricSubsystem = Cow::Borrowed("process");
+pub(crate) const replicationSubsystem: MetricSubsystem = Cow::Borrowed("replication");
+pub(crate) const requestsSubsystem: MetricSubsystem = Cow::Borrowed("requests");
+pub(crate) const requestsRejectedSubsystem: MetricSubsystem = Cow::Borrowed("requests_rejected");
+pub(crate) const timeSubsystem: MetricSubsystem = Cow::Borrowed("time");
+pub(crate) const ttfbSubsystem: MetricSubsystem = Cow::Borrowed("requests_ttfb");
+pub(crate) const trafficSubsystem: MetricSubsystem = Cow::Borrowed("traffic");
+pub(crate) const softwareSubsystem: MetricSubsystem = Cow::Borrowed("software");
+pub(crate) const sysCallSubsystem: MetricSubsystem = Cow::Borrowed("syscall");
+pub(crate) const usageSubsystem: MetricSubsystem = Cow::Borrowed("usage");
+pub(crate) const quotaSubsystem: MetricSubsystem = Cow::Borrowed("quota");
+pub(crate) const ilmSubsystem: MetricSubsystem = Cow::Borrowed("ilm");
+pub(crate) const tierSubsystem: MetricSubsystem = Cow::Borrowed("tier");
+pub(crate) const scannerSubsystem: MetricSubsystem = Cow::Borrowed("scanner");
+pub(crate) const iamSubsystem: MetricSubsystem = Cow::Borrowed("iam");
+pub(crate) const kmsSubsystem: MetricSubsystem = Cow::Borrowed("kms");
+pub(crate) const notifySubsystem: MetricSubsystem = Cow::Borrowed("notify");
+pub(crate) const auditSubsystem: MetricSubsystem = Cow::Borrowed("audit");
+pub(crate) const webhookSubsystem: MetricSubsystem = Cow::Borrowed("webhook");
 
 // MetricName are the individual names for the metric.
 pub type MetricName = Cow<'static, str>;
 
-pub const authTotal: MetricName = Cow::Borrowed("auth_total");
-pub const canceledTotal: MetricName = Cow::Borrowed("canceled_total");
-pub const errorsTotal: MetricName = Cow::Borrowed("errors_total");
-pub const headerTotal: MetricName = Cow::Borrowed("header_total");
-pub const healTotal: MetricName = Cow::Borrowed("heal_total");
-pub const hitsTotal: MetricName = Cow::Borrowed("hits_total");
-pub const inflightTotal: MetricName = Cow::Borrowed("inflight_total");
-pub const invalidTotal: MetricName = Cow::Borrowed("invalid_total");
-pub const limitTotal: MetricName = Cow::Borrowed("limit_total");
-pub const missedTotal: MetricName = Cow::Borrowed("missed_total");
-pub const waitingTotal: MetricName = Cow::Borrowed("waiting_total");
-pub const incomingTotal: MetricName = Cow::Borrowed("incoming_total");
-pub const objectTotal: MetricName = Cow::Borrowed("object_total");
-pub const versionTotal: MetricName = Cow::Borrowed("version_total");
-pub const deleteMarkerTotal: MetricName = Cow::Borrowed("deletemarker_total");
-pub const offlineTotal: MetricName = Cow::Borrowed("offline_total");
-pub const onlineTotal: MetricName = Cow::Borrowed("online_total");
-pub const openTotal: MetricName = Cow::Borrowed("open_total");
-pub const readTotal: MetricName = Cow::Borrowed("read_total");
-pub const timestampTotal: MetricName = Cow::Borrowed("timestamp_total");
-pub const writeTotal: MetricName = Cow::Borrowed("write_total");
-pub const totalMetric: MetricName = Cow::Borrowed("total");
-pub const freeInodes: MetricName = Cow::Borrowed("free_inodes");
+pub(crate) const authTotal: MetricName = Cow::Borrowed("auth_total");
+pub(crate) const canceledTotal: MetricName = Cow::Borrowed("canceled_total");
+pub(crate) const errorsTotal: MetricName = Cow::Borrowed("errors_total");
+pub(crate) const headerTotal: MetricName = Cow::Borrowed("header_total");
+pub(crate) const healTotal: MetricName = Cow::Borrowed("heal_total");
+pub(crate) const inflightTotal: MetricName = Cow::Borrowed("inflight_total");
+pub(crate) const invalidTotal: MetricName = Cow::Borrowed("invalid_total");
+pub(crate) const limitTotal: MetricName = Cow::Borrowed("limit_total");
+pub(crate) const waitingTotal: MetricName = Cow::Borrowed("waiting_total");
+pub(crate) const incomingTotal: MetricName = Cow::Borrowed("incoming_total");
+pub(crate) const objectTotal: MetricName = Cow::Borrowed("object_total");
+pub(crate) const versionTotal: MetricName = Cow::Borrowed("version_total");
+pub(crate) const deleteMarkerTotal: MetricName = Cow::Borrowed("deletemarker_total");
+pub(crate) const offlineTotal: MetricName = Cow::Borrowed("offline_total");
+pub(crate) const onlineTotal: MetricName = Cow::Borrowed("online_total");
+pub(crate) const openTotal: MetricName = Cow::Borrowed("open_total");
+pub(crate) const readTotal: MetricName = Cow::Borrowed("read_total");
+pub(crate) const timestampTotal: MetricName = Cow::Borrowed("timestamp_total");
+pub(crate) const writeTotal: MetricName = Cow::Borrowed("write_total");
+pub(crate) const totalMetric: MetricName = Cow::Borrowed("total");
+pub(crate) const freeInodes: MetricName = Cow::Borrowed("free_inodes");
 
-pub const lastMinFailedCount: MetricName = Cow::Borrowed("last_minute_failed_count");
-pub const lastMinFailedBytes: MetricName = Cow::Borrowed("last_minute_failed_bytes");
-pub const lastHourFailedCount: MetricName = Cow::Borrowed("last_hour_failed_count");
-pub const lastHourFailedBytes: MetricName = Cow::Borrowed("last_hour_failed_bytes");
-pub const totalFailedCount: MetricName = Cow::Borrowed("total_failed_count");
-pub const totalFailedBytes: MetricName = Cow::Borrowed("total_failed_bytes");
+pub(crate) const lastMinFailedCount: MetricName = Cow::Borrowed("last_minute_failed_count");
+pub(crate) const lastMinFailedBytes: MetricName = Cow::Borrowed("last_minute_failed_bytes");
+pub(crate) const lastHourFailedCount: MetricName = Cow::Borrowed("last_hour_failed_count");
+pub(crate) const lastHourFailedBytes: MetricName = Cow::Borrowed("last_hour_failed_bytes");
+pub(crate) const totalFailedCount: MetricName = Cow::Borrowed("total_failed_count");
+pub(crate) const totalFailedBytes: MetricName = Cow::Borrowed("total_failed_bytes");
 
-pub const currActiveWorkers: MetricName = Cow::Borrowed("current_active_workers");
-pub const avgActiveWorkers: MetricName = Cow::Borrowed("average_active_workers");
-pub const maxActiveWorkers: MetricName = Cow::Borrowed("max_active_workers");
-pub const recentBacklogCount: MetricName = Cow::Borrowed("recent_backlog_count");
-pub const currInQueueCount: MetricName = Cow::Borrowed("last_minute_queued_count");
-pub const currInQueueBytes: MetricName = Cow::Borrowed("last_minute_queued_bytes");
-pub const receivedCount: MetricName = Cow::Borrowed("received_count");
-pub const sentCount: MetricName = Cow::Borrowed("sent_count");
-pub const currTransferRate: MetricName = Cow::Borrowed("current_transfer_rate");
-pub const avgTransferRate: MetricName = Cow::Borrowed("average_transfer_rate");
-pub const maxTransferRate: MetricName = Cow::Borrowed("max_transfer_rate");
-pub const credentialErrors: MetricName = Cow::Borrowed("credential_errors");
+pub(crate) const currActiveWorkers: MetricName = Cow::Borrowed("current_active_workers");
+pub(crate) const avgActiveWorkers: MetricName = Cow::Borrowed("average_active_workers");
+pub(crate) const maxActiveWorkers: MetricName = Cow::Borrowed("max_active_workers");
+pub(crate) const recentBacklogCount: MetricName = Cow::Borrowed("recent_backlog_count");
+pub(crate) const currInQueueCount: MetricName = Cow::Borrowed("last_minute_queued_count");
+pub(crate) const currInQueueBytes: MetricName = Cow::Borrowed("last_minute_queued_bytes");
+pub(crate) const receivedCount: MetricName = Cow::Borrowed("received_count");
+pub(crate) const sentCount: MetricName = Cow::Borrowed("sent_count");
+pub(crate) const currTransferRate: MetricName = Cow::Borrowed("current_transfer_rate");
+pub(crate) const avgTransferRate: MetricName = Cow::Borrowed("average_transfer_rate");
+pub(crate) const maxTransferRate: MetricName = Cow::Borrowed("max_transfer_rate");
+pub(crate) const credentialErrors: MetricName = Cow::Borrowed("credential_errors");
 
-pub const currLinkLatency: MetricName = Cow::Borrowed("current_link_latency_ms");
-pub const avgLinkLatency: MetricName = Cow::Borrowed("average_link_latency_ms");
-pub const maxLinkLatency: MetricName = Cow::Borrowed("max_link_latency_ms");
+pub(crate) const currLinkLatency: MetricName = Cow::Borrowed("current_link_latency_ms");
+pub(crate) const avgLinkLatency: MetricName = Cow::Borrowed("average_link_latency_ms");
+pub(crate) const maxLinkLatency: MetricName = Cow::Borrowed("max_link_latency_ms");
 
-pub const linkOnline: MetricName = Cow::Borrowed("link_online");
-pub const linkOfflineDuration: MetricName = Cow::Borrowed("link_offline_duration_seconds");
-pub const linkDowntimeTotalDuration: MetricName = Cow::Borrowed("link_downtime_duration_seconds");
+pub(crate) const linkOnline: MetricName = Cow::Borrowed("link_online");
+pub(crate) const linkOfflineDuration: MetricName = Cow::Borrowed("link_offline_duration_seconds");
+pub(crate) const linkDowntimeTotalDuration: MetricName = Cow::Borrowed("link_downtime_duration_seconds");
 
-pub const avgInQueueCount: MetricName = Cow::Borrowed("average_queued_count");
-pub const avgInQueueBytes: MetricName = Cow::Borrowed("average_queued_bytes");
-pub const maxInQueueCount: MetricName = Cow::Borrowed("max_queued_count");
-pub const maxInQueueBytes: MetricName = Cow::Borrowed("max_queued_bytes");
-pub const proxiedGetRequestsTotal: MetricName = Cow::Borrowed("proxied_get_requests_total");
-pub const proxiedHeadRequestsTotal: MetricName = Cow::Borrowed("proxied_head_requests_total");
-pub const proxiedPutTaggingRequestsTotal: MetricName = Cow::Borrowed("proxied_put_tagging_requests_total");
-pub const proxiedGetTaggingRequestsTotal: MetricName = Cow::Borrowed("proxied_get_tagging_requests_total");
-pub const proxiedDeleteTaggingRequestsTotal: MetricName = Cow::Borrowed("proxied_delete_tagging_requests_total");
-pub const proxiedGetRequestsFailures: MetricName = Cow::Borrowed("proxied_get_requests_failures");
-pub const proxiedHeadRequestsFailures: MetricName = Cow::Borrowed("proxied_head_requests_failures");
-pub const proxiedPutTaggingRequestFailures: MetricName = Cow::Borrowed("proxied_put_tagging_requests_failures");
-pub const proxiedGetTaggingRequestFailures: MetricName = Cow::Borrowed("proxied_get_tagging_requests_failures");
-pub const proxiedDeleteTaggingRequestFailures: MetricName = Cow::Borrowed("proxied_delete_tagging_requests_failures");
+pub(crate) const avgInQueueCount: MetricName = Cow::Borrowed("average_queued_count");
+pub(crate) const avgInQueueBytes: MetricName = Cow::Borrowed("average_queued_bytes");
+pub(crate) const maxInQueueCount: MetricName = Cow::Borrowed("max_queued_count");
+pub(crate) const maxInQueueBytes: MetricName = Cow::Borrowed("max_queued_bytes");
+pub(crate) const proxiedGetRequestsTotal: MetricName = Cow::Borrowed("proxied_get_requests_total");
+pub(crate) const proxiedHeadRequestsTotal: MetricName = Cow::Borrowed("proxied_head_requests_total");
+pub(crate) const proxiedPutTaggingRequestsTotal: MetricName = Cow::Borrowed("proxied_put_tagging_requests_total");
+pub(crate) const proxiedGetTaggingRequestsTotal: MetricName = Cow::Borrowed("proxied_get_tagging_requests_total");
+pub(crate) const proxiedDeleteTaggingRequestsTotal: MetricName = Cow::Borrowed("proxied_delete_tagging_requests_total");
+pub(crate) const proxiedGetRequestsFailures: MetricName = Cow::Borrowed("proxied_get_requests_failures");
+pub(crate) const proxiedHeadRequestsFailures: MetricName = Cow::Borrowed("proxied_head_requests_failures");
+pub(crate) const proxiedPutTaggingRequestFailures: MetricName = Cow::Borrowed("proxied_put_tagging_requests_failures");
+pub(crate) const proxiedGetTaggingRequestFailures: MetricName = Cow::Borrowed("proxied_get_tagging_requests_failures");
+pub(crate) const proxiedDeleteTaggingRequestFailures: MetricName = Cow::Borrowed("proxied_delete_tagging_requests_failures");
 
-pub const freeBytes: MetricName = Cow::Borrowed("free_bytes");
+pub(crate) const freeBytes: MetricName = Cow::Borrowed("free_bytes");
 pub const readBytes: MetricName = Cow::Borrowed("read_bytes");
-pub const rcharBytes: MetricName = Cow::Borrowed("rchar_bytes");
-pub const receivedBytes: MetricName = Cow::Borrowed("received_bytes");
-pub const latencyMilliSec: MetricName = Cow::Borrowed("latency_ms");
-pub const sentBytes: MetricName = Cow::Borrowed("sent_bytes");
-pub const totalBytes: MetricName = Cow::Borrowed("total_bytes");
-pub const usedBytes: MetricName = Cow::Borrowed("used_bytes");
+pub(crate) const rcharBytes: MetricName = Cow::Borrowed("rchar_bytes");
+pub(crate) const receivedBytes: MetricName = Cow::Borrowed("received_bytes");
+pub(crate) const latencyMilliSec: MetricName = Cow::Borrowed("latency_ms");
+pub(crate) const sentBytes: MetricName = Cow::Borrowed("sent_bytes");
+pub(crate) const totalBytes: MetricName = Cow::Borrowed("total_bytes");
+pub(crate) const usedBytes: MetricName = Cow::Borrowed("used_bytes");
 pub const writeBytes: MetricName = Cow::Borrowed("write_bytes");
-pub const wcharBytes: MetricName = Cow::Borrowed("wchar_bytes");
+pub(crate) const wcharBytes: MetricName = Cow::Borrowed("wchar_bytes");
 
-pub const latencyMicroSec: MetricName = Cow::Borrowed("latency_us");
-pub const latencyNanoSec: MetricName = Cow::Borrowed("latency_ns");
+pub(crate) const latencyMicroSec: MetricName = Cow::Borrowed("latency_us");
 
-pub const commitInfo: MetricName = Cow::Borrowed("commit_info");
-pub const usageInfoMetric: MetricName = Cow::Borrowed("usage_info");
-pub const versionInfo: MetricName = Cow::Borrowed("version_info");
+pub(crate) const commitInfo: MetricName = Cow::Borrowed("commit_info");
+pub(crate) const versionInfo: MetricName = Cow::Borrowed("version_info");
 
 // untyped string constants in Go (converted to MetricName on use)
-pub const sizeDistribution: MetricName = Cow::Borrowed("size_distribution");
-pub const versionDistribution: MetricName = Cow::Borrowed("version_distribution");
-pub const ttfbDistribution: MetricName = Cow::Borrowed("seconds_distribution");
-pub const ttlbDistribution: MetricName = Cow::Borrowed("ttlb_seconds_distribution");
+pub(crate) const sizeDistribution: MetricName = Cow::Borrowed("size_distribution");
+pub(crate) const versionDistribution: MetricName = Cow::Borrowed("version_distribution");
+pub(crate) const ttfbDistribution: MetricName = Cow::Borrowed("seconds_distribution");
+pub(crate) const ttlbDistribution: MetricName = Cow::Borrowed("ttlb_seconds_distribution");
 
-pub const lastActivityTime: MetricName = Cow::Borrowed("last_activity_nano_seconds");
-pub const startTimeMetric: MetricName = Cow::Borrowed("starttime_seconds");
-pub const upTime: MetricName = Cow::Borrowed("uptime_seconds");
+pub(crate) const lastActivityTime: MetricName = Cow::Borrowed("last_activity_nano_seconds");
+pub(crate) const startTimeMetric: MetricName = Cow::Borrowed("starttime_seconds");
+pub(crate) const upTime: MetricName = Cow::Borrowed("uptime_seconds");
 pub const memory: MetricName = Cow::Borrowed("resident_memory_bytes");
-pub const vmemory: MetricName = Cow::Borrowed("virtual_memory_bytes");
-pub const cpuMetric: MetricName = Cow::Borrowed("cpu_total_seconds");
+pub(crate) const cpuMetric: MetricName = Cow::Borrowed("cpu_total_seconds");
 
-pub const expiryMissedTasks: MetricName = Cow::Borrowed("expiry_missed_tasks");
-pub const expiryMissedFreeVersions: MetricName = Cow::Borrowed("expiry_missed_freeversions");
-pub const expiryMissedTierJournalTasks: MetricName = Cow::Borrowed("expiry_missed_tierjournal_tasks");
-pub const expiryNumWorkers: MetricName = Cow::Borrowed("expiry_num_workers");
-pub const transitionMissedTasks: MetricName = Cow::Borrowed("transition_missed_immediate_tasks");
+pub(crate) const expiryMissedTasks: MetricName = Cow::Borrowed("expiry_missed_tasks");
+pub(crate) const expiryMissedFreeVersions: MetricName = Cow::Borrowed("expiry_missed_freeversions");
+pub(crate) const expiryMissedTierJournalTasks: MetricName = Cow::Borrowed("expiry_missed_tierjournal_tasks");
+pub(crate) const expiryNumWorkers: MetricName = Cow::Borrowed("expiry_num_workers");
+pub(crate) const transitionMissedTasks: MetricName = Cow::Borrowed("transition_missed_immediate_tasks");
 
-pub const transitionedBytes: MetricName = Cow::Borrowed("transitioned_bytes");
-pub const transitionedObjects: MetricName = Cow::Borrowed("transitioned_objects");
-pub const transitionedVersions: MetricName = Cow::Borrowed("transitioned_versions");
+pub(crate) const transitionedBytes: MetricName = Cow::Borrowed("transitioned_bytes");
+pub(crate) const transitionedObjects: MetricName = Cow::Borrowed("transitioned_objects");
+pub(crate) const transitionedVersions: MetricName = Cow::Borrowed("transitioned_versions");
 
-pub const tierRequestsSuccess: MetricName = Cow::Borrowed("requests_success");
-pub const tierRequestsFailure: MetricName = Cow::Borrowed("requests_failure");
+pub(crate) const tierRequestsSuccess: MetricName = Cow::Borrowed("requests_success");
+pub(crate) const tierRequestsFailure: MetricName = Cow::Borrowed("requests_failure");
 
-pub const kmsOnline: MetricName = Cow::Borrowed("online");
-pub const kmsRequestsSuccess: MetricName = Cow::Borrowed("request_success");
-pub const kmsRequestsError: MetricName = Cow::Borrowed("request_error");
-pub const kmsRequestsFail: MetricName = Cow::Borrowed("request_failure");
-pub const kmsUptime: MetricName = Cow::Borrowed("uptime");
+pub(crate) const kmsOnline: MetricName = Cow::Borrowed("online");
+pub(crate) const kmsRequestsSuccess: MetricName = Cow::Borrowed("request_success");
+pub(crate) const kmsRequestsError: MetricName = Cow::Borrowed("request_error");
+pub(crate) const kmsRequestsFail: MetricName = Cow::Borrowed("request_failure");
 
-pub const webhookOnline: MetricName = Cow::Borrowed("online");
+pub(crate) const webhookOnline: MetricName = Cow::Borrowed("online");
 
 pub const serverName: &str = "server";
 
 // MetricTypeV2 for the types of metrics supported
-pub type MetricTypeV2 = Cow<'static, str>;
+pub(crate) type MetricTypeV2 = Cow<'static, str>;
 
 pub const gaugeMetric: MetricTypeV2 = Cow::Borrowed("gaugeMetric");
 pub const counterMetric: MetricTypeV2 = Cow::Borrowed("counterMetric");
-pub const histogramMetric: MetricTypeV2 = Cow::Borrowed("histogramMetric");
+pub(crate) const histogramMetric: MetricTypeV2 = Cow::Borrowed("histogramMetric");
 
 // MetricDescription describes the metric
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -324,7 +317,7 @@ pub struct MetricsGroupOpts {
 }
 
 // timeSinceNanos - helper for float64(time.Since(t)) (nanoseconds as float).
-pub fn timeSinceNanos(t: impl Into<SystemTime>) -> f64 {
+pub(crate) fn timeSinceNanos(t: impl Into<SystemTime>) -> f64 {
     let t: SystemTime = t.into();
     t.elapsed().unwrap_or_default().as_nanos() as f64
 }

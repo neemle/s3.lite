@@ -7,11 +7,10 @@ use crate::internal::logger;
 
 //go:generate stringer -type=healingMetric -trimprefix=healingMetric $GOFILE
 
-pub type healingMetric = u8;
+pub(crate) type healingMetric = u8;
 
-pub const healingMetricBucket: healingMetric = 0;
-pub const healingMetricObject: healingMetric = 1;
-pub const healingMetricCheckAbandonedParts: healingMetric = 2;
+pub(crate) const healingMetricObject: healingMetric = 1;
+pub(crate) const healingMetricCheckAbandonedParts: healingMetric = 2;
 
 // err == sentinel (Go error identity comparison)
 pub(super) fn errEq(err: &Option<Error>, sentinel: &dyn s3lite_errkit::ErrMatch) -> bool {
@@ -23,11 +22,11 @@ pub(super) fn errEq(err: &Option<Error>, sentinel: &dyn s3lite_errkit::ErrMatch)
 
 /// The per-entry heal callback of `listAndHeal`: Go's `healEntry func(bucket string, entry metaCacheEntry, scanMode) error`,
 /// asynchronous because healing an entry does storage I/O (the lister awaits it, nothing blocks a worker thread).
-pub type healEntryFn = Arc<dyn Fn(String, metaCacheEntry, admin_types::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
+pub(crate) type healEntryFn = Arc<dyn Fn(String, metaCacheEntry, admin_types::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
 
 impl erasureObjects {
     // List a prefix or a single object versions and heal
-    pub async fn listAndHeal(&self, ctx: &Ctx, bucket: &str, prefix: &str, recursive: bool, scanMode: admin_types::HealScanMode, healEntry: healEntryFn) -> Result<()> {
+    pub(crate) async fn listAndHeal(&self, ctx: &Ctx, bucket: &str, prefix: &str, recursive: bool, scanMode: admin_types::HealScanMode, healEntry: healEntryFn) -> Result<()> {
         let ctx = ctx.child(); let cancel = ctx.clone();
         // defer cancel() -- see the end of this function
 
@@ -125,7 +124,7 @@ impl erasureObjects {
 
 // listAllBuckets lists all buckets from all disks. It also
 // returns the occurrence of each buckets in all disks
-pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], healBuckets: &dashmap::DashMap<String, VolInfo>, readQuorum: i64, sys: &SysDirs) -> Result<()> {
+pub(crate) async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], healBuckets: &dashmap::DashMap<String, VolInfo>, readQuorum: i64, sys: &SysDirs) -> Result<()> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     let mut futs = Vec::with_capacity(storageDisks.len());
     for index in 0..storageDisks.len() {
@@ -167,7 +166,7 @@ pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI
 // Only heal on disks where we are sure that healing is needed. We can expand
 // this list as and when we figure out more errors can be added to this list safely.
 // The reason is `erErr` itself when it is set (the caller already holds it); only the metadata reasons are new.
-pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &FileInfo, latestMeta: &FileInfo) -> (bool, bool, Option<Error>) {
+pub(crate) fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &FileInfo, latestMeta: &FileInfo) -> (bool, bool, Option<Error>) {
     if let Some(e) = erErr
         && (s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::FileVersionNotFound) || s3lite_errkit::has(e, &StorageError::FileCorrupt)) {
             return (true, true, None);
@@ -200,7 +199,7 @@ pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &F
 pub use s3lite_types::reloc::erasure::{xSrvDataMov, xSrvHealing};
 
 impl erasureObjects {
-    pub fn auditHealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, result: &admin_types::HealResultItem, err: Option<&Error>) {
+    pub(crate) fn auditHealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, result: &admin_types::HealResultItem, err: Option<&Error>) {
         if logger::AuditTargets().is_empty() {
             return;
         }
@@ -237,7 +236,7 @@ impl erasureObjects {
     }
 }
 
-pub fn objectErrToDriveState(reason: Option<&Error>) -> String {
+pub(crate) fn objectErrToDriveState(reason: Option<&Error>) -> String {
     match reason {
         None => admin_types::DriveStateOk.to_string(),
         Some(reason) => {
@@ -256,7 +255,7 @@ pub fn objectErrToDriveState(reason: Option<&Error>) -> String {
 
 // Why a version needs healing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum HealMetaError {
+pub(crate) enum HealMetaError {
     #[error("legacy XL meta")]
     LegacyXLMeta,
     #[error("outdated XL meta")]

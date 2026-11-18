@@ -31,7 +31,7 @@ impl BucketMetadataSys {
     // (issue #105). Lock order stays <bucket>.lck -> metadata.lock -> .metadata.bin;
     // the merge and save run under metadata.lock and the peer fan-out runs after it
     // is released.
-    pub async fn UpdateExpiryLCConfig(&self, ctx: &Ctx, bucket: &str, expLCConfig: Option<&str>, updatedAt: Timestamp) -> Result<()> {
+    pub(crate) async fn UpdateExpiryLCConfig(&self, ctx: &Ctx, bucket: &str, expLCConfig: Option<&str>, updatedAt: Timestamp) -> Result<()> {
         let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return Err(PeerError::ServerNotInitialized.into());
@@ -258,7 +258,7 @@ impl BucketMetadataSys {
 
     // GetPolicyConfig returns configured bucket policy
     // The returned object may not be modified.
-    pub async fn GetPolicyConfig(&self, bucket: &str) -> Result<(Arc<policy::BucketPolicy>, Timestamp)> {
+    pub(crate) async fn GetPolicyConfig(&self, bucket: &str) -> Result<(Arc<policy::BucketPolicy>, Timestamp)> {
         let (meta, _, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {

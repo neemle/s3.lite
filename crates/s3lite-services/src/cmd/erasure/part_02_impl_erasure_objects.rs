@@ -43,7 +43,7 @@ impl erasureObjects {
     // - Non-scanning disks
     // - Non-healing disks
     // - Healing disks (if inclHealing is true)
-    pub async fn getOnlineDisksWithHealingAndInfo(&self, inclHealing: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<DiskInfo>, i32) {
+    pub(crate) async fn getOnlineDisksWithHealingAndInfo(&self, inclHealing: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<DiskInfo>, i32) {
         let er = self;
         let mut newDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![];
         let mut newInfos: Vec<DiskInfo> = vec![];
@@ -121,14 +121,14 @@ impl erasureObjects {
         (newDisks, newInfos, healing)
     }
 
-    pub async fn getOnlineDisksWithHealing(&self, inclHealing: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, bool) {
+    pub(crate) async fn getOnlineDisksWithHealing(&self, inclHealing: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, bool) {
         let er = self;
         let (newDisks, _, healing) = er.getOnlineDisksWithHealingAndInfo(inclHealing).await;
         (newDisks, healing > 0)
     }
 
     // Clean-up previously deleted objects. from .minio.sys/tmp/.trash/
-    pub async fn cleanupDeletedObjects(&self, ctx: &Ctx) {
+    pub(crate) async fn cleanupDeletedObjects(&self, ctx: &Ctx) {
         let er = self;
         let mut handles = vec![];
         for disk in er.getLocalDisks() {
@@ -141,7 +141,7 @@ impl erasureObjects {
 
     // nsScanner will start scanning buckets and send updated totals as they are traversed.
     // Updates are sent on a regular basis and the caller *must* consume them.
-    pub async fn nsScanner(&self, ctx: &Ctx, buckets: Vec<BucketInfo>, wantCycle: u32, updates: mpsc::Sender<dataUsageCache>, healScanMode: admin_types::HealScanMode) -> Result<()> {
+    pub(crate) async fn nsScanner(&self, ctx: &Ctx, buckets: Vec<BucketInfo>, wantCycle: u32, updates: mpsc::Sender<dataUsageCache>, healScanMode: admin_types::HealScanMode) -> Result<()> {
         let er = self;
         if buckets.is_empty() {
             return Ok(());

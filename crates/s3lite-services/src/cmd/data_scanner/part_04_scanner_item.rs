@@ -13,31 +13,30 @@ use super::*;
 
 // scannerItem represents each file while walking.
 #[derive(Clone, Default)]
-pub struct scannerItem {
+pub(crate) struct scannerItem {
     pub Path: String,
     pub bucket: String,     // Bucket.
     pub prefix: String,     // Only the prefix if any, does not have final object name.
     pub objectName: String, // Only the object name without prefixes.
     pub replication: replicationConfig,
     pub lifeCycle: Option<Arc<lifecycle::Lifecycle>>,
-    pub Typ: FileMode,
     pub heal: scannerItemHeal, // Has the object been selected for heal check?
     pub debug: bool,
 }
 
 #[derive(Clone, Default)]
-pub struct scannerItemHeal {
+pub(crate) struct scannerItemHeal {
     pub enabled: bool,
     pub bitrot: bool,
 }
 
 pub use s3lite_types::reloc::usage_cache::{replTargetSizeSummary, sizeSummary};
 
-pub type getSizeFn = Arc<dyn Fn(scannerItem) -> Result<sizeSummary> + Send + Sync>;
+pub(crate) type getSizeFn = Arc<dyn Fn(scannerItem) -> Result<sizeSummary> + Send + Sync>;
 
 impl scannerItem {
     // transformMetaDir will transform a directory to prefix/file.ext
-    pub fn transformMetaDir(&mut self) {
+    pub(crate) fn transformMetaDir(&mut self) {
         let split: Vec<String> = self.prefix.split(SlashSeparator).map(std::string::ToString::to_string).collect();
         if split.len() > 1 {
             let parts: Vec<&str> = split[..split.len() - 1].iter().map(std::string::String::as_str).collect();
@@ -50,10 +49,10 @@ impl scannerItem {
     }
 }
 
-pub static applyActionsLogPrefix: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| color::Green("applyActions:"));
+pub(crate) static applyActionsLogPrefix: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| color::Green("applyActions:"));
 
 impl scannerItem {
-    pub async fn applyHealing(&self, ctx: &Ctx, o: Arc<dyn ObjectLayer>, oi: ObjectInfo) -> i64 {
+    pub(crate) async fn applyHealing(&self, ctx: &Ctx, o: Arc<dyn ObjectLayer>, oi: ObjectInfo) -> i64 {
         let i = self;
         if i.debug {
             if !oi.VersionID.is_empty() {
@@ -78,7 +77,7 @@ impl scannerItem {
         0
     }
 
-    pub fn alertExcessiveVersions(&self, svc: ScannerService, remainingVersions: usize, cumulativeSize: i64) {
+    pub(crate) fn alertExcessiveVersions(&self, svc: ScannerService, remainingVersions: usize, cumulativeSize: i64) {
         let i = self;
         if remainingVersions >= svc.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as usize {
             // Notify object accessed via a GET request.
@@ -147,14 +146,14 @@ impl scannerItem {
     }
 }
 
-pub type actionsAccountingFn = Arc<dyn Fn(ObjectInfo, i64, i64, &mut sizeSummary) + Send + Sync>;
+pub(crate) type actionsAccountingFn = Arc<dyn Fn(ObjectInfo, i64, i64, &mut sizeSummary) + Send + Sync>;
 
 impl scannerItem {
     // applyActions will apply lifecycle checks on to a scanned item.
     // The resulting size on disk will always be returned.
     // The metadata will be compared to consensus on the object layer before any changes are applied.
     // If no metadata is supplied, -1 is returned if no action is taken.
-    pub async fn applyActions(&self, svc: ScannerService, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, objInfos: Vec<ObjectInfo>, lr: lock::Retention, sizeS: &mut sizeSummary, fn_: Option<actionsAccountingFn>) {
+    pub(crate) async fn applyActions(&self, svc: ScannerService, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, objInfos: Vec<ObjectInfo>, lr: lock::Retention, sizeS: &mut sizeSummary, fn_: Option<actionsAccountingFn>) {
         let i = self;
         if objInfos.is_empty() {
             return;

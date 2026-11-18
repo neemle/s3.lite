@@ -10,7 +10,7 @@ use super::*;
 
 /// isReplicated returns true if count of replicated matches the number of
 /// sites and there is atmost one unique entry in the set.
-pub fn isReplicated(cntReplicated: i32, total: i32, valSet: &set::StringSet) -> bool {
+pub(crate) fn isReplicated(cntReplicated: i32, total: i32, valSet: &set::StringSet) -> bool {
     if cntReplicated > 0 && cntReplicated < total {
         return false;
     }
@@ -23,7 +23,7 @@ pub fn isReplicated(cntReplicated: i32, total: i32, valSet: &set::StringSet) -> 
 
 /// isIAMPolicyReplicated returns true if count of replicated IAM policies matches total
 /// number of sites and IAM policies are identical.
-pub fn isIAMPolicyReplicated(cntReplicated: i32, total: i32, policies: &[policy::Policy]) -> bool {
+pub(crate) fn isIAMPolicyReplicated(cntReplicated: i32, total: i32, policies: &[policy::Policy]) -> bool {
     if cntReplicated > 0 && cntReplicated != total {
         return false;
     }
@@ -43,7 +43,7 @@ pub fn isIAMPolicyReplicated(cntReplicated: i32, total: i32, policies: &[policy:
 
 /// isPolicyMappingReplicated returns true if count of replicated IAM policy mappings matches total
 /// number of sites and IAM policy mappings are identical.
-pub fn isPolicyMappingReplicated(cntReplicated: i32, total: i32, policies: &[admin_types::SRPolicyMapping]) -> bool {
+pub(crate) fn isPolicyMappingReplicated(cntReplicated: i32, total: i32, policies: &[admin_types::SRPolicyMapping]) -> bool {
     if cntReplicated > 0 && cntReplicated != total {
         return false;
     }
@@ -61,7 +61,7 @@ pub fn isPolicyMappingReplicated(cntReplicated: i32, total: i32, policies: &[adm
     true
 }
 
-pub fn isUserInfoReplicated(cntReplicated: i32, total: i32, uis: &[admin_types::UserInfo]) -> bool {
+pub(crate) fn isUserInfoReplicated(cntReplicated: i32, total: i32, uis: &[admin_types::UserInfo]) -> bool {
     if cntReplicated > 0 && cntReplicated != total {
         return false;
     }
@@ -79,7 +79,7 @@ pub fn isUserInfoReplicated(cntReplicated: i32, total: i32, uis: &[admin_types::
     true
 }
 
-pub fn isGroupDescReplicated(cntReplicated: i32, total: i32, gds: &[admin_types::GroupDesc]) -> bool {
+pub(crate) fn isGroupDescReplicated(cntReplicated: i32, total: i32, gds: &[admin_types::GroupDesc]) -> bool {
     if cntReplicated > 0 && cntReplicated != total {
         return false;
     }
@@ -97,7 +97,7 @@ pub fn isGroupDescReplicated(cntReplicated: i32, total: i32, gds: &[admin_types:
     true
 }
 
-pub fn isBktQuotaCfgReplicated(total: i32, quotaCfgs: &[Option<admin_types::BucketQuota>]) -> bool {
+pub(crate) fn isBktQuotaCfgReplicated(total: i32, quotaCfgs: &[Option<admin_types::BucketQuota>]) -> bool {
     let mut numquotaCfgs = 0;
     for q in quotaCfgs.iter() {
         if q.is_none() {
@@ -137,7 +137,7 @@ pub fn isBktQuotaCfgReplicated(total: i32, quotaCfgs: &[Option<admin_types::Buck
 
 /// isBktPolicyReplicated returns true if count of replicated bucket policies matches total
 /// number of sites and bucket policies are identical.
-pub fn isBktPolicyReplicated(total: i32, policies: &[Option<policy::BucketPolicy>]) -> bool {
+pub(crate) fn isBktPolicyReplicated(total: i32, policies: &[Option<policy::BucketPolicy>]) -> bool {
     let mut numPolicies = 0;
     for p in policies.iter() {
         if p.is_none() {
@@ -167,7 +167,7 @@ pub fn isBktPolicyReplicated(total: i32, policies: &[Option<policy::BucketPolicy
 
 /// isBktReplCfgReplicated returns true if all the sites have same number
 /// of replication rules with all replication features enabled.
-pub fn isBktReplCfgReplicated(total: i32, cfgs: &[Option<sreplication::Config>]) -> bool {
+pub(crate) fn isBktReplCfgReplicated(total: i32, cfgs: &[Option<sreplication::Config>]) -> bool {
     let mut cntReplicated = 0;
     for c in cfgs.iter() {
         if c.is_none() {
@@ -211,7 +211,7 @@ pub fn isBktReplCfgReplicated(total: i32, cfgs: &[Option<sreplication::Config>])
 
 /// isILMExpRuleReplicated returns true if count of replicated ILM Expiry rules matches total
 /// number of sites and ILM expiry rules are identical.
-pub fn isILMExpRuleReplicated(cntReplicated: i32, total: i32, rules: &[lifecycle::Rule]) -> bool {
+pub(crate) fn isILMExpRuleReplicated(cntReplicated: i32, total: i32, rules: &[lifecycle::Rule]) -> bool {
     if cntReplicated > 0 && cntReplicated != total {
         return false;
     }
@@ -235,13 +235,13 @@ pub fn isILMExpRuleReplicated(cntReplicated: i32, total: i32, rules: &[lifecycle
 /// cache of IAM info fetched in last SiteReplicationMetaInfo call
 /// NOTE: the embedded sync.RWMutex of the Go struct is the RwLock wrapping this struct in SiteReplicationSys.iamMetaCache
 #[derive(Clone, Debug, Default)]
-pub struct srIAMCache {
+pub(crate) struct srIAMCache {
     pub lastUpdate: Timestamp,
     pub srIAMInfo: admin_types::SRInfo, // caches IAM info
 }
 
 impl SiteReplicationSys {
-    pub fn getSRCachedIAMInfo(&self) -> (admin_types::SRInfo, bool) {
+    pub(crate) fn getSRCachedIAMInfo(&self) -> (admin_types::SRInfo, bool) {
         let cache = self.iamMetaCache.read();
         if timeIsZero(&cache.lastUpdate) {
             return (admin_types::SRInfo::default(), false);
@@ -252,7 +252,7 @@ impl SiteReplicationSys {
         (admin_types::SRInfo::default(), false)
     }
 
-    pub fn srCacheIAMInfo(&self, info: admin_types::SRInfo) {
+    pub(crate) fn srCacheIAMInfo(&self, info: admin_types::SRInfo) {
         let mut cache = self.iamMetaCache.write();
         cache.srIAMInfo = info;
         cache.lastUpdate = Timestamp::now();

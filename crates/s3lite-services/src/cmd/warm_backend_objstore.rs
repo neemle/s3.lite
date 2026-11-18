@@ -35,12 +35,12 @@ pub struct CloudTier {
 
 /// The retry policy of the cloud clients: a few quick retries, so an unreachable endpoint fails the tier probe in
 /// seconds and not in minutes.
-pub fn tierRetryConfig() -> object_store::RetryConfig {
+pub(crate) fn tierRetryConfig() -> object_store::RetryConfig {
     object_store::RetryConfig { max_retries: 3, retry_timeout: Duration::from_secs(30), ..Default::default() }
 }
 
 /// The HTTP client options of the cloud clients: no total request timeout (objects can be large), 30 s to connect.
-pub fn tierClientOptions() -> object_store::ClientOptions {
+pub(crate) fn tierClientOptions() -> object_store::ClientOptions {
     object_store::ClientOptions::new().with_timeout_disabled().with_connect_timeout(Duration::from_secs(30))
 }
 
@@ -51,7 +51,7 @@ async fn readChunk(r: &mut (dyn AsyncRead + Unpin + Send), n: usize) -> Result<V
 }
 
 impl CloudTier {
-    pub fn getDest(&self, object: &str) -> String {
+    pub(crate) fn getDest(&self, object: &str) -> String {
         match self.Prefix.as_str() {
             "" => object.to_string(),
             p => format!("{p}/{object}"),

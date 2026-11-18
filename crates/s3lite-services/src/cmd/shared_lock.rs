@@ -34,7 +34,7 @@ pub struct sharedLock {
 }
 
 impl sharedLock {
-    pub async fn backgroundRoutine(&self, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String) {
+    pub(crate) async fn backgroundRoutine(&self, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String) {
         loop {
             let locker = objAPI.NewNSLock(objAPI.sys_dirs().meta(), &[lockName.as_str()]);
             let Ok(lkctx) = locker.GetLock(&ctx, &self.timeout).await else { continue };
@@ -60,7 +60,7 @@ impl sharedLock {
     }
 }
 
-pub fn mergeContext(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
+pub(crate) fn mergeContext(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
     let ctx = Ctx::background().child();
     let cancel = ctx.clone();
     {
@@ -88,7 +88,7 @@ impl sharedLock {
     }
 }
 
-pub fn newSharedLock(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String, timeout: Arc<dynamicTimeout>) -> Arc<sharedLock> {
+pub(crate) fn newSharedLock(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String, timeout: Arc<dynamicTimeout>) -> Arc<sharedLock> {
     let (tx, rx) = mpsc::channel::<LockContext>(1);
     let l = Arc::new(sharedLock {
         lockContext: tx,

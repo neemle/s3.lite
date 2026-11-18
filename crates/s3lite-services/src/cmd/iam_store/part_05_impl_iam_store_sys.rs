@@ -74,7 +74,7 @@ impl IAMStoreSys {
     // removes its override from cache. This notification only reads from storage,
     // and updates cache. A deleted built-in override restores its native policy;
     // a deleted custom policy is removed from user-policy and group-policy maps.
-    pub async fn PolicyNotificationHandler(&self, ctx: &Ctx, policy: &str) -> Result<()> {
+    pub(crate) async fn PolicyNotificationHandler(&self, ctx: &Ctx, policy: &str) -> Result<()> {
         if policy.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -217,7 +217,7 @@ impl IAMStoreSys {
 
     // GetPolicyDoc - gets the policy doc which has the policy and some metadata.
     // Exactly one policy must be specified here.
-    pub fn GetPolicyDoc(&self, name: &str) -> Result<PolicyDoc> {
+    pub(crate) fn GetPolicyDoc(&self, name: &str) -> Result<PolicyDoc> {
         let name = name.trim();
         if name.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
@@ -293,7 +293,7 @@ impl IAMStoreSys {
 
     // ListPolicyDocs - fetches all policy docs from storage and updates cache as well.
     // If bucketName is non-empty, returns policy docs matching the bucket.
-    pub async fn ListPolicyDocs(&self, ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
+    pub(crate) async fn ListPolicyDocs(&self, ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
         let mut cache = self.lock().await;
 
         let mut m: HashMap<String, PolicyDoc> = HashMap::new();
@@ -326,7 +326,7 @@ impl IAMStoreSys {
 
     // fetches all policy docs from cache.
     // If bucketName is non-empty, returns policy docs matching the bucket.
-    pub async fn listPolicyDocs(&self, _ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
+    pub(crate) async fn listPolicyDocs(&self, _ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
         let cache = self.rlock();
         let mut ret: HashMap<String, PolicyDoc> = HashMap::new();
         for (k, v) in &cache.iamPolicyDocsMap {

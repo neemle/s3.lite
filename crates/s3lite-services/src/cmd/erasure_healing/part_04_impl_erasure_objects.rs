@@ -70,7 +70,7 @@ impl erasureObjects {
 }
 
 // healTrace sends healing results to trace output.
-pub fn healTrace(deps: &ObjectLayerDeps, funcName: healingMetric, startTime: Timestamp, bucket: &str, object: &str, opts: Option<&admin_types::HealOpts>, err: Option<&Error>, result: Option<&admin_types::HealResultItem>) {
+pub(crate) fn healTrace(deps: &ObjectLayerDeps, funcName: healingMetric, startTime: Timestamp, bucket: &str, object: &str, opts: Option<&admin_types::HealOpts>, err: Option<&Error>, result: Option<&admin_types::HealResultItem>) {
     let mut tr = admin_types::TraceInfo {
         TraceType: admin_types::TraceHealing,
         Time: startTime,

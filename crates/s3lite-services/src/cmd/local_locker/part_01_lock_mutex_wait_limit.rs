@@ -23,13 +23,13 @@ use crate::internal::dsync;
 // The limit is set to allow for bursty behavior,
 // but prevent requests to overload the server completely.
 // Rejected clients are expected to retry.
-pub const lockMutexWaitLimit: i32 = 1000;
+pub(crate) const lockMutexWaitLimit: i32 = 1000;
 
 // A short listing recovery read or conflicting writer may finish before the
 // rejected request retries. Recheck once in the same request, sharing a bound
 // for timers outside the mutex. This is not a queue and gives neither priority.
-pub const listingLockWait: Duration = Duration::from_millis(2);
-pub const listingLockWaitLimit: i64 = 64;
+pub(crate) const listingLockWait: Duration = Duration::from_millis(2);
+pub(crate) const listingLockWaitLimit: i64 = 64;
 
 // lockRequesterInfo stores various info from the client for each lock that is requested.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -54,7 +54,7 @@ pub fn isWriteLock(lri: &[lockRequesterInfo]) -> bool {
 
 // Fields of localLocker that Go protects with `mutex`.
 #[derive(Default)]
-pub struct localLockerState {
+pub(crate) struct localLockerState {
     pub lockMap: HashMap<String, Vec<lockRequesterInfo>>,
     pub lockUID: HashMap<String, String>, // UUID -> resource map.
     // Protected by mutex. These waiters are not included in waitMutex.
@@ -65,7 +65,7 @@ pub struct localLockerState {
 //
 //msgp:ignore localLocker
 pub struct localLocker {
-    pub mutex: PLMutex<localLockerState>, // guards lockMap, lockUID and listingWaiters
+    pub(crate) mutex: PLMutex<localLockerState>, // guards lockMap, lockUID and listingWaiters
     pub waitMutex: AtomicI32,
 
     // the following are updated on every cleanup defined in lockValidityDuration
@@ -80,7 +80,7 @@ pub struct localLocker {
 impl localLocker {
     // getMutex will lock the mutex.
     // Drop the returned guard to unlock.
-    pub fn getMutex(&self) -> MutexGuard<'_, localLockerState> {
+    pub(crate) fn getMutex(&self) -> MutexGuard<'_, localLockerState> {
         self.waitMutex.fetch_add(1, Ordering::SeqCst);
         let g = self.mutex.lock();
         self.waitMutex.fetch_add(-1, Ordering::SeqCst);
@@ -91,7 +91,7 @@ impl localLocker {
         crate::envs::types_env::withEndpointCtx(self.app, |srv| self.app.rt.endpoints.read().Localhost(srv))
     }
 
-    pub fn canTakeLock(&self, st: &localLockerState, resources: &[String]) -> bool {
+    pub(crate) fn canTakeLock(&self, st: &localLockerState, resources: &[String]) -> bool {
         for resource in resources {
             let lockTaken = st.lockMap.contains_key(resource);
             if lockTaken {
@@ -105,7 +105,7 @@ impl localLocker {
 // isListingReadLock recognizes only the existing diagnostic source emitted by
 // listingRLock. Unknown or changed source formats retain immediate rejection;
 // Source is not a new wire contract or proof that the read will finish quickly.
-pub fn isListingReadLock(holders: &[lockRequesterInfo]) -> bool {
+pub(crate) fn isListingReadLock(holders: &[lockRequesterInfo]) -> bool {
     if holders.is_empty() {
         return false;
     }
@@ -204,7 +204,7 @@ impl localLocker {
     }
 }
 
-pub fn formatUUID(s: &str, idx: i64) -> String {
+pub(crate) fn formatUUID(s: &str, idx: i64) -> String {
     concat(&[s, &idx.to_string()])
 }
 
@@ -238,7 +238,7 @@ impl localLocker {
     // lockRequesterInfo array or the whole array from the map (in case of a write lock
     // or last read lock)
     // UID and optionally owner must match for entries to be deleted.
-    pub fn removeEntry(&self, st: &mut localLockerState, name: &str, args: &dsync::LockArgs, lri: &mut Vec<lockRequesterInfo>) -> bool {
+    pub(crate) fn removeEntry(&self, st: &mut localLockerState, name: &str, args: &dsync::LockArgs, lri: &mut Vec<lockRequesterInfo>) -> bool {
         // Find correct entry to remove based on uid.
         for index in 0..lri.len() {
             let entry = lri[index].clone();

@@ -134,7 +134,7 @@ pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) 
 
 /// Streams random data to the site `peer` (its DevNull call, which counts and discards it) until the reader ends, the context
 /// is done or the call fails; a failure is noted in `errors`.
-pub async fn perfDevNull(app: &'static AppState, ctx: &Ctx, peer: &admin_types::PeerInfo, reader: Arc<netperfReader>, errors: &parking_lot::Mutex<String>) {
+pub(crate) async fn perfDevNull(app: &'static AppState, ctx: &Ctx, peer: &admin_types::PeerInfo, reader: Arc<netperfReader>, errors: &parking_lot::Mutex<String>) {
     let sent = async {
         let client = app.repl.site_replication_sys.getSiteClient(&peer.DeploymentID).await?;
         client.dev_null(netperfChunks(reader)).await
@@ -161,7 +161,7 @@ fn netperfChunks(reader: Arc<netperfReader>) -> impl futures::Stream<Item = s3li
 }
 
 // netperfArcReader - shared handle to a netperfReader usable as an io.ReadCloser request body.
-pub struct netperfArcReader(pub Arc<netperfReader>);
+pub(crate) struct netperfArcReader(pub Arc<netperfReader>);
 
 impl Read for netperfArcReader {
     fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {

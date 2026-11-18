@@ -22,19 +22,19 @@ use crate::internal::grid;
 // it may still be running an older restore.
 
 // nativeRestoreCapability is the native restore protocol this server speaks.
-pub const nativeRestoreCapability: &str = "2";
+pub(crate) const nativeRestoreCapability: &str = "2";
 
-pub const peerRESTRestoreCapability: &str = "restore";
+pub(crate) const peerRESTRestoreCapability: &str = "restore";
 // restoreCapabilityTTL bounds how long a positive answer is reused while
 // no server reconnected.
-pub const restoreCapabilityTTL: Duration = Duration::from_secs(10);
+pub(crate) const restoreCapabilityTTL: Duration = Duration::from_secs(10);
 // restoreCapabilityTimeout bounds the question to each server.
-pub const restoreCapabilityTimeout: Duration = Duration::from_secs(5);
+pub(crate) const restoreCapabilityTimeout: Duration = Duration::from_secs(5);
 
 // nativeRestoreUnreachableError is errNativeRestorePeerUnreachable naming
 // the server.
 #[derive(Debug, Clone, Default)]
-pub struct nativeRestoreUnreachableError {
+pub(crate) struct nativeRestoreUnreachableError {
     pub server: String,
 }
 
@@ -48,11 +48,6 @@ impl nativeRestoreUnreachableError {
         format!("native restore is unavailable: {server} is not reachable, so it cannot be shown to have stopped an older restore")
     }
 
-    pub fn Unwrap(&self) -> &Error {
-        static PEER_UNREACHABLE: std::sync::LazyLock<Error> =
-            std::sync::LazyLock::new(|| anyhow::Error::new(NativeRestoreError::NativeRestorePeerUnreachable));
-        &PEER_UNREACHABLE
-    }
 }
 
 impl std::fmt::Display for nativeRestoreUnreachableError {
@@ -80,7 +75,7 @@ pub trait restoreCapabilityPeer: Send + Sync {
     async fn restoreCapability(&self, ctx: &Ctx) -> Result<String>;
 }
 
-pub struct restorePeerClient {
+pub(crate) struct restorePeerClient {
     pub peerRESTClient: Option<Arc<peerRESTClient>>,
 }
 
@@ -124,7 +119,7 @@ impl restoreCapabilityPeer for restorePeerClient {
 // restoreCapabilityGate decides whether native restore may run, caching a
 // positive answer for restoreCapabilityTTL while the connections to all
 // servers stay the same. A negative answer is not cached.
-pub struct restoreCapabilityGate {
+pub(crate) struct restoreCapabilityGate {
     pub peers: Box<dyn Fn(&NotifyState) -> Vec<Arc<dyn restoreCapabilityPeer>> + Send + Sync>,
 
     pub turn: tokio::sync::Semaphore, // one check at a time (chan struct{} of capacity 1)
@@ -132,7 +127,7 @@ pub struct restoreCapabilityGate {
 }
 
 
-pub fn notificationRestorePeers(notify: &NotifyState) -> Vec<Arc<dyn restoreCapabilityPeer>> {
+pub(crate) fn notificationRestorePeers(notify: &NotifyState) -> Vec<Arc<dyn restoreCapabilityPeer>> {
     let Some(sys) = notify.notification_sys.as_ref() else { return Vec::new() };
     let mut peers: Vec<Arc<dyn restoreCapabilityPeer>> = Vec::with_capacity(sys.peerClients.len());
     for client in sys.peerClients.iter() {
@@ -239,7 +234,7 @@ impl restoreCapabilityGate {
 
 // Why a native restore is unavailable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum NativeRestoreError {
+pub(crate) enum NativeRestoreError {
     /// errNativeRestoreUnavailable is the refusal of a native restore. The gate
     /// returns an error that wraps it and names the reason, so that an operator
     /// looks for a server that is not connected, not for an older binary.
@@ -251,8 +246,4 @@ pub enum NativeRestoreError {
     /// was asked, so its answer does not count.
     #[error("native restore is unavailable during a rolling upgrade: not every server of the cluster supports it yet")]
     NativeRestoreUnsupported,
-    /// errNativeRestorePeerUnreachable: a server of the cluster is not
-    /// connected. nativeRestoreUnreachableError names it.
-    #[error("native restore is unavailable: a server of the cluster is not reachable")]
-    NativeRestorePeerUnreachable,
 }

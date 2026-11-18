@@ -120,7 +120,7 @@ impl PoolDecommissionInfo {
 
     // bucketPop should be called when a bucket is done decommissioning.
     // Adds the bucket to the list of decommissioned buckets and updates resume numbers.
-    pub fn bucketPop(&mut self, bucket: &str) -> bool {
+    pub(crate) fn bucketPop(&mut self, bucket: &str) -> bool {
         self.DecommissionedBuckets.push(bucket.to_string());
         for i in 0..self.QueuedBuckets.len() {
             let b = self.QueuedBuckets[i].clone();
@@ -139,11 +139,11 @@ impl PoolDecommissionInfo {
         false
     }
 
-    pub fn isBucketDecommissioned(&self, bucket: &str) -> bool {
+    pub(crate) fn isBucketDecommissioned(&self, bucket: &str) -> bool {
         self.DecommissionedBuckets.iter().any(|b| b == bucket)
     }
 
-    pub fn bucketPush(&mut self, bucket: &decomBucketInfo) {
+    pub(crate) fn bucketPush(&mut self, bucket: &decomBucketInfo) {
         for b in &self.QueuedBuckets {
             if self.isBucketDecommissioned(b) {
                 return;
@@ -222,7 +222,7 @@ impl poolMeta {
         newPools
     }
 
-    pub fn DecommissionComplete(&mut self, idx: usize) -> bool {
+    pub(crate) fn DecommissionComplete(&mut self, idx: usize) -> bool {
         if self.Pools[idx].Decommission.is_some() &&
             !self.Pools[idx].Decommission.as_ref().unwrap().Complete &&
             !self.Pools[idx].Decommission.as_ref().unwrap().Canceled {
@@ -235,7 +235,7 @@ impl poolMeta {
         false
     }
 
-    pub fn DecommissionFailed(&mut self, idx: usize) -> bool {
+    pub(crate) fn DecommissionFailed(&mut self, idx: usize) -> bool {
         if self.Pools[idx].Decommission.is_some() &&
             !self.Pools[idx].Decommission.as_ref().unwrap().Failed &&
             !self.Pools[idx].Decommission.as_ref().unwrap().Canceled {
@@ -261,11 +261,11 @@ impl poolMeta {
         false
     }
 
-    pub fn isBucketDecommissioned(&self, idx: usize, bucket: &str) -> bool {
+    pub(crate) fn isBucketDecommissioned(&self, idx: usize, bucket: &str) -> bool {
         self.Pools[idx].Decommission.as_ref().unwrap().isBucketDecommissioned(bucket)
     }
 
-    pub fn BucketDone(&mut self, idx: usize, bucket: &decomBucketInfo) -> bool {
+    pub(crate) fn BucketDone(&mut self, idx: usize, bucket: &decomBucketInfo) -> bool {
         if self.Pools[idx].Decommission.is_none() {
             // Decommission not in progress.
             return false;
@@ -273,17 +273,7 @@ impl poolMeta {
         self.Pools[idx].Decommission.as_mut().unwrap().bucketPop(&bucket.String())
     }
 
-    pub fn ResumeBucketObject(&self, idx: usize) -> (String, String) {
-        let mut bucket = String::new();
-        let mut object = String::new();
-        if self.Pools[idx].Decommission.is_some() {
-            bucket = self.Pools[idx].Decommission.as_ref().unwrap().Bucket.clone();
-            object = self.Pools[idx].Decommission.as_ref().unwrap().Object.clone();
-        }
-        (bucket, object)
-    }
-
-    pub fn TrackCurrentBucketObject(&mut self, idx: usize, bucket: &str, object: &str) {
+    pub(crate) fn TrackCurrentBucketObject(&mut self, idx: usize, bucket: &str, object: &str) {
         if self.Pools[idx].Decommission.is_none() {
             // Decommission not in progress.
             return;
@@ -292,7 +282,7 @@ impl poolMeta {
         self.Pools[idx].Decommission.as_mut().unwrap().Object = object.to_string();
     }
 
-    pub fn PendingBuckets(&self, idx: usize) -> Vec<decomBucketInfo> {
+    pub(crate) fn PendingBuckets(&self, idx: usize) -> Vec<decomBucketInfo> {
         if self.Pools[idx].Decommission.is_none() {
             // Decommission not in progress.
             return Vec::new();
@@ -314,7 +304,7 @@ impl poolMeta {
 
 //msgp:ignore decomBucketInfo
 #[derive(Clone, Debug, Default)]
-pub struct decomBucketInfo {
+pub(crate) struct decomBucketInfo {
     pub Name: String,
     pub Prefix: String,
 }
@@ -332,7 +322,7 @@ impl std::fmt::Display for decomBucketInfo {
 }
 
 impl poolMeta {
-    pub fn QueueBuckets(&mut self, idx: usize, buckets: &[decomBucketInfo]) {
+    pub(crate) fn QueueBuckets(&mut self, idx: usize, buckets: &[decomBucketInfo]) {
         // add new queued buckets
         for bucket in buckets {
             self.Pools[idx].Decommission.as_mut().unwrap().bucketPush(bucket);

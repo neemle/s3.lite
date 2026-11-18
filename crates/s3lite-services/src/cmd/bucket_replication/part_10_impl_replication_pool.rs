@@ -14,7 +14,7 @@ use super::*;
 impl ReplicationPool {
     /// getWorkerCh gets a worker channel deterministically based on bucket and object names.
     /// Must be able to grab read lock from p.
-    pub fn getWorkerCh(&self, bucket: &str, object: &str, _sz: i64) -> Option<tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>> {
+    pub(crate) fn getWorkerCh(&self, bucket: &str, object: &str, _sz: i64) -> Option<tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>> {
         let h = xxhash_rust::xxh3::xxh3_64(format!("{bucket}{object}").as_bytes());
         let _mu = self.mu.read();
         let workers = self.workers.read();
@@ -24,7 +24,7 @@ impl ReplicationPool {
         Some(workers[(h % workers.len() as u64) as usize].clone())
     }
 
-    pub fn queueReplicaTask(self: &Arc<Self>, ri: ReplicateObjectInfo) {
+    pub(crate) fn queueReplicaTask(self: &Arc<Self>, ri: ReplicateObjectInfo) {
         let p = self;
         // (Go: `if p == nil { return }`; the Singleton Get() hands back a live pool here)
         // if object is large, queue it to a static set of large workers
@@ -123,7 +123,7 @@ impl ReplicationPool {
     }
 }
 
-pub fn queueReplicateDeletesWrapper(repl: &ReplState, mut doi: DeletedObjectReplicationInfo, existingObjectResync: ResyncDecision) {
+pub(crate) fn queueReplicateDeletesWrapper(repl: &ReplState, mut doi: DeletedObjectReplicationInfo, existingObjectResync: ResyncDecision) {
     if let Some(targets) = &existingObjectResync.targets {
         for (k, v) in targets.iter() {
             if v.Replicate {
@@ -139,7 +139,7 @@ pub fn queueReplicateDeletesWrapper(repl: &ReplState, mut doi: DeletedObjectRepl
 }
 
 impl ReplicationPool {
-    pub fn queueReplicaDeleteTask(self: &Arc<Self>, mut doi: DeletedObjectReplicationInfo) {
+    pub(crate) fn queueReplicaDeleteTask(self: &Arc<Self>, mut doi: DeletedObjectReplicationInfo) {
         let p = self;
         // (Go: `if p == nil { return }`)
         let ch: Option<tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>>;
@@ -188,7 +188,7 @@ impl ReplicationPool {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct replicationPoolOpts {
+pub(crate) struct replicationPoolOpts {
     pub Priority: String,
     pub MaxWorkers: i32,
     pub MaxLWorkers: i32,

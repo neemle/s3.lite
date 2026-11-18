@@ -14,11 +14,11 @@ use crate::internal::pubsub;
 use crate::pkg::net as xnet;
 
 /// number of log messages to buffer
-pub const defaultLogBufferCount: usize = 10000;
+pub(crate) const defaultLogBufferCount: usize = 10000;
 
 /// Minimal stand-in for Go's container/ring (fixed-size circular list).
 // TODO(port): container/ring has no std equivalent; this keeps the same Value/Next/Do semantics.
-pub struct ring_Ring {
+pub(crate) struct ring_Ring {
     pub buf: Vec<Option<log::Info>>,
     pub pos: usize,
 }
@@ -28,7 +28,7 @@ impl ring_Ring {
         ring_Ring { buf: vec![None; n], pos: 0 }
     }
     /// r.Value = v
-    pub fn SetValue(&mut self, v: log::Info) {
+    pub(crate) fn SetValue(&mut self, v: log::Info) {
         let p = self.pos;
         self.buf[p] = Some(v);
     }
@@ -55,7 +55,7 @@ pub struct HTTPConsoleLoggerSys {
     pub pubsub: Arc<pubsub::PubSub<log::Info, admin_types::LogMask>>,
     pub console: Box<console::Target>,
     pub nodeName: parking_lot::Mutex<String>,
-    pub logBuf: parking_lot::Mutex<ring_Ring>,
+    pub(crate) logBuf: parking_lot::Mutex<ring_Ring>,
 }
 
 /// NewConsoleLogger - creates new HTTPConsoleLoggerSys with all nodes subscribed to
@@ -99,7 +99,7 @@ impl HTTPConsoleLoggerSys {
 
     /// HasLogListeners returns true if console log listeners are registered
     /// for this node or peers
-    pub fn HasLogListeners(&self) -> bool {
+    pub(crate) fn HasLogListeners(&self) -> bool {
         // sys != nil && ...
         self.pubsub.Subscribers() > 0
     }

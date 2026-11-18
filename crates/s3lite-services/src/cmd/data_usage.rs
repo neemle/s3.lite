@@ -8,17 +8,17 @@ use tokio_util::sync::CancellationToken;
 
 pub use s3lite_types::reloc::usage_cache::dataUsageRoot;
 
-pub const dataUsageObjName: &str = ".usage.json";
-pub const dataUsageObjNamePath: &str = const_format::concatcp!(bucketMetaPrefix, SlashSeparator, dataUsageObjName);
-pub const dataUsageBloomName: &str = ".bloomcycle.bin";
-pub const dataUsageBloomNamePath: &str = const_format::concatcp!(bucketMetaPrefix, SlashSeparator, dataUsageBloomName);
+pub(crate) const dataUsageObjName: &str = ".usage.json";
+pub(crate) const dataUsageObjNamePath: &str = const_format::concatcp!(bucketMetaPrefix, SlashSeparator, dataUsageObjName);
+pub(crate) const dataUsageBloomName: &str = ".bloomcycle.bin";
+pub(crate) const dataUsageBloomNamePath: &str = const_format::concatcp!(bucketMetaPrefix, SlashSeparator, dataUsageBloomName);
 
-pub const backgroundHealInfoPath: &str = const_format::concatcp!(bucketMetaPrefix, SlashSeparator, ".background-heal.json");
+pub(crate) const backgroundHealInfoPath: &str = const_format::concatcp!(bucketMetaPrefix, SlashSeparator, ".background-heal.json");
 
 pub const dataUsageCacheName: &str = ".usage-cache.bin";
 
 // storeDataUsageInBackend will store all objects sent on the dui channel until closed.
-pub async fn storeDataUsageInBackend(ctx: &CancellationToken, objAPI: Arc<dyn ObjectLayer>, mut dui: tokio::sync::mpsc::Receiver<DataUsageInfo>) {
+pub(crate) async fn storeDataUsageInBackend(ctx: &CancellationToken, objAPI: Arc<dyn ObjectLayer>, mut dui: tokio::sync::mpsc::Receiver<DataUsageInfo>) {
     let mut attempts = 1;
     let cctx = Ctx::from(ctx);
     while let Some(dataUsageInfo) = dui.recv().await {

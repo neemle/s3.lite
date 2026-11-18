@@ -58,7 +58,7 @@ impl erasureServerPools {
         self.selfRef.upgrade().expect("erasureServerPools dropped")
     }
 
-    pub fn SinglePool(&self) -> bool {
+    pub(crate) fn SinglePool(&self) -> bool {
         self.serverPools.len() == 1
     }
 }
@@ -210,7 +210,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
 }
 
 impl erasureServerPools {
-    pub async fn cleanupStaleMPCache(&self, ctx: &Ctx) {
+    pub(crate) async fn cleanupStaleMPCache(&self, ctx: &Ctx) {
         let timer = tokio::time::sleep(self.deps.cfg.api_config.getStaleUploadsCleanupInterval());
         tokio::pin!(timer);
 
@@ -241,75 +241,6 @@ impl erasureServerPools {
         self.serverPools[0].NewNSLock(bucket, objects)
     }
 
-    // GetDisksID will return disks by their ID.
-    pub fn GetDisksID(&self, ids: &[&str]) -> Vec<Arc<dyn StorageAPI>> {
-        let mut idMap: HashSet<String> = HashSet::with_capacity(ids.len());
-        for id in ids {
-            idMap.insert(id.to_string());
-        }
-        let mut res: Vec<Arc<dyn StorageAPI>> = Vec::with_capacity(idMap.len());
-        for s in self.serverPools.iter() {
-            for set in s.sets.iter() {
-                for disk in set.getDisks().iter() {
-                    let Some(disk) = disk else { continue }; // disk == OfflineDisk
-                    let id = disk.GetDiskID().unwrap_or_default();
-                    if !id.is_empty()
-                        && idMap.contains(&id) {
-                            res.push(disk.clone());
-                        }
-                }
-            }
-        }
-        res
-    }
-
-    // GetRawData will return all files with a given raw path to the callback.
-    // Errors are ignored, only errors from the callback are returned.
-    // For now only direct file paths are supported.
-    pub async fn GetRawData(&self, ctx: &Ctx, volume: &str, file: &str, fn_: &mut (dyn FnMut(&mut dyn std::io::Read, &str, &str, &str, StatInfo) -> Result<()> + Send)) -> Result<()> {
-        let mut found = 0;
-        for s in self.serverPools.iter() {
-            for set in s.sets.iter() {
-                for disk in set.getDisks().iter() {
-                    let Some(disk) = disk else { continue }; // disk == OfflineDisk
-                    let Ok(stats) = disk.StatInfoFile(ctx, volume.to_string(), file.to_string(), true).await else {
-                        continue;
-                    };
-                    for si in stats.iter() {
-                        found += 1;
-                        let mut r: Box<dyn std::io::Read + Send>;
-                        if !si.Dir {
-                            // The storage stream is async; the callback API is sync, so buffer the stream.
-                            let Ok(mut stream) = disk
-                                .ReadFileStream(ctx, StoragePath::new(volume.to_string(), si.Name.clone()), 0, si.Size)
-                                .await
-                            else {
-                                continue;
-                            };
-                            let mut buf: Vec<u8> = Vec::new();
-                            if tokio::io::AsyncReadExt::read_to_end(&mut stream, &mut buf).await.is_err() {
-                                continue;
-                            }
-                            r = Box::new(std::io::Cursor::new(buf));
-                        } else {
-                            r = Box::new(std::io::Cursor::new(Vec::<u8>::new())); // io.NopCloser(bytes.NewBuffer([]byte{}))
-                        }
-                        // Keep disk path instead of ID, to ensure that the downloaded zip file can be
-                        // easily automated with `s3lite server hostname{1...n}/disk{1...m}`.
-                        let err = fn_(&mut *r, &disk.Hostname(), &disk.Endpoint().Path, &pathJoin(&[volume, &si.Name]), si.clone());
-                        // r.Close() -- dropped
-                        drop(r);
-                        err?;
-                    }
-                }
-            }
-        }
-        if found == 0 {
-            return Err(anyhow::Error::new(StorageError::FileNotFound));
-        }
-        Ok(())
-    }
-
     // Return the disks belonging to the poolIdx, and setIdx.
     pub fn GetDisks(&self, poolIdx: usize, setIdx: usize) -> Result<Vec<Option<Arc<dyn StorageAPI>>>> {
         if poolIdx < self.serverPools.len() && setIdx < self.serverPools[poolIdx].sets.len() {
@@ -328,17 +259,17 @@ impl erasureServerPools {
     }
 }
 
-pub type serverPoolsAvailableSpace = Vec<poolAvailableSpace>;
+pub(crate) type serverPoolsAvailableSpace = Vec<poolAvailableSpace>;
 
 #[derive(Clone, Debug, Default)]
-pub struct poolAvailableSpace {
+pub(crate) struct poolAvailableSpace {
     pub Index: usize,
     pub Available: u64,    // in bytes
     pub MaxUsedPct: i32,   // Used disk percentage of most filled disk, rounded down.
 }
 
 // TotalAvailable - total available space
-pub fn serverPoolsAvailableSpace_TotalAvailable(p: &serverPoolsAvailableSpace) -> u64 {
+pub(crate) fn serverPoolsAvailableSpace_TotalAvailable(p: &serverPoolsAvailableSpace) -> u64 {
     let mut total_ = 0u64;
     for z in p.iter() {
         total_ += z.Available;

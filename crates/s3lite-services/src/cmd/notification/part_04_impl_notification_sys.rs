@@ -97,7 +97,7 @@ impl NotificationSys {
     }
 
     // GetClusterAllBucketStats - returns bucket stats for all buckets from all remote peers.
-    pub async fn GetClusterAllBucketStats(&self, ctx: &Ctx) -> Vec<BucketStatsMap> {
+    pub(crate) async fn GetClusterAllBucketStats(&self, ctx: &Ctx) -> Vec<BucketStatsMap> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         let replicationStats: Arc<Mutex<Vec<BucketStatsMap>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
@@ -142,7 +142,7 @@ impl NotificationSys {
     }
 
     // GetClusterBucketStats - calls GetClusterBucketStats call on all peers for a cluster statistics view.
-    pub async fn GetClusterBucketStats(&self, ctx: &Ctx, bucketName: &str) -> Vec<BucketStats> {
+    pub(crate) async fn GetClusterBucketStats(&self, ctx: &Ctx, bucketName: &str) -> Vec<BucketStats> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         let bucketStats: Arc<Mutex<Vec<BucketStats>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
@@ -180,7 +180,7 @@ impl NotificationSys {
     }
 
     // GetClusterSiteMetrics - calls GetClusterSiteMetrics call on all peers for a cluster statistics view.
-    pub async fn GetClusterSiteMetrics(&self, ctx: &Ctx) -> Vec<SRMetricsSummary> {
+    pub(crate) async fn GetClusterSiteMetrics(&self, ctx: &Ctx) -> Vec<SRMetricsSummary> {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
         let siteStats: Arc<Mutex<Vec<SRMetricsSummary>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));

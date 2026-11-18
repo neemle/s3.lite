@@ -6,26 +6,26 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub const sysCPUAvgIdle: &str = "avg_idle";
-pub const sysCPUAvgIOWait: &str = "avg_iowait";
-pub const sysCPULoad: &str = "load";
-pub const sysCPULoadPerc: &str = "load_perc";
-pub const sysCPUNice: &str = "nice";
-pub const sysCPUSteal: &str = "steal";
-pub const sysCPUSystem: &str = "system";
-pub const sysCPUUser: &str = "user";
+pub(crate) const sysCPUAvgIdle: &str = "avg_idle";
+pub(crate) const sysCPUAvgIOWait: &str = "avg_iowait";
+pub(crate) const sysCPULoad: &str = "load";
+pub(crate) const sysCPULoadPerc: &str = "load_perc";
+pub(crate) const sysCPUNice: &str = "nice";
+pub(crate) const sysCPUSteal: &str = "steal";
+pub(crate) const sysCPUSystem: &str = "system";
+pub(crate) const sysCPUUser: &str = "user";
 
-pub static sysCPUAvgIdleMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUAvgIdle, "Average CPU idle time", &[]));
-pub static sysCPUAvgIOWaitMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUAvgIOWait, "Average CPU IOWait time", &[]));
-pub static sysCPULoadMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPULoad, "CPU load average 1min", &[]));
-pub static sysCPULoadPercMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPULoadPerc, "CPU load average 1min (percentage)", &[]));
-pub static sysCPUNiceMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUNice, "CPU nice time", &[]));
-pub static sysCPUStealMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUSteal, "CPU steal time", &[]));
-pub static sysCPUSystemMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUSystem, "CPU system time", &[]));
-pub static sysCPUUserMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUUser, "CPU user time", &[]));
+pub(crate) static sysCPUAvgIdleMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUAvgIdle, "Average CPU idle time", &[]));
+pub(crate) static sysCPUAvgIOWaitMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUAvgIOWait, "Average CPU IOWait time", &[]));
+pub(crate) static sysCPULoadMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPULoad, "CPU load average 1min", &[]));
+pub(crate) static sysCPULoadPercMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPULoadPerc, "CPU load average 1min (percentage)", &[]));
+pub(crate) static sysCPUNiceMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUNice, "CPU nice time", &[]));
+pub(crate) static sysCPUStealMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUSteal, "CPU steal time", &[]));
+pub(crate) static sysCPUSystemMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUSystem, "CPU system time", &[]));
+pub(crate) static sysCPUUserMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUUser, "CPU user time", &[]));
 
 /// loadCPUMetrics - `MetricsLoaderFn` for system CPU metrics.
-pub fn loadCPUMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub(crate) fn loadCPUMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let cpuMetrics = c.cpuMetrics.Get().unwrap_or_default();
 
     if let Some(LoadStat) = &cpuMetrics.LoadStat {

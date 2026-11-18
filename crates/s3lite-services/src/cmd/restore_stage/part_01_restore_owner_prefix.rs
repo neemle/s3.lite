@@ -26,11 +26,11 @@ use crate::pkg::sync::errgroup;
 // workers overlap. Only the checks under O decide what is written.
 
 // restoreOwnerPrefix names the restore locks under sysMetaBucket.
-pub const restoreOwnerPrefix: &str = "restore";
+pub(crate) const restoreOwnerPrefix: &str = "restore";
 
 // restorePublicationDelays are the in-memory retries of a convergence after
 // the one under the commit's own lock hold, see recoverRestorePublication.
-pub static restorePublicationDelays: LazyLock<Vec<Duration>> = LazyLock::new(|| {
+pub(crate) static restorePublicationDelays: LazyLock<Vec<Duration>> = LazyLock::new(|| {
     vec![Duration::from_millis(100), Duration::from_secs(1), Duration::from_secs(5), Duration::from_secs(30), Duration::from_secs(2 * 60)]
 });
 
@@ -38,7 +38,7 @@ pub static restorePublicationDelays: LazyLock<Vec<Duration>> = LazyLock::new(|| 
 // restoreOwnerResource is the name of the restore lock of a version. Bucket
 // names hold no slash, object names no ".." element, and the version ID has
 // a fixed form, so the name is unambiguous.
-pub fn restoreOwnerResource(bucket: &str, object: &str, versionID: &str) -> String {
+pub(crate) fn restoreOwnerResource(bucket: &str, object: &str, versionID: &str) -> String {
     pathJoin(&[restoreOwnerPrefix, bucket, object, &restoreVersionID(versionID)])
 }
 
@@ -46,7 +46,7 @@ impl erasureServerPools {
     // takeRestoreOwner takes the restore lock of a version. With a nil timeout it
     // waits for as long as ctx lives, as a direct caller does; otherwise it gives
     // up after timeout. ctx must outlive the restore that the lock is held for.
-    pub async fn takeRestoreOwner(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, timeout: Option<Arc<dynamicTimeout>>) -> Result<Arc<restoreOwner>> {
+    pub(crate) async fn takeRestoreOwner(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, timeout: Option<Arc<dynamicTimeout>>) -> Result<Arc<restoreOwner>> {
         let z = self;
         loop {
             // A new instance for each try: a distributed unlock retries in the
@@ -72,7 +72,7 @@ impl erasureServerPools {
 // the tmp volume of the version's set, under tmpID/dataDir, before it takes
 // the object lock.
 #[derive(Clone, Default)]
-pub struct restoreStage {
+pub(crate) struct restoreStage {
     pub versionID: String,
     // fi is the version as the download read it: the commit only publishes
     // the copy for a version that still has this content, see
@@ -97,7 +97,7 @@ pub struct restoreStage {
 // name and remote version, so these decide the bytes. Every other field, such
 // as tags, Object Lock, replication state or a rewrapped object key, is taken
 // from the version as the commit reads it.
-pub fn restoreSameContent(a: &FileInfo, b: &FileInfo) -> bool {
+pub(crate) fn restoreSameContent(a: &FileInfo, b: &FileInfo) -> bool {
     if a.VersionID != b.VersionID || a.Deleted || b.Deleted || a.ModTime != b.ModTime ||
         a.Metadata.get("etag").cloned().unwrap_or_default() != b.Metadata.get("etag").cloned().unwrap_or_default() || a.Size != b.Size ||
         a.TransitionStatus != lifecycle::TransitionComplete || b.TransitionStatus != lifecycle::TransitionComplete ||
@@ -119,7 +119,7 @@ pub fn restoreSameContent(a: &FileInfo, b: &FileInfo) -> bool {
 }
 
 // restoreInlineKey marks a version whose data lives in its xl.meta.
-pub const restoreInlineKey: &str = concatcp!(ReservedMetadataPrefixLower, "inline-data");
+pub(crate) const restoreInlineKey: &str = concatcp!(ReservedMetadataPrefixLower, "inline-data");
 
 impl erasureObjects {
     // stageRestore downloads the tier copy of the version opts address and
@@ -128,7 +128,7 @@ impl erasureObjects {
     // that fails to write any part, or that misses a part afterwards, for
     // example because its tmp volume was moved away when its server restarted,
     // takes no further part and no part in the commit.
-    pub async fn stageRestore(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<restoreStage> {
+    pub(crate) async fn stageRestore(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<restoreStage> {
         let er = self;
         let rreq = match &opts.Transition.RestoreRequest {
             None => return Err(RequestError::InvalidArgument.to_string()).map_err(|e| anyhow!(e)),
@@ -300,7 +300,7 @@ impl erasureObjects {
 // have, as readRestoreGeneration and the convergence identify the entries
 // they read. versionRevision normalizes the time-derived UsesDataDir flag;
 // the stored data directory and restore metadata still have to match.
-pub fn fileInfoRevisions(fi: &FileInfo) -> Result<Vec<revisionKey>> {
+pub(crate) fn fileInfoRevisions(fi: &FileInfo) -> Result<Vec<revisionKey>> {
     let mut x = xlMetaV2::default();
     x.AddVersion(fi.clone())?;
     let buf = x.AppendTo(Vec::new())?;
@@ -320,7 +320,7 @@ pub fn fileInfoRevisions(fi: &FileInfo) -> Result<Vec<revisionKey>> {
 // worker that published knows them; a convergence touches a version only
 // while every drive holds one of them.
 #[derive(Clone, Default)]
-pub struct restorePublication {
+pub(crate) struct restorePublication {
     pub bucket: String,
     pub object: String,
     pub versionID: String,

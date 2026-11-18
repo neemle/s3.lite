@@ -20,7 +20,7 @@ impl SiteReplicationSys {
 
     /// syncToAllPeers is used for syncing local data to all remote peers, it is
     /// called once during initial "AddPeerClusters" request.
-    pub async fn syncToAllPeers(&self, repl: &ReplState, addOpts: admin_types::SRAddOptions) -> Result<()> {
+    pub(crate) async fn syncToAllPeers(&self, repl: &ReplState, addOpts: admin_types::SRAddOptions) -> Result<()> {
         let Some(objAPI) = self.deps().infra.object_layer() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
         let buckets = objAPI.ListBuckets(&GlobalContext, BucketOptions::default()).await?;
@@ -338,8 +338,7 @@ impl SiteReplicationSys {
 // Concurrency helpers
 
 #[derive(Debug)]
-pub struct concErr {
-    pub errMap: HashMap<String, Result<()>>,
+pub(crate) struct concErr {
     pub summaryErr: Option<Arc<anyhow::Error>>,
 }
 

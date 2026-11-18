@@ -10,13 +10,13 @@ use crate::pkg::wildcard;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use std::sync::LazyLock;
 
-pub const mrfOpsQueueSize: usize = 100000;
+pub(crate) const mrfOpsQueueSize: usize = 100000;
 
-pub const healDir: &str = ".heal";
-pub static healMRFDir: LazyLock<String> =
+pub(crate) const healDir: &str = ".heal";
+pub(crate) static healMRFDir: LazyLock<String> =
     LazyLock::new(|| format!("{}{}{}{}{}", bucketMetaPrefix, SlashSeparator, healDir, SlashSeparator, "mrf"));
 pub const healMRFMetaFormat: u16 = 1;
-pub const healMRFMetaVersionV1: u16 = 1;
+pub(crate) const healMRFMetaVersionV1: u16 = 1;
 
 /// PartialOperation is a successful upload/delete of an object
 /// but not written in all disks (having quorum)
@@ -50,7 +50,7 @@ pub struct mrfState {
     pub quit: tokio_util::sync::CancellationToken,
 }
 
-pub fn newMRFState() -> mrfState {
+pub(crate) fn newMRFState() -> mrfState {
     let (tx, rx) = tokio::sync::mpsc::channel(mrfOpsQueueSize);
     mrfState {
         opCh: tx,
@@ -142,7 +142,7 @@ impl mrfState {
         }
     }
 
-    pub async fn startMRFPersistence(&self, drives: &LocalDrives, sys: &SysDirs) {
+    pub(crate) async fn startMRFPersistence(&self, drives: &LocalDrives, sys: &SysDirs) {
         let loadMRF = |mut rc: Box<dyn std::io::Read + Send>, opCh: tokio::sync::mpsc::Sender<PartialOperation>| async move {
             let mut data = [0u8; 4];
             let n = rc.read(&mut data)?;
@@ -196,13 +196,13 @@ impl mrfState {
     }
 }
 
-pub static healSleeper: LazyLock<Arc<dynamicSleeper>> = LazyLock::new(|| newDynamicSleeper(5.0, Duration::from_secs(1), false));
+pub(crate) static healSleeper: LazyLock<Arc<dynamicSleeper>> = LazyLock::new(|| newDynamicSleeper(5.0, Duration::from_secs(1), false));
 
 impl mrfState {
     /// healRoutine listens to new disks reconnection events and
     /// issues healing requests for queued objects belonging to the
     /// corresponding erasure set
-    pub async fn healRoutine(&self, z: &erasureServerPools) {
+    pub(crate) async fn healRoutine(&self, z: &erasureServerPools) {
         let bgHeal = z.deps.heal.background_heal_state.clone();
         loop {
             let u = tokio::select! {

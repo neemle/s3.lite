@@ -10,13 +10,13 @@ use crate::domain::kernel::pathx;
 
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)
 pub use s3lite_types::reloc::misc::sysConfigPrefix;
-pub const kvPrefix: &str = ".kv";
+pub(crate) const kvPrefix: &str = ".kv";
 
 // Captures all the previous SetKV operations and allows rollback.
-pub const sysConfigHistoryPrefix: &str = const_format::concatcp!(sysConfigPrefix, "/history");
+pub(crate) const sysConfigHistoryPrefix: &str = const_format::concatcp!(sysConfigPrefix, "/history");
 
 // s3.lite configuration file.
-pub const sysConfigFile: &str = "config.json";
+pub(crate) const sysConfigFile: &str = "config.json";
 
 pub async fn listServerConfigHistory(auth: &AuthCtx<'_>, ctx: &Ctx, objAPI: &dyn ObjectLayer, withData: bool, count: i32) -> Result<Vec<admin_types::ConfigHistoryEntry>> {
     let mut count = count;
@@ -160,7 +160,7 @@ pub fn NewConfigSysWith(app: &'static AppState) -> ConfigSys {
 }
 
 /// Initialize and load config from remote etcd or local config directory
-pub async fn initConfigWith(app: &AppState, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
+pub(crate) async fn initConfigWith(app: &AppState, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
     bootstrapTraceMsg(app, "load the configuration");
     let res: Result<()> = async {
         let Some(objAPI) = objAPI else {

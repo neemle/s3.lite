@@ -15,7 +15,7 @@ use super::*;
 
 impl erasureServerPools {
     // rebalanceBucket rebalances objects under bucket in poolIdx pool
-    pub async fn rebalanceBucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str, poolIdx: usize) -> Result<()> {
+    pub(crate) async fn rebalanceBucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str, poolIdx: usize) -> Result<()> {
         let z = self.clone();
         if ctx.is_cancelled() {
             return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
@@ -343,5 +343,5 @@ impl erasureServerPools {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct rebalSaveOpts(pub u8);
 
-pub const rebalSaveStats: rebalSaveOpts = rebalSaveOpts(0);
+pub(crate) const rebalSaveStats: rebalSaveOpts = rebalSaveOpts(0);
 pub const rebalSaveStoppedAt: rebalSaveOpts = rebalSaveOpts(1);

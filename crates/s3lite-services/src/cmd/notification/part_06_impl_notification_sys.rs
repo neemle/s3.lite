@@ -88,7 +88,7 @@ impl NotificationSys {
 
     // restClientFromHash will return a deterministic peerRESTClient based on s.
     // Will return nil if client is local.
-    pub fn restClientFromHash(&self, s: &str) -> Option<Arc<peerRESTClient>> {
+    pub(crate) fn restClientFromHash(&self, s: &str) -> Option<Arc<peerRESTClient>> {
         let sys = self;
         if sys.peerClients.is_empty() {
             return None;
@@ -102,7 +102,7 @@ impl NotificationSys {
     }
 
     // GetPeerOnlineCount gets the count of online and offline nodes.
-    pub fn GetPeerOnlineCount(&self) -> (i32, i32) {
+    pub(crate) fn GetPeerOnlineCount(&self) -> (i32, i32) {
         let sys = self;
         let mut nodesOnline = 1; // Self is always online.
         let mut nodesOffline = 0;

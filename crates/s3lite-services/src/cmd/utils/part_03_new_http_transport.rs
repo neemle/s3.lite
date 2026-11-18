@@ -68,7 +68,7 @@ pub fn trimLeadingSlash(ep: &str) -> String {
 // depending on input, additionally also handles situations such as
 // `//` are normalized as `/`, also removes any `/` prefix before
 // returning.
-pub fn unescapeGeneric(p: &str, escapeFn: impl Fn(&str) -> Result<String>) -> Result<String> {
+pub(crate) fn unescapeGeneric(p: &str, escapeFn: impl Fn(&str) -> Result<String>) -> Result<String> {
     let ep = escapeFn(p)?;
     Ok(trimLeadingSlash(&ep))
 }
@@ -76,7 +76,7 @@ pub fn unescapeGeneric(p: &str, escapeFn: impl Fn(&str) -> Result<String>) -> Re
 // similar to unescapeGeneric but never returns any error if the unescaping
 // fails, returns the input as is in such occasion, not meant to be
 // used where strict validation is expected.
-pub fn likelyUnescapeGeneric(p: &str, escapeFn: impl Fn(&str) -> Result<String>) -> String {
+pub(crate) fn likelyUnescapeGeneric(p: &str, escapeFn: impl Fn(&str) -> Result<String>) -> String {
     match unescapeGeneric(p, escapeFn) {
         Ok(ep) => ep,
         Err(_err) => p.to_string(),
@@ -130,7 +130,7 @@ pub fn lcpSuffix(strs: &[String]) -> String {
     lcp(strs, false)
 }
 
-pub fn lcp(strs: &[String], pre: bool) -> String {
+pub(crate) fn lcp(strs: &[String], pre: bool) -> String {
     // short-circuit empty list
     if strs.is_empty() {
         return String::new();

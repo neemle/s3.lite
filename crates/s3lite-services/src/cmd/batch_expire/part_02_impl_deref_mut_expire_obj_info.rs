@@ -17,7 +17,7 @@ impl std::ops::DerefMut for expireObjInfo {
 }
 
 // isErrObjectLocked reports a version that Object Lock protects.
-pub fn isErrObjectLocked(err: &Error) -> bool {
+pub(crate) fn isErrObjectLocked(err: &Error) -> bool {
     err.chain().any(|e| s3lite_errkit::find::<_, ObjectLocked>(&e).is_some())
 }
 
@@ -38,7 +38,7 @@ impl objTraceInfoer for expireObjInfo {
 }
 
 impl BatchJobExpire {
-    pub fn tagsFiltered(&self) -> bool {
+    pub(crate) fn tagsFiltered(&self) -> bool {
         for rule in self.Rules.iter() {
             if !rule.Tags.is_empty() {
                 return true;
@@ -49,7 +49,7 @@ impl BatchJobExpire {
 
     // expireAuthzRequests are the actions the job takes on one version: it reads
     // the version, and its tags when a rule filters by them, and deletes it.
-    pub fn expireAuthzRequests(&self, name: &str, versionID: &str, userTags: &str) -> Vec<batchAuthzRequest> {
+    pub(crate) fn expireAuthzRequests(&self, name: &str, versionID: &str, userTags: &str) -> Vec<batchAuthzRequest> {
         let mut versionID = versionID.to_string();
         if versionID.is_empty() {
             versionID = nullVersionID.to_string();
@@ -73,7 +73,7 @@ impl BatchJobExpire {
     // leaves a version that Object Lock protects (ObjectLocked) and refuses one
     // that the submitter may not delete (batchJobAuthzError). An unreadable
     // version is not deleted.
-    pub async fn expireVersion(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, exp: &expireObjInfo, app: &'static AppState) -> Result<()> {
+    pub(crate) async fn expireVersion(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, exp: &expireObjInfo, app: &'static AppState) -> Result<()> {
         let p = job.Submitter.principal(AuthCtx::of(app), ctx).await?;
         let mut versionID = exp.VersionID.clone();
         if versionID.is_empty() {
@@ -115,7 +115,7 @@ impl BatchJobExpire {
 
     // expireVersions deletes the versions of one batch entry and records the
     // outcome in res. It returns an error that ends the job.
-    pub async fn expireVersions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, delay: Duration, res: &mut batchCounts, app: &'static AppState) -> Result<()> {
+    pub(crate) async fn expireVersions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, delay: Duration, res: &mut batchCounts, app: &'static AppState) -> Result<()> {
         let mut attempts = 1;
         while attempts <= retryAttempts {
             if ctx.is_cancelled() {
@@ -175,7 +175,7 @@ impl BatchJobExpire {
     // removing versions continues without spending an attempt. A key whose
     // latest version changed since the walk is not expired. It returns an error
     // that ends the job: an authorization failure or the end of ctx.
-    pub async fn expireAllVersions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, res: &mut batchCounts, app: &'static AppState) -> Result<()> {
+    pub(crate) async fn expireAllVersions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, res: &mut batchCounts, app: &'static AppState) -> Result<()> {
         let (mut objects, mut markers): (i64, i64) = (0, 0);
         let matched = deleteAllMatch { VersionID: exp.VersionID.clone(), ModTime: exp.ModTime, ..Default::default() };
         let mut attempts = 1;
@@ -238,7 +238,7 @@ impl BatchJobExpire {
     // expireAllAuthorize returns the authorization of a purge of all versions of
     // name for p: each version the purge would delete, as it holds it, needs the
     // actions of expiring it (expireAuthzRequests).
-    pub fn expireAllAuthorize(&self, p: batchJobPrincipal, name: &str) -> Arc<dyn Fn(Vec<ObjectInfo>) -> BoxFuture<'static, Result<()>> + Send + Sync> {
+    pub(crate) fn expireAllAuthorize(&self, p: batchJobPrincipal, name: &str) -> Arc<dyn Fn(Vec<ObjectInfo>) -> BoxFuture<'static, Result<()>> + Send + Sync> {
         let r = self.clone();
         let name = name.to_string();
         Arc::new(move |versions: Vec<ObjectInfo>| {
@@ -259,7 +259,7 @@ impl batchCounts {
     // expireAllFailed counts the versions of info, as the walk saw them, that a
     // failed purge of all its versions did not remove: those beyond the objects
     // and markers it removed, at least one.
-    pub fn expireAllFailed(&mut self, info: &expireObjInfo, objects: i64, markers: i64) {
+    pub(crate) fn expireAllFailed(&mut self, info: &expireObjInfo, objects: i64, markers: i64) {
         let mut failedObjects = std::cmp::max(info.NumVersions as i64 - info.DeleteMarkerCount - objects, 0);
         let failedMarkers = std::cmp::max(info.DeleteMarkerCount - markers, 0);
         if failedObjects + failedMarkers == 0 {
@@ -273,7 +273,7 @@ impl batchCounts {
 // batchObjsForDelete expires the batches of expireCh. walkDone reports, once
 // expireCh is closed, whether the walk reached its end: only then is its last
 // key known to be complete.
-pub async fn batchObjsForDelete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Sync>, walkDone: Arc<dyn Fn() -> bool + Send + Sync>, r: Arc<BatchJobExpire>, ri: batchJobInfoRef, job: Arc<BatchJobRequest>, api: Arc<dyn ObjectLayer>, wk: Arc<workers::Workers>, mut expireCh: mpsc::Receiver<Vec<expireObjInfo>>, app: &'static AppState) {
+pub(crate) async fn batchObjsForDelete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Sync>, walkDone: Arc<dyn Fn() -> bool + Send + Sync>, r: Arc<BatchJobExpire>, ri: batchJobInfoRef, job: Arc<BatchJobRequest>, api: Arc<dyn ObjectLayer>, wk: Arc<workers::Workers>, mut expireCh: mpsc::Receiver<Vec<expireObjInfo>>, app: &'static AppState) {
     let vc: Arc<versioning::Versioning> = Arc::new(app.buckets.bucket_versioning_sys.Get(&r.Bucket).await.unwrap_or_default());
     let mut retryAttempts = job.Expire.as_ref().unwrap().Retry.Attempts;
     if retryAttempts <= 0 {

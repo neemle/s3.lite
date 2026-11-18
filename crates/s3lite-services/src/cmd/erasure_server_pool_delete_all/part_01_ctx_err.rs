@@ -46,28 +46,28 @@ pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
 // errDeleteAllHistoryUnavailable: a drive that may hold a revision of
 // an approved version could not be read or decoded. Callers see a
 // write quorum error.
-pub fn errDeleteAllHistoryUnavailable() -> Error {
+pub(crate) fn errDeleteAllHistoryUnavailable() -> Error {
     Error::new(InsufficientWriteQuorum { ..Default::default() }).context("a drive that may hold a version of the key cannot be read or decoded")
 }
 // errDeleteAllUnsupported: only a single-object delete of the pools
 // purges all versions. Any other layer would turn the request into
 // another delete.
-pub fn errDeleteAllUnsupported() -> Error {
+pub(crate) fn errDeleteAllUnsupported() -> Error {
     Error::new(NotImplemented { Message: "purge of all versions is a single-object delete of the pools".to_string(), ..Default::default() })
 }
 
 // deleteAllBudget bounds one purge, which holds the object lock while it
 // runs. It stops before the next version once it removed versions versions
 // or ran for duration, its reads and checks included.
-pub struct deleteAllBudgetT {
+pub(crate) struct deleteAllBudgetT {
     pub versions: usize,
     pub duration: Duration,
 }
-pub static deleteAllBudget: deleteAllBudgetT = deleteAllBudgetT { versions: 1000, duration: Duration::from_secs(60) };
+pub(crate) static deleteAllBudget: deleteAllBudgetT = deleteAllBudgetT { versions: 1000, duration: Duration::from_secs(60) };
 
 // deleteAllRetries bounds how often a version delete that reached its write
 // quorum is repeated on the drives that failed it.
-pub const deleteAllRetries: usize = 2;
+pub(crate) const deleteAllRetries: usize = 2;
 
 
 // time.Time.IsZero(): only Go's zero time (year 1, Jan 1 00:00:00 UTC) is zero; the 1970 epoch is a real time.

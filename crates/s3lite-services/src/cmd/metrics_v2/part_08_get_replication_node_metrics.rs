@@ -5,7 +5,7 @@ use crate::prelude::*;
 use super::*;
 
 // replication metrics for each node - published to the cluster endpoint with nodename as label
-pub fn getReplicationNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getReplicationNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
@@ -190,7 +190,7 @@ pub fn getReplicationNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts)
 }
 
 // replication metrics for site replication
-pub fn getReplicationSiteMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn getReplicationSiteMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(60),
         metricsGroupOpts: opts,
@@ -336,7 +336,7 @@ pub fn getReplicationSiteMetrics(app: &'static AppState, opts: MetricsGroupOpts)
     Arc::new(mg)
 }
 
-pub fn getSrvVersionMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn getSrvVersionMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()

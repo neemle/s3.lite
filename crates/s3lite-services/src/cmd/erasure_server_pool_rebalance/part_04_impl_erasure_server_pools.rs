@@ -73,7 +73,7 @@ impl erasureServerPools {
     }
 }
 
-pub async fn auditLogRebalance(rt: &RuntimeState, ctx: &Ctx, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
+pub(crate) async fn auditLogRebalance(rt: &RuntimeState, ctx: &Ctx, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -90,7 +90,7 @@ pub async fn auditLogRebalance(rt: &RuntimeState, ctx: &Ctx, apiName: &str, buck
 }
 
 impl erasureServerPools {
-    pub async fn rebalanceObject(&self, ctx: &Ctx, poolIdx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
+    pub(crate) async fn rebalanceObject(&self, ctx: &Ctx, poolIdx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
         let oi = gr.ObjInfo.clone();
 
         let err: Result<()> = async {
@@ -272,17 +272,17 @@ pub struct rebalanceMetrics {}
 
 // go:generate stringer -type=rebalanceMetric -trimprefix=rebalanceMetric $GOFILE
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct rebalanceMetric(pub u8);
+pub(crate) struct rebalanceMetric(pub u8);
 
-pub const rebalanceMetricRebalanceBuckets: rebalanceMetric = rebalanceMetric(0);
-pub const rebalanceMetricRebalanceBucket: rebalanceMetric = rebalanceMetric(1);
-pub const rebalanceMetricRebalanceObject: rebalanceMetric = rebalanceMetric(2);
-pub const rebalanceMetricRebalanceRemoveObject: rebalanceMetric = rebalanceMetric(3);
-pub const rebalanceMetricSaveMetadata: rebalanceMetric = rebalanceMetric(4);
+pub(crate) const rebalanceMetricRebalanceBuckets: rebalanceMetric = rebalanceMetric(0);
+pub(crate) const rebalanceMetricRebalanceBucket: rebalanceMetric = rebalanceMetric(1);
+pub(crate) const rebalanceMetricRebalanceObject: rebalanceMetric = rebalanceMetric(2);
+pub(crate) const rebalanceMetricRebalanceRemoveObject: rebalanceMetric = rebalanceMetric(3);
+pub(crate) const rebalanceMetricSaveMetadata: rebalanceMetric = rebalanceMetric(4);
 
 pub use s3lite_types::reloc::erasure::DataMovementError;
 
-pub fn rebalanceTrace(rt: &RuntimeState, r: rebalanceMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, err: Option<&Error>, path: &str, sz: i64) -> admin_types::TraceInfo {
+pub(crate) fn rebalanceTrace(rt: &RuntimeState, r: rebalanceMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, err: Option<&Error>, path: &str, sz: i64) -> admin_types::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
@@ -301,7 +301,7 @@ pub fn rebalanceTrace(rt: &RuntimeState, r: rebalanceMetric, poolIdx: usize, sta
 }
 
 impl rebalanceMetrics {
-    pub fn log(&self, deps: &ObjectLayerDeps, r: rebalanceMetric, poolIdx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
+    pub(crate) fn log(&self, deps: &ObjectLayerDeps, r: rebalanceMetric, poolIdx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
         let startTime = Timestamp::now();
         let paths: Vec<String> = paths.to_vec();
         let (rt, tele) = (deps.rt, deps.tele);
@@ -318,7 +318,7 @@ impl rebalanceMetrics {
 // reader hash::NewReader reads from. `left` limits the bytes read (Go: io.LimitReader(gr, n)); a negative
 // value reads to the end. The caller keeps the GetObjectReader (and closes it) and uses the hash reader
 // only while it is alive, as in Go where both share the pointer.
-pub struct rebalanceSrcReader {
+pub(crate) struct rebalanceSrcReader {
     gr: *mut GetObjectReader,
     left: i64,
 }
@@ -365,7 +365,7 @@ fn spawnRebalancePool(z: Arc<erasureServerPools>, ctx: Ctx, poolIdx: usize) {
 
 // Rebalance failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum RebalanceError {
+pub(crate) enum RebalanceError {
     #[error("source and destination pool are the same")]
     SrcDstPoolSame,
 }

@@ -42,16 +42,16 @@ use crate::internal::kms;
 
 // BatchKeyRotationType defines key rotation type
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BatchKeyRotationType(pub Cow<'static, str>);
+pub(crate) struct BatchKeyRotationType(pub Cow<'static, str>);
 
-pub const sses3: BatchKeyRotationType = BatchKeyRotationType(Cow::Borrowed("sse-s3"));
-pub const ssekms: BatchKeyRotationType = BatchKeyRotationType(Cow::Borrowed("sse-kms"));
+pub(crate) const sses3: BatchKeyRotationType = BatchKeyRotationType(Cow::Borrowed("sse-s3"));
+pub(crate) const ssekms: BatchKeyRotationType = BatchKeyRotationType(Cow::Borrowed("sse-kms"));
 
 // BatchJobKeyRotateEncryption defines key rotation encryption options passed
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobKeyRotateEncryption {
     #[serde(rename = "type", default)]
-    pub Type: BatchKeyRotationType,
+    pub(crate) Type: BatchKeyRotationType,
     #[serde(rename = "key", default)]
     pub Key: String,
     #[serde(rename = "context", default)]
@@ -60,7 +60,7 @@ pub struct BatchJobKeyRotateEncryption {
 
 // batchKeyRotateContext decodes the persisted configuration on every run. It
 // must not depend on unpersisted derived state or mutate shared job options.
-pub fn batchKeyRotateContext(encoded: &str) -> Result<kms::Context> {
+pub(crate) fn batchKeyRotateContext(encoded: &str) -> Result<kms::Context> {
     let mut ctx = kms::Context::default();
     if encoded.is_empty() {
         return Ok(ctx);
@@ -191,7 +191,7 @@ impl BatchJobKeyRotateV1 {
 // describe it. With several pools a version can have copies in more than one
 // pool, and a read returns one of them; the merged copy carries the newest
 // Object Lock and tag state. The caller holds the object's write lock.
-pub async fn batchAuthoritativeVersion(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, obj: ObjectInfo) -> Result<ObjectInfo> {
+pub(crate) async fn batchAuthoritativeVersion(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, obj: ObjectInfo) -> Result<ObjectInfo> {
     let z = match api.as_any().downcast_ref::<erasureServerPools>() {
         Some(z) if !z.SinglePool() => z,
         _ => return Ok(obj),
@@ -206,7 +206,7 @@ pub async fn batchAuthoritativeVersion(ctx: &Ctx, api: &dyn ObjectLayer, bucket:
 // batchAuthoritativeRead is batchAuthoritativeVersion for a version that has
 // been opened for reading. It takes the object's read lock itself, since an
 // opened reader may hold none.
-pub async fn batchAuthoritativeRead(infra: &InfraState, ctx: &Ctx, api: &dyn ObjectLayer, at: ObjRef<'_>, obj: ObjectInfo) -> Result<ObjectInfo> {
+pub(crate) async fn batchAuthoritativeRead(infra: &InfraState, ctx: &Ctx, api: &dyn ObjectLayer, at: ObjRef<'_>, obj: ObjectInfo) -> Result<ObjectInfo> {
     let z = match api.as_any().downcast_ref::<erasureServerPools>() {
         Some(z) if !z.SinglePool() => z,
         _ => return Ok(obj),

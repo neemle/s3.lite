@@ -5,7 +5,7 @@ use s3lite_ctx::Ctx;
 use tokio_util::sync::CancellationToken;
 
 impl erasureServerPools {
-    pub async fn listAndSave(self: &Arc<Self>, ctx: &Ctx, o: &mut listPathOptions) -> (metaCacheEntriesSorted, Option<Error>) {
+    pub(crate) async fn listAndSave(self: &Arc<Self>, ctx: &Ctx, o: &mut listPathOptions) -> (metaCacheEntriesSorted, Option<Error>) {
         let z = self;
         let mut entries = metaCacheEntriesSorted::default();
         // Use ID as the object name...

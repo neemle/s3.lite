@@ -6,7 +6,7 @@ use crate::admin_types;
 use super::*;
 
 // listDeletedBuckets lists deleted buckets from all disks.
-pub async fn listDeletedBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], delBuckets: &dashmap::DashMap<String, VolInfo>, readQuorum: usize, sys: &SysDirs) -> Result<()> {
+pub(crate) async fn listDeletedBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], delBuckets: &dashmap::DashMap<String, VolInfo>, readQuorum: usize, sys: &SysDirs) -> Result<()> {
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..storageDisks.len()).map(|index| async move {
         let Some(disk) = &storageDisks[index] else {
@@ -62,12 +62,12 @@ impl erasureSets {
     }
 
     // GetObjectInfoFull - GetObjectInfo that returns the ObjectInfo together with the error, like Go.
-    pub async fn GetObjectInfoFull(&self, _ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (ObjectInfo, Option<Error>) {
+    pub(crate) async fn GetObjectInfoFull(&self, _ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (ObjectInfo, Option<Error>) {
         let set = self.getHashedSet(object);
         set.GetObjectInfoFull(bucket, object, opts).await
     }
 
-    pub async fn deletePrefix(&self, _ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
+    pub(crate) async fn deletePrefix(&self, _ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
         let s = self;
         let futs = s.sets.iter().map(|s| async move {
             // This is a force delete, no reason to throw errors.
@@ -227,7 +227,7 @@ impl erasureSets {
         s.getHashedSet(prefix).ListMultipartUploads(bucket, prefix, keyMarker, uploadIDMarker, delimiter, maxUploads).await
     }
 
-    pub async fn listMultipartUploadsExact(&self, _ctx: &Ctx, bucket: &str, object: &str) -> Result<ListMultipartsInfo> {
+    pub(crate) async fn listMultipartUploadsExact(&self, _ctx: &Ctx, bucket: &str, object: &str) -> Result<ListMultipartsInfo> {
         let s = self;
         s.getHashedSet(object).listMultipartUploadsExact(bucket, object, "", "", "", maxUploadsList as i32).await
     }
@@ -328,7 +328,7 @@ else
 fi
 */
 
-pub fn formatsToDrivesInfo(endpoints: &Endpoints, formats: &[Option<formatErasureV3>], sErrs: &[Option<Error>]) -> Vec<admin_types::HealDriveInfo> {
+pub(crate) fn formatsToDrivesInfo(endpoints: &Endpoints, formats: &[Option<formatErasureV3>], sErrs: &[Option<Error>]) -> Vec<admin_types::HealDriveInfo> {
     let mut beforeDrives: Vec<admin_types::HealDriveInfo> = vec![admin_types::HealDriveInfo::default(); endpoints.len()];
     // Existing formats are available (i.e. ok), so save it in
     // result, also populate disks to be healed.

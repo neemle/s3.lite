@@ -25,7 +25,7 @@ pub fn isStaleBucketCreate(createdAt: Timestamp, deletedAt: Timestamp) -> bool {
 }
 
 /// checkBucketCreateNotStale reads the deletion tombstone of `bucket` on this site and rejects a create that predates it.
-pub async fn checkBucketCreateNotStale(objAPI: &Arc<dyn ObjectLayer>, bucket: &str, createdAt: Timestamp) -> Result<()> {
+pub(crate) async fn checkBucketCreateNotStale(objAPI: &Arc<dyn ObjectLayer>, bucket: &str, createdAt: Timestamp) -> Result<()> {
     let opts = BucketOptions { Deleted: true, ..Default::default() };
     let deletedAt = match objAPI.GetBucketInfo(&GlobalContext, bucket, opts).await {
         Ok(bi) if timeIsZero(&bi.Created) => bi.Deleted,

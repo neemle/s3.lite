@@ -57,7 +57,7 @@ pub async fn authorizeRequestWithUnreadTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &R
     authorizeRequestWithTagCandidates(auth, ctx, r, action, s3Err).await
 }
 
-pub async fn authorizeRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, s3Err: APIErrorCode) -> APIErrorCode {
+pub(crate) async fn authorizeRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, s3Err: APIErrorCode) -> APIErrorCode {
     for existingTags in policyExistingObjectTagsWith(auth, ctx, r, action).await.iter() {
         if authorizeRequestWithExistingTagsWith(auth, ctx, r, action, existingTags).await == ErrNone {
             return ErrNone;
@@ -68,7 +68,7 @@ pub async fn authorizeRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r:
 
 // maxExistingTagCandidates bounds the tag sets tried for one request; each
 // one costs an authorization.
-pub const maxExistingTagCandidates: usize = 64;
+pub(crate) const maxExistingTagCandidates: usize = 64;
 
 // policyExistingObjectTags returns tag sets under which the policies that
 // authorize the request may let action through on its object: the bucket
@@ -78,7 +78,7 @@ pub const maxExistingTagCandidates: usize = 64;
 // as far as the same tags allow, keeps the Deny statements that test tags from
 // matching. The tag sets are only candidates; the regular authorization
 // decides what they allow.
-pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action) -> Vec<String> {
+pub(crate) async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action) -> Vec<String> {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return Vec::new();
@@ -138,7 +138,7 @@ pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
 // unreadTagMappings reuses the normal user/group mapping lookup without lazy
 // storage reads. Missing cache entries contribute no candidates; the regular
 // authorization still decides whether any candidate is allowed.
-pub struct unreadTagMappings {
+pub(crate) struct unreadTagMappings {
     pub IAMStoreSys: Arc<IAMStoreSys>,
 }
 
@@ -169,7 +169,7 @@ impl IAMSys {
     // and session policies remain separate because both must allow the request.
     // This only supplies candidates, so identity, claims and policy validity are
     // left to the normal authorization on each candidate.
-    pub async fn unreadTagPolicySets(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
+    pub(crate) async fn unreadTagPolicySets(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
         let derived = cred.IsTemp() || cred.IsServiceAccount();
         let mut name = cred.AccessKey.clone();
         if derived {
@@ -224,7 +224,7 @@ impl IAMSys {
 // Allow set and each tag-dependent Deny. A set may also contribute no tags:
 // another statement or another set may already supply what it needs. First
 // values win conflicts; the normal authorization decides whether they work.
-pub fn combineExistingObjectTags(sets: Vec<Vec<HashMap<String, String>>>) -> Vec<String> {
+pub(crate) fn combineExistingObjectTags(sets: Vec<Vec<HashMap<String, String>>>) -> Vec<String> {
     let mut combos: Vec<HashMap<String, String>> = vec![HashMap::new()];
     for fromSet in sets {
         let mut fromSet: Vec<Option<HashMap<String, String>>> = uniqueExistingObjectTagMaps(fromSet).into_iter().map(Some).collect();
@@ -274,7 +274,7 @@ pub fn combineExistingObjectTags(sets: Vec<Vec<HashMap<String, String>>>) -> Vec
 // one failing key. It tries the values named in the conditions, with policy
 // variables resolved, wildcard fillers, and absence, then lets the policy
 // engine decide whether each candidate really satisfies the conditions.
-pub fn existingObjectTagsCandidatesFor(effect: policy::Effect, conditions: &condition::Functions, values: &HashMap<String, Vec<String>>) -> Vec<HashMap<String, String>> {
+pub(crate) fn existingObjectTagsCandidatesFor(effect: policy::Effect, conditions: &condition::Functions, values: &HashMap<String, Vec<String>>) -> Vec<HashMap<String, String>> {
     // Each function tests one key, so the tests of one tag pass or fail
     // whatever the other tags are.
     let mut byKey: HashMap<String, condition::Functions> = HashMap::new();
@@ -329,7 +329,7 @@ pub fn existingObjectTagsCandidatesFor(effect: policy::Effect, conditions: &cond
     uniqueExistingObjectTagMaps(candidates)
 }
 
-pub fn uniqueExistingObjectTagMaps(candidates: Vec<HashMap<String, String>>) -> Vec<HashMap<String, String>> {
+pub(crate) fn uniqueExistingObjectTagMaps(candidates: Vec<HashMap<String, String>>) -> Vec<HashMap<String, String>> {
     let mut seen = set::NewStringSet();
     let mut unique: Vec<HashMap<String, String>> = Vec::with_capacity(candidates.len());
     for candidate in candidates {

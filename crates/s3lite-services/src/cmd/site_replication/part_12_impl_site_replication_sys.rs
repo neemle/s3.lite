@@ -13,7 +13,7 @@ use super::*;
 
 impl SiteReplicationSys {
     /// siteReplicationStatus returns the site replication status across clusters participating in site replication.
-    pub async fn siteReplicationStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: admin_types::SRStatusOptions) -> Result<srStatusInfo> {
+    pub(crate) async fn siteReplicationStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: admin_types::SRStatusOptions) -> Result<srStatusInfo> {
         let deps = self.deps();
         let mut info = srStatusInfo::default();
         let (state, ok) = self.stateSnapshot();
@@ -635,7 +635,6 @@ impl SiteReplicationSys {
                                 HasILMExpiryRules: hasILMExpRule,
                                 ..Default::default()
                             },
-                            ilmExpiryRule: rl.clone(),
                         },
                     );
                     if ilmExpRuleMismatch || opts.Entity == admin_types::SRILMExpiryRuleEntity {

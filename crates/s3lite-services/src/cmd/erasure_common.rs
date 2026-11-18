@@ -6,7 +6,7 @@ use s3lite_ctx::Ctx;
 use rand::seq::SliceRandom;
 
 impl erasureObjects {
-    pub async fn getOnlineDisks(&self) -> Vec<Arc<dyn StorageAPI>> {
+    pub(crate) async fn getOnlineDisks(&self) -> Vec<Arc<dyn StorageAPI>> {
         let mut newDisks: Vec<Arc<dyn StorageAPI>> = Vec::new();
         let disks = (self.getDisks)();
         let mu: parking_lot::Mutex<Vec<Arc<dyn StorageAPI>>> = parking_lot::Mutex::new(Vec::new());
@@ -45,7 +45,7 @@ impl erasureObjects {
         newDisks
     }
 
-    pub async fn getOnlineLocalDisks(&self) -> Vec<Arc<dyn StorageAPI>> {
+    pub(crate) async fn getOnlineLocalDisks(&self) -> Vec<Arc<dyn StorageAPI>> {
         let mut newDisks: Vec<Arc<dyn StorageAPI>> = Vec::new();
         let disks = self.getOnlineDisks().await;
 
@@ -62,7 +62,7 @@ impl erasureObjects {
         newDisks
     }
 
-    pub fn getLocalDisks(&self) -> Vec<Arc<dyn StorageAPI>> {
+    pub(crate) fn getLocalDisks(&self) -> Vec<Arc<dyn StorageAPI>> {
         let mut newDisks: Vec<Arc<dyn StorageAPI>> = Vec::new();
         let disks = (self.getDisks)();
         // Based on the random shuffling return back randomized disks.

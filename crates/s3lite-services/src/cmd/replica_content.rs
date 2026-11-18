@@ -28,7 +28,7 @@ async fn hashReplicaContent(r: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -
 // verifyLockedReplica compares the actual data, never a sender's ETag or
 // checksum assertion. A peer may retransmit a protected version to update its
 // metadata, but may not replace its content. Call under the object write lock.
-pub async fn verifyLockedReplica(ctx: &Ctx, incoming: &ObjectInfo, stored: &ObjectInfo, openIncoming: replicaContentOpenFn, openStored: replicaContentOpenFn) -> Result<()> {
+pub(crate) async fn verifyLockedReplica(ctx: &Ctx, incoming: &ObjectInfo, stored: &ObjectInfo, openIncoming: replicaContentOpenFn, openStored: replicaContentOpenFn) -> Result<()> {
     if !enforceRetentionForDeletion(ctx, stored) {
         return Ok(());
     }
@@ -96,7 +96,7 @@ pub async fn verifyLockedReplica(ctx: &Ctx, incoming: &ObjectInfo, stored: &Obje
 }
 
 impl erasureObjects {
-    pub async fn guardReplicaContent(&self, ctx: &Ctx, bucket: &str, object: &str, incoming: ObjectInfo, openIncoming: replicaContentOpenFn) -> Result<()> {
+    pub(crate) async fn guardReplicaContent(&self, ctx: &Ctx, bucket: &str, object: &str, incoming: ObjectInfo, openIncoming: replicaContentOpenFn) -> Result<()> {
         let er = self;
         let mut opts = ObjectOptions { VersionID: incoming.VersionID.clone(), NoLock: true, NoAuditLog: true, ReplicationRequest: true, ..Default::default() };
         if opts.VersionID.is_empty() {
@@ -129,7 +129,7 @@ impl erasureObjects {
 }
 
 impl erasureServerPools {
-    pub async fn guardReplicaContent(&self, ctx: &Ctx, bucket: &str, object: &str, incoming: ObjectInfo, openIncoming: replicaContentOpenFn) -> Result<()> {
+    pub(crate) async fn guardReplicaContent(&self, ctx: &Ctx, bucket: &str, object: &str, incoming: ObjectInfo, openIncoming: replicaContentOpenFn) -> Result<()> {
         let z = self;
         let mut opts = ObjectOptions { VersionID: incoming.VersionID.clone(), NoLock: true, NoAuditLog: true, ReplicationRequest: true, ..Default::default() };
         if opts.VersionID.is_empty() {
@@ -171,7 +171,7 @@ impl erasureObjects {
     // data is decoded/decrypted just like a GET (raw ciphertext for SSE-C), so this
     // covers multipart, compression and destination SSE-S3/KMS re-encryption.
     // disks and metadata are in erasure shard order, as passed to renameData.
-    pub async fn checkReplicaContent(&self, bucket: &str, object: &str, stageBucket: &str, stageObject: &str, metadata: &[FileInfo], disks: &[Option<Arc<dyn StorageAPI>>], opts: &ObjectOptions) -> Result<()> {
+    pub(crate) async fn checkReplicaContent(&self, bucket: &str, object: &str, stageBucket: &str, stageObject: &str, metadata: &[FileInfo], disks: &[Option<Arc<dyn StorageAPI>>], opts: &ObjectOptions) -> Result<()> {
         let er = self;
         // TODO(port): Go passes ctx; ctx is dropped per PORTING.md, GlobalContext stands in
         let ctx = GlobalContext.clone();

@@ -80,7 +80,7 @@ pub struct apiEndpoints {
 // globalVeeamForceSC (now `LifeState::veeam_force_sc`) is set by the environment variable _S3LITE_VEEAM_FORCE_SC
 // anonymous struct in systemInfo.ProtocolCapabilities
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct systemInfoProtocolCapabilities {
+pub(crate) struct systemInfoProtocolCapabilities {
     #[serde(rename = "CapacityInfo")]
     pub CapacityInfo: bool,
     #[serde(rename = "UploadSessions")]
@@ -91,7 +91,7 @@ pub struct systemInfoProtocolCapabilities {
 
 // anonymous struct in systemInfo.SystemRecommendations
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct systemInfoSystemRecommendations {
+pub(crate) struct systemInfoSystemRecommendations {
     #[serde(rename = "S3ConcurrentTaskLimit", skip_serializing_if = "is_zero_int")]
     pub S3ConcurrentTaskLimit: i32,
     #[serde(rename = "S3MultiObjectDeleteLimit", skip_serializing_if = "is_zero_int")]
@@ -104,9 +104,7 @@ pub struct systemInfoSystemRecommendations {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "SystemInfo")]
-pub struct systemInfo {
-    #[serde(skip)]
-    pub XMLName: String, // xml:"SystemInfo" json:"-"
+pub(crate) struct systemInfo {
     #[serde(rename = "ProtocolVersion")]
     pub ProtocolVersion: String,
     #[serde(rename = "ModelName")]
@@ -125,9 +123,7 @@ pub struct systemInfo {
 // will augment the Veeam user interface and statistics, including free space warnings.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "CapacityInfo")]
-pub struct capacityInfo {
-    #[serde(skip)]
-    pub XMLName: String, // xml:"CapacityInfo" json:"-"
+pub(crate) struct capacityInfo {
     #[serde(rename = "Capacity")]
     pub Capacity: i64,
     #[serde(rename = "Available")]
@@ -136,27 +132,27 @@ pub struct capacityInfo {
     pub Used: i64,
 }
 
-pub const systemXMLObject: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6c/system.xml";
-pub const capacityXMLObject: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6c/capacity.xml";
-pub const veeamAgentSubstr: &str = "APN/1.0 Veeam/1.0";
+pub(crate) const systemXMLObject: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6c/system.xml";
+pub(crate) const capacityXMLObject: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6c/capacity.xml";
+pub(crate) const veeamAgentSubstr: &str = "APN/1.0 Veeam/1.0";
 
-pub fn isVeeamSOSAPIObject(object: &str) -> bool {
+pub(crate) fn isVeeamSOSAPIObject(object: &str) -> bool {
     matches!(object, systemXMLObject | capacityXMLObject)
 }
 
 // isVeeamClient - returns true if the request is from Veeam client.
-pub fn isVeeamClient(ctx: &Ctx) -> bool {
+pub(crate) fn isVeeamClient(ctx: &Ctx) -> bool {
     logger::GetReqInfo(ctx).is_some_and(|ri| ri.UserAgent.contains(veeamAgentSubstr))
 }
 
 /// What the SOS API answers read: the quota system of the bucket state and the object layer the capacity comes from.
 #[derive(Clone, Copy)]
-pub struct VeeamHost<'a> {
+pub(crate) struct VeeamHost<'a> {
     pub buckets: &'a BucketsState,
     pub api: &'a dyn ObjectLayer,
 }
 
-pub async fn veeamSOSAPIHeadObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, opts: ObjectOptions) -> Result<ObjectInfo> {
+pub(crate) async fn veeamSOSAPIHeadObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, opts: ObjectOptions) -> Result<ObjectInfo> {
     match veeamSOSAPIGetObject(host, ctx, obj, None, opts).await {
         Ok(mut gr) => {
             let _ = gr.Close(); // Go ignores the returned error
@@ -166,7 +162,7 @@ pub async fn veeamSOSAPIHeadObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'
     }
 }
 
-pub async fn veeamSOSAPIGetObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, rs: Option<&HTTPRangeSpec>, opts: ObjectOptions) -> Result<GetObjectReader> {
+pub(crate) async fn veeamSOSAPIGetObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, rs: Option<&HTTPRangeSpec>, opts: ObjectOptions) -> Result<GetObjectReader> {
     let ObjRef { bucket, object } = obj;
     let buf: Vec<u8> = match object {
         systemXMLObject => {

@@ -94,11 +94,11 @@ pub struct realtimeMetricGroups {
     #[serde(flatten)]
     pub Metrics: admin_types::Metrics,
     #[serde(rename = "batchJobs", default, skip_serializing_if = "Option::is_none")]
-    pub BatchJobs: Option<batchJobMetricsReport>,
+    pub(crate) BatchJobs: Option<batchJobMetricsReport>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct batchJobMetricsReport {
+pub(crate) struct batchJobMetricsReport {
     #[serde(rename = "collected")]
     pub CollectedAt: Timestamp,
     #[serde(serialize_with = "sorted_jobs")]

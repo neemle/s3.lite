@@ -112,7 +112,6 @@ impl folderScanner {
                     // Get file size, ignore errors.
                     let mut item = scannerItem {
                         Path: pathJoin(&[&f.root, &entName]),
-                        Typ: typ,
                         bucket: bucket.clone(),
                         prefix: pathx::dir(&prefix),
                         objectName: pathx::base(&entName),

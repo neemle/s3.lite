@@ -38,7 +38,7 @@ pub fn monotonicMetadataTimestamp(incoming: &str, stored: &str) -> String {
 
 // A restored version still owns its tier reference even while IsRemote is
 // false. Only the last copy of a reference may schedule its contents for GC.
-pub fn sharesTierObject(oi: &ObjectInfo, copies: &[PoolObjInfo]) -> bool {
+pub(crate) fn sharesTierObject(oi: &ObjectInfo, copies: &[PoolObjInfo]) -> bool {
     let r#ref = &oi.TransitionedObject;
     if r#ref.Status != lifecycle::TransitionComplete {
         return false;
@@ -56,7 +56,7 @@ impl erasureServerPools {
     // retireReplicaCopies runs only after committing a replacement. Failures are
     // returned to the caller, so a stale copy cannot be hidden behind a successful
     // response. Data movement owns its source cleanup and does not use this helper.
-    pub async fn retireReplicaCopies(&self, ctx: &Ctx, bucket: &str, object: &str, keep: usize, oi: &ObjectInfo) -> Result<()> {
+    pub(crate) async fn retireReplicaCopies(&self, ctx: &Ctx, bucket: &str, object: &str, keep: usize, oi: &ObjectInfo) -> Result<()> {
         let mut versionID = oi.VersionID.clone();
         if versionID.is_empty() {
             versionID = nullVersionID.to_string();
@@ -92,7 +92,7 @@ impl erasureServerPools {
 
     // deleteObjectReconciled evaluates any condition once against the logical
     // version, then removes all its copies under the same lock as pooled writers.
-    pub async fn deleteObjectReconciled(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn deleteObjectReconciled(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut opts = opts;
         let copies = match self.objectPoolInfos(ctx, bucket, object, opts.clone()).await {
             Ok(copies) => copies,
@@ -228,7 +228,7 @@ impl erasureServerPools {
     // pools-layer write locks and separates marker creation from this batch.
     // approved holds the Object Lock state each checked ILM expiry was approved
     // with, see ExpirationOptions.ApprovedProtection.
-    pub async fn deleteObjectsReconciled(&self, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete], approved: &[objectLockState], opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+    pub(crate) async fn deleteObjectsReconciled(&self, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete], approved: &[objectLockState], opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
         let mut deleted: Vec<DeletedObject> = vec![DeletedObject::default(); objects.len()];
         let mut errs: Vec<Option<Error>> = (0..objects.len()).map(|_| None).collect();
         let mut primary: Vec<i64> = vec![0; objects.len()];

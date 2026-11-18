@@ -10,11 +10,10 @@ use super::*;
 
 //msgp:ignore batchReplicationJobError
 #[derive(Debug, Clone, Default)]
-pub struct batchReplicationJobError {
+pub(crate) struct batchReplicationJobError {
     pub Code: String,
     pub Description: String,
     pub HTTPStatusCode: i64,
-    pub ObjectSize: i64,
 }
 
 impl batchReplicationJobError {
@@ -214,7 +213,7 @@ impl BatchJobRequest {
         }
     }
 
-    pub fn getJobReportPath(&self) -> Result<String> {
+    pub(crate) fn getJobReportPath(&self) -> Result<String> {
         let j = self;
         let fileName: &str;
         if j.Replicate.is_some() {
@@ -283,7 +282,7 @@ impl BatchJobRequest {
     }
 }
 
-pub async fn batchReplicationOpts(cfg: &'static ConfigState, ctx: &Ctx, _sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub(crate) async fn batchReplicationOpts(cfg: &'static ConfigState, ctx: &Ctx, _sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     // TODO: support custom storage class for remote replication
     let (mut putOpts, isMP) = putReplicationOpts(cfg, ctx, "", objInfo).await?;
     putOpts.Internal = s3c::AdvancedPutOptions {
@@ -297,7 +296,7 @@ pub async fn batchReplicationOpts(cfg: &'static ConfigState, ctx: &Ctx, _sc: &st
 }
 
 #[derive(Default)]
-pub struct batchJobPoolState {
+pub(crate) struct batchJobPoolState {
     pub jobOwners: HashMap<String, batchJobOwner>,
     pub discoveryDone: bool,
 }

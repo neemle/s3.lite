@@ -35,7 +35,7 @@ pub fn getResource(path: &str, host: &str, domains: &[String]) -> Result<String>
 
 
 // gets host name for current node
-pub fn getHostName(rt: &RuntimeState, host: &str) -> String {
+pub(crate) fn getHostName(rt: &RuntimeState, host: &str) -> String {
     let hostName: String;
     if rt.is_dist_erasure.load(Ordering::SeqCst) {
         hostName = rt.local_node_name.read().clone();

@@ -4,4 +4,4 @@
 mod part_01_collector_path;
 mod part_02_new_metrics_group;
 pub use part_01_collector_path::*;
-pub use part_02_new_metrics_group::*;
+pub(crate) use part_02_new_metrics_group::*;

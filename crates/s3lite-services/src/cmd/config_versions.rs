@@ -12,26 +12,10 @@ use crate::internal::config::storageclass;
 use crate::internal::logger;
 use crate::pkg::quick;
 
-/// FileLogger is introduced to workaround the dependency about logrus
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct FileLogger {
-    #[serde(rename = "enable")]
-    pub Enable: bool,
-    #[serde(rename = "filename")]
-    pub Filename: String,
-}
-
-/// ConsoleLogger is introduced to workaround the dependency about logrus
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct ConsoleLogger {
-    #[serde(rename = "enable")]
-    pub Enable: bool,
-}
-
 // anonymous struct in serverConfigV33.Policy
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct serverConfigV33_Policy {
+pub(crate) struct serverConfigV33_Policy {
     // OPA configuration.
     #[serde(rename = "opa")]
     pub OPA: opa::Args,
@@ -79,7 +63,7 @@ pub struct serverConfigV33 {
 
     // External policy enforcements.
     #[serde(rename = "policy")]
-    pub Policy: serverConfigV33_Policy,
+    pub(crate) Policy: serverConfigV33_Policy,
 
     #[serde(rename = "ldapserverconfig")]
     pub LDAPServerConfig: xldap::LegacyConfig,

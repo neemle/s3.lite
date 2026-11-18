@@ -16,7 +16,7 @@ pub(super) fn time_IsZero(t: &Timestamp) -> bool {
 // BucketMetadataSysData is the state guarded by the embedded sync.RWMutex of BucketMetadataSys.
 // TODO(port): Go embeds sync.RWMutex next to the fields; Rust folds the guarded fields into the lock.
 #[derive(Default)]
-pub struct BucketMetadataSysData {
+pub(crate) struct BucketMetadataSysData {
     pub initialized: bool,
     pub metadataMap: HashMap<String, BucketMetadata>,
     // loadFailed records real buckets whose metadata has never been loaded
@@ -31,9 +31,9 @@ pub struct BucketMetadataSysData {
 // The slot of the bucket metadata system: what the per-config views (versioning, object lock, policy, quota,
 // lifecycle) read their bucket configuration through.
 // The loads of bucket metadata in flight: concurrent readers of one bucket share the load of the first.
-pub type BucketLoads = s3lite_rt::singleflight::Group<(BucketMetadata, Option<s3lite_errkit::Shared>)>;
+pub(crate) type BucketLoads = s3lite_rt::singleflight::Group<(BucketMetadata, Option<s3lite_errkit::Shared>)>;
 
-pub type BucketMetaSlot = &'static Svc<BucketMetadataSys>;
+pub(crate) type BucketMetaSlot = &'static Svc<BucketMetadataSys>;
 
 // BucketMetadataSys captures all bucket metadata for a given cluster.
 pub struct BucketMetadataSys {
@@ -41,7 +41,7 @@ pub struct BucketMetadataSys {
     pub app: &'static AppState,
     pub objAPI: RWMutex<Option<Arc<dyn ObjectLayer>>>,
 
-    pub RWMutex: RWMutex<BucketMetadataSysData>,
+    pub(crate) RWMutex: RWMutex<BucketMetadataSysData>,
     pub group: Arc<BucketLoads>,
     // The notification context: the peer fan-out and the event notifier this system reports bucket changes to.
     pub notify: &'static NotifyState,
@@ -56,13 +56,13 @@ impl BucketMetadataSysData {
     // caller to hold sys.Lock. A bucket that is resident keeps its last loaded
     // metadata through a failed refresh, exactly like every other bucket
     // configuration, so the set only ever holds non-resident buckets.
-    pub fn noteLoadFailure(&mut self, bucket: &str) {
+    pub(crate) fn noteLoadFailure(&mut self, bucket: &str) {
         if !self.metadataMap.contains_key(bucket) {
             self.loadFailed.insert(bucket.to_string(), ());
         }
     }
 
-    pub fn clearLoadFailure(&mut self, bucket: &str) { self.loadFailed.remove(bucket); }
+    pub(crate) fn clearLoadFailure(&mut self, bucket: &str) { self.loadFailed.remove(bucket); }
 }
 
 impl BucketMetadataSys {
@@ -86,7 +86,7 @@ impl BucketMetadataSys {
     }
 
     // RemoveStaleBuckets removes all stale buckets in memory that are not on disk.
-    pub fn RemoveStaleBuckets(&self, diskBuckets: &set::StringSet) {
+    pub(crate) fn RemoveStaleBuckets(&self, diskBuckets: &set::StringSet) {
         let mut sys = self.RWMutex.write();
 
         let keys: Vec<String> = sys.metadataMap.keys().cloned().collect();
@@ -132,7 +132,7 @@ pub struct bucketMetadataUpdate {
 }
 
 impl BucketMetadataSys {
-    pub async fn updateAndParse(&self, ctx: &Ctx, bucket: &str, configFile: &str, configData: Vec<u8>, parse: bool, lifecycleDelete: bool) -> Result<Timestamp> {
+    pub(crate) async fn updateAndParse(&self, ctx: &Ctx, bucket: &str, configFile: &str, configData: Vec<u8>, parse: bool, lifecycleDelete: bool) -> Result<Timestamp> {
         let (result, err) = self.updateAndParseMetadata(ctx, bucket, configFile, configData, parse, lifecycleDelete, None).await;
         match err {
             Some(e) => Err(e),
@@ -284,7 +284,7 @@ pub async fn lockBucketMetadata(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn O
 }
 
 
-pub async fn lockBucketMetadataWithTimeout(buckets: &BucketsState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &dynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
+pub(crate) async fn lockBucketMetadataWithTimeout(buckets: &BucketsState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &dynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
     let lock = objectAPI.NewNSLock(objectAPI.sys_dirs().meta(), &[&pathJoin(&[bucketMetaPrefix, bucket, "metadata.lock"])]);
     if let Some(hook) = buckets.lock_bucket_metadata_acquire_hook.load_full() {
         (*hook)(bucket);
@@ -296,9 +296,9 @@ pub async fn lockBucketMetadataWithTimeout(buckets: &BucketsState, ctx: &Ctx, ob
 
 /// Context value: the bucket whose metadata lock the context holds.
 #[derive(Clone, Debug)]
-pub struct bucketMetadataLockedBucket(pub String);
+pub(crate) struct bucketMetadataLockedBucket(pub String);
 
-pub fn bucketMetadataLockHeld(ctx: &Ctx, bucket: &str) -> bool {
+pub(crate) fn bucketMetadataLockHeld(ctx: &Ctx, bucket: &str) -> bool {
     let lockedBucket = ctx.value::<bucketMetadataLockedBucket>().map_or_default(|b| b.0);
     lockedBucket == bucket
 }
@@ -311,7 +311,7 @@ impl BucketMetadataSys {
     }
 }
 
-pub fn lifecycleDeleteConfig(current: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn lifecycleDeleteConfig(current: &[u8]) -> Result<Vec<u8>> {
     let mut expiryRuleRemoved = false;
     if !current.is_empty() {
         let lcCfg = lifecycle::Lifecycle::UnmarshalXMLBytes(current)?;

@@ -84,7 +84,7 @@ pub async fn decryptDataWith(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], objPath
 // The drives must not be asked about such a key: on an erasure set each one
 // fails with its own ENAMETOOLONG path error, the errors never agree, and the
 // object layer reports a read or write quorum failure instead of the length.
-pub fn iamConfigNameUnstorable(objPath: &str, sys: &SysDirs) -> bool {
+pub(crate) fn iamConfigNameUnstorable(objPath: &str, sys: &SysDirs) -> bool {
     if checkBucketAndObjectNames(&Ctx::background(), sys, sys.meta(), objPath).is_err() {
         return false;
     }
@@ -94,12 +94,4 @@ pub fn iamConfigNameUnstorable(objPath: &str, sys: &SysDirs) -> bool {
         }
     }
     false
-}
-
-// iamConfigNameTooLong identifies length errors for unstorable keys.
-pub fn iamConfigNameTooLong(objPath: &str, err: &Error, sys: &SysDirs) -> bool {
-    if !s3lite_errkit::has(err, &StorageError::FileNameTooLong) && s3lite_errkit::find::<_, ObjectNameInvalid>(&err).is_none() {
-        return false;
-    }
-    iamConfigNameUnstorable(objPath, sys)
 }

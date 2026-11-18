@@ -131,7 +131,7 @@ pub fn objectErrView<'a>(err: &'a Error, params: &[&str]) -> ObjectErrView<'a> {
 }
 
 // respToObjectError is the object layer error that `err` converts to, or None when `err` is kept as it is.
-pub fn respToObjectError(err: &Error, params: &[&str]) -> Option<Error> {
+pub(crate) fn respToObjectError(err: &Error, params: &[&str]) -> Option<Error> {
     let [bucket, object, versionID] = [0, 1, 2].map(|i| params.get(i).copied().unwrap_or(""));
     if xnet::IsNetworkOrHostDown(err, false) {
         return Some(Error::new(BackendDown { Err: err.to_string() }));
@@ -208,7 +208,7 @@ pub use crate::domain::kernel::objnames::{path2BucketObject, path2BucketObjectWi
 
 // cloneMSS will clone a map[string]string.
 // If input is nil an empty map is returned, not nil.
-pub fn cloneMSS(v: &HashMap<String, String>) -> HashMap<String, String> {
+pub(crate) fn cloneMSS(v: &HashMap<String, String>) -> HashMap<String, String> {
     let mut r: HashMap<String, String> = HashMap::with_capacity(v.len());
     r.extend(v.iter().map(|(k, v)| (k.clone(), v.clone())));
     r
@@ -257,7 +257,7 @@ pub use crate::domain::kernel::objnames::{globalMaxPartID, slashSeparator};
 // Directory-object / part-id helpers and the small pure helpers (moved down into the kernel, W3 relocation R1).
 pub use crate::domain::kernel::miscutil::{UTCNow, ceilFrac, itemOrErr, unwrapAll};
 pub use crate::domain::kernel::objnames::{decodeDirObject, encodeDirObject, isDirObject, isMaxPartID};
-pub const globalMinPartSize: i64 = 5 * units::MIB;
+pub(crate) const globalMinPartSize: i64 = 5 * units::MIB;
 
 // isMaxObjectSize - verify if max object size
 pub fn isMaxObjectSize(size: i64) -> bool {
@@ -265,6 +265,6 @@ pub fn isMaxObjectSize(size: i64) -> bool {
 }
 
 // Check if part size is more than or equal to minimum allowed size.
-pub fn isMinAllowedPartSize(size: i64) -> bool {
+pub(crate) fn isMinAllowedPartSize(size: i64) -> bool {
     size >= globalMinPartSize
 }

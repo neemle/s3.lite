@@ -22,16 +22,15 @@ use super::*;
  // Go os: FileMode, ModeDir
  // Go path: Dir, Base
 
-pub const dataScannerSleepPerFolder: Duration = Duration::from_millis(1); // Time to wait between folders.
-pub const dataUsageUpdateDirCycles: usize = 16; // Visit all folders every n cycles.
-pub const dataScannerCompactLeastObject: usize = 500; // Compact when there is less than this many objects in a branch.
-pub const dataScannerCompactAtChildren: usize = 10000; // Compact when there are this many children in a branch.
-pub const dataScannerCompactAtFolders: usize = dataScannerCompactAtChildren / 4; // Compact when this many subfolders in a single folder.
+pub(crate) const dataScannerSleepPerFolder: Duration = Duration::from_millis(1); // Time to wait between folders.
+pub(crate) const dataUsageUpdateDirCycles: usize = 16; // Visit all folders every n cycles.
+pub(crate) const dataScannerCompactLeastObject: usize = 500; // Compact when there is less than this many objects in a branch.
+pub(crate) const dataScannerCompactAtChildren: usize = 10000; // Compact when there are this many children in a branch.
+pub(crate) const dataScannerCompactAtFolders: usize = dataScannerCompactAtChildren / 4; // Compact when this many subfolders in a single folder.
 pub use s3lite_types::reloc::usage_cache::dataScannerForceCompactAtFolders;
-pub const dataScannerStartDelay: Duration = Duration::from_secs(60); // Time to wait on startup and between cycles.
 
-pub const healDeleteDangling: bool = true;
-pub const healObjectSelectProb: u32 = 1024; // Overall probability of a file being scanned; one in n.
+pub(crate) const healDeleteDangling: bool = true;
+pub(crate) const healObjectSelectProb: u32 = 1024; // Overall probability of a file being scanned; one in n.
 
 
 
@@ -57,7 +56,7 @@ pub fn initDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn ObjectLaye
     });
 }
 
-pub fn getCycleScanMode(heal: &HealState, currentCycle: u64, bitrotStartCycle: u64, bitrotStartTime: Timestamp) -> admin_types::HealScanMode {
+pub(crate) fn getCycleScanMode(heal: &HealState, currentCycle: u64, bitrotStartCycle: u64, bitrotStartTime: Timestamp) -> admin_types::HealScanMode {
     // time.Duration as i64 nanoseconds so -1 / 0 sentinels are preserved
     let bitrotCycle: i64 = heal.heal_config.read().BitrotScanCycle();
     match bitrotCycle {
@@ -78,7 +77,7 @@ pub fn getCycleScanMode(heal: &HealState, currentCycle: u64, bitrotStartCycle: u
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct backgroundHealInfo {
+pub(crate) struct backgroundHealInfo {
     #[serde(rename = "bitrotStartTime", default)]
     pub BitrotStartTime: Timestamp,
     #[serde(rename = "bitrotStartCycle", default)]
@@ -87,7 +86,7 @@ pub struct backgroundHealInfo {
     pub CurrentScanMode: admin_types::HealScanMode,
 }
 
-pub async fn readBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> backgroundHealInfo {
+pub(crate) async fn readBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> backgroundHealInfo {
     if rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
         return backgroundHealInfo::default();
     }
@@ -112,7 +111,7 @@ pub async fn readBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dy
     info
 }
 
-pub async fn saveBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, info: backgroundHealInfo) {
+pub(crate) async fn saveBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, info: backgroundHealInfo) {
     if rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }
@@ -134,7 +133,7 @@ pub async fn saveBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dy
 // runDataScanner will start a data scanner.
 // The function will block until the context is canceled.
 // There should only ever be one scanner running per cluster.
-pub async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
+pub(crate) async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
     let ctx = svc.leader_lock.GetLock(&ctx).await;
     let cancel = ctx.clone();
     scopeguard::defer! { cancel.cancel(); }
@@ -233,13 +232,13 @@ pub async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn Objec
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct cachedFolder {
+pub(crate) struct cachedFolder {
     pub name: String,
     pub parent: Option<dataUsageHash>,
     pub objectHealProbDiv: u32,
 }
 
-pub struct folderScanner {
+pub(crate) struct folderScanner {
     pub svc: ScannerService,
     pub root: String,
     pub getSize: getSizeFn,

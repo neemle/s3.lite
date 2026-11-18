@@ -34,7 +34,7 @@ pub fn deleteObjectAction(versionID: &str) -> policy::Action {
     policy::DeleteObjectAction
 }
 
-pub fn actionUsesObjectVersion(action: policy::Action) -> bool {
+pub(crate) fn actionUsesObjectVersion(action: policy::Action) -> bool {
     matches!(
         action,
         policy::DeleteObjectAction
@@ -67,7 +67,7 @@ pub async fn authorizeHeadWith(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, ac
     authorizeHeadWithTags(auth, ctx, head, action, TagCtx::default()).await
 }
 
-pub async fn authorizeHeadWithTags(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
+pub(crate) async fn authorizeHeadWithTags(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
     let TagCtx { existing: _existingTags, request: _requestTags } = tags;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {

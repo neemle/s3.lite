@@ -19,15 +19,15 @@ pub(super) fn time_Since(t: &Timestamp) -> Duration {
     (Timestamp::now() - *t).to_std().unwrap_or_default()
 }
 
-pub const multipartMetaBucket: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "multipart-v1-bucket");
-pub const multipartMetaObject: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "multipart-v1-object");
+pub(crate) const multipartMetaBucket: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "multipart-v1-bucket");
+pub(crate) const multipartMetaObject: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "multipart-v1-object");
 
 // ponytail: keep scan concurrency fixed until the multipart-list benchmark
 // establishes a better adaptive limit.
-pub const multipartMetadataScanConcurrency: usize = 4;
+pub(crate) const multipartMetadataScanConcurrency: usize = 4;
 
 impl erasureObjects {
-    pub fn getUploadIDDir(&self, bucket: &str, object: &str, uploadID: &str) -> String {
+    pub(crate) fn getUploadIDDir(&self, bucket: &str, object: &str, uploadID: &str) -> String {
         let mut uploadUUID = uploadID.to_string();
         let uploadBytes = RawURLEncoding.decode(uploadID);
         if let Ok(uploadBytes) = uploadBytes {
@@ -40,12 +40,12 @@ impl erasureObjects {
         pathJoin(&[&self.getMultipartSHADir(bucket, object), &uploadUUID])
     }
 
-    pub fn getMultipartSHADir(&self, bucket: &str, object: &str) -> String {
+    pub(crate) fn getMultipartSHADir(&self, bucket: &str, object: &str) -> String {
         getSHA256Hash(pathJoin(&[bucket, object]).as_bytes())
     }
 
     // checkUploadIDExists - verify if a given uploadID exists and is valid.
-    pub async fn checkUploadIDExists(&self, bucket: &str, object: &str, uploadID: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
+    pub(crate) async fn checkUploadIDExists(&self, bucket: &str, object: &str, uploadID: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
         // defer: map StorageError::FileNotFound -> PeerError::UploadIDNotFound
         let res: Result<(FileInfo, Vec<FileInfo>)> = async {
             let uploadIDPath = self.getUploadIDDir(bucket, object, uploadID);
@@ -95,7 +95,7 @@ impl erasureObjects {
 
     // cleanupMultipartPath removes all extraneous files and parts from the multipart folder, this is used per CompleteMultipart.
     // do not use this function outside of completeMultipartUpload()
-    pub async fn cleanupMultipartPath(&self, paths: &[String]) {
+    pub(crate) async fn cleanupMultipartPath(&self, paths: &[String]) {
         let storageDisks = self.getDisks();
 
         let g = errgroup::WithNErrs(storageDisks.len());
@@ -115,7 +115,7 @@ impl erasureObjects {
     }
 
     // Clean-up the old multipart uploads. Should be run in a Go routine.
-    pub async fn cleanupStaleUploads(&self) {
+    pub(crate) async fn cleanupStaleUploads(&self) {
         // run multiple cleanup's local to this server.
         let mut wg = Vec::new();
         for disk in self.getLocalDisks() {
@@ -148,7 +148,7 @@ impl erasureObjects {
 // On-disk directory names are of the form <UUID>x<UnixNano>.
 // Parse the native format first: plaintext UUIDs can also be valid Base64.
 // Preserve the previous encoded-format parser for compatibility.
-pub fn extractModTimeFromUploadIDDir(uploadIDDir: &str) -> Timestamp {
+pub(crate) fn extractModTimeFromUploadIDDir(uploadIDDir: &str) -> Timestamp {
     if let Some(modTime) = multipartUploadTime(uploadIDDir) {
         return modTime;
     }
@@ -165,7 +165,7 @@ pub fn extractModTimeFromUploadIDDir(uploadIDDir: &str) -> Timestamp {
 
 impl erasureObjects {
     // Remove the old multipart uploads on the given disk.
-    pub async fn cleanupStaleUploadsOnDisk(&self, disk: Arc<dyn StorageAPI>) {
+    pub(crate) async fn cleanupStaleUploadsOnDisk(&self, disk: Arc<dyn StorageAPI>) {
         let drivePath = disk.Endpoint().Path.clone();
         let sleeper = self.deps.scanner.delete_multipart_cleanup_sleeper.clone();
         let xl = self.deps.xl.clone();
@@ -265,7 +265,7 @@ fn readDirNames(host: &dyn XlStorageHost, dirPath: &str) -> Vec<String> {
     names
 }
 
-pub fn multipartUploadInfo(deploymentID: &str, bucket: &str, object: &str, uploadUUID: &str, fallback: Timestamp) -> MultipartInfo {
+pub(crate) fn multipartUploadInfo(deploymentID: &str, bucket: &str, object: &str, uploadUUID: &str, fallback: Timestamp) -> MultipartInfo {
     let mut initiated = fallback;
     if let Some(parsed) = multipartUploadTime(uploadUUID) {
         initiated = parsed;
@@ -281,7 +281,7 @@ pub fn multipartUploadInfo(deploymentID: &str, bucket: &str, object: &str, uploa
 
 pub use s3lite_types::reloc::erasure::{multipartMarkerTime, multipartUploadTime};
 
-pub struct multipartListEntry {
+pub(crate) struct multipartListEntry {
     pub upload: Option<MultipartInfo>,
     pub commonPrefix: String,
 }

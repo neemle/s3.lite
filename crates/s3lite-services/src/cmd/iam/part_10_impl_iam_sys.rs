@@ -46,7 +46,7 @@ impl IAMSys {
 
     // isAllowedLocally evaluates args with the local policies only, as IsAllowed
     // does when no authorization plugin is configured.
-    pub async fn isAllowedLocally(&self, args: policy::Args) -> bool {
+    pub(crate) async fn isAllowedLocally(&self, args: policy::Args) -> bool {
         // Policies don't apply to the owner.
         if args.IsOwner {
             return true;
@@ -90,7 +90,7 @@ impl IAMSys {
     }
 
     // SetUsersSysType - sets the users system type, regular or LDAP.
-    pub fn SetUsersSysType(&self, t: UsersSysType) {
+    pub(crate) fn SetUsersSysType(&self, t: UsersSysType) {
         *self.usersSysType.write() = t;
     }
 
