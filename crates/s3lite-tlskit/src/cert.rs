@@ -23,11 +23,10 @@ impl TlsCertificate {
         let key = PrivateKeyDer::from_pem_slice(key_pem).map_err(|error| anyhow!("tls: failed to parse private key PEM data: {error}"))?;
         Ok(TlsCertificate { certificate: chain, private_key: Some(key) })
     }
-
 }
 
 /// A root store of the parsable certificates of a DER list (unparsable entries are skipped).
-pub fn root_store_from_der<'a>(ders: impl IntoIterator<Item = &'a Vec<u8>>) -> RootCertStore {
+pub(crate) fn root_store_from_der<'a>(ders: impl IntoIterator<Item = &'a Vec<u8>>) -> RootCertStore {
     let mut store = RootCertStore::empty();
     store.add_parsable_certificates(ders.into_iter().map(|der| CertificateDer::from(der.clone())));
     store

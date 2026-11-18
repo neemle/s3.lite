@@ -1,6 +1,6 @@
 //! `TlsCertificate` PEM loading and root stores.
 use crate::{der, fixture};
-use s3lite_tlskit::{root_store_from_der, TlsCertificate};
+use s3lite_tlskit::{verify_client_chain, TlsCertificate};
 
 #[test]
 fn a_pem_chain_and_key_load() {
@@ -33,9 +33,8 @@ fn missing_pem_parts_are_reported() {
 }
 
 #[test]
-fn a_root_store_skips_unparsable_entries() {
+fn unparsable_trust_anchors_are_skipped() {
     let junk = vec![1u8, 2, 3];
-    let store = root_store_from_der([&junk, &der("root.pem"), &der("ca1.pem")]);
-    assert_eq!(store.roots.len(), 2);
-    assert!(root_store_from_der(std::iter::empty()).is_empty());
+    verify_client_chain(&[junk.clone(), der("ca1.pem")], &der("valid.crt"), &[]).unwrap();
+    assert!(verify_client_chain(&[junk], &der("valid.crt"), &[]).is_err(), "nothing but junk is no trust anchor at all");
 }

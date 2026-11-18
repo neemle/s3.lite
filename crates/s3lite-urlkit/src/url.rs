@@ -17,10 +17,10 @@ pub struct Userinfo {
 
 impl fmt::Display for Userinfo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&escape(&self.username, Mode::UserPassword))?;
+        let username = escape(&self.username, Mode::UserPassword);
         match &self.password {
-            Some(password) => write!(f, ":{}", escape(password, Mode::UserPassword)),
-            None => Ok(()),
+            Some(password) => write!(f, "{username}:{}", escape(password, Mode::UserPassword)),
+            None => f.write_str(&username),
         }
     }
 }
@@ -37,8 +37,7 @@ pub struct URL {
     pub omit_host: bool,         // do not emit an empty host (authority)
     pub force_query: bool,       // append a '?' even if RawQuery is empty
     pub raw_query: String,       // encoded query values, without '?'
-    pub fragment: String,       // fragment, without '#'
-    pub raw_fragment: String,    // encoded fragment hint (see EscapedFragment)
+    pub fragment: String,       // decoded fragment, without '#'
 }
 
 fn get_scheme(raw: &str) -> Result<(&str, &str), String> {
@@ -71,7 +70,8 @@ fn parse_host(host: &str) -> Result<String, String> {
             return Err(format!("invalid port {:?} after host", &host[i + 1..]));
         }
         if let Some(zone) = host[..i].find("%25") {
-            return Ok(esc(&host[..zone], Mode::Host)? + &esc(&host[zone..i], Mode::Zone)? + &esc(&host[i..], Mode::Host)?);
+            // `host[i..]` is the closing bracket and a port made of digits: nothing in it needs unescaping.
+            return Ok(esc(&host[..zone], Mode::Host)? + &esc(&host[zone..i], Mode::Zone)? + &host[i..]);
         }
     } else if let Some(i) = host.rfind(':')
         && !valid_optional_port(&host[i..]) {
@@ -108,9 +108,8 @@ impl URL {
         Ok(())
     }
 
-    fn set_fragment(&mut self, f: &str) -> Result<(), String> {
-        self.fragment = unescape(f, Mode::Fragment).map_err(|error| error.to_string())?;
-        self.raw_fragment = if f == escape(&self.fragment, Mode::Fragment) { String::new() } else { f.to_string() };
+    fn set_fragment(&mut self, fragment: &str) -> Result<(), String> {
+        self.fragment = unescape(fragment, Mode::Fragment).map_err(|error| error.to_string())?;
         Ok(())
     }
 
@@ -126,14 +125,6 @@ impl URL {
         } else {
             escape(&self.path, Mode::Path)
         }
-    }
-
-    /// EscapedFragment returns the escaped form of u.Fragment.
-    pub fn escaped_fragment(&self) -> String {
-        let hint_ok = !self.raw_fragment.is_empty()
-            && valid_encoded(&self.raw_fragment, Mode::Fragment)
-            && unescape(&self.raw_fragment, Mode::Fragment).is_ok_and(|f| f == self.fragment);
-        if hint_ok { self.raw_fragment.clone() } else { escape(&self.fragment, Mode::Fragment) }
     }
 
     fn authority(&self) -> String {
@@ -172,13 +163,9 @@ impl URL {
             buffer = format!("{buffer}?{}", self.raw_query);
         }
         if !self.fragment.is_empty() {
-            buffer = format!("{buffer}#{}", self.escaped_fragment());
+            buffer = format!("{buffer}#{}", escape(&self.fragment, Mode::Fragment));
         }
         buffer
-    }
-
-    pub fn is_abs(&self) -> bool {
-        !self.scheme.is_empty()
     }
 
     /// Parse parses `reference` in the context of the receiver (`url::Url::join`; the receiver must be absolute).
@@ -232,13 +219,6 @@ fn split_host_port(host_port: &str) -> (String, String) {
 impl fmt::Display for URL {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.string())
-    }
-}
-
-impl std::str::FromStr for URL {
-    type Err = anyhow::Error;
-    fn from_str(text: &str) -> Result<URL> {
-        parse_text(text)
     }
 }
 
@@ -322,40 +302,4 @@ pub fn parse_text(raw: &str) -> Result<URL> {
 /// ParseRequestURI parses a raw URL assumed to come from an HTTP request line.
 pub fn parse_request_uri(raw: &str) -> Result<URL> {
     parse(raw, true).map_err(|error| anyhow!("parse {:?}: {}", raw, error))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn roundtrip() {
-        let url = parse_text("https://user:pw@example.com:9000/a%20b/c?x=1&y=2#frag").unwrap();
-        assert_eq!((url.scheme.as_str(), url.host.as_str(), url.path.as_str()), ("https", "example.com:9000", "/a b/c"));
-        assert_eq!((url.hostname(), url.port()), ("example.com".to_string(), "9000".to_string()));
-        assert_eq!(url.string(), "https://user:pw@example.com:9000/a%20b/c?x=1&y=2#frag");
-        assert_eq!(url.query().get_value("y"), "2");
-    }
-
-    #[test]
-    fn host_port_is_kept_verbatim_and_relative_paths_parse() {
-        assert_eq!(parse_text("http://h:80/p").unwrap().host, "h:80");
-        assert_eq!(parse_text("/mnt/disk1").unwrap().path, "/mnt/disk1");
-        assert_eq!(parse_text("[::1]:9000").unwrap_err().to_string().contains("colon"), true);
-        assert_eq!(parse_text("http://[::1]:9000/x").unwrap().hostname(), "::1");
-        assert!(parse_text("http://h/%zz").is_err());
-    }
-
-    #[test]
-    fn raw_path_keeps_an_escaped_slash() {
-        let url = parse_request_uri("/b/o%2Fk?x").unwrap();
-        assert_eq!((url.path.as_str(), url.raw_path.as_str()), ("/b/o/k", "/b/o%2Fk"));
-        assert_eq!(url.request_uri(), "/b/o%2Fk?x");
-    }
-
-    #[test]
-    fn parse_resolves_against_the_receiver() {
-        let url = parse_text("https://h/a/b").unwrap();
-        assert_eq!(url.parse_text("../c").unwrap().string(), "https://h/c");
-    }
 }

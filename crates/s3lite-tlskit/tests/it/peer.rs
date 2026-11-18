@@ -24,6 +24,8 @@ fn ca_flag_and_key_usage_are_read() {
     assert!(summarize(&der("inter.pem")).unwrap().is_ca);
     assert!(!summarize(&der("serveronly.pem")).unwrap().client_auth_usage);
     assert!(summarize(&der("valid.crt")).unwrap().client_auth_usage, "server and client authentication");
+    assert!(summarize(&der("anyeku.pem")).unwrap().client_auth_usage, "any extended key usage");
+    assert!(!summarize(&der("root.pem")).unwrap().client_auth_usage, "no extended key usage extension");
 }
 
 #[test]

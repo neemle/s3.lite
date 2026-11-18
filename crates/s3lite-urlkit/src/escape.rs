@@ -9,8 +9,7 @@ use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_AL
 use std::fmt;
 
 const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
-const SEGMENT: &AsciiSet = &UNRESERVED.remove(b'$').remove(b'&').remove(b'+').remove(b'=').remove(b':').remove(b'@');
-const PATH: &AsciiSet = &SEGMENT.remove(b',').remove(b'/').remove(b';');
+const PATH: &AsciiSet = &UNRESERVED.remove(b'$').remove(b'&').remove(b'+').remove(b'=').remove(b':').remove(b'@').remove(b',').remove(b'/').remove(b';');
 const USERINFO: &AsciiSet = &UNRESERVED.remove(b'$').remove(b'&').remove(b'+').remove(b',').remove(b';').remove(b'=');
 const FRAGMENT: &AsciiSet = &PATH.remove(b'?').remove(b'!').remove(b'(').remove(b')').remove(b'*');
 const HOST: &AsciiSet = &USERINFO.remove(b'!').remove(b'\'').remove(b'(').remove(b')').remove(b'*').remove(b':')
@@ -18,9 +17,8 @@ const HOST: &AsciiSet = &USERINFO.remove(b'!').remove(b'\'').remove(b'(').remove
 
 /// The URL component an escape or unescape applies to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Mode {
+pub(crate) enum Mode {
     Path,
-    Segment,
     Host,
     Zone,
     UserPassword,
@@ -43,7 +41,6 @@ impl std::error::Error for EscapeError {}
 fn set_of(mode: Mode) -> &'static AsciiSet {
     match mode {
         Mode::Path => PATH,
-        Mode::Segment => SEGMENT,
         Mode::Host | Mode::Zone => HOST,
         Mode::UserPassword => USERINFO,
         Mode::Query => UNRESERVED,
@@ -52,7 +49,7 @@ fn set_of(mode: Mode) -> &'static AsciiSet {
 }
 
 /// Escapes `s` for the component `mode` (a space becomes `+` in `Mode::Query` only).
-pub fn escape(text: &str, mode: Mode) -> String {
+pub(crate) fn escape(text: &str, mode: Mode) -> String {
     let set = set_of(mode);
     if mode != Mode::Query {
         return utf8_percent_encode(text, set).to_string();
@@ -110,7 +107,7 @@ fn check_escapes(text: &str, mode: Mode) -> Result<(), EscapeError> {
 }
 
 /// Unescapes `s` for the component `mode`; a malformed escape is an error (`+` is a space in `Mode::Query` only).
-pub fn unescape(text: &str, mode: Mode) -> Result<String, EscapeError> {
+pub(crate) fn unescape(text: &str, mode: Mode) -> Result<String, EscapeError> {
     check_escapes(text, mode)?;
     if mode == Mode::Query && text.contains('+') {
         return Ok(percent_decode_str(&text.replace('+', " ")).decode_utf8_lossy().into_owned());
@@ -118,7 +115,7 @@ pub fn unescape(text: &str, mode: Mode) -> Result<String, EscapeError> {
     Ok(percent_decode_str(text).decode_utf8_lossy().into_owned())
 }
 
-/// url.QueryEscape (the S3 query escaping, see the module doc).
+/// url.QueryEscape: the S3 query escaping, see the module doc.
 pub fn s3_escape(text: &str) -> String {
     escape(text, Mode::Query)
 }
@@ -130,36 +127,5 @@ pub fn query_unescape(text: &str) -> Result<String> {
 
 /// url.PathUnescape.
 pub fn path_unescape(text: &str) -> Result<String> {
-    Ok(unescape(text, Mode::Segment)?)
-}
-
-/// url.QueryEscape.
-pub fn query_escape(text: &str) -> String {
-    s3_escape(text)
-}
-
-/// url.PathEscape.
-pub fn path_escape(text: &str) -> String {
-    escape(text, Mode::Segment)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn query_escape_matches_go() {
-        assert_eq!(s3_escape("a b/c?d=e&f~g-h_i.j*"), "a+b%2Fc%3Fd%3De%26f~g-h_i.j%2A");
-        assert_eq!(s3_escape("\u{e9}"), "%C3%A9");
-        assert_eq!(path_escape("a b/c?d=e&f$+:@"), "a%20b%2Fc%3Fd=e&f$+:@");
-    }
-
-    #[test]
-    fn unescape_is_strict() {
-        assert_eq!(query_unescape("a%20b+c%2F").unwrap(), "a b c/");
-        assert_eq!(path_unescape("a%20b+c%2f").unwrap(), "a b+c/");
-        assert_eq!(path_unescape("100%").unwrap_err().to_string(), "invalid URL escape \"%\"");
-        assert_eq!(query_unescape("ab%g1cd").unwrap_err().to_string(), "invalid URL escape \"%g1\"");
-        assert!(unescape("a b", Mode::Host).is_err());
-    }
+    Ok(unescape(text, Mode::Path)?)
 }

@@ -5813,7 +5813,6 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "percent-encoding",
- "serde",
  "url",
 ]
 

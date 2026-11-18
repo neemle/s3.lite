@@ -9,7 +9,6 @@ publish = false
 
 [dependencies]
 anyhow = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
 percent-encoding = { workspace = true }
 url = { workspace = true }
 

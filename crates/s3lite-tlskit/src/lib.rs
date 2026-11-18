@@ -3,7 +3,7 @@
 //! can carry a [`TlsConnInfo`] without a cycle.
 //!
 //! * [`ciphers`]: the server's cipher suite lists as IANA ids.
-//! * [`cert`]: [`TlsCertificate`] (DER chain + key), PEM loading, root stores from DER lists.
+//! * [`cert`]: [`TlsCertificate`] (DER chain + key) and PEM loading.
 //! * [`config`]: [`ServerTlsConfig`] and the client [`TlsConfig`] the HTTP stack maps onto rustls.
 //! * [`peer`]: [`TlsConnInfo`] of an accepted connection, [`CertSummary`] of a certificate and the client
 //!   certificate chain check of the STS certificate flow.
@@ -16,7 +16,7 @@ pub mod ciphers;
 pub mod config;
 pub mod peer;
 
-pub use cert::{root_store_from_der, TlsCertificate};
+pub use cert::TlsCertificate;
 pub use ciphers::{tls_ciphers, tls_ciphers_backward_compatible};
 pub use config::{
     ClientAuth, ClientHelloInfo, GetCertificateFunc, GetClientCertificateFunc, ServerTlsConfig, TlsConfig, TlsVersion,

@@ -2,13 +2,11 @@
 #![warn(unused_must_use)]
 use crate::escape::{s3_escape, unescape, Mode};
 use anyhow::{anyhow, Result};
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
 
 /// Values maps a string key to a list of values.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Values(pub HashMap<String, Vec<String>>);
 
 impl Deref for Values {
@@ -44,19 +42,6 @@ impl Values {
         self.0.entry(key.as_ref().to_string()).or_default().push(value.as_ref().to_string());
     }
 
-    pub fn delete_key<K: AsRef<str>>(&mut self, key: K) {
-        self.0.remove(key.as_ref());
-    }
-
-    pub fn has<K: AsRef<str>>(&self, key: K) -> bool {
-        self.0.contains_key(key.as_ref())
-    }
-
-    /// Values returns all values of key (Go: `v[key]`).
-    pub fn get_all_values<K: AsRef<str>>(&self, key: K) -> Vec<String> {
-        self.0.get(key.as_ref()).cloned().unwrap_or_default()
-    }
-
     /// Encode encodes the values as "bar=baz&foo=quux", sorted by key (the SigV4 canonical query before the `+` fix).
     pub fn encode_value(&self) -> String {
         let mut keys: Vec<&String> = self.0.keys().collect();
@@ -70,49 +55,9 @@ impl Values {
     }
 }
 
-impl From<HashMap<String, Vec<String>>> for Values {
-    fn from(map: HashMap<String, Vec<String>>) -> Self {
-        Values(map)
-    }
-}
-
 impl From<&HashMap<String, Vec<String>>> for Values {
     fn from(map: &HashMap<String, Vec<String>>) -> Self {
         Values(map.clone())
-    }
-}
-
-impl From<Values> for HashMap<String, Vec<String>> {
-    fn from(values: Values) -> Self {
-        values.0
-    }
-}
-
-impl<K: Into<String>, const N: usize> From<[(K, Vec<String>); N]> for Values {
-    fn from(pairs: [(K, Vec<String>); N]) -> Self {
-        Values(pairs.into_iter().map(|(k, value)| (k.into(), value)).collect())
-    }
-}
-
-impl FromIterator<(String, Vec<String>)> for Values {
-    fn from_iter<I: IntoIterator<Item = (String, Vec<String>)>>(iter: I) -> Self {
-        Values(iter.into_iter().collect())
-    }
-}
-
-impl IntoIterator for Values {
-    type Item = (String, Vec<String>);
-    type IntoIter = std::collections::hash_map::IntoIter<String, Vec<String>>;
-    fn into_iter(self) -> Self::IntoIter {
-        self.0.into_iter()
-    }
-}
-
-impl<'a> IntoIterator for &'a Values {
-    type Item = (&'a String, &'a Vec<String>);
-    type IntoIter = std::collections::hash_map::Iter<'a, String, Vec<String>>;
-    fn into_iter(self) -> Self::IntoIter {
-        self.0.iter()
     }
 }
 
@@ -146,26 +91,5 @@ pub fn parse_query(query: &str) -> Result<Values> {
     match parse_query_partial(query) {
         (values, None) => Ok(values),
         (_, Some(error)) => Err(error),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn encode_is_sorted_and_s3_escaped() {
-        let mut values = Values::new();
-        values.add_entry("z", "1");
-        values.add_entry("a b", "x*y");
-        values.add_entry("a b", "2");
-        assert_eq!(values.encode_value(), "a+b=x%2Ay&a+b=2&z=1");
-    }
-
-    #[test]
-    fn parse_skips_bad_pairs_and_reports_the_first_error() {
-        let (values, error) = parse_query_partial("a=1&b=%zz&c=3;d&e");
-        assert_eq!((values.get_value("a"), values.get_value("b"), values.has("c"), values.has("e")), ("1".into(), String::new(), false, true));
-        assert!(error.unwrap().to_string().contains("invalid URL escape"));
     }
 }

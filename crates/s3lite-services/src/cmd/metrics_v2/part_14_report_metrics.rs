@@ -134,10 +134,9 @@ pub fn metrics_server_handler(tele: &'static TeleState) -> ScrapeSource {
 pub fn metrics_node_handler(tele: &'static TeleState) -> ScrapeSource {
     // The node endpoint adds the process metrics (cpu, memory, file descriptors, threads) under the server metric namespace (`srvNamespace`).
     let registry = prom::Registry::new();
-    if let Some(pc) = prom::process_collector(SRV_NAMESPACE)
-        && let Err(err) = registry.register(pc) {
-            logger::critical_if(&GLOBAL_CONTEXT, Err::<(), _>(anyhow::Error::new(err)), &[]);
-        }
+    if let Err(err) = registry.register(prom::process_collector(SRV_NAMESPACE)) {
+        logger::critical_if(&GLOBAL_CONTEXT, Err::<(), _>(anyhow::Error::new(err)), &[]);
+    }
     ScrapeSource { tele, slot: |tele_state| tele_state.node_collector.read().clone().map(|collector| collector as Arc<dyn prom::SampleSource>), extra: Some(Arc::new(registry)), func_name: "handler.MetricsNode" }
 }
 

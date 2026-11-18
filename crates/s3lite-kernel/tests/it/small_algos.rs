@@ -145,18 +145,6 @@ fn url_unescape_reports_the_bad_escape() {
 }
 
 #[test]
-fn url_escape_keeps_unreserved_and_encodes_the_rest() {
-    assert_eq!(url::query_escape("a b/c?d=e&f~g-h_i.j"), "a+b%2Fc%3Fd%3De%26f~g-h_i.j");
-    assert_eq!(url::path_escape("a b/c?d=e&f$+:@"), "a%20b%2Fc%3Fd=e&f$+:@");
-    assert_eq!(url::query_escape("é"), "%C3%A9");
-    assert_eq!(url::path_escape("é"), "%C3%A9");
-    for s in ["", "abc", "a b+c/é%", "~-_."] {
-        assert_eq!(url::query_unescape(&url::query_escape(s)).unwrap(), s);
-        assert_eq!(url::path_unescape(&url::path_escape(s)).unwrap(), s);
-    }
-}
-
-#[test]
 fn mimedb_resolves_extensions() {
     assert_eq!(mimedb::type_by_extension(".html"), "text/html");
     assert_eq!(mimedb::type_by_extension("HTML"), "text/html");
