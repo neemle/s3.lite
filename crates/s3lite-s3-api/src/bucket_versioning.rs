@@ -6,7 +6,7 @@ use crate::errors::{from_api, from_code};
 use crate::reply::XmlDocument;
 use base64::Engine as _;
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
-use s3lite_services::cmd::{bucketVersioningConfig, getReplicationConfig, replLogIf};
+use s3lite_services::cmd::{bucketMetadataUpdate, bucketVersioningConfig, getReplicationConfig, replLogIf};
 use s3lite_services::internal::bucket::versioning::{ExcludedPrefix, Versioning};
 use s3lite_services::admin_types::{SRBucketMeta, SRBucketMetaTypeVersionConfig};
 use s3lite_types::reloc::api_errors::{APIError, ErrMalformedXML};
@@ -111,31 +111,41 @@ async fn guard(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> {
 
 /// The new state goes into the bucket metadata and (as base64 XML) to the other sites.
 async fn store(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> {
-    let data = s3lite_xmlio::marshal(wanted).map_err(|e| cx.fail(&e))?;
-    let buckets = &cx.state.buckets.bucket_metadata_sys;
-    let (result, err) = buckets.updateAndParseMetadata(&cx.ctx, bucket, bucketVersioningConfig, data, false, false, None).await;
-    if let Some(err) = err {
-        return Err(cx.fail(&err));
-    }
-    let config = base64::engine::general_purpose::STANDARD.encode(&result.meta.VersioningConfigXML);
-    let meta = SRBucketMeta {
-        Type: SRBucketMetaTypeVersionConfig.to_string(),
-        Bucket: bucket.to_string(),
-        Versioning: Some(config),
-        UpdatedAt: result.updatedAt,
-        ..Default::default()
-    };
+    let updated = save_in_bucket_metadata(cx, bucket, wanted).await?;
+    let meta = site_replication_meta(bucket, &updated);
     replLogIf(&cx.ctx, cx.state.repl.site_replication_sys.BucketMetaHook(meta).await, &[]);
     Ok(())
+}
+
+/// Writes the configuration into the metadata of the bucket and returns the parsed result.
+async fn save_in_bucket_metadata(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<bucketMetadataUpdate> {
+    let data = s3lite_xmlio::marshal(wanted).map_err(|e| cx.fail(&e))?;
+    let buckets = &cx.state.buckets.bucket_metadata_sys;
+    let (updated, failure) = buckets.updateAndParseMetadata(&cx.ctx, bucket, bucketVersioningConfig, data, false, false, None).await;
+    match failure {
+        Some(failure) => Err(cx.fail(&failure)),
+        None => Ok(updated),
+    }
+}
+
+/// The site replication message that carries the stored versioning configuration of the bucket to the other sites.
+fn site_replication_meta(bucket: &str, updated: &bucketMetadataUpdate) -> SRBucketMeta {
+    SRBucketMeta {
+        Type: SRBucketMetaTypeVersionConfig.to_string(),
+        Bucket: bucket.to_string(),
+        Versioning: Some(base64::engine::general_purpose::STANDARD.encode(&updated.meta.VersioningConfigXML)),
+        UpdatedAt: updated.updatedAt,
+        ..Default::default()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn excluded_prefixes_and_folders_survive_the_dto_round_trip() {
-        let dto = VersioningConfiguration {
+    /// A configuration with two excluded prefixes and the folder exclusion, as a client sends it.
+    fn configuration_with_exclusions() -> VersioningConfiguration {
+        VersioningConfiguration {
             status: Some(BucketVersioningStatus::from_static(BucketVersioningStatus::ENABLED)),
             excluded_prefixes: Some(vec![
                 ExcludedPrefixDto { prefix: Some("tmp/".into()) },
@@ -143,8 +153,12 @@ mod tests {
             ]),
             exclude_folders: Some(true),
             ..Default::default()
-        };
-        let parsed = parse(&dto).unwrap();
+        }
+    }
+
+    #[test]
+    fn excluded_prefixes_and_folders_are_parsed_from_the_dto() {
+        let parsed = parse(&configuration_with_exclusions()).unwrap();
         assert_eq!(parsed.Status, "Enabled");
         assert!(parsed.ExcludeFolders);
         assert_eq!(
@@ -152,9 +166,19 @@ mod tests {
             ["tmp/", "cache/"]
         );
         assert!(!parsed.PrefixEnabled("tmp/a"), "an excluded prefix is not versioned");
+    }
+
+    #[test]
+    fn excluded_prefixes_go_back_into_the_dto() {
+        let dto = configuration_with_exclusions();
+        let parsed = parse(&dto).unwrap();
         assert_eq!(excluded_prefixes_dto(&parsed.ExcludedPrefixes), dto.excluded_prefixes);
         assert_eq!(excluded_prefixes_dto(&[]), None);
-        let document = String::from_utf8(versioning_document(&dto).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_document_carries_declaration_status_folders_and_prefixes() {
+        let document = String::from_utf8(versioning_document(&configuration_with_exclusions()).unwrap()).unwrap();
         assert!(document.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"), "{document}");
         assert!(document.contains("<ExcludeFolders>true</ExcludeFolders>"), "{document}");
         assert!(document.contains("<ExcludedPrefixes><Prefix>tmp/</Prefix></ExcludedPrefixes><ExcludedPrefixes><Prefix>cache/</Prefix></ExcludedPrefixes>"), "{document}");
