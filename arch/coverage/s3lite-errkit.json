@@ -3,20 +3,20 @@
  "crate": "s3lite-errkit",
  "gate": 100,
  "lines": {
-  "covered": 180,
-  "total": 180,
+  "covered": 186,
+  "total": 186,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 58,
-  "total": 58,
+  "covered": 60,
+  "total": 60,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 211,
-  "total": 211,
+  "covered": 217,
+  "total": 217,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -28,9 +28,9 @@
  },
  "files": {
   "crates/s3lite-errkit/src/chain.rs": {
-   "lines": [81, 81],
-   "functions": [28, 28],
-   "regions": [96, 96],
+   "lines": [87, 87],
+   "functions": [30, 30],
+   "regions": [102, 102],
    "branches": [16, 16]
   },
   "crates/s3lite-errkit/src/set.rs": {

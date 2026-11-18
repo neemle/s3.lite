@@ -18,6 +18,10 @@ fn trait_objects_references_and_options_are_all_sources() {
     assert!(has(local, &Disk::Faulty) && !has(local, &Disk::NotFound));
     let error = anyhow::Error::new(Disk::Faulty);
     assert!(has(&&error, &Disk::Faulty));
+    let boxed_error = Box::new(anyhow::Error::new(Disk::NotFound));
+    assert!(has(&boxed_error, &Disk::NotFound));
+    let shared = Shared::new(anyhow::Error::new(Disk::Faulty));
+    assert!(has(&shared, &Disk::Faulty) && !has(&shared, &Disk::NotFound));
     assert!(has(&Some(error), &Disk::Faulty));
     assert_eq!(find::<Option<anyhow::Error>, Disk>(&None), None);
 }
