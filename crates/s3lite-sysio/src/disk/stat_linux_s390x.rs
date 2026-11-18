@@ -8,7 +8,7 @@ use crate::prelude::*;
 
 // fsType2StringMap - list of filesystems supported on linux
 #[cfg(target_arch = "s390x")]
-pub fn fsType2StringMap() -> HashMap<&'static str, &'static str> {
+pub(crate) fn fsType2StringMap() -> HashMap<&'static str, &'static str> {
     HashMap::from([
         ("1021994", "TMPFS"),
         ("137d", "EXT"),
@@ -31,7 +31,7 @@ pub fn fsType2StringMap() -> HashMap<&'static str, &'static str> {
 
 // getFSType returns the filesystem type of the underlying mounted filesystem
 #[cfg(target_arch = "s390x")]
-pub fn getFSType(ftype: u32) -> String {
+pub(crate) fn getFSType(ftype: u32) -> String {
     let fsTypeHex = format!("{:x}", ftype as u64);
     match fsType2StringMap().get(fsTypeHex.as_str()) {
         None => "UNKNOWN".to_string(),

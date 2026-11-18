@@ -64,7 +64,7 @@ impl RLockedFile {
 }
 
 // Provides a new initialized read locked struct from *os.File
-pub fn newRLockedFile(lkFile: Option<LockedFile>) -> Result<RLockedFile> {
+pub(crate) fn newRLockedFile(lkFile: Option<LockedFile>) -> Result<RLockedFile> {
     let Some(lkFile) = lkFile else {
         // os.ErrInvalid
         return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput).into());

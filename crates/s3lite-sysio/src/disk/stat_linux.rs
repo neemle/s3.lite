@@ -150,7 +150,7 @@ pub fn GetDriveStats(major: u32, minor: u32) -> Result<IOStats> {
     readDriveStats(&format!("/sys/dev/block/{}:{}/stat", major, minor))
 }
 
-pub fn readDriveStats(statsFile: &str) -> Result<IOStats> {
+pub(crate) fn readDriveStats(statsFile: &str) -> Result<IOStats> {
     let stats = readStat(statsFile)?;
     if stats.len() < 11 {
         bail!("found invalid format while reading {}", statsFile);
@@ -181,7 +181,7 @@ pub fn readDriveStats(statsFile: &str) -> Result<IOStats> {
     Ok(iostats)
 }
 
-pub fn readStat(fileName: &str) -> Result<Vec<u64>> {
+pub(crate) fn readStat(fileName: &str) -> Result<Vec<u64>> {
     let file = std::fs::File::open(fileName)?;
 
     let mut s = String::new();

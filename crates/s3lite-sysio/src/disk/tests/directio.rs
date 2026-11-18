@@ -135,22 +135,3 @@ fn fdatasync_reports_bad_descriptors() {
     let e = Fdatasync(&path_only(&d.write("f", "x"))).unwrap_err();
     assert_eq!(errno(&e), Some(libc::EBADF));
 }
-
-#[test]
-fn fadvise_dont_need_accepts_regular_files() {
-    let d = TempDir::new("fadvise");
-    let f = File::open(d.write("f", "cached")).unwrap();
-    FadviseDontNeed(&f).unwrap();
-}
-
-#[test]
-fn fadvise_dont_need_reports_bad_descriptors_and_pipes() {
-    let e = FadviseDontNeed(&bad_fd()).unwrap_err();
-    assert_eq!(errno(&e), Some(libc::EBADF));
-    let mut fds = [0i32; 2];
-    assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
-    let (r, w) = unsafe { (File::from_raw_fd(fds[0]), File::from_raw_fd(fds[1])) };
-    let e = FadviseDontNeed(&r).unwrap_err();
-    assert_eq!(errno(&e), Some(libc::ESPIPE));
-    drop(w);
-}

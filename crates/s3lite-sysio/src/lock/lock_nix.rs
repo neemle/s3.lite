@@ -7,7 +7,7 @@ use std::os::unix::io::AsRawFd;
 
 // Internal function implements support for both
 // blocking and non blocking lock type.
-pub fn lockedOpenFile(path: &str, flag: i32, perm: u32, lockType: i32) -> Result<LockedFile> {
+pub(crate) fn lockedOpenFile(path: &str, flag: i32, perm: u32, lockType: i32) -> Result<LockedFile> {
     let lockType = match flockTypeFor(flag) {
         Some(t) => lockType | t,
         None => {
@@ -87,7 +87,7 @@ pub fn TryLockedOpenFile(path: &str, flag: i32, perm: u32) -> Result<LockedFile>
 // This implementation doesn't support all the open
 // flags and shouldn't be considered as replacement
 // for os.OpenFile().
-pub fn LockedOpenFile(path: &str, flag: i32, perm: u32) -> Result<LockedFile> {
+pub(crate) fn LockedOpenFile(path: &str, flag: i32, perm: u32) -> Result<LockedFile> {
     lockedOpenFile(path, flag, perm, 0)
 }
 

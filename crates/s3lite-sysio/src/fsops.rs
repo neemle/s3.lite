@@ -99,7 +99,6 @@ pub mod oflag {
     pub const APPEND: i32 = libc::O_APPEND;
     pub const CREATE: i32 = libc::O_CREAT;
     pub const EXCL: i32 = libc::O_EXCL;
-    pub const SYNC: i32 = libc::O_SYNC;
     pub const TRUNC: i32 = libc::O_TRUNC;
 }
 

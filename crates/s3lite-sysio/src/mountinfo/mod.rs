@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 
 mod mountinfo;
-pub use mountinfo::*;
+pub(crate) use mountinfo::*;
 mod mountinfo_linux;
 pub use mountinfo_linux::*;
 #[cfg(test)]

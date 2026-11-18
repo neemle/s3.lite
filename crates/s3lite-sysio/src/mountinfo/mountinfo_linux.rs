@@ -9,9 +9,9 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 // Number of fields per line in /proc/mounts as per the fstab man page.
-pub const expectedNumFieldsPerLine: usize = 6;
+pub(crate) const expectedNumFieldsPerLine: usize = 6;
 // Location of the mount file to use
-pub const procMountsPath: &str = "/proc/mounts";
+pub(crate) const procMountsPath: &str = "/proc/mounts";
 
 // IsLikelyMountPoint determines if a directory is a mountpoint.
 pub fn IsLikelyMountPoint(path: &str) -> bool {
@@ -48,7 +48,7 @@ pub fn CheckCrossDevice(absPaths: &[String]) -> Result<()> {
 }
 
 // Check cross device is an internal function.
-pub fn checkCrossDevice(absPaths: &[String], mountsPath: &str) -> Result<()> {
+pub(crate) fn checkCrossDevice(absPaths: &[String], mountsPath: &str) -> Result<()> {
     let mounts = readProcMounts(mountsPath)?;
     for path in absPaths {
         mounts.checkCrossMounts(path)?;
@@ -58,7 +58,7 @@ pub fn checkCrossDevice(absPaths: &[String], mountsPath: &str) -> Result<()> {
 
 impl mountInfos {
     // CheckCrossDevice - check if given path has any sub-mounts in the input mounts list.
-    pub fn checkCrossMounts(&self, path: &str) -> Result<()> {
+    pub(crate) fn checkCrossMounts(&self, path: &str) -> Result<()> {
         if !Path::new(path).is_absolute() {
             return Err(anyhow!("Invalid argument, path ({}) is expected to be absolute", path));
         }
@@ -88,12 +88,12 @@ fn isCrossMount(mount: &mountInfo, path: &str, ppath: &str) -> bool {
 
 // readProcMounts reads the given mountFilePath (normally /proc/mounts) and produces a hash
 // of the contents.  If the out argument is not nil, this fills it with MountPoint structs.
-pub fn readProcMounts(mountFilePath: &str) -> Result<mountInfos> {
+pub(crate) fn readProcMounts(mountFilePath: &str) -> Result<mountInfos> {
     let mut file = std::fs::File::open(mountFilePath)?;
     parseMountFrom(&mut file)
 }
 
-pub fn parseMountFrom(file: &mut dyn Read) -> Result<mountInfos> {
+pub(crate) fn parseMountFrom(file: &mut dyn Read) -> Result<mountInfos> {
     let mut mounts = mountInfos::default();
     let mut scanner = std::io::BufReader::new(file);
     loop {
@@ -121,12 +121,7 @@ pub fn parseMountFrom(file: &mut dyn Read) -> Result<mountInfos> {
         }
 
         mounts.0.push(mountInfo {
-            Device: fields[0].to_string(),
             Path: fields[1].to_string(),
-            FSType: fields[2].to_string(),
-            Options: fields[3].split(',').map(std::string::ToString::to_string).collect(),
-            Freq: fields[4].to_string(),
-            Pass: fields[5].to_string(),
         });
     }
     Ok(mounts)

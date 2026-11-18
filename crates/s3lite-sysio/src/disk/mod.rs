@@ -26,6 +26,6 @@ pub use stat_linux_s390x::*;
 #[cfg(not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86")))]
 mod type_linux;
 #[cfg(not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86")))]
-pub use type_linux::*;
+pub(crate) use type_linux::*;
 #[cfg(test)]
 mod tests;

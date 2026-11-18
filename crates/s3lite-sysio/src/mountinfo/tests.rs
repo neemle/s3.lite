@@ -21,11 +21,10 @@ fn paths(m: &mountInfos) -> Vec<&str> {
 
 #[test]
 fn mount_info_prints_its_path() {
-    let m = mountInfo { Device: "/dev/sda1".into(), Path: "/data".into(), ..Default::default() };
+    let m = mountInfo { Path: "/data".into() };
     assert_eq!(m.String(), "/data");
     assert_eq!(m.to_string(), "/data");
     assert_eq!(format!("{}", m), "/data");
-    assert!(format!("{:?}", m).contains("Device: \"/dev/sda1\""));
     assert_eq!(mountInfo::default().Path, "");
     assert!(mountInfos::default().0.is_empty());
     let all = mountInfos(vec![m.clone(), m]);
@@ -36,16 +35,9 @@ fn mount_info_prints_its_path() {
 // ----------------------------------------------------------------------------------------------- parseMountFrom
 
 #[test]
-fn parses_every_well_formed_line_into_its_six_fields() {
+fn parses_every_well_formed_line() {
     let m = parse(MOUNTS).unwrap();
     assert_eq!(paths(&m), ["/proc", "/", "/mnt/data", "/mnt/data/sub"]);
-    let last = &m.0[3];
-    assert_eq!(last.Device, "/dev/sdc1");
-    assert_eq!(last.FSType, "ext4");
-    assert_eq!(last.Options, vec!["ro".to_string()]);
-    assert_eq!((last.Freq.as_str(), last.Pass.as_str()), ("5", "7"));
-    assert_eq!(m.0[1].Options, vec!["rw", "relatime", "errors=remount-ro"]);
-    assert_eq!(m.0[0].FSType, "proc");
 }
 
 #[test]
@@ -100,7 +92,7 @@ fn read_proc_mounts_reads_the_given_file() {
 fn the_kernel_mount_table_parses() {
     let m = readProcMounts(procMountsPath).unwrap();
     assert!(!m.0.is_empty());
-    assert!(m.0.iter().any(|x| x.Path == "/proc" && x.FSType == "proc"), "/proc is a proc mount in every Linux container");
+    assert!(m.0.iter().any(|x| x.Path == "/proc"), "/proc is a proc mount in every Linux container");
     assert_eq!(expectedNumFieldsPerLine, 6);
 }
 

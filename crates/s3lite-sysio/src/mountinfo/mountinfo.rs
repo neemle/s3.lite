@@ -4,13 +4,8 @@
 
 // mountInfo - This represents a single line in /proc/mounts.
 #[derive(Debug, Clone, Default)]
-pub struct mountInfo {
-    pub Device: String,
+pub(crate) struct mountInfo {
     pub Path: String,
-    pub FSType: String,
-    pub Options: Vec<String>,
-    pub Freq: String,
-    pub Pass: String,
 }
 
 impl mountInfo {
@@ -27,4 +22,4 @@ impl std::fmt::Display for mountInfo {
 
 // mountInfos - This represents the entire /proc/mounts.
 #[derive(Debug, Clone, Default)]
-pub struct mountInfos(pub Vec<mountInfo>);
+pub(crate) struct mountInfos(pub Vec<mountInfo>);
