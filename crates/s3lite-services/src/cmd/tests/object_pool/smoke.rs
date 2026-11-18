@@ -10,5 +10,5 @@ async fn an_object_round_trips_through_a_four_drive_server() {
     assert_eq!(info.size, 12);
     let ctx = Ctx::background();
     let found = server.objects().get_object_info(&ctx, "bucket", "key", ObjectOptions::default()).await.unwrap();
-    assert_eq!(found.etag, info.etag);
+    assert_eq!(found.e_tag, info.e_tag);
 }

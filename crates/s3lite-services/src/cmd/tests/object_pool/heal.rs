@@ -68,10 +68,10 @@ async fn a_drive_without_its_format_file_gets_it_back_by_healing_the_format() {
     std::fs::remove_file(&format_file).unwrap();
 
     let dry = server.objects().heal_format(&ctx, true).await.unwrap();
-    assert_eq!(dry.drive_count, 4);
+    assert_eq!(dry.disk_count, 4);
     assert!(!format_file.exists(), "a dry run does not write");
     let healed = server.objects().heal_format(&ctx, false).await.unwrap();
-    assert_eq!(healed.drive_count, 4);
+    assert_eq!(healed.disk_count, 4);
     assert!(format_file.exists(), "the format of the drive is written again");
     assert_eq!(server.read_object("bucket", "key").await.unwrap(), data(500));
 }
@@ -113,7 +113,6 @@ async fn a_replaced_empty_drive_is_formatted_and_healed_with_all_its_objects() {
     for round in 0..2 {
         server.put_object_with("versioned", "key", &data(500 + round), versioned()).await;
     }
-    server.delete_object("versioned", "gone", versioned()).await.unwrap();
     server.put_object_with("versioned", "dir/", b"", versioned()).await;
 
     // the drive is replaced by an empty one

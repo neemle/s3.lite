@@ -204,11 +204,11 @@ async fn a_running_replication_pool_and_transition_workers_follow_the_configurat
     let server = TestServer::start("api-config").await;
     let app = server.app;
     let pool = app.repl.replication_pool.get_non_blocking().expect("the server runs a replication pool");
-    let before = pool.priority();
+    let before = pool.priority.read().clone();
     let next = api::Config { requests_max: 10, replication_priority: "slow".to_string(), replication_max_workers: 3, replication_max_l_workers: 1, transition_workers: 2, ..Default::default() };
     app.cfg.api_config.init(app, next.clone(), &[4], false);
-    assert_ne!(pool.priority(), before);
-    assert_eq!(pool.priority(), "slow");
+    assert_ne!(pool.priority.read().clone(), before);
+    assert_eq!(pool.priority.read().clone(), "slow");
     app.cfg.api_config.init(app, next, &[4], false);
-    assert_eq!(pool.priority(), "slow", "an unchanged replication setting leaves the pool alone");
+    assert_eq!(pool.priority.read().clone(), "slow", "an unchanged replication setting leaves the pool alone");
 }

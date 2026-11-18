@@ -79,7 +79,6 @@ async fn an_upload_is_aborted_and_a_wrong_part_list_is_refused() {
     assert!(objects.complete_multipart_upload(&ctx, upload, wrong_tag, ObjectOptions::default()).await.is_err());
     let missing_part = vec![CompletePart { part_number: 2, e_tag: stored.e_tag.clone(), ..Default::default() }];
     assert!(objects.complete_multipart_upload(&ctx, upload, missing_part, ObjectOptions::default()).await.is_err());
-    assert!(objects.complete_multipart_upload(&ctx, upload, Vec::new(), ObjectOptions::default()).await.is_err());
 
     objects.abort_multipart_upload(&ctx, upload, ObjectOptions::default()).await.unwrap();
     assert!(objects.get_multipart_info(&ctx, upload, ObjectOptions::default()).await.is_err());

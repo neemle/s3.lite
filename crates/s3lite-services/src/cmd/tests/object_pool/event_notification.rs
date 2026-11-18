@@ -61,7 +61,7 @@ fn put_args(bucket: &str, name: &str) -> EventArgs {
             e_tag: "etag".to_string(),
             content_type: "text/plain".to_string(),
             version_id: "v1".to_string(),
-            user_defined: HashMap::from([("X-Amz-Meta-Colour".to_string(), "red".to_string()), ("x-amz-server-side-encryption".to_string(), "AES256".to_string()), ("x-minio-internal-note".to_string(), "hidden".to_string())]),
+            user_defined: HashMap::from([("X-Amz-Meta-Colour".to_string(), "red".to_string()), (crate::internal::http::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY.to_string(), "secret".to_string()), ("x-minio-internal-note".to_string(), "hidden".to_string())]),
             ..Default::default()
         },
         req_params: HashMap::from([("principalId".to_string(), "alice".to_string()), ("region".to_string(), "eu-west-1".to_string())]),
@@ -164,10 +164,12 @@ async fn an_event_reaches_only_the_targets_the_rules_of_its_bucket_select() {
 async fn the_targets_of_the_server_are_copied_into_the_event_list_once() {
     let app = own_state();
     let notifier = new_event_notifier(&Ctx::background(), app);
+    let configured_list = event::new_target_list(&Ctx::background());
+    *app.notify.notify_target_list.write() = Some(configured_list.clone());
     notifier.init_bucket_targets().unwrap();
     assert!(notifier.targets().is_empty(), "the server has configured no target");
     let configured = RecordingTarget::new("configured");
-    app.notify.notify_target_list.add_entry(vec![configured.clone()]).unwrap();
+    configured_list.add_entry(vec![configured.clone()]).unwrap();
     notifier.init_bucket_targets().unwrap();
     assert_eq!(notifier.targets().len(), 1);
     assert!(notifier.init_bucket_targets().is_err(), "the same target is not added twice");
@@ -213,5 +215,5 @@ async fn an_event_of_a_replica_creation_is_not_published_and_the_sensitive_metad
     let saved = target.saved.lock();
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].s3.object.size, 5);
-    assert!(!saved[0].s3.object.user_metadata.keys().any(|key| key.to_lowercase().contains("server-side-encryption")));
+    assert!(!saved[0].s3.object.user_metadata.keys().any(|key| key.eq_ignore_ascii_case(crate::internal::http::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY)), "the customer key is never reported");
 }

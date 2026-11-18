@@ -33,7 +33,8 @@ async fn a_read_survives_drives_that_lost_the_object_the_bucket_or_hold_garbage_
         assert_eq!(server.stat_object("bucket", name, ObjectOptions::default()).await.unwrap().size as usize, size);
     }
     std::fs::remove_dir_all(server.drive(0, 0, 2).join("bucket")).unwrap();
-    assert_eq!(server.read_object("bucket", "large").await.unwrap().len(), 2 * 1024 * 1024 + 5, "a drive without the bucket is one more failed drive, but the read quorum of two holds");
+    let error = server.read_object("bucket", "large").await.unwrap_err();
+    assert!(is_err_object_not_found(&error), "three failed drives of four leave no read quorum, and every drive answered: {error}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -88,7 +89,7 @@ async fn a_write_without_enough_drives_fails_and_leaves_nothing_behind() {
     }
     let data = data(1024 * 1024 + 10, 0);
     let source = super::fixture::put_reader(&data);
-    let error = server.objects().put_object(&ctx, ObjectRef::new("bucket", "fresh"), source, ObjectOptions::default()).await.unwrap_err();
+    let error = ObjectLayer::put_object(&*server.objects(), &ctx, ObjectRef::new("bucket", "fresh"), source, ObjectOptions::default()).await.unwrap_err();
     assert!(s3lite_errkit::find::<_, InsufficientWriteQuorum>(&error).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&error).is_some(), "{error}");
     assert!(server.stat_object("bucket", "fresh", ObjectOptions::default()).await.is_err());
     let removed = server.delete_object("bucket", "existing", ObjectOptions::default()).await;

@@ -17,17 +17,17 @@ async fn a_write_is_refused_when_its_precondition_fails_against_the_stored_objec
     let objects = server.objects();
 
     // the object is absent: If-None-Match passes, If-Match has nothing to match
-    let fresh = objects.put_object(&ctx, ObjectRef::new("bucket", "key"), put_reader(b"one"), ObjectOptions { check_precond_fn: Some(precondition(true)), ..Default::default() }).await;
+    let fresh = ObjectLayer::put_object(&*objects, &ctx, ObjectRef::new("bucket", "key"), put_reader(b"one"), ObjectOptions { check_precond_fn: Some(precondition(true)), ..Default::default() }).await;
     assert!(fresh.is_ok(), "{:?}", fresh.err());
-    let missing = objects.put_object(&ctx, ObjectRef::new("bucket", "other"), put_reader(b"x"), ObjectOptions { check_precond_fn: Some(precondition(false)), has_if_match: true, ..Default::default() }).await.unwrap_err();
+    let missing = ObjectLayer::put_object(&*objects, &ctx, ObjectRef::new("bucket", "other"), put_reader(b"x"), ObjectOptions { check_precond_fn: Some(precondition(false)), has_if_match: true, ..Default::default() }).await.unwrap_err();
     assert!(is_err_object_not_found(&missing), "{missing}");
 
-    let refused = objects.put_object(&ctx, ObjectRef::new("bucket", "key"), put_reader(b"two"), ObjectOptions { check_precond_fn: Some(precondition(true)), ..Default::default() }).await.unwrap_err();
+    let refused = ObjectLayer::put_object(&*objects, &ctx, ObjectRef::new("bucket", "key"), put_reader(b"two"), ObjectOptions { check_precond_fn: Some(precondition(true)), ..Default::default() }).await.unwrap_err();
     assert!(s3lite_errkit::find::<_, PreConditionFailed>(&refused).is_some(), "{refused}");
     assert_eq!(server.read_object("bucket", "key").await.unwrap(), b"one", "a refused write changes nothing");
-    objects.put_object(&ctx, ObjectRef::new("bucket", "key"), put_reader(b"three"), ObjectOptions { check_precond_fn: Some(precondition(false)), ..Default::default() }).await.unwrap();
+    ObjectLayer::put_object(&*objects, &ctx, ObjectRef::new("bucket", "key"), put_reader(b"three"), ObjectOptions { check_precond_fn: Some(precondition(false)), ..Default::default() }).await.unwrap();
     assert_eq!(server.read_object("bucket", "key").await.unwrap(), b"three");
-    objects.put_object(&ctx, ObjectRef::new("bucket", "key"), put_reader(b"four"), ObjectOptions { check_precond_fn: Some(precondition(false)), no_lock: true, ..Default::default() }).await.unwrap();
+    ObjectLayer::put_object(&*objects, &ctx, ObjectRef::new("bucket", "key"), put_reader(b"four"), ObjectOptions { check_precond_fn: Some(precondition(false)), no_lock: true, ..Default::default() }).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -43,7 +43,7 @@ async fn the_size_of_a_write_has_to_be_known_or_unknown_and_the_body_has_to_be_c
 
     let source = Box::new(crate::internal::hash::PlainReader(Box::new(std::io::Cursor::new(b"short".to_vec()))));
     let declared = crate::internal::hash::new_reader(&ctx, source, crate::internal::hash::Options { size: 100, actual_size: 100, ..Default::default() }).unwrap();
-    let truncated = objects.put_object(&ctx, ObjectRef::new("bucket", "truncated"), new_put_obj_reader(Arc::new(declared)), ObjectOptions::default()).await;
+    let truncated = ObjectLayer::put_object(&*objects, &ctx, ObjectRef::new("bucket", "truncated"), new_put_obj_reader(Arc::new(declared)), ObjectOptions::default()).await;
     assert!(truncated.is_err(), "a body shorter than its declared size is refused");
     assert!(server.stat_object("bucket", "truncated", ObjectOptions::default()).await.is_err());
 }
@@ -62,7 +62,7 @@ async fn the_storage_class_and_the_maximum_parity_choose_the_number_of_parity_dr
         ("reduced", ObjectOptions { user_defined: user_defined("REDUCED_REDUNDANCY"), ..Default::default() }),
         ("maximum", ObjectOptions { max_parity: true, ..Default::default() }),
     ] {
-        objects.put_object(&ctx, ObjectRef::new("bucket", name), put_reader(&data), options).await.unwrap();
+        ObjectLayer::put_object(&*objects, &ctx, ObjectRef::new("bucket", name), put_reader(&data), options).await.unwrap();
         assert_eq!(server.read_object("bucket", name).await.unwrap(), data, "{name}");
     }
     let parity = |name: &str| -> usize {
@@ -84,7 +84,7 @@ async fn a_directory_object_is_stored_under_its_slash_name() {
     let stat = server.stat_object("bucket", "folder/", ObjectOptions::default()).await.unwrap();
     assert!(stat.is_dir, "{stat:?}");
     let listed = server.objects().list_objects(&ctx, ListObjectsArgs { bucket: "bucket", prefix: "", marker: "", delimiter: "/", max_keys: 10 }).await.unwrap();
-    assert!(listed.prefixes.contains(&"folder/".to_string()) || listed.objects.iter().any(|object| object.name == "folder/"), "{listed:?}");
+    assert!(listed.prefixes.contains(&"folder/".to_string()) || listed.objects.iter().any(|object| object.name == "folder/"), "{:?}", listed.prefixes);
     server.delete_object("bucket", "folder/", ObjectOptions::default()).await.unwrap();
     assert!(server.stat_object("bucket", "folder/", ObjectOptions::default()).await.is_err());
     assert!(server.put_object_with("bucket", "folder/inner", b"x", ObjectOptions::default()).await.size == 1);
@@ -100,7 +100,7 @@ async fn a_replica_write_takes_the_newer_lock_and_tag_state_of_the_stored_object
     objects.put_object_tags(&ctx, ObjectRef::new("bucket", "key"), "colour=red", ObjectOptions { version_id: first.version_id.clone(), versioned: true, ..Default::default() }).await.unwrap();
 
     let replica = ObjectOptions { versioned: true, version_id: first.version_id.clone(), replica_lock_reconcile: true, replication_request: true, ..Default::default() };
-    let written = objects.put_object(&ctx, ObjectRef::new("bucket", "key"), put_reader(b"replica"), replica).await.unwrap();
+    let written = ObjectLayer::put_object(&*objects, &ctx, ObjectRef::new("bucket", "key"), put_reader(b"replica"), replica).await.unwrap();
     assert_eq!(written.version_id, first.version_id);
     assert_eq!(server.read_object_with("bucket", "key", None, ObjectOptions { version_id: first.version_id.clone(), versioned: true, ..Default::default() }).await.unwrap(), b"replica");
 }

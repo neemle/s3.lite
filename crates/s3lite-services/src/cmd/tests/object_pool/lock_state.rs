@@ -1,6 +1,7 @@
 //! The Object Lock and replication state of the copies of a version in several pools: which revision is the newest.
 use crate::cmd::*;
 use crate::internal::bucket::object::lock as objectlock;
+use crate::internal::bucket::replication::{StatusType, VersionPurgeStatusType};
 use crate::prelude::*;
 
 fn copy(pool: usize, user_defined: &[(&str, &str)]) -> PoolObjInfo {
@@ -15,7 +16,7 @@ fn reserved(name: &str) -> String {
 fn only_a_valid_timestamp_orders_a_lock_revision() {
     let (parsed, valid) = lock_revision_time("2026-03-01T10:00:00Z");
     assert!(valid);
-    assert_eq!(parsed.to_rfc3339_nano_string(), "2026-03-01T10:00:00Z");
+    assert_eq!(parsed.to_rfc3339_nano(), "2026-03-01T10:00:00Z");
     assert!(!lock_revision_time("").1);
     assert!(!lock_revision_time("yesterday").1);
     assert!(!lock_revision_time("0001-01-01T00:00:00Z").1, "the zero time orders nothing");
@@ -84,7 +85,7 @@ fn copies_agree_on_the_lock_state_or_carry_distinct_valid_revisions() {
 
 #[test]
 fn copies_agree_on_the_replication_state_when_status_and_purge_state_match() {
-    let plain = |status: &str, purge: &str, internal: &str| PoolObjInfo { index: 0, obj_info: ObjectInfo { replication_status_internal: internal.to_string(), version_purge_status_internal: purge.to_string(), replication_status: status.into(), ..Default::default() }, err: None };
+    let plain = |status: &str, purge: &str, internal: &str| PoolObjInfo { index: 0, obj_info: ObjectInfo { replication_status_internal: internal.to_string(), version_purge_status_internal: purge.to_string(), replication_status: StatusType(status.to_string()), ..Default::default() }, err: None };
     let one = plain("COMPLETED", "", "arn1=COMPLETED;arn2=COMPLETED;");
     assert!(replication_states_agree(&[one.clone()]));
     assert!(replication_states_agree(&[one.clone(), plain("COMPLETED", "", "arn2=COMPLETED;arn1=COMPLETED;")]), "the order of the targets does not matter");
@@ -92,6 +93,6 @@ fn copies_agree_on_the_replication_state_when_status_and_purge_state_match() {
     assert!(!replication_states_agree(&[one.clone(), plain("COMPLETED", "", "arn1=COMPLETED;arn2=FAILED;")]));
     assert!(!replication_states_agree(&[one.clone(), plain("COMPLETED", "arn1=PENDING;", "arn1=COMPLETED;arn2=COMPLETED;")]));
     let mut purged = one.clone();
-    purged.obj_info.version_purge_status = "PENDING".into();
+    purged.obj_info.version_purge_status = VersionPurgeStatusType("PENDING".to_string());
     assert!(!replication_states_agree(&[one, purged]));
 }

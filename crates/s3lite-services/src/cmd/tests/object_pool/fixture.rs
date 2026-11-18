@@ -122,7 +122,7 @@ impl TestServer {
     /// The content of an object (version), or the given byte range of it.
     pub async fn read_object_with(&self, bucket: &str, object: &str, range: Option<HTTPRangeSpec>, options: ObjectOptions) -> Result<Vec<u8>> {
         let request = ReadRequest { rs: range, headers: http::HeaderMap::new() };
-        let mut reader = self.objects().get_object_n_info(&Ctx::background(), ObjectRef::new(bucket, object), request, options).await?;
+        let mut reader = ObjectLayer::get_object_n_info(&*self.objects(), &Ctx::background(), ObjectRef::new(bucket, object), request, options).await?;
         let mut content = Vec::new();
         let read = tokio::io::AsyncReadExt::read_to_end(&mut reader.reader, &mut content).await;
         reader.close()?;
@@ -137,7 +137,7 @@ impl TestServer {
 
     /// Deletes an object (version).
     pub async fn delete_object(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        self.objects().delete_object(&Ctx::background(), bucket, object, options).await
+        ObjectLayer::delete_object(&*self.objects(), &Ctx::background(), bucket, object, options).await
     }
 
     /// Stores an object with the given options (user metadata, versioning, ...).

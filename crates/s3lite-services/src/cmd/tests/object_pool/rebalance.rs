@@ -21,16 +21,15 @@ async fn prepared(tag: &str, goal: f64) -> (TestServer, Vec<String>) {
     }
     let pools = server.pools();
     pools.init_rebalance_meta(&ctx, &["bucket".to_string()]).await.unwrap();
-    {
-        let mut guard = pools.rebal_meta.write();
-        let meta = guard.as_mut().unwrap();
-        meta.percent_free_goal = goal;
-        let stats = meta.pool_stats[0].as_mut().unwrap();
-        stats.participating = true;
-        stats.info.status = REBAL_STARTED;
-        stats.init_free_space = 0;
-        stats.init_capacity = 1 << 40;
-    }
+    let mut meta = pools.rebal_meta.read().clone().unwrap();
+    meta.percent_free_goal = goal;
+    let stats = meta.pool_stats[0].as_mut().unwrap();
+    stats.participating = true;
+    stats.info.status = REBAL_STARTED;
+    stats.init_free_space = 0;
+    stats.init_capacity = 1 << 40;
+    meta.save(&ctx, pools.server_pools[0].as_ref()).await.unwrap();
+    *pools.rebal_meta.write() = Some(meta);
     (server, names)
 }
 

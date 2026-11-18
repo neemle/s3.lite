@@ -1,6 +1,5 @@
 //! The rebalance metadata (`rebalance.bin`): the statistics of a pool and the persisted form of them.
 use crate::cmd::*;
-use crate::prelude::*;
 use s3lite_time::Timestamp;
 
 fn version(name: &str, size: i64, latest: bool, deleted: bool, data_blocks: usize, parity_blocks: usize) -> FileInfo {
