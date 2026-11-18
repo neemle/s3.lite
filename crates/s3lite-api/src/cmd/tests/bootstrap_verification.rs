@@ -5,6 +5,7 @@ use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 
 #[test]
 fn a_variable_that_may_differ_between_the_nodes_is_left_out_of_the_report() {
+    let _environment = crate::pkg::env::lock_set_env();
     // SAFETY: the names are only read by the reports of the tests of this module and of bootstrap_config, which set the same value.
     unsafe { std::env::set_var("S3LITE_OPTS", "private") };
     unsafe { std::env::set_var("S3LITE_KE_BOOT_PROBE", "probe") };

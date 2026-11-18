@@ -68,6 +68,8 @@ async fn a_node_that_has_not_started_checks_its_configuration_against_a_peer() {
     let pools = pools_with(&rig);
     *rig.node.app.rt.endpoints.write() = pools.clone();
     let node = unstarted_node();
+    // Other tests switch the lookup of the environment off for a while: the two reports must be made while it is on.
+    let _environment = crate::pkg::env::lock_set_env();
     let connection = rig.peer_grid.connection(&rig.grid_host).expect("the connection to the peer");
     let client = BootstrapRESTClient { grid_conn: connection };
     let config = get_server_system_cfg(&pools, &node.rt.sys_dirs(), node.rt.meta_prefix());

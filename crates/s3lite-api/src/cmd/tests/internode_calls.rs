@@ -99,6 +99,16 @@ async fn the_buckets_of_the_drives_are_made_listed_healed_and_deleted_for_a_peer
     RESTORE_CAPABILITY_RPC.call(ctx(), as_requester(&connection), grid::new_mss()).await.expect("capabilities");
 }
 
+/// Reads the stream until a frame holds the text: the node may send others (history of the log, its own calls) before it.
+async fn next_containing(frames: &mut mpsc::Receiver<Vec<u8>>, text: &str) -> bool {
+    while let Ok(Some(frame)) = tokio::time::timeout(Duration::from_secs(10), frames.recv()).await {
+        if String::from_utf8_lossy(&frame).contains(text) {
+            return true;
+        }
+    }
+    false
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_peer_follows_the_trace_and_the_console_log_of_the_node() {
     let rig = Rig::start("internode-streams").await;
@@ -118,10 +128,8 @@ async fn a_peer_follows_the_trace_and_the_console_log_of_the_node() {
     rig.node.app.tele.trace.publish(admin_types::TraceInfo { trace_type: admin_types::TRACE_S3, func_name: "s3.GetObject".to_string(), ..Default::default() });
     let entry = admin_types::logger::log::Entry { level: "ERROR".to_string(), message: "disk failed".to_string(), time: s3lite_time::Timestamp::now(), ..Default::default() };
     let _ = console.deliver_entry(&s3lite_ctx::Ctx::background(), &entry).await;
-    let trace = tokio::time::timeout(Duration::from_secs(10), traces.recv()).await.expect("a trace in ten seconds").expect("a trace");
-    assert!(String::from_utf8_lossy(&trace).contains("s3.GetObject"));
-    let line = tokio::time::timeout(Duration::from_secs(10), lines.recv()).await.expect("a log line in ten seconds").expect("a log line");
-    assert!(String::from_utf8_lossy(&line).contains("disk failed"));
+    assert!(next_containing(&mut traces, "s3.GetObject").await, "the trace event arrives");
+    assert!(next_containing(&mut lines, "disk failed").await, "the log line arrives");
     peer_ctx.cancel();
 }
 
