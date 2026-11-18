@@ -9,20 +9,55 @@ use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_xmlio as xml;
 
-/// The config files of a bucket that the archive holds.
-pub const EXPORTED_CONFIG_FILES: [&str; 11] = [
-    BUCKET_POLICY_CONFIG,
-    BUCKET_NOTIFICATION_CONFIG,
-    BUCKET_LIFECYCLE_CONFIG,
-    BUCKET_SSE_CONFIG,
-    BUCKET_TAGGING_CONFIG,
-    BUCKET_CORS_CONFIG,
-    BUCKET_QUOTA_CONFIG_FILE,
-    OBJECT_LOCK_CONFIG,
-    BUCKET_VERSIONING_CONFIG,
-    BUCKET_REPLICATION_CONFIG,
-    BUCKET_TARGETS_FILE,
-];
+/// A config file of a bucket that the archive of the export holds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExportedConfig {
+    Policy,
+    Notification,
+    Lifecycle,
+    Sse,
+    Tagging,
+    Cors,
+    Quota,
+    ObjectLock,
+    Versioning,
+    Replication,
+    Targets,
+}
+
+impl ExportedConfig {
+    /// Every config file, in the order of the archive.
+    pub const ALL: [ExportedConfig; 11] = [
+        ExportedConfig::Policy,
+        ExportedConfig::Notification,
+        ExportedConfig::Lifecycle,
+        ExportedConfig::Sse,
+        ExportedConfig::Tagging,
+        ExportedConfig::Cors,
+        ExportedConfig::Quota,
+        ExportedConfig::ObjectLock,
+        ExportedConfig::Versioning,
+        ExportedConfig::Replication,
+        ExportedConfig::Targets,
+    ];
+
+    /// The name of the file in the archive (below the folder of the bucket).
+    pub const fn file(self) -> &'static str {
+        match self {
+            ExportedConfig::Policy => BUCKET_POLICY_CONFIG,
+            ExportedConfig::Notification => BUCKET_NOTIFICATION_CONFIG,
+            ExportedConfig::Lifecycle => BUCKET_LIFECYCLE_CONFIG,
+            ExportedConfig::Sse => BUCKET_SSE_CONFIG,
+            ExportedConfig::Tagging => BUCKET_TAGGING_CONFIG,
+            ExportedConfig::Cors => BUCKET_CORS_CONFIG,
+            ExportedConfig::Quota => BUCKET_QUOTA_CONFIG_FILE,
+            ExportedConfig::ObjectLock => OBJECT_LOCK_CONFIG,
+            ExportedConfig::Versioning => BUCKET_VERSIONING_CONFIG,
+            ExportedConfig::Replication => BUCKET_REPLICATION_CONFIG,
+            ExportedConfig::Targets => BUCKET_TARGETS_FILE,
+        }
+    }
+}
 
 /// The result of reading a config of a bucket: None when the bucket has no such config (`absent` knows its not-found error).
 pub fn or_absent<T>(read: Result<T>, absent: impl FnOnce(&Error) -> bool) -> Result<Option<T>> {
@@ -31,6 +66,20 @@ pub fn or_absent<T>(read: Result<T>, absent: impl FnOnce(&Error) -> bool) -> Res
         Err(err) if absent(&err) => Ok(None),
         Err(err) => Err(err),
     }
+}
+
+/// The document of a config that was read: `render` of what was found, None when the bucket has no such config.
+fn rendered<T>(read: Result<T>, absent: impl FnOnce(&Error) -> bool, render: impl FnOnce(T) -> Result<Vec<u8>>) -> Result<Option<Vec<u8>>> {
+    or_absent(read, absent)?.map(render).transpose()
+}
+
+/// The document of the versioning of a bucket; a bucket that never had versioning has none to export.
+fn versioning_document(config: Option<Arc<versioning::Versioning>>) -> Result<Option<Vec<u8>>> {
+    let config = config.map(|shared| (*shared).clone()).unwrap_or_default();
+    if config.status != versioning::ENABLED && config.status != versioning::SUSPENDED {
+        return Ok(None);
+    }
+    xml::marshal(&config).map(Some)
 }
 
 impl AdminAPIHandlers {
@@ -55,134 +104,85 @@ impl AdminAPIHandlers {
 
     /// Adds the config files of a bucket to the archive.
     async fn add_bucket_exports(&self, call: &AdminCall, zip: &mut ZipBuf, bucket: &str) -> std::result::Result<(), AdminErr> {
-        for config_file in EXPORTED_CONFIG_FILES {
-            let document = self.exported_config(&call.ctx, bucket, config_file).await.map_err(|error| export_failure(call, error, config_file, bucket))?;
+        for config in ExportedConfig::ALL {
+            let document = self.exported_config(&call.ctx, bucket, config).await.map_err(|error| call.fail_api(export_error(&call.ctx, error, config.file(), bucket)))?;
             let Some(document) = document else { continue };
-            if let Err(error) = zip.add(&path_join(&[bucket, config_file]), 0o600, Timestamp::now(), &document) {
-                admin_log_if(&call.ctx, &error, &[]);
-            }
+            // the entries of an archive have distinct names and the archive is in memory: an entry is always written
+            zip.add(&path_join(&[bucket, config.file()]), 0o600, Timestamp::now(), &document).expect("an entry is written to an archive in memory");
         }
         Ok(())
     }
 
     /// The document of one config file of a bucket, None when the bucket has no such config.
-    async fn exported_config(&self, ctx: &Ctx, bucket: &str, cfg_file: &str) -> Result<Option<Vec<u8>>> {
-        match cfg_file {
-            BUCKET_POLICY_CONFIG => self.export_policy(bucket).await,
-            BUCKET_NOTIFICATION_CONFIG => self.export_notification(ctx, bucket).await,
-            BUCKET_LIFECYCLE_CONFIG => self.export_lifecycle(ctx, bucket).await,
-            BUCKET_SSE_CONFIG => self.export_sse(bucket).await,
-            BUCKET_TAGGING_CONFIG => self.export_tagging(bucket).await,
+    async fn exported_config(&self, ctx: &Ctx, bucket: &str, config: ExportedConfig) -> Result<Option<Vec<u8>>> {
+        match config {
+            ExportedConfig::Policy => self.export_policy(bucket).await,
+            ExportedConfig::Notification => self.export_notification(bucket).await,
+            ExportedConfig::Lifecycle => self.export_lifecycle(bucket).await,
+            ExportedConfig::Sse => self.export_sse(bucket).await,
+            ExportedConfig::Tagging => self.export_tagging(bucket).await,
             // The stored document verbatim: the archive round-trips the bytes that were PUT.
-            BUCKET_CORS_CONFIG => self.export_cors(bucket).await,
-            _ => self.exported_other_config(ctx, bucket, cfg_file).await,
-        }
-    }
-
-    /// The document of a config file of a bucket that is not one of the first group of `exported_config`.
-    async fn exported_other_config(&self, ctx: &Ctx, bucket: &str, cfg_file: &str) -> Result<Option<Vec<u8>>> {
-        match cfg_file {
-            BUCKET_QUOTA_CONFIG_FILE => self.export_quota(ctx, bucket).await,
-            OBJECT_LOCK_CONFIG => self.export_object_lock(bucket).await,
-            BUCKET_VERSIONING_CONFIG => self.export_versioning(bucket).await,
-            BUCKET_REPLICATION_CONFIG => self.export_replication(ctx, bucket).await,
-            BUCKET_TARGETS_FILE => self.export_targets(bucket).await,
-            _ => Ok(None),
+            ExportedConfig::Cors => self.export_cors(bucket).await,
+            ExportedConfig::Quota => self.export_quota(ctx, bucket).await,
+            ExportedConfig::ObjectLock => self.export_object_lock(bucket).await,
+            ExportedConfig::Versioning => self.export_versioning(bucket).await,
+            ExportedConfig::Replication => self.export_replication(ctx, bucket).await,
+            ExportedConfig::Targets => self.export_targets(bucket).await,
         }
     }
 
     async fn export_policy(&self, bucket: &str) -> Result<Option<Vec<u8>>> {
         let read = self.app.buckets.bucket_metadata_sys.get_bucket_policy(bucket).await;
-        let Some((config, _)) = or_absent(read, |error| s3lite_errkit::has(error, &BucketPolicyNotFound { bucket: bucket.to_string(), ..Default::default() }))? else {
-            return Ok(None);
-        };
-        Ok(Some(canonical_bucket_policy(&config)?.unwrap_or_default()))
+        rendered(read, |error| s3lite_errkit::has(error, &BucketPolicyNotFound { bucket: bucket.to_string(), ..Default::default() }), |(config, _)| canonical_bucket_policy(&config).map(Option::unwrap_or_default))
     }
 
-    async fn export_notification(&self, ctx: &Ctx, bucket: &str) -> Result<Option<Vec<u8>>> {
-        let config = self.app.buckets.bucket_metadata_sys.get_notification_config(bucket).await.inspect_err(|error| admin_log_if(ctx, error, &[]))?;
-        Ok(Some(xml::marshal(&config)?))
+    async fn export_notification(&self, bucket: &str) -> Result<Option<Vec<u8>>> {
+        self.app.buckets.bucket_metadata_sys.get_notification_config(bucket).await.and_then(|config| xml::marshal(&config).map(Some))
     }
 
-    async fn export_lifecycle(&self, ctx: &Ctx, bucket: &str) -> Result<Option<Vec<u8>>> {
+    async fn export_lifecycle(&self, bucket: &str) -> Result<Option<Vec<u8>>> {
         let read = self.app.buckets.bucket_metadata_sys.get_lifecycle_config(bucket).await;
-        let found = or_absent(read, |error| s3lite_errkit::has(error, &BucketLifecycleNotFound { bucket: bucket.to_string(), ..Default::default() }));
-        let Some((config, _)) = found.inspect_err(|error| admin_log_if(ctx, error, &[]))? else {
-            return Ok(None);
-        };
-        Ok(Some(config.marshal_xml_bytes()?))
+        rendered(read, |error| s3lite_errkit::has(error, &BucketLifecycleNotFound { bucket: bucket.to_string(), ..Default::default() }), |(config, _)| config.marshal_xml_bytes())
     }
 
     async fn export_sse(&self, bucket: &str) -> Result<Option<Vec<u8>>> {
         let read = self.app.buckets.bucket_metadata_sys.get_sse_config(bucket).await;
-        let Some((config, _)) = or_absent(read, |error| s3lite_errkit::has(error, &BucketSSEConfigNotFound { bucket: bucket.to_string(), ..Default::default() }))? else {
-            return Ok(None);
-        };
-        Ok(Some(xml::marshal(&config)?))
+        rendered(read, |error| s3lite_errkit::has(error, &BucketSSEConfigNotFound { bucket: bucket.to_string(), ..Default::default() }), |(config, _)| xml::marshal(&config))
     }
 
     async fn export_tagging(&self, bucket: &str) -> Result<Option<Vec<u8>>> {
         let read = self.app.buckets.bucket_metadata_sys.get_tagging_config(bucket).await;
-        let Some((config, _)) = or_absent(read, |error| s3lite_errkit::has(error, &BucketTaggingNotFound { bucket: bucket.to_string(), ..Default::default() }))? else {
-            return Ok(None);
-        };
-        Ok(Some(xml::marshal(&config)?))
+        rendered(read, |error| s3lite_errkit::has(error, &BucketTaggingNotFound { bucket: bucket.to_string(), ..Default::default() }), |(config, _)| xml::marshal(&config))
     }
 
     async fn export_cors(&self, bucket: &str) -> Result<Option<Vec<u8>>> {
         let read = self.app.buckets.bucket_metadata_sys.get_cors_config_xml(bucket).await;
-        Ok(or_absent(read, |error| s3lite_errkit::has(error, &ConfigError::NotFound))?.map(|(doc, _)| doc))
+        rendered(read, |error| s3lite_errkit::has(error, &ConfigError::NotFound), |(document, _)| Ok(document))
     }
 
     async fn export_quota(&self, ctx: &Ctx, bucket: &str) -> Result<Option<Vec<u8>>> {
-        let read = self.app.buckets.bucket_metadata_sys.get_quota_config(ctx, bucket).await;
-        let Some((config, _)) = or_absent(read, |error| s3lite_errkit::has(error, &BucketQuotaConfigNotFound { bucket: bucket.to_string(), ..Default::default() }))? else {
-            return Ok(None);
-        };
-        Ok(Some(serde_json::to_vec(&config)?))
+        // a bucket has the quota document of its metadata, empty when none was set
+        self.app.buckets.bucket_metadata_sys.get_quota_config(ctx, bucket).await.and_then(|(config, _)| serde_json::to_vec(&config).map(Some).map_err(Error::from))
     }
 
     async fn export_object_lock(&self, bucket: &str) -> Result<Option<Vec<u8>>> {
         let read = self.app.buckets.bucket_metadata_sys.get_object_lock_config(bucket).await;
-        let Some((config, _)) = or_absent(read, |error| s3lite_errkit::has(error, &BucketObjectLockConfigNotFound { bucket: bucket.to_string(), ..Default::default() }))? else {
-            return Ok(None);
-        };
-        Ok(Some(xml::marshal(&config)?))
+        rendered(read, |error| s3lite_errkit::has(error, &BucketObjectLockConfigNotFound { bucket: bucket.to_string(), ..Default::default() }), |(config, _)| xml::marshal(&config))
     }
 
     async fn export_versioning(&self, bucket: &str) -> Result<Option<Vec<u8>>> {
-        let (config, _) = self.app.buckets.bucket_metadata_sys.get_versioning_config(bucket).await?;
-        let config = config.map(|shared| (*shared).clone()).unwrap_or_default();
-        // empty versioning configs are not exported
-        if config.status != versioning::ENABLED && config.status != versioning::SUSPENDED {
-            return Ok(None);
-        }
-        Ok(Some(xml::marshal(&config)?))
+        self.app.buckets.bucket_metadata_sys.get_versioning_config(bucket).await.and_then(|(config, _)| versioning_document(config))
     }
 
     async fn export_replication(&self, ctx: &Ctx, bucket: &str) -> Result<Option<Vec<u8>>> {
         let read = self.app.buckets.bucket_metadata_sys.get_replication_config(ctx, bucket).await;
-        let Some((config, _)) = or_absent(read, |error| s3lite_errkit::has(error, &BucketReplicationConfigNotFound { bucket: bucket.to_string(), ..Default::default() }))? else {
-            return Ok(None);
-        };
-        Ok(Some(xml::marshal(&config)?))
+        rendered(read, |error| s3lite_errkit::has(error, &BucketReplicationConfigNotFound { bucket: bucket.to_string(), ..Default::default() }), |(config, _)| xml::marshal(&config))
     }
 
     async fn export_targets(&self, bucket: &str) -> Result<Option<Vec<u8>>> {
-        let read = self.app.buckets.bucket_metadata_sys.get_bucket_targets_config(bucket).await;
-        let Some(config) = or_absent(read, |error| s3lite_errkit::has(error, &BucketRemoteTargetNotFound { bucket: bucket.to_string(), ..Default::default() }))? else {
-            return Ok(None);
-        };
-        Ok(Some(xml::marshal(&config)?))
+        // the metadata of a bucket always holds its targets, empty when none was set
+        self.app.buckets.bucket_metadata_sys.get_bucket_targets_config(bucket).await.and_then(|config| xml::marshal(&config).map(Some))
     }
-}
-
-/// The error reply of a config that could not be exported (the quota and the targets keep their typed admin error).
-fn export_failure(call: &AdminCall, err: Error, cfg_file: &str, bucket: &str) -> AdminErr {
-    if matches!(cfg_file, BUCKET_QUOTA_CONFIG_FILE | BUCKET_TARGETS_FILE) {
-        return call.fail_err(&err);
-    }
-    call.fail_api(export_error(&call.ctx, err, cfg_file, bucket))
 }
 
 #[derive(Default)]
@@ -198,18 +198,92 @@ impl std::ops::DerefMut for ImportMetaReport {
     fn deref_mut(&mut self) -> &mut Self::Target { &mut self.bucket_meta_import_errs }
 }
 
+/// A config file of a bucket that the import reads from the archive.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum ImportedConfig {
+    Policy,
+    Notification,
+    Lifecycle,
+    Sse,
+    Tagging,
+    Quota,
+    Cors,
+    ObjectLock,
+    Versioning,
+}
+
+/// The configs that site replication orders by their source time: Object Lock goes before Versioning, whose effective
+/// document depends on it (the same list and order as `REPLICATED_BUCKET_CONFIGS`).
+pub(crate) const REPLICATED_IMPORTS: [ImportedConfig; 6] = [
+    ImportedConfig::ObjectLock,
+    ImportedConfig::Versioning,
+    ImportedConfig::Policy,
+    ImportedConfig::Tagging,
+    ImportedConfig::Sse,
+    ImportedConfig::Quota,
+];
+
+impl ImportedConfig {
+    pub(crate) const ALL: [ImportedConfig; 9] = [
+        ImportedConfig::Policy,
+        ImportedConfig::Notification,
+        ImportedConfig::Lifecycle,
+        ImportedConfig::Sse,
+        ImportedConfig::Tagging,
+        ImportedConfig::Quota,
+        ImportedConfig::Cors,
+        ImportedConfig::ObjectLock,
+        ImportedConfig::Versioning,
+    ];
+
+    /// The config an archive file is, None for a file the import does not know.
+    pub(crate) fn from_file(config_file: &str) -> Option<ImportedConfig> {
+        ImportedConfig::ALL.into_iter().find(|config| config.file() == config_file)
+    }
+
+    /// The name of the file in the archive.
+    pub(crate) const fn file(self) -> &'static str {
+        match self {
+            ImportedConfig::Policy => BUCKET_POLICY_CONFIG,
+            ImportedConfig::Notification => BUCKET_NOTIFICATION_CONFIG,
+            ImportedConfig::Lifecycle => BUCKET_LIFECYCLE_CONFIG,
+            ImportedConfig::Sse => BUCKET_SSE_CONFIG,
+            ImportedConfig::Tagging => BUCKET_TAGGING_CONFIG,
+            ImportedConfig::Quota => BUCKET_QUOTA_CONFIG_FILE,
+            ImportedConfig::Cors => BUCKET_CORS_CONFIG,
+            ImportedConfig::ObjectLock => OBJECT_LOCK_CONFIG,
+            ImportedConfig::Versioning => BUCKET_VERSIONING_CONFIG,
+        }
+    }
+
+    /// The document of the config in the metadata of a bucket, with the time it was set.
+    pub(crate) fn slot(self, metadata: &mut BucketMetadata) -> (&mut Vec<u8>, &mut Timestamp) {
+        match self {
+            ImportedConfig::Policy => (&mut metadata.policy_config_json, &mut metadata.policy_config_updated_at),
+            ImportedConfig::Notification => (&mut metadata.notification_config_xml, &mut metadata.notification_config_updated_at),
+            ImportedConfig::Lifecycle => (&mut metadata.lifecycle_config_xml, &mut metadata.lifecycle_config_updated_at),
+            ImportedConfig::Sse => (&mut metadata.encryption_config_xml, &mut metadata.encryption_config_updated_at),
+            ImportedConfig::Tagging => (&mut metadata.tagging_config_xml, &mut metadata.tagging_config_updated_at),
+            ImportedConfig::Quota => (&mut metadata.quota_config_json, &mut metadata.quota_config_updated_at),
+            ImportedConfig::Cors => (&mut metadata.cors_config_xml, &mut metadata.cors_config_updated_at),
+            ImportedConfig::ObjectLock => (&mut metadata.object_lock_config_xml, &mut metadata.object_lock_config_updated_at),
+            ImportedConfig::Versioning => (&mut metadata.versioning_config_xml, &mut metadata.versioning_config_updated_at),
+        }
+    }
+}
+
 // type importMetadataFields map[string]struct{}
 /// The config files of one bucket that the import has set.
 #[derive(Default, Clone)]
-pub(crate) struct ImportMetadataFields(std::collections::HashSet<String>);
+pub(crate) struct ImportMetadataFields(std::collections::HashSet<ImportedConfig>);
 
 impl ImportMetadataFields {
-    pub fn add(&mut self, config_file: &str) {
-        self.0.insert(config_file.to_string());
+    pub fn add(&mut self, config: ImportedConfig) {
+        self.0.insert(config);
     }
 
-    pub fn has(&self, config_file: &str) -> bool {
-        self.0.contains(config_file)
+    pub fn has(&self, config: ImportedConfig) -> bool {
+        self.0.contains(&config)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -217,32 +291,18 @@ impl ImportMetadataFields {
     }
 }
 
-pub(crate) fn apply_imported_bucket_metadata(destination: &mut BucketMetadata, source: &BucketMetadata, fields: &ImportMetadataFields) {
-    macro_rules! copy_config {
-        ($document:ident, $updated_at:ident) => {{
-            destination.$document = source.$document.clone();
-            destination.$updated_at = source.$updated_at;
-        }};
-    }
-    for config_file in fields.0.iter() {
-        match config_file.as_str() {
-            BUCKET_POLICY_CONFIG => copy_config!(policy_config_json, policy_config_updated_at),
-            BUCKET_NOTIFICATION_CONFIG => copy_config!(notification_config_xml, notification_config_updated_at),
-            BUCKET_LIFECYCLE_CONFIG => copy_config!(lifecycle_config_xml, lifecycle_config_updated_at),
-            BUCKET_SSE_CONFIG => copy_config!(encryption_config_xml, encryption_config_updated_at),
-            BUCKET_TAGGING_CONFIG => copy_config!(tagging_config_xml, tagging_config_updated_at),
-            BUCKET_QUOTA_CONFIG_FILE => copy_config!(quota_config_json, quota_config_updated_at),
-            BUCKET_CORS_CONFIG => {
-                // The import stamps its fields before creating any missing bucket,
-                // and a CORS event stamped before bucket creation is discarded as
-                // belonging to an older incarnation, so the imported document takes
-                // the same monotonic timestamp a local PutBucketCors would assign.
-                destination.cors_config_updated_at = local_cors_updated_at(destination, source.cors_config_updated_at);
-                destination.cors_config_xml = source.cors_config_xml.clone();
-            }
-            OBJECT_LOCK_CONFIG => copy_config!(object_lock_config_xml, object_lock_config_updated_at),
-            BUCKET_VERSIONING_CONFIG => copy_config!(versioning_config_xml, versioning_config_updated_at),
-            _ => {}
-        }
+/// Copies the configs the import set from the imported metadata into the stored one, each with its time.
+pub(crate) fn apply_imported_bucket_metadata(destination: &mut BucketMetadata, source: &mut BucketMetadata, fields: &ImportMetadataFields) {
+    for config in ImportedConfig::ALL.into_iter().filter(|config| fields.has(*config)) {
+        let (document, imported_at) = config.slot(source);
+        let (document, imported_at) = (std::mem::take(document), *imported_at);
+        // The import stamps its fields before creating any missing bucket,
+        // and a CORS event stamped before bucket creation is discarded as
+        // belonging to an older incarnation, so the imported CORS document takes
+        // the same monotonic timestamp a local PutBucketCors would assign.
+        let updated_at = if config == ImportedConfig::Cors { local_cors_updated_at(destination, imported_at) } else { imported_at };
+        let (stored, stored_at) = config.slot(destination);
+        *stored = document;
+        *stored_at = updated_at;
     }
 }

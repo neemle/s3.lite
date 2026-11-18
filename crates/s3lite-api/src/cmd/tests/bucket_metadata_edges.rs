@@ -7,10 +7,10 @@ use crate::cmd::*;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 
-const S3_NS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
+pub(super) const S3_NS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
 const ARN: &str = "arn:minio:replication::target-id:dest";
 
-fn archive(entries: &[(&str, String)]) -> Vec<u8> {
+pub(super) fn archive(entries: &[(&str, String)]) -> Vec<u8> {
     let mut zip = rest_kit::ZipBuf::new();
     for (name, document) in entries {
         zip.add(name, 0o600, Timestamp::now(), document.as_bytes()).unwrap();
@@ -18,33 +18,33 @@ fn archive(entries: &[(&str, String)]) -> Vec<u8> {
     zip.finish().unwrap()
 }
 
-async fn import(server: &TestServer, entries: &[(&str, String)]) -> Reply {
+pub(super) async fn import(server: &TestServer, entries: &[(&str, String)]) -> Reply {
     let reply = server.put("/api/v1/bucket-metadata", archive(entries)).await;
     assert_eq!(reply.status, 200, "{}", reply.text());
     reply
 }
 
 /// The (set, error) pair of a config of a bucket in the report of an import.
-fn status(report: &Reply, bucket: &str, key: &str) -> (bool, String) {
+pub(super) fn status(report: &Reply, bucket: &str, key: &str) -> (bool, String) {
     let entry = &report.json()["buckets"][bucket][key];
     (entry["isSet"].as_bool().unwrap_or(false), entry["error"].as_str().unwrap_or_default().to_string())
 }
 
-fn refused(report: &Reply, bucket: &str, key: &str) -> String {
+pub(super) fn refused(report: &Reply, bucket: &str, key: &str) -> String {
     let (set, error) = status(report, bucket, key);
     assert!(set && !error.is_empty(), "{key} of {bucket} is refused: {}", report.text());
     error
 }
 
-fn accepted(report: &Reply, bucket: &str, key: &str) {
+pub(super) fn accepted(report: &Reply, bucket: &str, key: &str) {
     assert_eq!(status(report, bucket, key), (true, String::new()), "{key} of {bucket} is imported: {}", report.text());
 }
 
-fn lock_xml(state: &str) -> String {
+pub(super) fn lock_xml(state: &str) -> String {
     format!(r#"<ObjectLockConfiguration xmlns="{S3_NS}"><ObjectLockEnabled>{state}</ObjectLockEnabled></ObjectLockConfiguration>"#)
 }
 
-fn versioning_xml(state: &str) -> String {
+pub(super) fn versioning_xml(state: &str) -> String {
     format!(r#"<VersioningConfiguration xmlns="{S3_NS}"><Status>{state}</Status></VersioningConfiguration>"#)
 }
 

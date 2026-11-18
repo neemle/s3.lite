@@ -203,9 +203,10 @@ fn the_streams_write_lines_and_a_space_when_idle() {
 
 #[test]
 fn the_archive_holds_the_config_files_the_import_reads() {
-    assert_eq!(EXPORTED_CONFIG_FILES.len(), 11);
+    let files: Vec<&str> = ExportedConfig::ALL.iter().map(|config| config.file()).collect();
+    assert_eq!(files.len(), 11);
     for f in [BUCKET_POLICY_CONFIG, BUCKET_LIFECYCLE_CONFIG, BUCKET_QUOTA_CONFIG_FILE, OBJECT_LOCK_CONFIG, BUCKET_VERSIONING_CONFIG, BUCKET_TARGETS_FILE] {
-        assert!(EXPORTED_CONFIG_FILES.contains(&f), "{f}");
+        assert!(files.contains(&f), "{f}");
     }
 }
 

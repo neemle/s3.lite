@@ -180,7 +180,17 @@ impl TestServer {
 
     /// Sends the call through the admin router.
     pub async fn send(&self, call: Call<'_>) -> Reply {
-        let request = signed_request(call);
+        self.send_request(signed_request(call)).await
+    }
+
+    /// Sends the call signed as it is, with another body than its own (a stream that fails, say).
+    pub async fn send_with_body(&self, call: Call<'_>, body: Body) -> Reply {
+        let mut request = signed_request(call);
+        *request.body_mut() = body;
+        self.send_request(request).await
+    }
+
+    async fn send_request(&self, request: http::Request<Body>) -> Reply {
         let response = admin_routes(self.app).oneshot(request).await.unwrap();
         let (parts, body) = response.into_parts();
         let body = axum::body::to_bytes(body, 64 << 20).await.unwrap();

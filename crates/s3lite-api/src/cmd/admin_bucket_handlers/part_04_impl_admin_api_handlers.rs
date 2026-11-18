@@ -6,7 +6,6 @@ use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::versioning;
 use crate::internal::event;
 use crate::internal::kms;
-use crate::kms_go::kes;
 use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
@@ -31,25 +30,10 @@ fn malformed_xml(cause: impl std::fmt::Display) -> Error {
 }
 
 /// Stores the document of a config file and the time of the import in the fields of the bucket metadata.
-fn store_document(metadata: &mut BucketMetadata, config_file: &str, document: Vec<u8>, updated_at: Timestamp) {
-    macro_rules! store {
-        ($document_field:ident, $updated_at_field:ident) => {{
-            metadata.$document_field = document;
-            metadata.$updated_at_field = updated_at;
-        }};
-    }
-    match config_file {
-        OBJECT_LOCK_CONFIG => store!(object_lock_config_xml, object_lock_config_updated_at),
-        BUCKET_VERSIONING_CONFIG => store!(versioning_config_xml, versioning_config_updated_at),
-        BUCKET_NOTIFICATION_CONFIG => store!(notification_config_xml, notification_config_updated_at),
-        BUCKET_POLICY_CONFIG => store!(policy_config_json, policy_config_updated_at),
-        BUCKET_LIFECYCLE_CONFIG => store!(lifecycle_config_xml, lifecycle_config_updated_at),
-        BUCKET_SSE_CONFIG => store!(encryption_config_xml, encryption_config_updated_at),
-        BUCKET_TAGGING_CONFIG => store!(tagging_config_xml, tagging_config_updated_at),
-        BUCKET_QUOTA_CONFIG_FILE => store!(quota_config_json, quota_config_updated_at),
-        BUCKET_CORS_CONFIG => store!(cors_config_xml, cors_config_updated_at),
-        _ => {}
-    }
+fn store_document(metadata: &mut BucketMetadata, config: ImportedConfig, document: Vec<u8>, updated_at: Timestamp) {
+    let (stored, stored_at) = config.slot(metadata);
+    *stored = document;
+    *stored_at = updated_at;
 }
 
 /// The document as the replication hooks carry it: base64, None when there is none.
@@ -59,19 +43,21 @@ fn encode_document(document: &[u8]) -> Option<String> {
 }
 
 /// Stamps the replicated configs that the import changed with the time of the commit and the payload the peers expect.
-fn stamp_replicated_configs(merged: &mut BucketMetadata, bucket: &str, fields: &ImportMetadataFields, commit_at: Timestamp) -> Result<()> {
-    for config_file in REPLICATED_BUCKET_CONFIGS.iter().filter(|config_file| fields.has(config_file)) {
+fn stamp_replicated_configs(merged: &mut BucketMetadata, bucket: &str, fields: &ImportMetadataFields, commit_at: Timestamp) {
+    for config in REPLICATED_IMPORTS.into_iter().filter(|config| fields.has(*config)) {
         let lock_enabled = !merged.object_lock_config_xml.is_empty();
-        let (document, stamp) = replicated_bucket_config(merged, config_file);
-        let (payload, _) = bucket_config_payload(bucket, config_file, document.as_ref().map(|current| (**current).clone()).unwrap_or_default(), lock_enabled)?;
-        if let Some(document) = document {
-            *document = payload;
-        }
-        if let Some(stamp) = stamp {
-            *stamp = commit_at;
-        }
+        let (document, stamp) = config.slot(merged);
+        // the document passed the parser of its config when it was read from the archive
+        let (payload, _) = bucket_config_payload(bucket, config.file(), document.clone(), lock_enabled).expect("an imported document is a valid config");
+        *document = payload;
+        *stamp = commit_at;
     }
-    Ok(())
+}
+
+/// The bytes of an entry of the archive, at most `limit`.
+fn read_entry(reader: &mut dyn Read, limit: u64) -> Result<Vec<u8>> {
+    let mut document = Vec::new();
+    reader.take(limit).read_to_end(&mut document).map(|_| document).map_err(Error::from)
 }
 
 /// The import of the zip of one request: it reads the configs of the archive into the metadata of their buckets, then
@@ -165,16 +151,16 @@ impl BucketMetadataImport {
     }
 
     /// Takes the outcome of one config file into the metadata and the report.
-    fn record(&mut self, bucket: &str, config_file: &str, outcome: Result<Vec<u8>>) {
+    fn record(&mut self, bucket: &str, config: ImportedConfig, outcome: Result<Vec<u8>>) {
         match outcome {
             Ok(document) => {
-                if let Some(metadata) = self.metadata.get_mut(bucket) {
-                    store_document(metadata, config_file, document, self.updated_at);
-                }
-                self.imported.entry(bucket.to_string()).or_default().add(config_file);
-                self.report.set_status(bucket, config_file, None);
+                // a document is read after its bucket was made sure of
+                let metadata = self.metadata.get_mut(bucket).expect("the metadata of the bucket of an imported document");
+                store_document(metadata, config, document, self.updated_at);
+                self.imported.entry(bucket.to_string()).or_default().add(config);
+                self.report.set_status(bucket, config.file(), None);
             }
-            Err(error) => self.report.set_status(bucket, config_file, Some(&error)),
+            Err(error) => self.report.set_status(bucket, config.file(), Some(&error)),
         }
     }
 
@@ -187,20 +173,19 @@ impl BucketMetadataImport {
                 Ok(mut reader) => self.object_lock_document(&bucket, &mut reader).await,
                 Err(error) => Err(error),
             };
-            self.record(&bucket, &config_file, outcome);
+            self.record(&bucket, ImportedConfig::ObjectLock, outcome);
         }
     }
 
     async fn object_lock_document(&mut self, bucket: &str, reader: &mut (dyn Read + Send)) -> Result<Vec<u8>> {
         let config = objectlock::parse_object_lock_config(reader).map_err(malformed_xml)?;
-        let document = xml::marshal(&config)?;
         let options = MakeBucketOptions {
             lock_enabled: config.enabled(),
             force_create: true, // ignore if it already exists
             ..Default::default()
         };
         self.ensure_bucket(bucket, options).await?;
-        Ok(document)
+        xml::marshal(&config)
     }
 
     async fn import_versioning(&mut self, archive: &mut ZipIn) {
@@ -212,7 +197,7 @@ impl BucketMetadataImport {
                 Ok(mut reader) => self.versioning_document(&bucket, &mut reader).await,
                 Err(error) => Err(error),
             };
-            self.record(&bucket, &config_file, outcome);
+            self.record(&bucket, ImportedConfig::Versioning, outcome);
         }
     }
 
@@ -245,40 +230,42 @@ impl BucketMetadataImport {
     async fn import_other_configs(&mut self, archive: &mut ZipIn) {
         for name in archive.names() {
             let size = archive.size(&name);
-            let mut reader = match archive.open(&name) {
-                Ok(reader) => reader,
-                Err(error) => {
-                    self.report.set_status(&name, "", Some(&error));
-                    continue;
-                }
-            };
-            let Some((bucket, config_file)) = self.split_entry(&name) else { continue };
-            if self.blocked.contains(bucket) {
-                continue;
+            match archive.open(&name) {
+                Ok(mut reader) => self.import_entry(&name, &mut reader, size).await,
+                Err(error) => self.report.set_status(&name, "", Some(&error)),
             }
-            // create bucket if it does not exist yet.
-            if let Err(error) = self.ensure_bucket(bucket, MakeBucketOptions { force_create: true, ..Default::default() }).await {
-                self.report.set_status(bucket, "", Some(&error));
-                continue;
-            }
-            if let Some(outcome) = self.config_document(bucket, config_file, &mut reader, size).await {
-                self.record(bucket, config_file, outcome);
-            }
+        }
+    }
+
+    /// Imports one entry of the archive, unless it is of a bucket that is blocked or a file the import leaves alone.
+    async fn import_entry(&mut self, name: &str, reader: &mut (dyn Read + Send), size: i64) {
+        let Some((bucket, config_file)) = self.split_entry(name) else { return };
+        if self.blocked.contains(bucket) {
+            return;
+        }
+        // create bucket if it does not exist yet.
+        if let Err(error) = self.ensure_bucket(bucket, MakeBucketOptions { force_create: true, ..Default::default() }).await {
+            self.report.set_status(bucket, "", Some(&error));
+            return;
+        }
+        let Some(config) = ImportedConfig::from_file(config_file) else { return };
+        if let Some(outcome) = self.config_document(bucket, config, reader, size).await {
+            self.record(bucket, config, outcome);
         }
     }
 
     /// The document of a config file of the archive, None for a file the import leaves alone (the object lock and
     /// versioning configs have their own pass).
-    async fn config_document(&self, bucket: &str, config_file: &str, reader: &mut (dyn Read + Send), size: i64) -> Option<Result<Vec<u8>>> {
-        Some(match config_file {
-            BUCKET_NOTIFICATION_CONFIG => self.notification_document(reader, size),
-            BUCKET_POLICY_CONFIG => policy_document(bucket, reader, size),
-            BUCKET_LIFECYCLE_CONFIG => self.lifecycle_document(bucket, reader, size).await,
-            BUCKET_SSE_CONFIG => self.sse_document(reader).await,
-            BUCKET_TAGGING_CONFIG => tagging_document(reader, size),
-            BUCKET_QUOTA_CONFIG_FILE => quota_document(bucket, reader),
-            BUCKET_CORS_CONFIG => cors_document(reader, size),
-            _ => return None,
+    async fn config_document(&self, bucket: &str, config: ImportedConfig, reader: &mut (dyn Read + Send), size: i64) -> Option<Result<Vec<u8>>> {
+        Some(match config {
+            ImportedConfig::Notification => self.notification_document(reader, size),
+            ImportedConfig::Policy => policy_document(bucket, reader, size),
+            ImportedConfig::Lifecycle => self.lifecycle_document(bucket, reader, size).await,
+            ImportedConfig::Sse => self.sse_document(reader).await,
+            ImportedConfig::Tagging => tagging_document(reader, size),
+            ImportedConfig::Quota => quota_document(bucket, reader),
+            ImportedConfig::Cors => cors_document(reader, size),
+            ImportedConfig::ObjectLock | ImportedConfig::Versioning => return None,
         })
     }
 
@@ -320,7 +307,7 @@ impl BucketMetadataImport {
         let Err(error) = kms_service.generate_key(&mut request).await else {
             return Ok(());
         };
-        if s3lite_errkit::has(&error, &kes::ERR_KEY_NOT_FOUND) {
+        if s3lite_errkit::has(&error, &kms::ERR_KEY_NOT_FOUND) {
             return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound));
         }
         Err(error)
@@ -333,49 +320,48 @@ impl BucketMetadataImport {
         if let Some(hook) = shared_metadata_hook(bucket, metadata, fields, commit_at) {
             error = replication.bucket_meta_hook(hook).await.err();
         }
-        if fields.has(BUCKET_POLICY_CONFIG) && metadata.policy_config_json.is_empty() {
+        if fields.has(ImportedConfig::Policy) && metadata.policy_config_json.is_empty() {
             // An omitted bulk Policy cannot express deletion.
             let deletion = admin_types::SRBucketMeta { type_: admin_types::SR_BUCKET_META_TYPE_POLICY.into(), bucket: bucket.to_string(), updated_at: commit_at, ..Default::default() };
             error = s3lite_errkit::ErrorSet::join(vec![error, replication.bucket_meta_hook(deletion).await.err()]);
         }
-        if fields.has(BUCKET_CORS_CONFIG) {
+        if fields.has(ImportedConfig::Cors) {
             // CORS carries its own timestamp, so it replicates through the
             // dedicated event rather than the shared bucket metadata hook. It
             // is announced even when the shared hook failed: the document is
             // already committed locally, and a peer that is unreachable for
             // one config must not withhold CORS from the reachable ones.
-            let (cors_event, live) = new_bucket_cors_replication_event(bucket, metadata);
-            if live {
-                error = s3lite_errkit::ErrorSet::join(vec![error, replication.bucket_meta_hook(cors_event).await.err()]);
-            }
+            // The import stamped the CORS time of the metadata, so the event is live.
+            let (cors_event, _) = new_bucket_cors_replication_event(bucket, metadata);
+            error = s3lite_errkit::ErrorSet::join(vec![error, replication.bucket_meta_hook(cors_event).await.err()]);
         }
         error
     }
 
     /// Writes the imported fields into the stored metadata of the bucket, under the lock of the metadata, and returns
     /// what was stored with the time of the commit.
-    async fn merge_and_save(&self, bucket: &str, imported: &BucketMetadata, fields: &ImportMetadataFields) -> Result<(BucketMetadata, Timestamp)> {
+    async fn merge_and_save(&self, bucket: &str, imported: &mut BucketMetadata, fields: &ImportMetadataFields) -> Result<(BucketMetadata, Timestamp)> {
         let (lock_ctx, unlock) = lock_bucket_metadata(self.app, &self.ctx, &self.object_api, bucket).await?;
         let _unlock = scopeguard::guard(unlock, |release| release());
         let mut merged = load_bucket_metadata_parse(self.app, &lock_ctx, &self.object_api, bucket, false).await?;
         ensure_bucket_metadata_created(&lock_ctx, &*self.object_api, &mut merged).await?;
         let mut commit_at = utc_now();
-        for config_file in REPLICATED_BUCKET_CONFIGS.iter().filter(|config_file| fields.has(config_file)) {
-            commit_at = local_bucket_config_updated_at(merged.clone(), config_file, commit_at);
+        for config in REPLICATED_IMPORTS.into_iter().filter(|config| fields.has(*config)) {
+            commit_at = local_bucket_config_updated_at(merged.clone(), config.file(), commit_at);
         }
         apply_imported_bucket_metadata(&mut merged, imported, fields);
-        stamp_replicated_configs(&mut merged, bucket, fields, commit_at)?;
+        stamp_replicated_configs(&mut merged, bucket, fields, commit_at);
         self.app.buckets.bucket_metadata_sys.save_metadata(&lock_ctx, &self.object_api, &mut merged).await?;
         Ok((merged, commit_at))
     }
 
     async fn commit_buckets(&mut self) {
-        for (bucket, imported) in std::mem::take(&mut self.metadata) {
+        for (bucket, mut imported) in std::mem::take(&mut self.metadata) {
             let fields = self.imported.get(&bucket).cloned().unwrap_or_default();
             if fields.is_empty() {
                 continue;
             }
-            let (merged, commit_at) = match self.merge_and_save(&bucket, &imported, &fields).await {
+            let (merged, commit_at) = match self.merge_and_save(&bucket, &mut imported, &fields).await {
                 Ok(saved) => saved,
                 Err(error) => {
                     self.report.set_status(&bucket, "", Some(&error));
@@ -394,27 +380,27 @@ impl BucketMetadataImport {
 fn shared_metadata_hook(bucket: &str, metadata: &BucketMetadata, fields: &ImportMetadataFields, commit_at: Timestamp) -> Option<admin_types::SRBucketMeta> {
     let mut hook = admin_types::SRBucketMeta { bucket: bucket.to_string(), updated_at: commit_at, ..Default::default() };
     let mut needed = false;
-    if fields.has(BUCKET_QUOTA_CONFIG_FILE) {
+    if fields.has(ImportedConfig::Quota) {
         hook.quota = metadata.quota_config_json.clone();
         needed = true;
     }
-    if fields.has(BUCKET_POLICY_CONFIG) {
+    if fields.has(ImportedConfig::Policy) {
         hook.policy = metadata.policy_config_json.clone();
-        needed = needed || !hook.policy.is_empty();
+        needed |= !hook.policy.is_empty();
     }
-    if fields.has(BUCKET_VERSIONING_CONFIG) {
+    if fields.has(ImportedConfig::Versioning) {
         hook.versioning = encode_document(&metadata.versioning_config_xml);
         needed = true;
     }
-    if fields.has(BUCKET_TAGGING_CONFIG) {
+    if fields.has(ImportedConfig::Tagging) {
         hook.tags = encode_document(&metadata.tagging_config_xml);
         needed = true;
     }
-    if fields.has(OBJECT_LOCK_CONFIG) {
+    if fields.has(ImportedConfig::ObjectLock) {
         hook.object_lock_config = encode_document(&metadata.object_lock_config_xml);
         needed = true;
     }
-    if fields.has(BUCKET_SSE_CONFIG) {
+    if fields.has(ImportedConfig::Sse) {
         hook.sse_config = encode_document(&metadata.encryption_config_xml);
         needed = true;
     }
@@ -426,14 +412,13 @@ fn policy_document(bucket: &str, reader: &mut dyn Read, size: i64) -> Result<Vec
     if size > MAX_BUCKET_POLICY_SIZE {
         return Err(anyhow!(ERR_POLICY_TOO_LARGE.string()));
     }
-    let mut bytes = Vec::new();
-    reader.take(size as u64).read_to_end(&mut bytes)?;
+    let bytes = read_entry(reader, size as u64)?;
     let bucket_policy = parse_bucket_policy_strict_bytes(&bytes, bucket)?;
     // Version in policy must not be empty
     if bucket_policy.version.is_empty() {
         return Err(anyhow!(ERR_POLICY_INVALID_VERSION.string()));
     }
-    Ok(canonical_bucket_policy(&bucket_policy)?.unwrap_or_default())
+    canonical_bucket_policy(&bucket_policy).map(Option::unwrap_or_default)
 }
 
 fn tagging_document(reader: &mut dyn Read, size: i64) -> Result<Vec<u8>> {
@@ -442,8 +427,7 @@ fn tagging_document(reader: &mut dyn Read, size: i64) -> Result<Vec<u8>> {
 }
 
 fn quota_document(bucket: &str, reader: &mut dyn Read) -> Result<Vec<u8>> {
-    let mut data = Vec::new();
-    reader.read_to_end(&mut data)?;
+    let data = read_entry(reader, u64::MAX)?;
     parse_bucket_quota(bucket, &data)?;
     Ok(data)
 }
@@ -457,8 +441,7 @@ fn cors_document(reader: &mut dyn Read, size: i64) -> Result<Vec<u8>> {
     // checksum and a corrupt entry carrying well formed XML would be
     // stored as a valid document. The extra byte also lets the reader
     // reject an entry longer than it declares.
-    let mut document = Vec::new();
-    reader.take((size + 1) as u64).read_to_end(&mut document)?;
+    let document = read_entry(reader, (size + 1) as u64)?;
     validate_cors_replication_payload(Some(&document)).map_err(malformed_xml)?;
     Ok(document)
 }

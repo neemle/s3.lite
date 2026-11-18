@@ -76,7 +76,7 @@ impl AdminAPIHandlers {
         if !update {
             let exists: bool; // true if the ARN exists already
             (target.arn, exists) = self.app.repl.bucket_target_sys.get_remote_arn(&bucket, Some(&target), "");
-            if exists && !target.arn.is_empty() {
+            if exists {
                 return call.ok_json(&serde_json::json!({ "arn": target.arn })); // the pre-existing ARN
             }
         }
