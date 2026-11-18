@@ -87,3 +87,34 @@ new = "set_log_event_hook(internal::logger::event)"
 file = "tests/mixed_cluster_compat.rs"
 old = "use s3lite_api::pkg::{ELLIPSES, ellipses};"
 new = "use s3lite_api::pkg::ellipses;"
+
+# ---- Debug output: a derived Debug prints the field names, so the tests that look at it follow the rename
+[[patch]]
+file = "crates/s3lite-admin-types/tests/it/metrics.rs"
+old = 'format!("{o:?}").contains("ByHost")'
+new = 'format!("{o:?}").contains("by_host")'
+
+[[patch]]
+file = "crates/s3lite-sysio/src/disk/tests/info.rs"
+old = 'd.contains("FSType: \"EXT4\"")'
+new = 'd.contains("fs_type: \"EXT4\"")'
+
+[[patch]]
+file = "crates/s3lite-sysio/src/disk/tests/info.rs"
+old = 'contains("DiscardSectors: 14")'
+new = 'contains("discard_sectors: 14")'
+
+[[patch]]
+file = "crates/s3lite-sysio/src/lock/tests.rs"
+old = 'starts_with("RLockedFile { LockedFile: LockedFile { File: OsFile(Some(")'
+new = 'starts_with("RLockedFile { locked_file: LockedFile { file: OsFile(Some(")'
+
+[[patch]]
+file = "crates/s3lite-sysio/src/mountinfo/tests.rs"
+old = 'contains("Device: \"/dev/sda1\"")'
+new = 'contains("device: \"/dev/sda1\"")'
+
+[[patch]]
+file = "crates/s3lite-sysio/src/mountinfo/tests.rs"
+old = 'starts_with("mountInfos([mountInfo {")'
+new = 'starts_with("MountInfos([MountInfo {")'

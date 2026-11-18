@@ -41,6 +41,9 @@ rm -rf .rename-report
 EXTRA=(); [ "$ABBREV" = 1 ] && EXTRA+=(--abbrev scripts/rename/abbreviations.toml)
 $T run --root . --oracle $W/oracle.tsv --out .rename-report --overrides scripts/rename/overrides.toml "${EXTRA[@]}" | tail -16; lap rename
 
+# the legacy name allowlist names a renamed field of the metric description goldens (the rule text itself must not carry the legacy words)
+sed -i 's/## Namespace: (?:Cow/## namespace: (?:Cow/' arch/legacy_names_allowlist.txt
+python scripts/rename/rename_py.py .rename-report/rename-map.tsv scripts/msgp_gen.py   # the generator prints Rust source with the old names
 scripts/dkr.sh scripts/dk.sh cargo check --workspace --all-targets --message-format=json 2>$W/check.err >$W/check.json || true
 python scripts/rename/errs.py $W/check.json | head -20; lap check
 python - <<'EOF'

@@ -691,10 +691,17 @@ fn real_main() {
             Some(i) => results[i].2.clone(),
             None => match sources.iter().find(|(r, _)| r == file) {
                 Some((_, s)) => s.clone(),
-                None => {
-                    eprintln!("patch: file {file} not found");
-                    continue;
-                }
+                None => match std::fs::read_to_string(root.join(file)) {
+                    // a file that is not Rust source (the legacy name allowlist, a script)
+                    Ok(s) => {
+                        sources.push((file.clone(), s.clone()));
+                        s
+                    }
+                    Err(_) => {
+                        eprintln!("patch: file {file} not found");
+                        continue;
+                    }
+                },
             },
         };
         let crlf = text.contains("\r\n");
