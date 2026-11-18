@@ -139,7 +139,7 @@ fn handle(state: &Arc<Mutex<RemoteState>>, request: &Req) -> Resp {
         return failure;
     }
     let path = request.path.trim_start_matches('/');
-    if path == "minio/health/live" {
+    if path.ends_with("health/live") {
         return Resp::new(state.health_status);
     }
     let (bucket, key) = path.split_once('/').map_or((path.to_string(), String::new()), |(bucket, key)| (bucket.to_string(), percent_decoded(key)));
