@@ -6,15 +6,10 @@
 #                                       the tool reports a patch whose text is not found)
 
 [[patch]]
-# `w.write(..)` now resolves to io::Write::write(&mut self) through the wrapper instead of the Go style inherent `Write(&self)`
-file = "crates/s3lite-kernel/tests/it/ioutil.rs"
-old = "let (r, w) = wait_pipe();\n    let closer = std::thread::spawn(move || r.close_with_error(Some(anyhow!(\"reader done\"))));"
-new = "let (r, mut w) = wait_pipe();\n    let closer = std::thread::spawn(move || r.close_with_error(Some(anyhow!(\"reader done\"))));"
-
-[[patch]]
-file = "crates/s3lite-kernel/tests/it/ioutil.rs"
-old = "let (r, w) = wait_pipe();\n    // Close is the io_PipeReader method"
-new = "let (r, mut w) = wait_pipe();\n    // Close is the io_PipeReader method"
+# the unit struct `Discard` (renamed) and the module `discard` no longer share a spelling in the glob re-export
+file = "crates/s3lite-kernel/src/internal/ioutil/mod.rs"
+old = "#[expect(\n    hidden_glob_reexports,\n    reason = \"the unit struct `discard` is re-exported by the glob; its module name is private\"\n)]\nmod discard;"
+new = "mod discard;"
 
 [[patch]]
 # `pub use self::peerS3Client as PeerS3Client;` became the redundant alias `PeerS3Client as PeerS3Client`
