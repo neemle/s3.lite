@@ -150,7 +150,7 @@ pub fn formatErasureV3Check(reference: &formatErasureV3, format: &formatErasureV
 }
 
 // saveFormatErasureAll - populates `format.json` on disks in its order.
-pub async fn saveFormatErasureAll(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], formats: &[Option<formatErasureV3>], sys: &SysDirs) -> Result<()> {
+pub(crate) async fn saveFormatErasureAll(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], formats: &[Option<formatErasureV3>], sys: &SysDirs) -> Result<()> {
     // Write `format.json` to all disks.
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..storageDisks.len()).map(|index| async move {

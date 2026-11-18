@@ -10,7 +10,7 @@ use crate::internal::ringbuffer;
 
 // Where a streaming bitrot writer puts its bytes: the ring buffer a drive writer drains (with a per-write deadline),
 // or a shared in-memory buffer (inline data).
-pub enum ShardSink {
+pub(crate) enum ShardSink {
     Ring(ioutil::DeadlineWriter),
     Memory(Arc<std::sync::Mutex<Vec<u8>>>),
 }
@@ -36,7 +36,7 @@ impl ShardSink {
 
 // Calculates bitrot in chunks and writes the hash into the stream.
 pub struct streamingBitrotWriter {
-    pub iow: ShardSink,
+    pub(crate) iow: ShardSink,
     pub closeWithErr: Box<dyn Fn(&Error) + Send + Sync>,
     pub h: BitrotHash,
     pub shardSize: i64,
@@ -134,7 +134,7 @@ fn streamTotalSize(length: i64, shardSize: i64, hsize: usize) -> i64 {
 
 // Where a streaming bitrot writer puts its shard file and how it is protected: `length` is the data size (-1 when unknown).
 #[derive(Clone, Copy)]
-pub struct ShardFileSpec<'a> {
+pub(crate) struct ShardFileSpec<'a> {
     pub origvolume: &'a str,
     pub volume: &'a str,
     pub filePath: &'a str,
@@ -144,7 +144,7 @@ pub struct ShardFileSpec<'a> {
 }
 
 // Returns streaming bitrot writer implementation.
-pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, file: &ShardFileSpec, io: ShardIo) -> streamingBitrotWriter {
+pub(crate) fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, file: &ShardFileSpec, io: ShardIo) -> streamingBitrotWriter {
     let ShardFileSpec { origvolume, volume, filePath, length, algo, shardSize } = *file;
     let h = algo.New();
     let ShardIo { driveTimeout, pool } = io;
@@ -178,7 +178,7 @@ pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, file: &ShardFileSpec,
 }
 
 // ReadAt() implementation which verifies the bitrot hash available as part of the stream.
-pub struct streamingBitrotReader {
+pub(crate) struct streamingBitrotReader {
     pub disk: Arc<dyn StorageAPI>,
     pub data: Vec<u8>,
     pub rc: Option<Box<dyn AsyncRead + Send + Unpin>>,
@@ -241,7 +241,7 @@ impl ReadAt for streamingBitrotReader {
 
 // The shard file a bitrot reader reads: `tillOffset` is the end of the data wanted, without the bitrot checksums.
 #[derive(Clone, Copy)]
-pub struct ShardReadSpec<'a> {
+pub(crate) struct ShardReadSpec<'a> {
     pub volume: &'a str,
     pub filePath: &'a str,
     pub tillOffset: i64,
@@ -250,7 +250,7 @@ pub struct ShardReadSpec<'a> {
 }
 
 // Returns streaming bitrot reader implementation.
-pub fn newStreamingBitrotReader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, file: &ShardReadSpec) -> streamingBitrotReader {
+pub(crate) fn newStreamingBitrotReader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, file: &ShardReadSpec) -> streamingBitrotReader {
     let ShardReadSpec { volume, filePath, tillOffset, algo, shardSize } = *file;
     let h = algo.New();
     let hsize = h.Size();
@@ -270,7 +270,7 @@ pub fn newStreamingBitrotReader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, file: 
 
 // bitrotRingReader is the read side of a ring buffer as a tokio AsyncRead.
 // TODO(port): RingBuffer.Read blocks on a condvar; it is driven with block_in_place.
-pub struct bitrotRingReader(pub Arc<ringbuffer::RingBuffer>);
+pub(crate) struct bitrotRingReader(pub Arc<ringbuffer::RingBuffer>);
 
 impl tokio::io::AsyncRead for bitrotRingReader {
     fn poll_read(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {

@@ -26,12 +26,12 @@ impl wholeBitrotWriter {
 }
 
 // Returns whole-file bitrot writer.
-pub fn newWholeBitrotWriter(disk: Arc<dyn StorageAPI>, volume: &str, filePath: &str, algo: BitrotAlgorithm, shardSize: i64) -> wholeBitrotWriter {
+pub(crate) fn newWholeBitrotWriter(disk: Arc<dyn StorageAPI>, volume: &str, filePath: &str, algo: BitrotAlgorithm, shardSize: i64) -> wholeBitrotWriter {
     wholeBitrotWriter { disk: disk, volume: volume.to_string(), filePath: filePath.to_string(), shardSize: shardSize, Hash: algo.New() }
 }
 
 // Implementation to verify bitrot for the whole file.
-pub struct wholeBitrotReader {
+pub(crate) struct wholeBitrotReader {
     pub disk: Arc<dyn StorageAPI>,
     pub volume: String,
     pub filePath: String,
@@ -66,7 +66,7 @@ impl ReadAt for wholeBitrotReader {
 }
 
 // Returns whole-file bitrot reader.
-pub fn newWholeBitrotReader(disk: Arc<dyn StorageAPI>, volume: &str, filePath: &str, verifier: BitrotVerifier, tillOffset: i64) -> wholeBitrotReader {
+pub(crate) fn newWholeBitrotReader(disk: Arc<dyn StorageAPI>, volume: &str, filePath: &str, verifier: BitrotVerifier, tillOffset: i64) -> wholeBitrotReader {
     wholeBitrotReader {
         disk: disk,
         volume: volume.to_string(),

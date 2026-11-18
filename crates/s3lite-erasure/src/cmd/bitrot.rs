@@ -30,7 +30,7 @@ impl ShardWriter {
     }
 
     /// The hash of the whole file for whole-file bitrot, `None` for streaming bitrot.
-    pub fn whole_sum(&mut self) -> Option<Vec<u8>> {
+    pub(crate) fn whole_sum(&mut self) -> Option<Vec<u8>> {
         match self {
             ShardWriter::Whole(w) => Some(w.Hash.Sum(&[])),
             ShardWriter::Streaming(_) => None,

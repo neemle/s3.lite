@@ -8,7 +8,7 @@ use crate::internal::bucket::lifecycle;
 use crate::internal::crypto;
 use super::*;
 
-pub fn findFileInfoInQuorum(_ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp, etag: &str, quorum: i64) -> Result<FileInfo> {
+pub(crate) fn findFileInfoInQuorum(_ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp, etag: &str, quorum: i64) -> Result<FileInfo> {
     // with less quorum return error.
     if quorum < 1 {
         return Err(readQuorumError(RQInsufficientOnlineDrives));

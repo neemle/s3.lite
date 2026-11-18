@@ -6,7 +6,7 @@ use s3lite_ctx::Ctx;
 use tokio::io::AsyncRead;
 
 // Writes to multiple writers
-pub struct multiWriter {
+pub(crate) struct multiWriter {
     pub writers: Vec<Option<ShardWriter>>,
     pub writeQuorum: i64,
     pub errs: Vec<Option<Error>>,
@@ -65,7 +65,7 @@ impl multiWriter {
 // wrappedErr is an error created with fmt.Errorf("...%w...", err): its message is `msg`, `err` is the wrapped error
 // that errors.Is / chain() find.
 #[derive(Debug)]
-pub struct wrappedErr {
+pub(crate) struct wrappedErr {
     pub msg: String,
     pub err: Option<anyhow::Error>,
 }

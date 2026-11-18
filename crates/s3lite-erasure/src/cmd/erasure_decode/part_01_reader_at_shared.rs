@@ -8,7 +8,7 @@ use futures::stream::{FuturesUnordered, StreamExt};
 pub type ReaderAtShared = Arc<tokio::sync::Mutex<Box<dyn ReadAt>>>;
 
 // Reads in parallel from readers.
-pub struct parallelReader {
+pub(crate) struct parallelReader {
     pub readers: Vec<Option<ReaderAtShared>>,
     pub orgReaders: Vec<Option<ReaderAtShared>>,
     pub dataBlocks: usize,
@@ -23,7 +23,7 @@ pub struct parallelReader {
 }
 
 // newParallelReader returns parallelReader.
-pub fn newParallelReader(readers: Vec<Option<ReaderAtShared>>, e: &Erasure, offset: i64, totalLength: i64) -> parallelReader {
+pub(crate) fn newParallelReader(readers: Vec<Option<ReaderAtShared>>, e: &Erasure, offset: i64, totalLength: i64) -> parallelReader {
     let mut r2b: Vec<usize> = vec![0; readers.len()];
     for i in 0..r2b.len() {
         r2b[i] = i;
@@ -69,7 +69,7 @@ impl parallelReader {
 
     // preferReaders can mark readers as preferred.
     // These will be chosen before others.
-    pub fn preferReaders(&mut self, prefer: &[bool]) {
+    pub(crate) fn preferReaders(&mut self, prefer: &[bool]) {
         if prefer.len() != self.orgReaders.len() {
             return;
         }
@@ -95,7 +95,7 @@ impl parallelReader {
     }
 
     // Returns if buf can be erasure decoded.
-    pub fn canDecode(&self, buf: &[Vec<u8>]) -> bool {
+    pub(crate) fn canDecode(&self, buf: &[Vec<u8>]) -> bool {
         let mut bufCount = 0;
         for b in buf {
             if !b.is_empty() {

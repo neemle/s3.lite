@@ -60,7 +60,7 @@ fn countTimesWithinGroup(timeOccurrenceMap: &mut HashMap<i64, i64>, nano: i64, g
 }
 
 // commonTime returns a maximally occurring time from a list of time.
-pub fn commonTimeAndOccurrence(times: &[Timestamp], group: Duration) -> (Timestamp, i64) {
+pub(crate) fn commonTimeAndOccurrence(times: &[Timestamp], group: Duration) -> (Timestamp, i64) {
     let mut timeOccurrenceMap: HashMap<i64, i64> = HashMap::with_capacity(times.len());
     let groupNano = group.as_nanos() as i64;
     // Ignore the uuid sentinel and count the rest.
@@ -130,7 +130,7 @@ pub fn bootModtimes(diskCount: usize) -> Vec<Timestamp> {
     modTimes
 }
 
-pub fn listObjectETags(partsMetadata: &[FileInfo], errs: &[Option<Error>], quorum: i64) -> Vec<String> {
+pub(crate) fn listObjectETags(partsMetadata: &[FileInfo], errs: &[Option<Error>], quorum: i64) -> Vec<String> {
     let mut etags: Vec<String> = vec![String::new(); partsMetadata.len()];
     let mut vidMap: HashMap<String, i64> = HashMap::new();
     for (index, metadata) in partsMetadata.iter().enumerate() {
@@ -159,7 +159,7 @@ pub fn listObjectETags(partsMetadata: &[FileInfo], errs: &[Option<Error>], quoru
 
 // Extracts list of times from FileInfo slice and returns, skips
 // slice elements which have errors.
-pub fn listObjectModtimes(partsMetadata: &[FileInfo], errs: &[Option<Error>]) -> Vec<Timestamp> {
+pub(crate) fn listObjectModtimes(partsMetadata: &[FileInfo], errs: &[Option<Error>]) -> Vec<Timestamp> {
     let mut modTimes = bootModtimes(partsMetadata.len());
     for (index, metadata) in partsMetadata.iter().enumerate() {
         if errs[index].is_some() {
@@ -240,10 +240,6 @@ fn pickOnlineDisks(onlineDisks: &mut [Option<Arc<dyn StorageAPI>>], disks: &[Opt
 
 // convPartErrToInt moved down into s3lite-types (reloc::erasure): the local drive's CheckParts returns its result.
 pub use s3lite_types::reloc::erasure::convPartErrToInt;
-
-pub fn partNeedsHealing(partErrs: &[i32]) -> bool {
-    partErrs.iter().position(|i| *i != checkPartSuccess && *i != checkPartUnknown).map_or(-1, |p| p as i64) > -1
-}
 
 pub fn countPartNotSuccess(partErrs: &[i32]) -> i64 {
     let mut c = 0;

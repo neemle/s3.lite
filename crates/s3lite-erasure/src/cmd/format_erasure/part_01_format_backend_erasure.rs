@@ -16,19 +16,19 @@ use super::*;
 
 
 // Represents Erasure backend.
-pub const formatBackendErasure: &str = "xl";
+pub(crate) const formatBackendErasure: &str = "xl";
 
 // Represents Erasure backend - single drive
-pub const formatBackendErasureSingle: &str = "xl-single";
+pub(crate) const formatBackendErasureSingle: &str = "xl-single";
 
 // formatErasureV1.Erasure.Version - version '1'.
-pub const formatErasureVersionV1: &str = "1";
+pub(crate) const formatErasureVersionV1: &str = "1";
 
 // formatErasureV2.Erasure.Version - version '2'.
-pub const formatErasureVersionV2: &str = "2";
+pub(crate) const formatErasureVersionV2: &str = "2";
 
 // formatErasureV3.Erasure.Version - version '3'.
-pub const formatErasureVersionV3: &str = "3";
+pub(crate) const formatErasureVersionV3: &str = "3";
 
 // Distribution algorithm used, legacy
 pub const formatErasureVersionV2DistributionAlgoV1: &str = "CRCMOD";
@@ -44,21 +44,21 @@ pub const offlineDiskUUID: &str = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 
 // anonymous struct { Version string `json:"version"` }
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct formatErasureVersionDetect_Erasure {
+pub(crate) struct formatErasureVersionDetect_Erasure {
     #[serde(rename = "version", default)]
     pub Version: String,
 }
 
 // Used to detect the version of "xl" format.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct formatErasureVersionDetect {
+pub(crate) struct formatErasureVersionDetect {
     #[serde(rename = "xl", default)]
     pub Erasure: formatErasureVersionDetect_Erasure,
 }
 
 // anonymous Erasure struct of formatErasureV1
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct formatErasureV1_Erasure {
+pub(crate) struct formatErasureV1_Erasure {
     #[serde(rename = "version", default)]
     pub Version: String, // Version of 'xl' format.
     #[serde(rename = "drive", default)]
@@ -73,7 +73,7 @@ pub struct formatErasureV1_Erasure {
 // under `.minio.sys` and actual data namespace.
 // formatErasureV1 - structure holds format config version '1'.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct formatErasureV1 {
+pub(crate) struct formatErasureV1 {
     #[serde(flatten)]
     pub formatMetaV1: formatMetaV1,
     #[serde(rename = "xl", default)]
@@ -111,7 +111,7 @@ pub struct formatErasureV2 {
     pub Erasure: formatErasureV2_Erasure,
 }
 
-pub type formatErasureV3_Erasure = formatErasureV2_Erasure;
+pub(crate) type formatErasureV3_Erasure = formatErasureV2_Erasure;
 
 // formatErasureV3 struct is same as formatErasureV2 struct except that formatErasureV3.Erasure.Version is "3" indicating
 // the simplified multipart backend which is a flat hierarchy now.
@@ -254,7 +254,7 @@ pub fn formatErasureMigrateV1ToV2(data: &[u8], version: &str) -> Result<Vec<u8>>
 }
 
 // Migrates V2 for format.json to V3 (Flat hierarchy for multipart)
-pub fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str, host: &dyn EngineHost) -> Result<Vec<u8>> {
+pub(crate) fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str, host: &dyn EngineHost) -> Result<Vec<u8>> {
     if version != formatErasureVersionV2 {
         return Err(anyhow!("format version expected {formatErasureVersionV2}, found {version}"));
     }

@@ -82,7 +82,7 @@ impl ShardCoder {
     }
 
     /// Rebuilds the missing (empty) data shards.
-    pub fn reconstruct_data(&self, shards: &mut [Vec<u8>]) -> Result<(), ShardError> {
+    pub(crate) fn reconstruct_data(&self, shards: &mut [Vec<u8>]) -> Result<(), ShardError> {
         self.reconstruct_impl(shards, true)
     }
 
