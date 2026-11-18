@@ -38,9 +38,6 @@ impl Timestamp {
     pub fn from_unix(sec: i64, nsec: u32) -> Option<Timestamp> {
         Utc.timestamp_opt(sec, nsec).single().map(Timestamp)
     }
-    pub fn into_chrono(self) -> DateTime<Utc> {
-        self.0
-    }
     pub fn is_go_zero(&self) -> bool {
         self.0.timestamp() == ZERO_TIME_UNIX && chrono::Timelike::nanosecond(&self.0) == 0
     }

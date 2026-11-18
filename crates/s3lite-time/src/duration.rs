@@ -208,7 +208,7 @@ impl SignedDuration {
     }
 
     /// String returns the duration as Go prints it: "72h3m0.5s", "1.5ms", "-5s", "0s".
-    pub fn go_string(self) -> String {
+    pub(crate) fn go_string(self) -> String {
         signed_string(self.0)
     }
 }

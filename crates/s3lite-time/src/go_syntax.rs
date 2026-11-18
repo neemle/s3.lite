@@ -213,7 +213,7 @@ pub fn parse_duration_go(orig: &str, limit: u64, extended: bool, prefix: &str) -
 
 // time.quote of the time package: control characters and every byte of a non-ASCII rune are written \xNN, `"` and `\` are
 // escaped, everything else is kept.
-pub fn time_quote(s: &str) -> String {
+pub(crate) fn time_quote(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for c in s.chars() {
