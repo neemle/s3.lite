@@ -73,10 +73,14 @@ fn with_unknown_field(known: &[(&str, i64)]) -> Vec<u8> {
 /// What `marshal` writes is read back by `unmarshal` into the same value, no strict prefix of it is a whole value, and
 /// the same bytes with trailing data hand the rest back.
 fn check_round_trip<T: Default + std::fmt::Debug>(value: &T, marshal: impl Fn(&T) -> Vec<u8>, unmarshal: impl Fn(&mut T, &[u8]) -> Result<usize>) {
+    check_round_trip_described(value, marshal, unmarshal, |value| format!("{value:?}"));
+}
+
+fn check_round_trip_described<T: Default>(value: &T, marshal: impl Fn(&T) -> Vec<u8>, unmarshal: impl Fn(&mut T, &[u8]) -> Result<usize>, describe: impl Fn(&T) -> String) {
     let bytes = marshal(value);
     let mut read = T::default();
     assert_eq!(unmarshal(&mut read, &bytes).expect("the written bytes are read back"), 0, "nothing is left over");
-    assert_eq!(format!("{read:?}"), format!("{value:?}"));
+    assert_eq!(describe(&read), describe(value));
     let mut longer = bytes.clone();
     longer.extend_from_slice(&[0xc0, 0xc0]);
     assert_eq!(unmarshal(&mut T::default(), &longer).unwrap(), 2, "the bytes after the value are left to the caller");
@@ -87,7 +91,8 @@ fn check_round_trip<T: Default + std::fmt::Debug>(value: &T, marshal: impl Fn(&T
 
 #[test]
 fn the_resync_status_of_a_bucket_is_written_and_read_back() {
-    check_round_trip(&resync_status(), |value| value.marshal_msg(Vec::new()).unwrap(), |value, bytes| value.unmarshal_msg(bytes).map(<[u8]>::len));
+    let describe = |status: &BucketReplicationResyncStatus| format!("{} {} {:?} {:?}", status.version, status.id, status.last_update, status.targets_map.iter().collect::<std::collections::BTreeMap<_, _>>());
+    check_round_trip_described(&resync_status(), |value| value.marshal_msg(Vec::new()).unwrap(), |value, bytes| value.unmarshal_msg(bytes).map(<[u8]>::len), describe);
     check_round_trip(&BucketReplicationResyncStatus::default(), |value| value.marshal_msg(Vec::new()).unwrap(), |value, bytes| value.unmarshal_msg(bytes).map(<[u8]>::len));
 }
 

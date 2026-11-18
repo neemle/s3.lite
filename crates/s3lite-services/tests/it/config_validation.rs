@@ -51,10 +51,10 @@ async fn a_setting_that_cannot_be_used_is_refused_for_its_sub_system() {
     let refused = [
         ("api", "api requests_max=many"),
         ("heal", "heal bitrotscan=sometimes"),
-        ("scanner", "scanner cycle=forever"),
+        ("scanner", "scanner speed=ludicrous"),
         ("site", "site name=not_a_valid_name!!"),
         ("compression", "compression allow_encryption=maybe"),
-        ("batch", "batch replication_workers=lots"),
+        ("batch", "batch replication_workers_wait=lots"),
         ("drive", "drive max_timeout=forever"),
         ("storage_class", "storage_class standard=EC:99"),
         ("identity_tls", "identity_tls skip_verify=perhaps"),
@@ -72,7 +72,7 @@ async fn a_setting_that_cannot_be_used_is_refused_for_its_sub_system() {
         let result = validate_config(server.app, &ctx, &configuration, sub_sys).await;
         assert!(result.is_err(), "{setting} should be refused");
     }
-    let broken_scanner = with_setting("scanner cycle=forever");
+    let broken_scanner = with_setting("scanner speed=ludicrous");
     assert!(validate_config(server.app, &ctx, &broken_scanner, "").await.is_err(), "one broken sub-system fails the check of all");
 }
 

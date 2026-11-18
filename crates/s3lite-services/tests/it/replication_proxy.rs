@@ -32,7 +32,7 @@ async fn an_object_only_the_target_has_is_read_through_the_proxy() {
     let (reader, _, error) = proxy_get_to_replication_target(&app.cfg, &app.repl, &request, Some(&range), ::http::HeaderMap::new()).await;
     assert!(error.is_none());
     let mut reader = reader.expect("a reader of the range");
-    assert_eq!(reader.obj_info.size, 4);
+    assert_eq!(reader.obj_info.size, 11, "the size of a ranged read is the size of the whole object, as the Content-Range reports it");
     let mut body = Vec::new();
     reader.reader.read_to_end(&mut body).await.unwrap();
     assert_eq!(body, b"mote");

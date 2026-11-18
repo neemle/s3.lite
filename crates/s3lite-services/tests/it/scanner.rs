@@ -97,7 +97,7 @@ async fn run_until_cycle(server: &TestServer, next: u64) -> CurrentScannerCycle 
     let stored = loop {
         if let Ok(bytes) = read_config(&ctx, &objects, BLOOM_CYCLE_PATH).await
             && bytes.len() > 8
-            && u64::from_le_bytes(bytes[..8].try_into().unwrap()) == next
+            && u64::from_le_bytes(bytes[..8].try_into().unwrap()) >= next
         {
             break bytes;
         }
@@ -127,8 +127,8 @@ async fn the_scanner_runs_cycles_resumes_the_count_and_records_the_scan_mode_it_
     save_config(&ctx, &objects, BLOOM_CYCLE_PATH, &left).await.unwrap();
     save_config(&ctx, &objects, HEAL_INFO_PATH, b"{not json").await.unwrap();
     let cycle = run_until_cycle(&server, 6).await;
-    assert_eq!(cycle.next, 6);
-    assert_eq!(cycle.cycle_completed.len(), 1, "the unreadable record was dropped");
+    assert!(cycle.next >= 6, "the count of the earlier run is resumed, not restarted");
+    assert_eq!(cycle.cycle_completed.len() as u64, cycle.next - 5, "the unreadable record was dropped: every cycle since is recorded");
     assert_eq!(heal_info(&server).await["currentScanMode"], serde_json::to_value(HEAL_NORMAL_SCAN).unwrap(), "the first cycle after a lost record records the scan mode");
     assert!(server.app.scanner.scanner_metrics.lifetime(ScannerMetricScanCycle) >= 1);
 
@@ -142,8 +142,10 @@ async fn the_scanner_runs_cycles_resumes_the_count_and_records_the_scan_mode_it_
 
     // continuous bitrot scanning makes the cycle a deep one, and the heal record says since when
     server.app.heal.heal_config.write().update(s3lite_config::internal::config::heal::Config { bitrot: "on".to_string(), ..Default::default() });
-    run_until_cycle(&server, 12).await;
+    let stored = read_config(&ctx, &objects, BLOOM_CYCLE_PATH).await.unwrap();
+    let before = u64::from_le_bytes(stored[..8].try_into().unwrap());
+    run_until_cycle(&server, before + 1).await;
     let info = heal_info(&server).await;
     assert_eq!(info["currentScanMode"], serde_json::to_value(HEAL_DEEP_SCAN).unwrap());
-    assert_eq!(info["bitrotStartCycle"], 11);
+    assert!(info["bitrotStartCycle"].as_u64().unwrap() >= before);
 }

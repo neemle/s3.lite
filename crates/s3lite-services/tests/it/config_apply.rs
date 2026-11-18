@@ -17,10 +17,10 @@ fn with_settings(settings: &[&str]) -> config::Config {
 async fn valid_settings_change_the_running_server() {
     let server = TestServer::start("config-apply").await;
     let (applier, ctx, objects) = (ConfigApplier::new(server.app), Ctx::background(), server.objects());
-    let configuration = with_settings(&["scanner cycle=2m alert_excess_versions=5 alert_excess_folders=7", "heal bitrotscan=on max_sleep=2s", "api requests_max=77", "storage_class standard=EC:1"]);
+    let configuration = with_settings(&["scanner speed=slowest alert_excess_versions=5 alert_excess_folders=7", "heal bitrotscan=on max_sleep=2s", "api requests_max=77", "storage_class standard=EC:1"]);
 
     applier.apply_dynamic_config(&ctx, &*objects, &configuration).await.expect("apply");
-    assert_eq!(server.app.scanner.scanner_cycle.load(Ordering::SeqCst), 120_000_000_000);
+    assert_eq!(server.app.scanner.scanner_cycle.load(Ordering::SeqCst), 1_800_000_000_000);
     assert_eq!(server.app.scanner.scanner_excess_object_versions.load(Ordering::SeqCst), 5);
     assert_eq!(server.app.scanner.scanner_excess_folders.load(Ordering::SeqCst), 7);
     assert_eq!(server.app.heal.heal_config.read().bitrot_scan_cycle(), 0, "continuous bitrot scanning");
@@ -36,7 +36,7 @@ async fn settings_that_cannot_be_used_are_reported_or_logged_and_never_applied()
     let (applier, ctx, objects) = (ConfigApplier::new(server.app), Ctx::background(), server.objects());
     let reported = [
         ("heal", "heal bitrotscan=sometimes"),
-        ("scanner", "scanner cycle=forever"),
+        ("scanner", "scanner speed=ludicrous"),
         ("batch", "batch replication_workers_wait=lots"),
         ("ilm", "ilm transition_workers=many"),
         ("compression", "compression allow_encryption=maybe"),

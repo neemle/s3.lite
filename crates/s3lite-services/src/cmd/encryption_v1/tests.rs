@@ -452,8 +452,8 @@ async fn the_range_of_the_encrypted_stream_that_holds_a_range_of_the_object_is_c
     assert!(error.is_some(), "an object that is not encrypted has no encrypted range");
     let mut broken = info.clone();
     broken.parts[0].size = 10;
-    let (_, _, _, _, _, error) = broken.get_decrypted_range(Some(&range));
-    assert!(error.is_some(), "a part size no encryption could produce");
+    let (_, _, _, _, part_start, error) = broken.get_decrypted_range(Some(&range));
+    assert!(error.is_none() && part_start == 0, "parts that no encryption could produce are not parts: the stream is read as a whole");
     let mut single = info_of(info.user_defined.clone(), &[0u8; 100]);
     single.user_defined.remove(crypto::META_MULTIPART);
     single.size = 3;

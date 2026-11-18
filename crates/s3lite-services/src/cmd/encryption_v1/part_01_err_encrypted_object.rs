@@ -7,7 +7,6 @@ use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
 use crate::domain::kernel::pathx;
-use crate::kms_go::kes;
 use crate::internal::crypto;
 use crate::internal::etag;
 use crate::internal::kms;
@@ -295,7 +294,7 @@ impl KeyRotation<'_> {
             .await;
         let gen_key = match generated {
             Ok(generated) => generated,
-            Err(err) if s3lite_errkit::has(&err, &kes::ERR_KEY_NOT_FOUND) => return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound)),
+            Err(err) if s3lite_errkit::has(&err, &kms::ERR_KEY_NOT_FOUND) => return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound)),
             Err(err) => return Err(err),
         };
         metadata.remove(crypto::META_SEALED_KEY_S3);

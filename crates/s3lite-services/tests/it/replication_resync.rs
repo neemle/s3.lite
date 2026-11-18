@@ -177,9 +177,9 @@ async fn the_difference_lists_the_objects_the_target_does_not_have_and_all_of_th
 
     let missing = diff(admin_types::ReplDiffOpts::default()).await;
     assert_eq!(missing.iter().map(|info| info.object.as_str()).collect::<Vec<_>>(), ["dir/waiting-too", "waiting"]);
-    assert!(missing.iter().all(|info| info.targets.contains_key(&replication.arn)), "{missing:?}");
+    assert!(missing.iter().all(|info| info.replication_status.is_empty()), "no target has seen them yet: {missing:?}");
     let everything = diff(admin_types::ReplDiffOpts { verbose: true, ..Default::default() }).await;
-    assert_eq!(everything.len(), 3);
+    assert_eq!(everything.iter().map(|info| info.object.as_str()).collect::<Vec<_>>(), ["dir/waiting-too", "done", "waiting"]);
     let done = everything.iter().find(|info| info.object == "done").unwrap();
     assert_eq!(done.targets[&replication.arn].replication_status, "COMPLETED");
     let under_prefix = diff(admin_types::ReplDiffOpts { prefix: "dir/".to_string(), ..Default::default() }).await;

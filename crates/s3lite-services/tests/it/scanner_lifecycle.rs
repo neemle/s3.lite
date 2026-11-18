@@ -7,7 +7,7 @@ use s3lite_time::Timestamp;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-const BUCKET: &str = "lc";
+const BUCKET: &str = "lifecycle";
 const VERSIONING_ENABLED: &str = "<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Status>Enabled</Status></VersioningConfiguration>";
 
 fn days_ago(days: i64) -> Timestamp {
@@ -72,7 +72,7 @@ async fn the_scanner_expires_the_objects_a_rule_selects_once_they_are_old_enough
     scan_until(&server, "the expiry of old/stale", async || !exists(&server, "old/stale").await).await;
     assert!(exists(&server, "old/fresh").await, "not old enough");
     assert!(exists(&server, "other/stale").await, "no rule for the prefix");
-    assert!(server.app.scanner.scanner_metrics.lifetime(ScannerMetricApplyAll) > 0);
+    assert!(server.app.scanner.scanner_metrics.lifetime_actions(s3lite_services::internal::bucket::lifecycle::DELETE_ACTION) > 0, "the expiry is counted");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -86,8 +86,9 @@ async fn in_a_versioned_bucket_the_scanner_adds_a_delete_marker_and_expires_the_
     lifecycle(&server, "<Rule><ID>versions</ID><Status>Enabled</Status><Filter><Prefix>doc</Prefix></Filter><Expiration><Days>1</Days></Expiration><NoncurrentVersionExpiration><NoncurrentDays>1</NoncurrentDays></NoncurrentVersionExpiration></Rule>").await;
 
     scan_until(&server, "the expiry of doc", async || !exists(&server, "doc").await).await;
-    // the older versions go once the delete marker is the newest
-    scan_until(&server, "the expiry of the old versions of doc", async || !version_exists(&server, "doc", &first.version_id).await && !version_exists(&server, "doc", &second.version_id).await).await;
+    // the version below the one that was current goes (its successor is 15 days old); the one the delete marker covers stays for a day
+    scan_until(&server, "the expiry of the oldest version of doc", async || !version_exists(&server, "doc", &first.version_id).await).await;
+    assert!(version_exists(&server, "doc", &second.version_id).await, "the delete marker was added just now: the version below it is not a day noncurrent");
     assert!(exists(&server, "keep").await);
 }
 
