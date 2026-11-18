@@ -507,3 +507,5 @@ impl TargetReplicationResyncStatus {
     }
 }
 
+#[cfg(test)]
+mod tests;

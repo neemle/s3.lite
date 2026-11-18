@@ -36,3 +36,6 @@ pub use part_15_impl_replication_pool::*;
 pub(crate) use part_16_queue_replication_heal::*;
 pub use part_17_impl_replication_pool::*;
 pub use part_18_ilm_expiry_replication::*;
+
+#[cfg(test)]
+mod tests;

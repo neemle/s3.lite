@@ -12,3 +12,6 @@ pub(crate) use part_02_scan_data_folder::*;
 pub use part_04_scanner_item::*;
 pub use part_05_eval_action_from_lifecycle::*;
 pub(crate) use part_06_impl_dynamic_sleeper::*;
+
+#[cfg(test)]
+mod tests;

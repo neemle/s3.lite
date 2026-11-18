@@ -125,15 +125,16 @@ impl PartCursor {
     }
 
     /// The index of the part, from `first` on, that holds the offset; the cursor ends at the start of it.
-    /// (The offset is validated: the part is always found.)
+    /// (The offset is validated, so it lies in the last part when no earlier one holds it.)
     fn find_part(&mut self, sizes: &[i64], first: usize, offset: i64) -> usize {
-        for (index, size) in sizes.iter().copied().enumerate().skip(first) {
+        let last = sizes.len().saturating_sub(1);
+        for (index, size) in sizes.iter().copied().enumerate().take(last).skip(first) {
             if offset < self.plain + size {
                 return index;
             }
             self.skip(size);
         }
-        0
+        last
     }
 }
 

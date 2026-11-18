@@ -6,7 +6,7 @@ use s3lite_admin_types as admin_types;
 use crate::prelude::*;
 use std::time::Duration;
 
-const SOURCE: &str = "src";
+pub(crate) const SOURCE: &str = "src";
 const TARGET: &str = "dst";
 
 const VERSIONING_ENABLED: &str = "<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Status>Enabled</Status></VersioningConfiguration>";
@@ -18,14 +18,14 @@ fn replication_config(arn: &str) -> String {
 }
 
 /// A source bucket with versioning, one replication target at the remote endpoint and a rule that replicates everything.
-struct Replication {
-    server: TestServer,
-    remote: RemoteS3,
-    arn: String,
+pub(crate) struct Replication {
+    pub(crate) server: TestServer,
+    pub(crate) remote: RemoteS3,
+    pub(crate) arn: String,
 }
 
 impl Replication {
-    async fn start(tag: &str) -> Replication {
+    pub(crate) async fn start(tag: &str) -> Replication {
         let server = TestServer::start(tag).await;
         server.make_bucket(SOURCE).await;
         let remote = RemoteS3::start(TARGET).await;
@@ -51,7 +51,7 @@ impl Replication {
     }
 
     /// Stores an object and hands it to the replication the way a PUT request does.
-    async fn put(&self, object: &str, data: &[u8]) -> ObjectInfo {
+    pub(crate) async fn put(&self, object: &str, data: &[u8]) -> ObjectInfo {
         let ctx = Ctx::background();
         let info = self.server.put_object(SOURCE, object, data).await;
         let options = MustReplicateOptions { op_type: s3lite_services::internal::bucket::replication::OBJECT_REPLICATION_TYPE, ..Default::default() };
@@ -63,7 +63,7 @@ impl Replication {
 }
 
 /// Polls until the condition holds, at most twenty seconds.
-async fn eventually(what: &str, mut condition: impl FnMut() -> bool) {
+pub(crate) async fn eventually(what: &str, mut condition: impl FnMut() -> bool) {
     for _ in 0..400 {
         if condition() {
             return;
@@ -89,12 +89,12 @@ async fn an_object_put_in_the_source_bucket_appears_on_the_remote_with_its_data(
 
 impl Replication {
     /// The replication status the source records for the newest version of an object.
-    async fn status_of(&self, object: &str) -> String {
+    pub(crate) async fn status_of(&self, object: &str) -> String {
         let info = ObjectLayer::get_object_info(&*self.server.objects(), &Ctx::background(), SOURCE, object, ObjectOptions::default()).await.expect("object info");
         info.replication_status_internal.split_once('=').map(|(_, status)| status.trim_end_matches(';').to_string()).unwrap_or_default()
     }
 
-    async fn wait_for_status(&self, object: &str, wanted: &str) {
+    pub(crate) async fn wait_for_status(&self, object: &str, wanted: &str) {
         for _ in 0..400 {
             if self.status_of(object).await == wanted {
                 return;

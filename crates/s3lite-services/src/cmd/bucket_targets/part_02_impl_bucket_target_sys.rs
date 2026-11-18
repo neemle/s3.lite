@@ -26,7 +26,7 @@ impl BucketTargetSys {
     }
 
     /// Probes all known endpoints and replaces the health map with what they answered.
-    async fn check_endpoints(&self, ctx: &Ctx) {
+    pub(crate) async fn check_endpoints(&self, ctx: &Ctx) {
         let endpoints: Vec<admin_types::ServerProperties> = {
             let _guard = self.h_mutex.read();
             self.hc.lock().values().map(|health| admin_types::ServerProperties { endpoint: health.endpoint.clone(), scheme: health.scheme.clone(), ..Default::default() }).collect()

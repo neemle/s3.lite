@@ -235,7 +235,21 @@ fn read_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     if version.delete_marker {
         return Resp::new(if request.has_query("versionId") { 405 } else { 404 }).header("x-amz-delete-marker", "true").header("x-amz-version-id", &version.version_id);
     }
-    let mut response = Resp::ok().header("ETag", &format!("\"{}\"", version.etag())).header("Last-Modified", "Tue, 02 Jan 2024 03:04:05 GMT").header("x-amz-version-id", &version.version_id).header("Content-Length", &version.data.len().to_string());
+    let total = version.data.len();
+    let range = request.header("range").and_then(|value| value.strip_prefix("bytes=")).and_then(|value| value.split_once('-')).map(|(start, end)| (start.parse::<usize>().unwrap_or(0), end.parse::<usize>().ok()));
+    if let Some((first, _)) = range
+        && first >= total
+    {
+        return if head { Resp::new(416) } else { error(416, "InvalidRange", "the requested range is not satisfiable") };
+    }
+    let (body, response) = match range {
+        Some((first, last)) => {
+            let last = last.map_or(total - 1, |last| last.min(total - 1));
+            (version.data[first..=last].to_vec(), Resp::new(206).header("Content-Range", &format!("bytes {first}-{last}/{total}")))
+        }
+        None => (version.data.clone(), Resp::ok()),
+    };
+    let mut response = response.header("ETag", &format!("\"{}\"", version.etag())).header("Last-Modified", "Tue, 02 Jan 2024 03:04:05 GMT").header("x-amz-version-id", &version.version_id).header("Content-Length", &body.len().to_string());
     for (name, value) in &version.headers {
         response = response.header(name, value);
     }
@@ -245,7 +259,7 @@ fn read_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     if head {
         return response;
     }
-    response.body(&version.data)
+    response.body(&body)
 }
 
 fn delete_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
