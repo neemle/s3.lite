@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/storage-errors.go (192 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 // StorageError is the typed form of the storage-layer sentinels. The `Display` text of a variant is the wire
 // string that travels between nodes (it is compared by `toStorageErr` on the receiving side): it is frozen and pinned
@@ -210,5 +209,4 @@ pub fn osErrToFileErr(err: impl Into<Option<anyhow::Error>>) -> Option<anyhow::E
     Some(err)
 }
 
-use tokio_util::sync::CancellationToken;
 

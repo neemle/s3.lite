@@ -16,10 +16,7 @@ pub(crate) use s3lite_msgp as msgp;
 pub(crate) use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 pub(crate) use s3lite_admin_types as admin_types;
 pub(crate) use s3lite_kernel::domain::kernel::units;
-pub(crate) use serde::{Deserialize, Serialize};
-pub(crate) use std::collections::{HashMap, HashSet};
-pub(crate) use std::sync::Arc;
-pub(crate) use std::time::Duration;
+pub(crate) use std::collections::HashMap;
 
 // cmd::scannerLogIf: logs `err` under the "scanner" subsystem.
 pub(crate) fn scannerLogIf(ctx: &Ctx, err: impl s3lite_logger::internal::logger::AsLogErr, errKind: &[&str]) {
@@ -39,6 +36,5 @@ mod part_04_impl_data_usage_cache;
 mod r#gen;
 pub use part_00_vocabulary::*;
 pub use part_01_data_usage_hash::*;
-pub use part_02_impl_data_usage_entry::*;
 pub use part_03_impl_size_histogram::*;
 pub use part_04_impl_data_usage_cache::*;

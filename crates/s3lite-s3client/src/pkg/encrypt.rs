@@ -4,7 +4,6 @@
 //! `Option<ServerSide>`, so it is a closed enum here.
 #![warn(unused_must_use)]
 use crate::prelude::*;
-use base64::Engine as _;
 
 pub const SseGenericHeader: &str = "X-Amz-Server-Side-Encryption";
 pub const SseKmsKeyID: &str = "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id";

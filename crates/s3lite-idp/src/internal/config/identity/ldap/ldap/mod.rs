@@ -4,4 +4,3 @@
 mod part_01_err_authentication_t;
 mod part_02_impl_config;
 pub use part_01_err_authentication_t::*;
-pub use part_02_impl_config::*;

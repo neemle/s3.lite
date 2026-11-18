@@ -2,12 +2,8 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::any::Any;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::LazyLock;
-use sha2::{Digest, Sha256};
+use std::sync::atomic::{AtomicBool, Ordering};
 use crate::admin_types;
-use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use futures::FutureExt;
 use super::*;
@@ -121,7 +117,7 @@ pub fn iamDeletionPath(item: &admin_types::SRIAMItem) -> String {
 impl SiteReplicationSys {
     pub async fn healIAMDeletions(&self, ctx: &Ctx) -> Result<()> {
         let started = Timestamp::now();
-        let mut err: Result<()> = Ok(());
+        let _err: Result<()> = Ok(());
         // TODO(port): Go uses a deferred closure to record metrics on every return; emulated by running body in an inner async block
         let res = self.healIAMDeletions_inner(ctx).await;
         self.iamRevisionMetrics.healDurationMillis.store(started.elapsed().as_millis() as i64, Ordering::SeqCst);
@@ -133,7 +129,7 @@ impl SiteReplicationSys {
         res
     }
 
-    pub(super) async fn healIAMDeletions_inner(&self, ctx: &Ctx) -> Result<()> {
+    pub(super) async fn healIAMDeletions_inner(&self, _ctx: &Ctx) -> Result<()> {
         let deps = self.deps();
         let _g = self.iamHealMu.lock().await;
         let (state, ok) = self.stateSnapshot();
@@ -191,7 +187,7 @@ impl SiteReplicationSys {
         let stateRef = &state;
         let itemsRef = &items;
         let snapshotRef = &snapshot;
-        let cerr = state.concDo(deps.repl, None, Box::new(move |id: String, p: admin_types::PeerInfo| async move {
+        let cerr = state.concDo(deps.repl, None, Box::new(move |id: String, _p: admin_types::PeerInfo| async move {
             let client = stateRef.getSiteClient(deps, &id)?;
             let (mut remote, rerr) = executeIAMRevisionRequest(&client, None).await;
             rerr?;

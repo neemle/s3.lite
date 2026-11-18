@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use crate::domain::kernel::pathx;
 use s3lite_ctx::Ctx;
-use crate::internal::ioutil as xioutil;
 use crate::pkg::console;
 use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};

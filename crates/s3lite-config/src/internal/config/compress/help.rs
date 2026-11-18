@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/config/compress/help.go (61 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use crate::internal::config;
 
 // Help template for compress feature.

@@ -6,5 +6,4 @@
 pub mod logger;
 pub(crate) use s3lite_config::internal::config;
 pub(crate) use s3lite_kernel::domain::kernel::{color, once};
-pub(crate) use s3lite_kernel::internal::ioutil;
 pub(crate) use s3lite_logger::internal::store;

@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/s3select/sql/stringfuncs.go (199 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 pub fn errMalformedEscapeSequence() -> Error { anyhow!("Malformed escape sequence in LIKE clause") }

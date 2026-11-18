@@ -7,10 +7,9 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::s3_client::pkg::encrypt;
 use s3lite_ctx::Ctx;
-use chrono::{DateTime, Utc};
 use super::*;
 
-pub fn putOptsFromHeaders(ctx: &Ctx, hdr: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
+pub fn putOptsFromHeaders(_ctx: &Ctx, hdr: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
     let (mut mtimeStr, mut retaintimeStr, mut lholdtimeStr, mut tagtimeStr, mut etag) = (String::new(), String::new(), String::new(), String::new(), String::new());
     if trustedReplication {
         mtimeStr = xhttp::hdr::get(hdr, xhttp::SrvSourceMTime).trim().to_string();
@@ -101,7 +100,7 @@ pub async fn copyDstOpts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, obj: Ob
 }
 
 // get ObjectOptions for Copy calls with encryption headers provided on the source side
-pub fn copySrcOpts(ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub fn copySrcOpts(ctx: &Ctx, r: &ReqHead, _bucket: &str, _object: &str) -> Result<ObjectOptions> {
     // default case of passing encryption headers to backend
     let (mut opts, err) = getDefaultOpts(&r.headers, false, None);
     if let Some(err) = err {
@@ -149,7 +148,7 @@ pub fn completeMultipartOpts(ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str)
     if crypto::SSEC.IsRequested(&r.headers)
         && let Ok(key) = ParseSSECustomerRequest(r) {
             // Set EncryptFn to return SSEC key
-            opts.EncryptFn = Some(Arc::new(move |baseKey: &str, data: &[u8]| -> Vec<u8> { key.clone() }));
+            opts.EncryptFn = Some(Arc::new(move |_baseKey: &str, _data: &[u8]| -> Vec<u8> { key.clone() }));
         }
     if trustedReplication {
         opts.ReplicationRequest = true;

@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 
 use crate::pkg::wildcard;
-use std::sync::LazyLock;
 
 /// State - enabled/disabled/suspended states
 /// for multifactor and status of versioning.

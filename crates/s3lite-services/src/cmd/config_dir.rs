@@ -3,9 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
-use parking_lot::RwLock as PLRwLock;
 use std::path::Path;
-use std::path::PathBuf;
 
 // New installations use the s3.lite-branded directory. The legacy directory is
 // still selected when it is the only existing choice.

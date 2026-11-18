@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/s3select/parquet/args.go (43 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc. (AGPLv3, see go-src)
@@ -26,7 +25,7 @@ impl ReaderArgs {
     }
 
     // UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut crate::internal::s3select::xmldecode::Decoder, start: &crate::internal::s3select::xmldecode::StartElement) -> Result<()> {
+    pub fn UnmarshalXML(&mut self, d: &mut crate::internal::s3select::xmldecode::Decoder, _start: &crate::internal::s3select::xmldecode::StartElement) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML(): a struct without fields, every child element is skipped.
         d.DecodeStruct(|_, _| Ok(false))?;
 

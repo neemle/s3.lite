@@ -3,11 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
 use parking_lot::Mutex as PMutex;
-use sha2::digest::DynDigest;
-use base64::Engine as _;
-use tokio_util::sync::CancellationToken;
 use crate::internal::etag;
-use crate::internal::ioutil;
 use super::*;
 
 impl Reader {

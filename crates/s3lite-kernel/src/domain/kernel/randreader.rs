@@ -1,7 +1,6 @@
 //! pkg shim `randreader` (owner: G5) -- pkg/randreader
 //! An infinite, fast, non-cryptographic pseudo-random byte reader.
 #![warn(unused_must_use)]
-use crate::prelude::*;
 use std::io::Read;
 
 /// Reader is an infinite random byte stream (xorshift64*).

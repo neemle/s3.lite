@@ -4,9 +4,7 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::borrow::Cow;
-use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
-use tokio_util::sync::CancellationToken;
 
 pub const bucketReplLastHrFailedBytes: MetricName = Cow::Borrowed("last_hour_failed_bytes");
 pub const bucketReplLastHrFailedCount: MetricName = Cow::Borrowed("last_hour_failed_count");

@@ -1,6 +1,7 @@
 //! Unit tests of the collectors of part 05 against fixture trees of /proc, /sys and /etc.
 use super::super::sysroot::{block_on, Fixture};
 use super::*;
+use std::collections::HashMap;
 
 const CPUINFO: &str = "processor\t: 0\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 85\nmodel name\t: Fixture CPU\nstepping\t: 7\nmicrocode\t: 0x1\ncpu MHz\t\t: 2400.5\ncache size\t: 1024 KB\nphysical id\t: 0\nflags\t\t: fpu vme\n\nprocessor\t: 1\nphysical id\t: 0\n\nprocessor\t: 2\nvendor_id\t: AuthenticAMD\nphysical id\t: 1\ncache size\t: junk\n\nbogus block\n";
 

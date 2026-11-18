@@ -2,14 +2,9 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 use s3lite_msgp as msgp;
-use crate::internal::bpool;
 use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::replication;
-use crate::internal::config::storageclass;
-use crate::internal::http as xhttp;
 use super::*;
 
 impl xlMetaV2VersionHeader {

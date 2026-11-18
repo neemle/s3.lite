@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
-use crate::prelude::*;
 use s3lite_msgp as msgp;
 use indexmap::IndexMap;
 

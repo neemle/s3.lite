@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/build-constants.go (94 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use chrono::Datelike;
 
 /// upstreamCopyrightEndYear is the last year of upstream MinIO, Inc. development

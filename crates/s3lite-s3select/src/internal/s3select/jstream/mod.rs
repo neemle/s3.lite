@@ -8,4 +8,3 @@ pub use errors::*;
 mod scanner;
 pub use scanner::*;
 mod scratch;
-pub use scratch::*;

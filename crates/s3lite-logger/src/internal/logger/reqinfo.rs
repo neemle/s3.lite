@@ -1,10 +1,7 @@
 //! PORT OF go-src/internal/logger/reqinfo.go (172 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
-use std::any::Any;
-use tokio_util::sync::CancellationToken;
 
 use crate::internal::auth;
 

@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/logger/legacy.go (74 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 use crate::internal::config;
 use crate::internal::config::{KV, KVS};

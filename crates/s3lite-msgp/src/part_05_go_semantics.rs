@@ -3,7 +3,6 @@
 use s3lite_time::Timestamp;
 use super::*;
 use anyhow::Result;
-use chrono::{DateTime, TimeZone, Utc};
 use indexmap::IndexMap;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;

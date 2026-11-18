@@ -8,4 +8,3 @@ pub const SIGHUP: i32 = 1;
 mod part_01_cert_pool;
 mod part_02_impl_manager;
 pub use part_01_cert_pool::*;
-pub use part_02_impl_manager::*;

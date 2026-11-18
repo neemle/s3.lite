@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/config/dns/types.go (57 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use super::*;
 use crate::prelude::*;
 
 pub const defaultTTL: u32 = 30;

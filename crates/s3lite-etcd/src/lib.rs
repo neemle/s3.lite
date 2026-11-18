@@ -64,4 +64,3 @@ pub mod internal;
 mod pkg;
 mod prelude;
 pub use client::{EtcdClient, EtcdConfig, EtcdLock, EtcdTls, EtcdWatch, KeyValue, KvBackend, RawEvent, RawWatch, WatchEvent};
-pub(crate) use s3lite_kernel::domain;

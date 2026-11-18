@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/xl-storage-errors.go (141 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 // errors.Is(err, syscall.Errno) / errors.As(err, &pathErr) helpers (Go stdlib semantics)
 fn errnoIs(err: &anyhow::Error, errno: i32) -> bool {

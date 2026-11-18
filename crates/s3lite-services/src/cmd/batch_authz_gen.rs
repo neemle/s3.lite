@@ -13,11 +13,11 @@ impl batchJobSubmitter {
         o = msgp::AppendString(o, "v");
         o = msgp::AppendInt(o, (*(&z.Version)) as i64);
         o = msgp::AppendString(o, "t");
-        o = msgp::AppendString(o, (&z.Type));
+        o = msgp::AppendString(o, &z.Type);
         o = msgp::AppendString(o, "ak");
-        o = msgp::AppendString(o, (&z.AccessKey));
+        o = msgp::AppendString(o, &z.AccessKey);
         o = msgp::AppendString(o, "pu");
-        o = msgp::AppendString(o, (&z.ParentUser));
+        o = msgp::AppendString(o, &z.ParentUser);
         o = msgp::AppendString(o, "ua");
         o = msgp::AppendGoTime(o, (*(&z.UpdatedAt)).clone());
         o = msgp::AppendString(o, "rb");

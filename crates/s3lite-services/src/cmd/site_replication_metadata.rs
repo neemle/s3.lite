@@ -4,8 +4,7 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use base64::Engine as _;
+use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::internal::logger;

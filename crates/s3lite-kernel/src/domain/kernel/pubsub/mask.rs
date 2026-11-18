@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/pubsub/mask.go (66 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 // type Mask uint64

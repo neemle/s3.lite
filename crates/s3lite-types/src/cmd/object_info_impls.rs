@@ -4,14 +4,10 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
-use sha2::{Digest, Sha256};
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
-use crate::internal::http as xhttp;
 use crate::internal::hash;
-use s3lite_kernel::domain::kernel::amztime;
 
 impl ObjectInfo {
     // ToLifecycleOpts returns lifecycle.ObjectOpts value for oi.
@@ -83,7 +79,7 @@ impl ObjectInfo {
 impl ObjectInfo {
     /// TargetReplicationStatus - returns replication status of a target
     pub fn TargetReplicationStatus(&self, arn: &str) -> replication::StatusType {
-        let mut status = replication::StatusType::default();
+        let status = replication::StatusType::default();
         for repStatMatch in replStatusRegex.captures_iter(&self.ReplicationStatusInternal) {
             if repStatMatch.len() != 3 {
                 return status;
@@ -99,7 +95,7 @@ impl ObjectInfo {
 impl ReplicateObjectInfo {
     /// TargetReplicationStatus - returns replication status of a target
     pub fn TargetReplicationStatus(&self, arn: &str) -> replication::StatusType {
-        let mut status = replication::StatusType::default();
+        let status = replication::StatusType::default();
         for repStatMatch in replStatusRegex.captures_iter(&self.ReplicationStatusInternal) {
             if repStatMatch.len() != 3 {
                 return status;

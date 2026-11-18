@@ -2,13 +2,10 @@
 use super::super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
-use crate::s3_client::pkg::set;
-use crate::s3_client::pkg::tags;
 use crate::internal::arn;
 use crate::internal::auth;
 use crate::internal::logger;
 use crate::pkg::policy;
-use crate::pkg::policy::condition;
 use s3lite_ctx::Ctx;
 use super::*;
 
@@ -89,7 +86,7 @@ impl IAMSys {
         } else if derived && !roleARN.is_empty() {
             let parsed = match arn::Parse(&roleARN) {
                 Ok(p) => p,
-                Err(err) => {
+                Err(_err) => {
                     return Vec::new();
                 }
             };
@@ -139,7 +136,7 @@ impl IAMSys {
 }
 
 pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> bool {
-    let TagCtx { existing: existingTags, request: requestTags } = tags;
+    let TagCtx { existing: _existingTags, request: _requestTags } = tags;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return true;
@@ -168,7 +165,7 @@ pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
     if cred.AccessKey.is_empty() {
         let p = match auth.buckets.policy_sys.Get(&bucket).await {
             Ok(p) => p,
-            Err(err) => return false,
+            Err(_err) => return false,
         };
         let bArgs = policy::BucketPolicyArgs {
             Action: action,
@@ -334,7 +331,7 @@ pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Re
     if cred.AccessKey.is_empty() {
         let p = match auth.buckets.policy_sys.Get(bucket).await {
             Ok(p) => p,
-            Err(err) => return false,
+            Err(_err) => return false,
         };
         let values = getConditionValues(auth.iam, r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
         for st in p.Statements.iter() {

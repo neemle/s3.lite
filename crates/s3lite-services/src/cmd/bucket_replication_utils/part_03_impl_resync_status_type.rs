@@ -2,13 +2,9 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use regex::Regex;
-use tokio_util::sync::CancellationToken;
 use crate::admin_types;
-use crate::internal::bucket::replication;
-use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use s3lite_urlkit as url;
 use super::*;
@@ -95,7 +91,7 @@ impl BucketReplicationResyncStatus {
     }
 }
 
-pub fn newBucketResyncStatus(bucket: &str) -> BucketReplicationResyncStatus {
+pub fn newBucketResyncStatus(_bucket: &str) -> BucketReplicationResyncStatus {
     BucketReplicationResyncStatus {
         TargetsMap: HashMap::new(),
         Version: resyncMetaVersion,

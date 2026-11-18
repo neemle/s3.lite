@@ -5,7 +5,7 @@
 //! RFC 2782 ordering (priority, then a weighted shuffle within a priority), the `DNSError` text
 //! (`lookup <name> on <server>: <reason>`) and the target validation of `Resolver.LookupSRV`.
 #![warn(unused_must_use)]
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use std::time::Duration;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};

@@ -2,18 +2,12 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use std::borrow::Cow;
-use base64::Engine as _;
-use rand::RngExt as _;
-use crate::s3_client::pkg::tags;
 use crate::internal::crypto;
 use crate::internal::etag;
 use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::internal::kms;
-use crate::pkg::env;
 use crate::pkg::policy;
-use crate::pkg::workers;
 use super::*;
 
 impl BatchJobKeyRotateV1 {

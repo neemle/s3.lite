@@ -5,7 +5,6 @@
 //! Generated-port code: it mirrors the Go generator output (long straight-line bodies by design).
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use indexmap::IndexMap;
 
 // ---- scalar newtypes: AppendUint8 / ReadUint8Bytes ----

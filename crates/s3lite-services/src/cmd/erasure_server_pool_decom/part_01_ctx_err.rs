@@ -3,20 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use rand::RngExt;
-use tokio::io::AsyncReadExt;
 use s3lite_ctx::Ctx;
-use crate::admin_types;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::bucket::replication;
-use crate::internal::bucket::versioning;
-use crate::internal::hash;
-use crate::internal::logger;
-use crate::pkg::console;
-use crate::pkg::env;
-use crate::pkg::workers;
-use super::*;
 
  // Go stdlib errors: Is, As
 

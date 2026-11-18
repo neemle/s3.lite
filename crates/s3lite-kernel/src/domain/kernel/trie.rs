@@ -1,6 +1,5 @@
 //! pkg shim `trie` (owner: G5) -- pkg/trie
 #![warn(unused_must_use)]
-use crate::prelude::*;
 use std::collections::BTreeMap;
 
 /// Node trie tree node container carries value and children.

@@ -1,5 +1,4 @@
 //! `encoding/xml.Decoder`: token stack, name space translation and the end element checks (xml.go Token / popElement).
-use super::names::*;
 use std::collections::HashMap;
 
 /// An XML name with its name space (xml.Name).

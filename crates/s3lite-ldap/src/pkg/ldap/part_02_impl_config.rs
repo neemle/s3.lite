@@ -3,7 +3,6 @@
 use crate::prelude::*;
 use std::sync::LazyLock;
 use std::time::Duration;
-use std::fmt;
 use super::super::go_ldap as goldap;
 use super::*;
 

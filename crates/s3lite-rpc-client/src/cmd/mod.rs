@@ -4,18 +4,12 @@
 use crate::env::{internodeTransport, RpcClientHost};
 use crate::logging::{bugLogIf, peersLogIf};
 use s3lite_ports::cmd::*;
-use s3lite_ports::ports::storage::*;
 use s3lite_types::cmd::*;
 use s3lite_types::domain::types::*;
 use s3lite_types::reloc::{
-    api_errors::*, api_shapes::*, erasure::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, readers::*,
-    replication::*, reserved::*, usage::*, usage_cache::*, xl_consts::*,
+    erasure::*, iam::*, misc::*, usage_cache::*, xl_consts::*,
 };
 use s3lite_rpc_proto::cmd::*;
-use s3lite_msgp as msgp;
-use s3lite_kernel::domain::kernel::hostaddr::*;
-use s3lite_kernel::domain::kernel::miscutil::*;
-use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 
 pub mod lock_rest_client;

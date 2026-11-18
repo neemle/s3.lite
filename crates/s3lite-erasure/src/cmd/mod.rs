@@ -8,14 +8,11 @@
 use s3lite_types::cmd::*;
 use s3lite_types::domain::types::*;
 use s3lite_types::reloc::{
-    api_errors::*, api_shapes::*, erasure::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, readers::*,
-    replication::*, reserved::*, usage::*, usage_cache::*, xl_consts::*,
+    erasure::*, misc::*,
+    replication::*, reserved::*, xl_consts::*,
 };
 use s3lite_ports::cmd::*;
-use s3lite_msgp as msgp;
-use s3lite_kernel::domain::kernel::hostaddr::*;
 use s3lite_kernel::domain::kernel::miscutil::*;
-use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 use crate::support::*;

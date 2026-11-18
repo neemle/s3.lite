@@ -3,22 +3,9 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use super::super::metacache::metacache;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use futures::FutureExt;
-use std::sync::atomic::Ordering;
-use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
-use s3lite_rpc_client::gob;
-use s3lite_urlkit as url;
 use crate::admin_types;
-use crate::admin_types::logger::log;
-use crate::internal::bucket::bandwidth;
-use crate::internal::event;
 use crate::internal::grid;
-use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
-use crate::internal::pubsub;
 use super::*;
 
 impl peerRESTServer {
@@ -64,7 +51,7 @@ impl peerRESTServer {
     }
 
     // GetAllBucketStatsHandler - fetches bucket replication stats for all buckets from this peer.
-    pub async fn GetAllBucketStatsHandler(&self, mss: &mut grid::MSS) -> (BucketStatsMap, Option<grid::RemoteErr>) {
+    pub async fn GetAllBucketStatsHandler(&self, _mss: &mut grid::MSS) -> (BucketStatsMap, Option<grid::RemoteErr>) {
         let replicationStats = currentReplicationStats(&self.app.repl).GetAll();
         let mut bucketStatsMap: HashMap<String, BucketStats> = HashMap::with_capacity(replicationStats.len());
         for (k, v) in replicationStats.iter() {
@@ -96,7 +83,7 @@ impl peerRESTServer {
     }
 
     // GetSRMetricsHandler - fetches current in-memory replication stats at site level from this peer
-    pub async fn GetSRMetricsHandler(&self, mss: &mut grid::MSS) -> (SRMetricsSummary, Option<grid::RemoteErr>) {
+    pub async fn GetSRMetricsHandler(&self, _mss: &mut grid::MSS) -> (SRMetricsSummary, Option<grid::RemoteErr>) {
         let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (SRMetricsSummary::default(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));

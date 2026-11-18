@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/logger/targets.go (286 lines)
 #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
-use super::*;
 use crate::prelude::*;
 
 use std::sync::LazyLock;

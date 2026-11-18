@@ -1,7 +1,5 @@
 //! PORT OF go-src/cmd/lock-rest-server-common.go (28 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 // LockError - the answers of the lock REST server; the Display text is the wire text (compared by the lock client and
 // by peers of another version), pinned by tests/wire_error_codes.rs.

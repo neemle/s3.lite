@@ -2,29 +2,18 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
-use tokio_util::sync::CancellationToken;
-use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
-use crate::internal::bucket::bandwidth;
-use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
 use crate::internal::config::storageclass;
 use crate::internal::crypto;
 use crate::internal::event;
-use crate::internal::hash;
 use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
-use crate::internal::logger;
-use crate::internal::once;
 use super::*;
 
 pub async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, dobj: &DeletedObjectReplicationInfo, tgt: &TargetClient) -> replicatedTargetInfo {
@@ -259,7 +248,7 @@ pub fn replicationTaggingTimestamp(objInfo: &ObjectInfo) -> Result<Timestamp> {
     Ok(Timestamp::default())
 }
 
-pub async fn putReplicationOpts(cfg: &'static ConfigState, ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub async fn putReplicationOpts(cfg: &'static ConfigState, _ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     let mut sc = sc.to_string();
     let mut meta: HashMap<String, String> = HashMap::new();
     let isSSEC = crypto::SSEC.IsEncrypted(&objInfo.UserDefined);

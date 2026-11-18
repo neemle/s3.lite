@@ -3,13 +3,8 @@ use s3lite_ctx::Ctx;
 use super::super::*;
 use crate::prelude::*;
 use std::borrow::Cow;
-use std::time::Instant;
 use async_trait::async_trait;
-use std::sync::LazyLock;
-use parking_lot::RwLock as PLRwLock;
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
-use crate::admin_types;
 use s3lite_promkit as prom;
 use super::*;
 
@@ -84,7 +79,7 @@ pub fn getResourceMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         cacheInterval: resourceMetricsCacheInterval,
         ..Default::default()
     };
-    mg.RegisterRead(app, move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = vec![];
 
         let subSystems: Vec<MetricSubsystem> = vec![interfaceSubsystem, memSubsystem, driveSubsystem, cpuSubsystem];

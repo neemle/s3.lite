@@ -4,11 +4,10 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
-use rand::{RngExt, SeedableRng};
+use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
-use crate::internal::mcontext;
 use crate::pkg::net as xnet;
 use super::*;
 
@@ -302,7 +301,7 @@ impl Client {
         // TODO(port): _, expectTimeouts := ctx.Deadline() - CancellationToken has no deadline
         let expectTimeouts = req.deadline.is_some();
 
-        let (mut req, update) = setupReqStatsUpdate(req);
+        let (req, update) = setupReqStatsUpdate(req);
         let _updateGuard = scopeguard_defer(update);
 
         let host = c.url.host_str().unwrap_or("").to_string();
@@ -409,7 +408,7 @@ pub fn NewClient(uu: &url::Url, tr: Arc<dyn RoundTripper>, auth: Option<Arc<dyn 
     let mut connected = online;
     let urlStr = uu.to_string();
     let mut err: Option<Error> = None;
-    let mut u = match url::Url::parse(&urlStr) {
+    let u = match url::Url::parse(&urlStr) {
         Ok(u) => u,
         Err(e) => {
             // Mark offline, with no reconnection attempts.

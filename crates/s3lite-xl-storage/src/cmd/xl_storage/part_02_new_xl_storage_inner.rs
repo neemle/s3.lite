@@ -2,23 +2,12 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::mpsc;
-use uuid::Uuid;
 use s3lite_ctx::Ctx;
 use s3lite_sysio::fsops::{self, oflag};
 use crate::domain::kernel::pathx;
 use crate::domain::kernel::units;
-use crate::admin_types;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::replication;
 use crate::internal::cachevalue;
-use crate::internal::config::storageclass;
 use crate::internal::disk;
-use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
 use super::*;
 
 // The result of newXLStorageInner for an error of migrating/reading format.json; a missing one is not an error.
@@ -67,7 +56,7 @@ fn refuseForeignFormat(s: &mut xlStorage) -> Result<()> {
 
 // Takes the disk ID and the format state of the loaded format.json, the drive must be at the place the endpoint says.
 fn applyFormatData(s: &mut xlStorage, ep: &Endpoint) -> Result<()> {
-    let mut format: diskFormat = match serde_json::from_slice(&s.RWMutex.get_mut().formatData) {
+    let format: diskFormat = match serde_json::from_slice(&s.RWMutex.get_mut().formatData) {
         Ok(f) => f,
         Err(_) => return Err(StorageError::CorruptedFormat.into()),
     };

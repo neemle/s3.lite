@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/disk/fdatasync_linux.go (47 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 // Fdatasync - fdatasync() is similar to fsync(), but does not flush modified metadata

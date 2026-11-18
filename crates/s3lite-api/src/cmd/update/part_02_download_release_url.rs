@@ -2,12 +2,8 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
-use std::io::{BufRead, Read};
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::LazyLock;
-use crate::internal::http as xhttp;
-use crate::internal::logger;
+use std::io::Read;
+use std::sync::atomic::Ordering;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 use s3lite_urlkit as url;
@@ -229,7 +225,7 @@ pub const defaultMinisignPubkey: &str = "";
 
 pub async fn verifyBinary(app: &'static AppState, u: &url::URL, expected: (&[u8], &str), mode: impl AsRef<str>, reader: impl Read + Send) -> Result<()> {
     let (sha256Sum, releaseInfo) = expected;
-    let mode: &str = mode.as_ref();
+    let _mode: &str = mode.as_ref();
     if app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
         return Err(anyhow::Error::new(UpdateError::InplaceDisabled));
     }

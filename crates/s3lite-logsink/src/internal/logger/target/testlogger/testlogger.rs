@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/logger/target/testlogger/testlogger.go (170 lines)
 #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
-use super::*;
 use crate::prelude::*;
 
 use std::io::Write as _;
@@ -94,11 +93,11 @@ impl testLogger {
     }
 
     pub async fn Init(&self, ctx: &Ctx) -> Result<()> {
-        let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
+        let _ctx: tokio_util::sync::CancellationToken = ctx.to_token();
         Ok(())
     }
 
-    pub fn IsOnline(&self, ctx: tokio_util::sync::CancellationToken) -> bool {
+    pub fn IsOnline(&self, _ctx: tokio_util::sync::CancellationToken) -> bool {
         self.current.lock().is_some()
     }
 
@@ -106,7 +105,7 @@ impl testLogger {
         *self.current.lock() = None;
     }
 
-    pub fn Send(&self, ctx: tokio_util::sync::CancellationToken, entry: &dyn std::any::Any) -> Result<()> {
+    pub fn Send(&self, _ctx: tokio_util::sync::CancellationToken, entry: &dyn std::any::Any) -> Result<()> {
         let (logf, deferExit) = self.sink();
         logf(formatEntry(entry));
         if deferExit {

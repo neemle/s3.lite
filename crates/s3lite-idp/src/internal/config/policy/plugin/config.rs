@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/config/policy/plugin/config.go (250 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 use crate::internal::config;
 use std::sync::LazyLock;
@@ -169,7 +168,7 @@ impl AuthZPlugin {
     // IsAllowedContext requires an explicit decision from a successful response.
     // The timeout also bounds a server that accepts a connection but never replies.
     // (Go: nil receiver => false; here callers use Option<AuthZPlugin>.)
-    pub async fn IsAllowedContext(&self, ctx: tokio_util::sync::CancellationToken, args: policy::Args) -> Result<bool> {
+    pub async fn IsAllowedContext(&self, _ctx: tokio_util::sync::CancellationToken, args: policy::Args) -> Result<bool> {
         // TODO(port): context.WithTimeout(ctx, time.Minute) -- bounded by tokio timeout below, ctx cancellation ignored.
         tokio::time::timeout(Duration::from_secs(60), self.isAllowedInner(args))
             .await

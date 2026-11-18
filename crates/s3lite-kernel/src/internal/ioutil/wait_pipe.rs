@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/ioutil/wait_pipe.go (63 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 use std::io::{Read, Write};
 use std::sync::{Condvar, Mutex as StdMutex};
@@ -157,7 +156,7 @@ impl io_PipeWriter {
         // block until the reader consumed everything
         while s.has_data {
             if let Some(e) = s.rerr.clone() {
-                let remaining = s.data.len();
+                let _remaining = s.data.len();
                 s.data.clear();
                 s.has_data = false;
                 return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, e));

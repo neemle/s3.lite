@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/is-dir-empty_linux.go (43 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use crate::host::XlStorageHost;
 
 // Returns true if no error and there is no object or prefix inside this directory

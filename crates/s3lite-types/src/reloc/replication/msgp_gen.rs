@@ -1,12 +1,11 @@
 //! msgp codecs of the replication vocabulary; moved here with the types from the cmd `*_gen.rs` files.
-#![warn(unused_must_use)]
+#![warn(unused_must_use)] #![allow(unused_assignments)]
 use super::*;
-use crate::prelude::*;
 
 impl ReplicateDecision {
     /// MarshalMsg implements msgp.Marshaler
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
+        let _z = self;
         let mut o = b;
         o = msgp::AppendMapHeader(o, 0);
         Ok(o)
@@ -14,7 +13,7 @@ impl ReplicateDecision {
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
+        let _z = self;
         let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
@@ -39,28 +38,28 @@ impl ReplicationState {
         o = msgp::AppendString(o, "ReplicaTimeStamp");
         o = msgp::AppendGoTime(o, (*(&z.ReplicaTimeStamp)).clone());
         o = msgp::AppendString(o, "ReplicaStatus");
-        o = msgp::AppendString(o, (&z.ReplicaStatus.0));
+        o = msgp::AppendString(o, &z.ReplicaStatus.0);
         o = msgp::AppendString(o, "DeleteMarker");
         o = msgp::AppendBool(o, *(&z.DeleteMarker));
         o = msgp::AppendString(o, "ReplicationTimeStamp");
         o = msgp::AppendGoTime(o, (*(&z.ReplicationTimeStamp)).clone());
         o = msgp::AppendString(o, "ReplicationStatusInternal");
-        o = msgp::AppendString(o, (&z.ReplicationStatusInternal));
+        o = msgp::AppendString(o, &z.ReplicationStatusInternal);
         o = msgp::AppendString(o, "VersionPurgeStatusInternal");
-        o = msgp::AppendString(o, (&z.VersionPurgeStatusInternal));
+        o = msgp::AppendString(o, &z.VersionPurgeStatusInternal);
         o = msgp::AppendString(o, "ReplicateDecisionStr");
-        o = msgp::AppendString(o, (&z.ReplicateDecisionStr));
+        o = msgp::AppendString(o, &z.ReplicateDecisionStr);
         o = msgp::AppendString(o, "Targets");
         o = msgp::AppendMapHeader(o, z.Targets.len() as u32);
         for (zv1, zv2) in z.Targets.iter() {
             o = msgp::AppendString(o, zv1);
-            o = msgp::AppendString(o, (&(zv2).0));
+            o = msgp::AppendString(o, &(zv2).0);
         }
         o = msgp::AppendString(o, "PurgeTargets");
         o = msgp::AppendMapHeader(o, z.PurgeTargets.len() as u32);
         for (zv3, zv4) in z.PurgeTargets.iter() {
             o = msgp::AppendString(o, zv3);
-            o = msgp::AppendString(o, (&(zv4).0));
+            o = msgp::AppendString(o, &(zv4).0);
         }
         o = msgp::AppendString(o, "ResetStatusesMap");
         o = msgp::AppendMapHeader(o, z.ResetStatusesMap.len() as u32);
@@ -187,7 +186,7 @@ impl ReplicationState {
 impl ResyncDecision {
     /// MarshalMsg implements msgp.Marshaler
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
+        let _z = self;
         let mut o = b;
         o = msgp::AppendMapHeader(o, 0);
         Ok(o)
@@ -195,7 +194,7 @@ impl ResyncDecision {
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
+        let _z = self;
         let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
@@ -220,7 +219,7 @@ impl ResyncTargetDecision {
         o = msgp::AppendString(o, "Replicate");
         o = msgp::AppendBool(o, *(&z.Replicate));
         o = msgp::AppendString(o, "ResetID");
-        o = msgp::AppendString(o, (&z.ResetID));
+        o = msgp::AppendString(o, &z.ResetID);
         o = msgp::AppendString(o, "ResetBeforeDate");
         o = msgp::AppendGoTime(o, (*(&z.ResetBeforeDate)).clone());
         Ok(o)

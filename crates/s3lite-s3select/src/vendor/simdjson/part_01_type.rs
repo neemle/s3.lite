@@ -2,7 +2,6 @@
 use crate::prelude::*;
 use s3lite_rt::io::ReadCloser;
 use crossbeam_channel::{Receiver, Sender};
-use super::*;
 
 /// Type of a JSON element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -189,7 +188,7 @@ impl ParsedJson {
 }
 
 /// Parse a block of JSON (possibly several whitespace separated values).
-pub fn Parse(b: &[u8], reuse: Option<ParsedJson>) -> Result<ParsedJson> {
+pub fn Parse(b: &[u8], _reuse: Option<ParsedJson>) -> Result<ParsedJson> {
     let mut roots = Vec::new();
     let mut it = serde_json::Deserializer::from_slice(b).into_iter::<serde_json::Value>();
     while let Some(v) = it.next() {
@@ -218,7 +217,7 @@ pub struct Stream {
 
 /// ParseNDStream will parse a stream of newline delimited JSON values and send blocks of parsed values on `res`.
 /// The stream is terminated by a Stream with an `EOF` error (or another error).
-pub fn ParseNDStream(r: Arc<dyn ReadCloser>, res: Sender<Stream>, reuse: Option<Receiver<ParsedJson>>) {
+pub fn ParseNDStream(r: Arc<dyn ReadCloser>, res: Sender<Stream>, _reuse: Option<Receiver<ParsedJson>>) {
     std::thread::spawn(move || parseNDStreamLoop(&*r, &res));
 }
 

@@ -2,17 +2,8 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::io::Write;
 use std::time::Duration;
-use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
-use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
-use crate::admin_types;
-use crate::s3_client::pkg::set;
-use crate::internal::config;
-use crate::pkg::env;
-use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

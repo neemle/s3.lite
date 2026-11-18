@@ -8,7 +8,6 @@ use std::sync::LazyLock;
 use crate::kms_go::kms as kmsgo;
 use super::super::conn::conn;
 use crate::internal::admin_types;
-use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

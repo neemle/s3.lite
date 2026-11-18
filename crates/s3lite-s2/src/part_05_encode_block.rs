@@ -5,7 +5,6 @@
 // whose output is not part of any on-disk contract: ETags and checksums are computed over the plain
 // data), but it uses the same S2 extensions: repeat codes, copy offsets up to 4GiB, and the same
 // emitLiteral/emitCopy/emitRepeat byte layouts.
-use super::*;
 
 /// Inputs shorter than this are only ever emitted as literals (Go: minNonLiteralBlockSize).
 pub(super) const minNonLiteralBlockSize: usize = 32;

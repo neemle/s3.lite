@@ -11,11 +11,11 @@ impl PartialOperation {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 8);
         o = msgp::AppendString(o, "Bucket");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "Object");
-        o = msgp::AppendString(o, (&z.Object));
+        o = msgp::AppendString(o, &z.Object);
         o = msgp::AppendString(o, "VersionID");
-        o = msgp::AppendString(o, (&z.VersionID));
+        o = msgp::AppendString(o, &z.VersionID);
         o = msgp::AppendString(o, "Versions");
         o = msgp::AppendBytes(o, &(&z.Versions)[..]);
         o = msgp::AppendString(o, "SetIndex");

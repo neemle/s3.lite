@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/httprange.go (197 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 pub const byteRangePrefix: &str = "bytes=";
 

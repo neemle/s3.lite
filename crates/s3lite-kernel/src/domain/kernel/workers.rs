@@ -1,7 +1,6 @@
 //! pkg shim `workers` (owner: G5) -- pkg/workers
 #![warn(unused_must_use)]
 use crate::prelude::*;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Workers provides a bounded pool of "tickets": Take() blocks until a ticket is
 /// available, Give() returns it, Wait() blocks until every ticket was returned.

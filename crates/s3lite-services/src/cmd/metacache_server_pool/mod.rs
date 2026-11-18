@@ -6,4 +6,3 @@ mod part_02_impl_erasure_server_pools;
 mod part_03_impl_erasure_server_pools;
 pub use part_01_rename_all_bucket_metacache::*;
 pub use part_02_impl_erasure_server_pools::*;
-pub use part_03_impl_erasure_server_pools::*;

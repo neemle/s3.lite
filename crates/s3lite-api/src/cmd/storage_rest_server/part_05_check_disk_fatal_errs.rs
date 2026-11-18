@@ -2,24 +2,13 @@
 use super::super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
-use std::pin::Pin;
-use std::sync::{Arc, LazyLock};
-use std::task::Poll;
+use std::sync::Arc;
 use std::time::Duration;
-use chrono::{DateTime, TimeZone, Utc};
 use futures::future::BoxFuture;
-use parking_lot::{Mutex, RwLock};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, ReadBuf};
-use tokio::sync::{mpsc, oneshot};
-use tokio_util::sync::CancellationToken;
+use tokio::sync::mpsc;
 use crate::internal::config;
 use crate::internal::grid;
-use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
-use crate::internal::jwt as xjwt;
 use crate::internal::logger;
-use crate::admin_types;
-use crate::pkg::net as xnet;
 use super::*;
 
 
@@ -35,7 +24,7 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
         logger::Fatal(&anyhow::Error::from(config::ErrInvalidXLValue(Some(err))), "Unable to initialize backend", &[]);
     } else if storageErrorsIs(err, &StorageError::UnsupportedDisk) {
         let hint: String;
-        if (!endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty()) {
+        if !endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty() {
             hint = format!(
                 "Drive '{}' does not support O_DIRECT flags, s3.lite erasure coding requires filesystems with O_DIRECT support",
                 endpoint.Path
@@ -46,7 +35,7 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
         logger::Fatal(&anyhow::Error::from(config::ErrUnsupportedBackend(Some(err)).Hint(hint.clone())), "Unable to initialize backend", &[]);
     } else if storageErrorsIs(err, &StorageError::DiskNotDir) {
         let hint: String;
-        if (!endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty()) {
+        if !endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty() {
             hint = format!("Drive '{}' is not a directory, s3.lite erasure coding needs a directory", endpoint.Path);
         } else {
             hint = "Drives are not directories, s3.lite erasure coding needs directories".to_string();
@@ -60,7 +49,7 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
             Err(_) => "<your-username>".to_string(),
         };
         let hint: String;
-        if (!endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty()) {
+        if !endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty() {
             hint = format!(
                 "Run the following command to add write permissions: `sudo chown -R {} {} && sudo chmod u+rxw {}`",
                 username, endpoint.Path, endpoint.Path
@@ -174,7 +163,7 @@ where
 // registerStorageRESTHandlers - register storage rpc router.
 /// Registers the grid calls of the local drives and returns the router of their HTTP calls.
 pub fn registerStorageRESTHandlers(app: &'static AppState, endpointServerPools: EndpointServerPools, gm: &grid::Manager) -> axum::Router {
-    let tele = &app.tele;
+    let _tele = &app.tele;
     let drives: &Arc<LocalDrives> = &app.infra.drives;
     let host = RootXlStorageHost::of(app);
     let sys = app.rt.sys_dirs();

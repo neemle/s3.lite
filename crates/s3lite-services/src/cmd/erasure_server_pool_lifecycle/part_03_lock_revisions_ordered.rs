@@ -2,14 +2,8 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use chrono::{DateTime, Utc};
-use sha2::{Digest, Sha256};
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::bucket::replication;
-use crate::internal::http as xhttp;
 use super::*;
 
 // lockRevisionsOrdered reports whether the copies of a version agree on the

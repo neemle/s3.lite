@@ -2,8 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
-use std::sync::LazyLock;
-use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::internal::kms;
 use s3lite_ctx::Ctx;
@@ -262,7 +260,7 @@ impl IAMEtcdStore {
         Ok(())
     }
 
-    pub async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap, retries: i64) -> Result<()> {
+    pub async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap, _retries: i64) -> Result<()> {
         return self.loadMappedPolicy(ctx, name, userType, isGroup, m).await;
     }
 

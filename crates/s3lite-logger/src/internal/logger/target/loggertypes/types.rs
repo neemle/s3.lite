@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/logger/target/loggertypes/types.go (43 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 // TargetType indicates type of the target e.g. console, http, kafka
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]

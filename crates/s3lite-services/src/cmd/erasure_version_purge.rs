@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::internal::bucket::replication;
 
 impl erasureObjects {
     // confirmVersionAbsent is a read-only proof for an already-missing purge.

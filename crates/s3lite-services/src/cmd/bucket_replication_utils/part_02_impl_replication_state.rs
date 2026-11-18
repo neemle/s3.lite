@@ -4,13 +4,8 @@ use s3lite_ctx::Ctx;
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
-use regex::Regex;
-use tokio_util::sync::CancellationToken;
-use crate::admin_types;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
-use crate::internal::http as xhttp;
 use super::*;
 
 pub use s3lite_types::reloc::replication::{replicationStatusesMap, versionPurgeStatusesMap, getCompositeReplicationStatus, getCompositeVersionPurgeStatus, VersionPurgeStatusType};
@@ -35,7 +30,7 @@ impl ReplicationStateTargetState for ReplicationState {
 }
 
 /// getReplicationState returns replication state using target replicated info for the targets
-pub fn getReplicationState(rinfos: &replicatedInfos, prevState: &ReplicationState, vID: &str) -> ReplicationState {
+pub fn getReplicationState(rinfos: &replicatedInfos, prevState: &ReplicationState, _vID: &str) -> ReplicationState {
     let mut rs = ReplicationState {
         ReplicateDecisionStr: prevState.ReplicateDecisionStr.clone(),
         ResetStatusesMap: prevState.ResetStatusesMap.clone(),

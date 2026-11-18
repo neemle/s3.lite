@@ -3,10 +3,7 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
-use crate::pkg::sync::errgroup;
-use chrono::{DateTime, Utc};
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
 fn time_IsZero(t: &Timestamp) -> bool {
@@ -350,7 +347,7 @@ pub fn evalDisks(disks: &[Option<Arc<dyn StorageAPI>>], errs: &[Option<Error>]) 
 
 // calculatePartSizeFromIdx calculates the part size according to input index.
 // returns error if totalSize is -1, partSize is 0, partIndex is 0.
-pub fn calculatePartSizeFromIdx(ctx: &Ctx, totalSize: i64, partSize: i64, partIndex: i64) -> Result<i64> {
+pub fn calculatePartSizeFromIdx(_ctx: &Ctx, totalSize: i64, partSize: i64, partIndex: i64) -> Result<i64> {
     let mut currPartSize: i64 = 0;
     if totalSize < -1 {
         return Err(RequestError::InvalidArgument.into());

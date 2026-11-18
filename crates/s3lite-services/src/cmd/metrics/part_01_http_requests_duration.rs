@@ -2,10 +2,6 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use crate::internal::auth;
-use crate::internal::logger;
-use crate::internal::mcontext;
-use crate::pkg::policy;
 use s3lite_promkit as prom;
 use std::sync::LazyLock;
 use super::*;
@@ -248,7 +244,7 @@ pub fn bucketUsageMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>)
     let Some(objLayer) = objLayer else { return };
 
     let dataUsageInfo = match s3lite_rt::block_on(loadDataUsageFromBackend(&GlobalContext.to_token(), objLayer)) {
-        Err(err) => return,
+        Err(_err) => return,
         Ok(d) => d,
     };
     // data usage has not captured any data yet.

@@ -7,9 +7,7 @@ use s3lite_kernel::domain::kernel::gojson;
 use crate::internal::color;
 use crate::internal::config;
 use crate::internal::config::storageclass;
-use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use crate::pkg::sync::errgroup;
 use std::sync::Once;
 use super::*;
 
@@ -263,7 +261,7 @@ async fn fixFormatThis(storageDisks: &[Option<Arc<dyn StorageAPI>>], endpoints: 
 }
 
 // initFormatErasure - save Erasure format configuration on all disks.
-pub async fn initFormatErasure(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], setCount: usize, setDriveCount: usize, deploymentID: &str, sErrs: &[Option<Error>], sys: &SysDirs) -> Result<formatErasureV3> {
+pub async fn initFormatErasure(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], setCount: usize, setDriveCount: usize, deploymentID: &str, _sErrs: &[Option<Error>], sys: &SysDirs) -> Result<formatErasureV3> {
     let format = newFormatErasureV3(setCount, setDriveCount);
     let mut formats: Vec<Option<formatErasureV3>> = vec![None; storageDisks.len()];
     let wantAtMost = ecDrivesNoConfig(setDriveCount)?;

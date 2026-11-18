@@ -7,7 +7,6 @@ use std::io::Read;
 use std::sync::atomic::{AtomicI64, Ordering};
 use crossbeam_channel::{bounded, Receiver, Sender};
 use parking_lot::Mutex as PMutex;
-use super::*;
 
 // NOTE(port): Go's `any` is serde_json::Value here. Objects (both map[string]any and KVS) become
 // serde_json::Value::Object; this needs serde_json's `preserve_order` feature to keep the KVS key order.

@@ -7,5 +7,4 @@ pub mod config;
 pub mod event;
 pub(crate) use s3lite_http::internal::http;
 pub(crate) use s3lite_kernel::domain::kernel::once;
-pub(crate) use s3lite_kernel::internal::ioutil;
 pub(crate) use s3lite_logger::internal::{logger, store};

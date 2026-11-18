@@ -1,7 +1,7 @@
 //! The front service of the server: it answers every request that no surface claimed (the fallback is not asked), the
 //! request carries the facts of its connection, and the gate of the server (in-flight count, shutdown refusal, `Expect`
 //! check) applies to it like to any other service.
-use crate::common::{app, get, reply, serve};
+use crate::common::{app, get, reply};
 use futures::future::BoxFuture;
 use http_body_util::BodyExt;
 use s3lite_http::internal::http as xhttp;

@@ -1,16 +1,12 @@
 //! PORT OF go-src/cmd/sts-errors.go (174 lines)
 #![warn(unused_must_use)]
-use s3lite_ctx::Ctx;
 use super::*;
-use crate::prelude::*;
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
-use tokio_util::sync::CancellationToken;
 
-use crate::internal::logger;
 use s3lite_xmlio as xml;
 
 // stsErrorBody is the status and the XML body of the error reply of an STS error code: the message is the one of the

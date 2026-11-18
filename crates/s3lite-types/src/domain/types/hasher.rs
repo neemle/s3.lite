@@ -1,7 +1,5 @@
 //! PORT OF go-src/cmd/hasher.go (49 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 use md5::Md5;
 use crate::internal::hash::sha256;
 

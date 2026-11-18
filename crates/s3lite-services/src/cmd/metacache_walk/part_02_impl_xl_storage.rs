@@ -2,11 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::internal::grid;
-use crate::internal::ioutil as xioutil;
-use futures::future::BoxFuture;
-use tokio::io::AsyncWriteExt;
-use tokio::sync::mpsc::{Receiver, Sender};
 use super::*;
 
 // WalkDir will traverse a directory and return all entries found.

@@ -2,17 +2,11 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::io::Read;
-use std::fmt::Write as _;
 use std::sync::atomic::{AtomicI64, AtomicU64};
 use std::sync::LazyLock;
 use sha2::{Digest, Sha256};
 use crate::admin_types;
-use crate::internal::http as xhttp;
-use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use s3lite_urlkit as url;
-use super::*;
 
 pub const iamRevisionProtocol: i64 = 1;
 pub const iamUserBoundaryType: &str = "silo-user-revocation";
@@ -167,7 +161,7 @@ pub struct iamGroupSnapshot;
 
 impl SiteReplicationSys {
     pub async fn replicationItem(&self, ctx: &Ctx, item: admin_types::SRIAMItem) -> (iamReplicationItem, Result<()>) {
-        let c = self;
+        let _c = self;
         let mut out = iamReplicationItem { SRIAMItem: item.clone(), ..Default::default() };
         let store = self.deps().iam.iam_sys.read().as_ref().unwrap().store();
         if item.Type == iamSTSDeleteType {

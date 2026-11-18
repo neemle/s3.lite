@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/dsync/lock-args.go (58 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 //go:generate msgp -file $GOFILE

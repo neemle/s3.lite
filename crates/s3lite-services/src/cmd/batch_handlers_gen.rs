@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/batch-handlers_gen.go, go-src/cmd/batch-job-common-types_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)]
+#![warn(unused_must_use)] #![allow(unused_assignments)]
 use super::*;
 use crate::prelude::*;
 
@@ -41,9 +41,9 @@ impl BatchJobRequest {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 7);
         o = msgp::AppendString(o, "ID");
-        o = msgp::AppendString(o, (&z.ID));
+        o = msgp::AppendString(o, &z.ID);
         o = msgp::AppendString(o, "User");
-        o = msgp::AppendString(o, (&z.User));
+        o = msgp::AppendString(o, &z.User);
         o = msgp::AppendString(o, "Started");
         o = msgp::AppendGoTime(o, (*(&z.Started)).clone());
         o = msgp::AppendString(o, "Replicate");
@@ -159,9 +159,9 @@ impl batchJobInfo {
         o = msgp::AppendString(o, "v");
         o = msgp::AppendInt(o, (*(&z.Version)) as i64);
         o = msgp::AppendString(o, "jid");
-        o = msgp::AppendString(o, (&z.JobID));
+        o = msgp::AppendString(o, &z.JobID);
         o = msgp::AppendString(o, "jt");
-        o = msgp::AppendString(o, (&z.JobType));
+        o = msgp::AppendString(o, &z.JobType);
         o = msgp::AppendString(o, "st");
         o = msgp::AppendGoTime(o, (*(&z.StartTime)).clone());
         o = msgp::AppendString(o, "lu");
@@ -175,9 +175,9 @@ impl batchJobInfo {
         o = msgp::AppendString(o, "fld");
         o = msgp::AppendBool(o, *(&z.Failed));
         o = msgp::AppendString(o, "lbkt");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "lobj");
-        o = msgp::AppendString(o, (&z.Object));
+        o = msgp::AppendString(o, &z.Object);
         o = msgp::AppendString(o, "ob");
         o = msgp::AppendInt64(o, (*(&z.Objects)) as i64);
         o = msgp::AppendString(o, "dm");
@@ -195,9 +195,9 @@ impl batchJobInfo {
         o = msgp::AppendString(o, "kr");
         o = msgp::AppendInt64(o, (*(&z.KeysRefused)) as i64);
         o = msgp::AppendString(o, "fr");
-        o = msgp::AppendString(o, (&z.FailureReason));
+        o = msgp::AppendString(o, &z.FailureReason);
         o = msgp::AppendString(o, "pr");
-        o = msgp::AppendString(o, (&z.PausedReason));
+        o = msgp::AppendString(o, &z.PausedReason);
         Ok(o)
     }
 

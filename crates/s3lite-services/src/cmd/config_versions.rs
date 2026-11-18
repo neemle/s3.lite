@@ -1,6 +1,5 @@
 //! PORT OF go-src/cmd/config-versions.go (79 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 use crate::internal::auth;
 use crate::internal::config;

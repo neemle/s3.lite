@@ -9,8 +9,6 @@ use std::sync::atomic::AtomicBool;
 use crate::pkg::certs;
 use crate::pkg::net as xnet;
 use crate::pkg::set;
-use crate::internal::config;
-use crate::internal::config::drive;
 use crate::internal::http as xhttp;
 use crate::s3_client as s3c;
 

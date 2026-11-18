@@ -12,6 +12,4 @@ pub use part_00_handlers::*;
 pub use part_01_storage_resp_body::*;
 pub use part_02_impl_storage_rest_client::*;
 pub use part_03_impl_storage_rest_client::*;
-pub use part_04_impl_storage_rest_client::*;
 pub use part_05_impl_storage_rest_client::*;
-pub use part_06_walk_dir::*;

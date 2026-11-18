@@ -4,9 +4,8 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
-use std::io::{Read, Write};
+use std::io::{Write};
 
-use std::sync::LazyLock;
 
 use crate::admin_types::logger::log;
 use crate::internal::ioutil as xioutil;

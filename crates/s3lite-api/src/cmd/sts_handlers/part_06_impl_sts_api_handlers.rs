@@ -2,7 +2,6 @@
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::super::*;
 use crate::internal::auth;
-use crate::prelude::*;
 use s3lite_time::Timestamp;
 use s3lite_urlkit as url;
 use super::*;

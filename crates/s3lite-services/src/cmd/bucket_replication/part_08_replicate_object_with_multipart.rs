@@ -2,30 +2,13 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, AtomicUsize, Ordering};
-use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
-use tokio_util::sync::CancellationToken;
-use base64::Engine as _;
+use std::sync::atomic::{AtomicI32, AtomicUsize};
 use s3lite_ctx::Ctx;
-use s3lite_rt::io;
-use crate::admin_types;
 use crate::s3_client as s3c;
-use crate::s3_client::pkg::encrypt;
-use crate::s3_client::pkg::tags;
-use crate::internal::amztime;
-use crate::internal::bucket::bandwidth;
-use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
-use crate::internal::config::storageclass;
 use crate::internal::crypto;
-use crate::internal::event;
 use crate::internal::hash;
 use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
-use crate::internal::kms;
-use crate::internal::logger;
-use crate::internal::once;
 use super::*;
 
 pub async fn replicateObjectWithMultipart(cfg: &'static ConfigState, ctx: &Ctx, c: &s3c::Core, bucket: &str, object: &str, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), objInfo: &ObjectInfo, mut opts: s3c::PutObjectOptions) -> Result<()> {

@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 use super::*;
 
 // BatchJobType type to refer to the different types of batch jobs.

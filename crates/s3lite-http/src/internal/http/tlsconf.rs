@@ -5,7 +5,7 @@
 //! TLS 1.2 and 1.3 only.
 #![warn(unused_must_use)]
 use super::goVerifier;
-use anyhow::{anyhow, bail, Error, Result};
+use anyhow::{anyhow, bail, Result};
 use std::sync::Arc;
 pub use s3lite_tlskit::TlsConfig;
 use s3lite_tlskit::{ClientAuth, ClientHelloInfo, GetCertificateFunc, ServerTlsConfig, TlsCertificate, TlsConnInfo, TlsVersion};

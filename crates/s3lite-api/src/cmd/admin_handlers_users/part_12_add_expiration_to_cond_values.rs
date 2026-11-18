@@ -2,17 +2,12 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc, Timelike};
-use std::io::{Read, Write};
+use std::io::Read;
 use super::super::rest_kit::{AdminCall, AdminErr};
 use crate::internal::auth;
-use crate::internal::config::dns;
 use crate::internal::logger;
-use crate::admin_types;
 use s3lite_ctx::Ctx;
-use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
-use super::*;
 
 pub fn addExpirationToCondValues(exp: &Option<Timestamp>, condValues: &mut HashMap<String, Vec<String>>) -> Result<()> {
     match exp {
@@ -108,7 +103,7 @@ pub fn setReqInfoPolicyName(ctx: &Ctx, policyName: &str) {
 
 // ---- local stand-ins for Go std helpers used above (private to this file) ----
 
-pub(super) fn json_MarshalIndent<T: Serialize>(v: &T, prefix: &str, indent: &str) -> Result<Vec<u8>> {
+pub(super) fn json_MarshalIndent<T: Serialize>(v: &T, _prefix: &str, indent: &str) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     let f = serde_json::ser::PrettyFormatter::with_indent(indent.as_bytes());
     let mut ser = serde_json::Serializer::with_formatter(&mut buf, f);
@@ -127,7 +122,7 @@ pub(super) fn bytes_TrimSpace(b: &[u8]) -> Vec<u8> {
     b.trim_ascii().to_vec()
 }
 
-pub(super) fn utf8_ValidString(s: &str) -> bool {
+pub(super) fn utf8_ValidString(_s: &str) -> bool {
     true
 }
 

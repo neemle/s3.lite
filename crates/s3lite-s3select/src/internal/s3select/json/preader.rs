@@ -11,7 +11,7 @@ use parking_lot::Mutex as PMutex;
 
 use crate::internal::bpool;
 use crate::internal::ioutil::IoReadCloser;
-use crate::internal::s3select::csv::{bufio_Err, bufio_NewReaderSize, bufio_Reader, io_EOF, isEOF};
+use crate::internal::s3select::csv::{bufio_Err, bufio_NewReaderSize, bufio_Reader, io_EOF};
 use crate::internal::s3select::jstream;
 use crate::internal::s3select::sql;
 

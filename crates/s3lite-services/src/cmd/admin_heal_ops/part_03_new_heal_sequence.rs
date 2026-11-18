@@ -3,10 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
-use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use parking_lot::RwLock as RWMutex;
 use super::*;
@@ -16,7 +13,7 @@ use super::*;
 pub fn newHealSequence(app: &'static AppState, ctx: Ctx, bucket: &str, objPrefix: &str, clientAddr: &str,
     hs: admin_types::HealOpts, forceStart: bool,
 ) -> Arc<healSequence> {
-    let mut reqInfo = logger::ReqInfo { RemoteHost: clientAddr.to_string(), API: "Heal".to_string(), BucketName: bucket.to_string().into(), ..Default::default() };
+    let reqInfo = logger::ReqInfo { RemoteHost: clientAddr.to_string(), API: "Heal".to_string(), BucketName: bucket.to_string().into(), ..Default::default() };
     reqInfo.AppendTags("prefix", objPrefix);
     let ctx = logger::SetReqInfo(&ctx, reqInfo).child(); let cancel = ctx.clone();
 

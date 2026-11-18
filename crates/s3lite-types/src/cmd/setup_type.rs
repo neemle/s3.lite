@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/setup-type.go (53 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 // The server modes (moved from `cmd::globals`, which re-exports them): the text a `SetupType` prints as.
 pub const globalSrvModeFS: &str = "mode-server-fs";

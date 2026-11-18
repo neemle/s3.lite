@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/s3select/jstream/scratch.go (44 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 pub struct scratch {
     pub data: Vec<u8>,

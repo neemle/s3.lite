@@ -2,18 +2,10 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::any::Any;
-use std::sync::LazyLock;
-use const_format::concatcp;
 use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
-use crate::internal::config;
-use crate::internal::config::identity::openid;
-use crate::internal::jwt;
-use crate::pkg::env;
 use crate::pkg::policy;
-use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use super::*;
 
@@ -92,7 +84,7 @@ pub fn updatedServiceAccountCredentials(auth: &AuthCtx, ctx: &Ctx, accessKey: &s
 
 impl IAMStoreSys {
     // ListTempAccounts - lists only temporary accounts from the cache.
-    pub async fn ListTempAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<UserIdentity>> {
+    pub async fn ListTempAccounts(&self, _ctx: &Ctx, accessKey: &str) -> Result<Vec<UserIdentity>> {
         let cache = self.rlock();
 
         let mut userExists = false;
@@ -125,7 +117,7 @@ impl IAMStoreSys {
     }
 
     // ListServiceAccounts - lists only service accounts from the cache.
-    pub async fn ListServiceAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
+    pub async fn ListServiceAccounts(&self, _ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
         let mut serviceAccounts: Vec<auth::Credentials> = Vec::new();
@@ -144,7 +136,7 @@ impl IAMStoreSys {
     }
 
     // ListSTSAccounts - lists only STS accounts from the cache.
-    pub async fn ListSTSAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
+    pub async fn ListSTSAccounts(&self, _ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
         let mut stsAccounts: Vec<auth::Credentials> = Vec::new();
@@ -163,7 +155,7 @@ impl IAMStoreSys {
     }
 
     // ListAccessKeys - lists all access keys (sts/service accounts)
-    pub async fn ListAccessKeys(&self, ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
+    pub async fn ListAccessKeys(&self, _ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
         let mut accessKeys = self.getSTSAndServiceAccounts(&cache);

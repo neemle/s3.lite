@@ -4,4 +4,3 @@
 mod part_01_api_version;
 mod part_02_impl_manager;
 pub use part_01_api_version::*;
-pub use part_02_impl_manager::*;

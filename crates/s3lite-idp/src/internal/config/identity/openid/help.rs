@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/config/identity/openid/help.go (119 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use crate::internal::config;
 
 // Help template for OpenID identity feature.

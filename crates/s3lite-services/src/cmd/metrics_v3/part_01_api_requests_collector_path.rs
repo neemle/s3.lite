@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_promkit as prom;
-use super::*;
 
 // Collector paths.
 //

@@ -3,12 +3,9 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 use crate::internal::bucket::replication;
-use crate::internal::crypto;
-use crate::internal::kms;
 use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::credentials;
-use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use super::*;
 
@@ -102,7 +99,7 @@ impl BucketTargetSys {
         }
     }
 
-    pub fn isReloadingTarget(&self, bucket: &str, arn: &str) -> bool {
+    pub fn isReloadingTarget(&self, _bucket: &str, arn: &str) -> bool {
         let sys = self;
         let _g = sys.aMutex.read();
         if let Some(v) = sys.arnErrsMap.lock().get(arn) {
@@ -111,7 +108,7 @@ impl BucketTargetSys {
         false
     }
 
-    pub fn incTargetErr(&self, bucket: &str, arn: &str) {
+    pub fn incTargetErr(&self, _bucket: &str, arn: &str) {
         let sys = self;
         let _g = sys.aMutex.write();
         let mut m = sys.arnErrsMap.lock();
@@ -161,7 +158,7 @@ impl BucketTargetSys {
     }
 
     /// GetRemoteBucketTargetByArn returns BucketTarget for a ARN
-    pub fn GetRemoteBucketTargetByArn(&self, ctx: &Ctx, bucket: &str, arn: &str) -> admin_types::BucketTarget {
+    pub fn GetRemoteBucketTargetByArn(&self, _ctx: &Ctx, bucket: &str, arn: &str) -> admin_types::BucketTarget {
         let sys = self;
         let _g = sys.RLock();
         let mut tgt = admin_types::BucketTarget::default();

@@ -1,5 +1,4 @@
 //! More signer conformance vectors (AWS documentation examples) and signer helper behaviour.
-use hmac::KeyInit as _;
 use s3lite_time::Timestamp;
 use chrono::{DateTime, Utc};
 use s3lite_s3client::signer::*;

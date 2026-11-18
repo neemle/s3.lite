@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/mountinfo/mountinfo.go (38 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 
 // mountInfo - This represents a single line in /proc/mounts.

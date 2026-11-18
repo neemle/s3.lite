@@ -2,16 +2,12 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::admin_types;
-use crate::s3_client::pkg::set;
 use crate::internal::arn;
 use crate::internal::auth;
 use crate::internal::config;
 use crate::internal::config::identity::openid::provider;
 use crate::internal::pkg::env;
-use crate::internal::pkg::net as xnet;
-use crate::internal::pkg::policy;
 use base64::Engine;
-use sha1::Digest;
 use super::*;
 
 /// Enabled returns if configURL is enabled.

@@ -12,7 +12,7 @@ impl nsScannerOptions {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 3);
         o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, (&z.DiskID));
+        o = msgp::AppendString(o, &z.DiskID);
         o = msgp::AppendString(o, "m");
         o = msgp::AppendInt(o, (*(&z.ScanMode)) as i64);
         o = msgp::AppendString(o, "c");

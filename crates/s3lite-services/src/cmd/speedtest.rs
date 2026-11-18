@@ -2,14 +2,12 @@
 #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use super::*;
-use crate::prelude::*;
 
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::internal::auth;
-use crate::internal::ioutil as xioutil;
 use crate::admin_types;
 
 pub const speedTest: &str = "speedtest";

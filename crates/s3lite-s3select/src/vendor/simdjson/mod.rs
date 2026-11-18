@@ -9,4 +9,3 @@ mod part_02_impl_iter;
 mod part_03_impl_array;
 pub use part_01_type::*;
 pub use part_02_impl_iter::*;
-pub use part_03_impl_array::*;

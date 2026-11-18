@@ -1,8 +1,5 @@
 //! PORT OF go-src/cmd/sts-datatypes.go (218 lines)
 #![warn(unused_must_use)]
-use s3lite_time::Timestamp;
-use super::*;
-use crate::prelude::*;
 
 use serde::{Deserialize, Serialize};
 

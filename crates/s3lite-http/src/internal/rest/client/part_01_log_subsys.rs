@@ -2,14 +2,9 @@
 use super::super::*;
 use crate::prelude::*;
 use std::io::{Read, Write};
-use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
-use rand::{RngExt, SeedableRng};
+use std::sync::atomic::{AtomicI32, AtomicI64};
 use tokio_util::sync::CancellationToken;
-use crate::internal::http as xhttp;
 use crate::internal::ioutil::{IoCloser, IoReadCloser};
-use crate::internal::mcontext;
-use crate::pkg::net as xnet;
-use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -58,7 +53,7 @@ impl<R> IoCloser for NopCloser<R> {
 pub struct NoBody;
 
 impl Read for NoBody {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
         Ok(0)
     }
 }

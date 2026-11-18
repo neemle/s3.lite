@@ -2,10 +2,6 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use digest::DynDigest;
-use crate::internal::hash::sha256;
-use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 
 pub use s3lite_types::reloc::erasure::{bitrotAlgorithms, magicHighwayHash256Key, BitrotAlgorithmFromString, BitrotHash, BitrotVerifier, NewBitrotVerifier};

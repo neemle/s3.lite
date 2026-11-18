@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/logger/message/audit/entry.go (79 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use super::*;
 use crate::prelude::*;
 
 use crate::admin_types::logger::audit;

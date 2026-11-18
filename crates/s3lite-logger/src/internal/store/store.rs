@@ -8,7 +8,6 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 // xioutil "internal/ioutil"
-use crate::internal::ioutil as xioutil;
 
 pub const retryInterval: Duration = Duration::from_secs(3);
 
@@ -101,8 +100,8 @@ pub fn parseKey(k: &str) -> Key {
 pub fn replayItems<I: Send + Sync + 'static>(
     store: Arc<dyn Store<I>>,
     doneCh: CancellationToken,
-    log: logger,
-    id: String,
+    _log: logger,
+    _id: String,
 ) -> mpsc::Receiver<Key> {
     let (keyCh, rx) = mpsc::channel::<Key>(1);
 

@@ -7,7 +7,6 @@ use futures::FutureExt;
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 use tokio_util::sync::CancellationToken;
 
-use crate::internal::deadlineconn;
 use s3lite_ctx::Ctx;
 use s3lite_tlskit::{ClientHelloInfo, ServerTlsConfig, TlsConnInfo};
 

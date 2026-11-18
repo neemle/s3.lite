@@ -2,12 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::admin_types;
-use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
-use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
 use tokio::sync::mpsc;
-use parking_lot::RwLock as RWMutex;
 use super::*;
 
 impl healSequence {
@@ -259,7 +254,7 @@ impl healSequence {
         let (respTx, mut respRx) = mpsc::channel::<healResult>(1);
         task.respCh = Some(respTx);
         tokio::select! {
-            r = self.heal.background_heal_routine.tasks.send(task.clone()) => {
+            _r = self.heal.background_heal_routine.tasks.send(task.clone()) => {
                 if *serverDebugLog {
                     println!("Task in the queue: {task:?}");
                 }

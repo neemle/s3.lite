@@ -2,18 +2,8 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::any::Any;
-use std::sync::LazyLock;
-use const_format::concatcp;
-use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
-use crate::internal::config;
-use crate::internal::config::identity::openid;
-use crate::internal::jwt;
-use crate::pkg::env;
-use crate::pkg::policy;
-use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use super::*;
 
@@ -42,7 +32,7 @@ impl IAMStoreSys {
             stsUser => &mut cache.iamSTSAccountsMap,
             _ => &mut cache.iamUsersMap,
         };
-        let mut err = self.loadUser(ctx, accessKey, userType, m).await;
+        let err = self.loadUser(ctx, accessKey, userType, m).await;
 
         if let Err(e) = &err
             && s3lite_errkit::has(e, &IamError::NoSuchUser) {
@@ -90,7 +80,7 @@ impl IAMStoreSys {
 
         let cred = m.get(accessKey).cloned().unwrap_or_default().Credentials;
         // Since cache was updated, we update the timestamp (stamped when the guard, which now owns the cache, drops).
-        let mut cache = scopeguard::guard(&mut cache, |c| c.updatedAt = Timestamp::now());
+        let cache = scopeguard::guard(&mut cache, |c| c.updatedAt = Timestamp::now());
         let err: Result<()>;
         match userType {
             stsUser => {

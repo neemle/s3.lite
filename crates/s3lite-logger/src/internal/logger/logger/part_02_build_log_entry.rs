@@ -2,13 +2,9 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::io::Write;
-use std::sync::atomic::{AtomicBool, Ordering};
-use highway::HighwayHash;
-use std::sync::LazyLock;
+use std::sync::atomic::Ordering;
 use crate::admin_types;
 use crate::admin_types::logger::log;
-use crate::internal::color;
 use super::*;
 
 pub fn buildLogEntry(ctx: &Ctx, subsystem: &str, message: &str, trace: Option<Vec<String>>, errKind: &[&str]) -> log::Entry {

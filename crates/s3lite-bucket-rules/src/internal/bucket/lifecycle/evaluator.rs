@@ -3,7 +3,6 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 
 // Copyright (c) 2015-2024 MinIO, Inc.
 //
@@ -59,7 +58,7 @@ impl Evaluator {
     /// object according to locking configuration when this is lifecycle/ bucket quota asking.
     /// (copied over from enforceRetentionForDeletion)
     pub fn IsObjectLocked(&self, obj: &ObjectOpts) -> bool {
-        let lockRetention = match &self.lockRetention {
+        let _lockRetention = match &self.lockRetention {
             Some(lr) if lr.LockEnabled => lr,
             _ => return false,
         };
@@ -77,7 +76,7 @@ impl Evaluator {
         if ret.Mode.Valid() && (ret.Mode == *objlock::RetCompliance || ret.Mode == *objlock::RetGovernance) {
             let t = match objlock::UTCNowNTP() {
                 Ok(t) => t,
-                Err(err) => {
+                Err(_err) => {
                     // it is safe to assume that the object is locked when
                     // we can't get the current time
                     return true;

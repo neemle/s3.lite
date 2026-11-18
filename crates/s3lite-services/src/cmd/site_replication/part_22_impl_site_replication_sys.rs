@@ -2,28 +2,12 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::Arc;
-use std::time::Duration;
-use std::sync::LazyLock;
-use parking_lot::{Mutex, RwLock};
-use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use parking_lot::RwLock;
 use crate::admin_types;
-use crate::s3_client;
-use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
-use crate::s3_client::pkg::set;
-use crate::internal::auth;
-use crate::internal::bucket::cors;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::bucket::replication as sreplication;
-use crate::internal::bucket::versioning;
-use crate::internal::logger;
-use crate::pkg::ldap as xldap;
-use crate::pkg::policy;
-use futures::future::BoxFuture;
-use futures::FutureExt;
 use super::*;
 
 impl SiteReplicationSys {
@@ -118,7 +102,7 @@ impl SiteReplicationSys {
 /// current document must be read by the caller while holding metadata.lock (see
 /// BucketMetadataSys.UpdateExpiryLCConfig) so a concurrent lifecycle transition
 /// change cannot be lost between the read and the merged save (issue #105).
-pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Option<&str>, updatedAt: Timestamp) -> Result<Vec<u8>> {
+pub fn mergeExpiryWithLCConfig(_bucket: &str, meta: &BucketMetadata, expLCCfg: Option<&str>, updatedAt: Timestamp) -> Result<Vec<u8>> {
     let mut rMap: HashMap<String, lifecycle::Rule> = HashMap::new();
     let mut xmlName = Default::default();
     if !meta.LifecycleConfigXML.is_empty() {

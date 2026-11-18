@@ -8,7 +8,6 @@ use crate::internal::logger::target::http;
 use crate::internal::logger::target::kafka;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use super::*;
 
 // Console logger target
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

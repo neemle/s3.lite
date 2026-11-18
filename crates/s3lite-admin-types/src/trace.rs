@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 use crate::internal::pubsub::Maskable;
 
 // serde helper: std::time::Duration <-> Go time.Duration (int64 nanoseconds).

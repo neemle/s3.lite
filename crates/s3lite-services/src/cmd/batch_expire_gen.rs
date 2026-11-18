@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/batch-expire_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)]
+#![warn(unused_must_use)] #![allow(unused_assignments)]
 use super::*;
 use crate::prelude::*;
 
@@ -11,9 +11,9 @@ impl BatchJobExpire {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 6);
         o = msgp::AppendString(o, "APIVersion");
-        o = msgp::AppendString(o, (&z.APIVersion));
+        o = msgp::AppendString(o, &z.APIVersion);
         o = msgp::AppendString(o, "Bucket");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "Prefix");
         o = msgp::Wrap(z.Prefix.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "NotificationCfg");
@@ -107,9 +107,9 @@ impl BatchJobExpireFilter {
         o = msgp::AppendString(o, "Size");
         o = msgp::Wrap(z.Size.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Type");
-        o = msgp::AppendString(o, (&z.Type));
+        o = msgp::AppendString(o, &z.Type);
         o = msgp::AppendString(o, "Name");
-        o = msgp::AppendString(o, (&z.Name));
+        o = msgp::AppendString(o, &z.Name);
         o = msgp::AppendString(o, "Purge");
         o = msgp::Wrap(z.Purge.MarshalMsg(o), &[])?;
         Ok(o)

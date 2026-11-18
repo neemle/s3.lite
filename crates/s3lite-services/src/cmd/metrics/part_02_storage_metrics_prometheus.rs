@@ -2,11 +2,8 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::auth;
-use crate::internal::logger;
-use crate::internal::mcontext;
 use crate::pkg::policy;
 use s3lite_promkit as prom;
-use std::sync::LazyLock;
 use super::*;
 
 // collects storage metrics for s3.lite server in Prometheus specific format

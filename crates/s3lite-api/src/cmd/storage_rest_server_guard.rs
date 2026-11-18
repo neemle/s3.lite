@@ -6,10 +6,8 @@ use crate::prelude::*;
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 
-use crate::internal::ioutil as xioutil;
 use crate::admin_types;
 
 // guardedStorage rejects filesystem paths that arrive from an internode

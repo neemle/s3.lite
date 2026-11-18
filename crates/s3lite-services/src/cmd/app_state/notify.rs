@@ -1,10 +1,7 @@
 //! AppState context `notify`: Notification system, event notifier, target lists.
 #![warn(unused_must_use)]
 use super::super::*;
-use crate::prelude::*;
-use std::sync::LazyLock;
 use crate::internal::event;
-use crate::internal::pubsub;
 
 s3lite_state::state_struct! {
     /// Notification system, event notifier, target lists.

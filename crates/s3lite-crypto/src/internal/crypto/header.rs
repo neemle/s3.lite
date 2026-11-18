@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::http as xhttp;
-use base64::Engine as _;
 use md5::{Digest as _, Md5};
 
 // h.Get(key) (Go: http.Header.Get): the first value of the header; "" if missing (or not visible ASCII).

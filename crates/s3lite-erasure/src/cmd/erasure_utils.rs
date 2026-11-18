@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use s3lite_ctx::Ctx;
 use base64::Engine;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 

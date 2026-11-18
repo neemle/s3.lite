@@ -2,16 +2,9 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::future::Future;
-use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
-use arc_swap::{ArcSwap, ArcSwapOption};
-use rand::{RngExt, SeedableRng};
-use std::sync::LazyLock;
-use crate::admin_types;
+use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
-use crate::internal::cachevalue;
 use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
 use super::*;
 
 impl xlStorageDiskIDCheck {

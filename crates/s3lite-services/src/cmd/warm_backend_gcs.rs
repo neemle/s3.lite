@@ -31,11 +31,11 @@ impl WarmBackend for warmBackendGCS {
         self.PutWithMeta(key, data, length, HashMap::new()).await
     }
 
-    async fn Get(&self, key: &str, rv: remoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+    async fn Get(&self, key: &str, _rv: remoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
         self.tier.get(key, opts.startOffset, opts.length).await
     }
 
-    async fn Remove(&self, key: &str, rv: remoteVersionID) -> Result<()> {
+    async fn Remove(&self, key: &str, _rv: remoteVersionID) -> Result<()> {
         self.tier.remove(key).await
     }
 

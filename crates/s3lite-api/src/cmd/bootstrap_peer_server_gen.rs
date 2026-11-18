@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/bootstrap-peer-server_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)]
+#![warn(unused_must_use)] #![allow(unused_assignments)]
 use super::*;
 use crate::prelude::*;
 
@@ -24,7 +24,7 @@ impl ServerSystemConfig {
             o = msgp::AppendString(o, zv3);
         }
         o = msgp::AppendString(o, "Checksum");
-        o = msgp::AppendString(o, (&z.Checksum));
+        o = msgp::AppendString(o, &z.Checksum);
         Ok(o)
     }
 

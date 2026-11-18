@@ -1,7 +1,6 @@
 //! `compress`, `drive`, `heal`, `ilm`, `scanner` and `server`: defaults, overrides and errors.
 use crate::common::{clean, env_with, kvs};
 use s3lite_config::internal::config::{self, compress, drive, heal, ilm, scanner, KVS};
-use s3lite_time::SignedDuration;
 use std::time::Duration;
 
 fn with(base: &KVS, pairs: &[(&str, &str)]) -> KVS {

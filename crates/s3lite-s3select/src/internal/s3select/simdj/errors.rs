@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/s3select/simdj/errors.go (56 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc. (AGPLv3, see go-src)

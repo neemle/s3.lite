@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
-use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU32, AtomicU64, AtomicBool};
+use std::sync::atomic::{AtomicI32, AtomicU32};
 use crate::internal::http as xhttp;
 use s3lite_time::Timestamp;
 

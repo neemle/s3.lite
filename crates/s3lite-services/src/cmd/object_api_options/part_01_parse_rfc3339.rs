@@ -3,7 +3,6 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::crypto;
-use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::s3_client::pkg::encrypt;
 use s3lite_ctx::Ctx;
@@ -16,9 +15,9 @@ pub(super) fn parseRFC3339(s: &str) -> Result<Timestamp> {
 }
 
 pub fn getDefaultOpts(header: &::http::HeaderMap, copySource: bool, metadata: Option<HashMap<String, String>>) -> (ObjectOptions, Option<Error>) {
-    let mut clientKey: [u8; 32];
-    let mut sse: encrypt::ServerSide;
-    let mut err: Option<Error> = None;
+    let clientKey: [u8; 32];
+    let sse: encrypt::ServerSide;
+    let err: Option<Error> = None;
 
     let mut opts = ObjectOptions { UserDefined: metadata.clone().unwrap_or_default(), ..Default::default() };
     // TODO(port): header[xhttp.SrvSourceProxyRequest] key-presence check

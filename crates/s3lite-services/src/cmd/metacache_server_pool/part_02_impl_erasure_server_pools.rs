@@ -2,13 +2,8 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use super::super::metacache::metacache;
-use crate::internal::grid;
-use crate::internal::ioutil as xioutil;
 use futures::future::BoxFuture;
 use tokio::sync::mpsc::{Receiver, Sender};
-use tokio_util::sync::CancellationToken;
-use super::*;
 
 // listingSetOf recovers the erasure set a walk entry came from: the listing cache keeps it as an opaque handle.
 pub fn listingSetOf(ls: &ListingSet) -> Option<Arc<erasureObjects>> {
@@ -52,7 +47,7 @@ impl erasureServerPools {
         let mut current: Option<FileInfo> = None;
 
         // read (closure in Go)
-        async fn read(reads: &mut HashMap<usize, readResult>, lkctx: &Ctx, bucket: &str, object: &str, set: &Arc<erasureObjects>) -> Result<readResult> {
+        async fn read(reads: &mut HashMap<usize, readResult>, _lkctx: &Ctx, bucket: &str, object: &str, set: &Arc<erasureObjects>) -> Result<readResult> {
             let key = Arc::as_ptr(set) as usize;
             if let Some(result) = reads.get(&key) {
                 return Ok(result.clone());

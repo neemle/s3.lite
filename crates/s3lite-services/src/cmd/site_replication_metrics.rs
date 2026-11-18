@@ -5,10 +5,8 @@ use super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 
-use std::sync::atomic::{AtomicI64, Ordering};
-use chrono::{DateTime, Utc};
+use std::sync::atomic::AtomicI64;
 use parking_lot::RwLock as PLRwLock;
-use crate::s3_client as s3c;
 use crate::admin_types;
 
 pub use s3lite_types::reloc::replication::{RStat, RTimedMetrics};

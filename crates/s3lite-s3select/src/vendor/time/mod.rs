@@ -20,5 +20,5 @@ pub use s3lite_time::Timestamp as Time;
 pub use s3lite_time::ZERO_TIME_UNIX as ZeroTimeUnix;
 pub use part_01_time::*;
 pub use part_02_impl_time_arg_instant::*;
-pub use part_03_tokenize::*;
+use part_03_tokenize::*;
 pub use part_04_parse::*;

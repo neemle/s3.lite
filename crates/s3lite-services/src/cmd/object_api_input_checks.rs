@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 
-use base64::Engine as _;
 use crate::domain::kernel::bucketname;
 use s3lite_ctx::Ctx;
 
@@ -23,7 +22,7 @@ pub fn checkDelObjArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> 
 }
 
 // Checks bucket and object name validity, returns nil if both are valid.
-pub fn checkBucketAndObjectNames(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
+pub fn checkBucketAndObjectNames(_ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
     // Verify if bucket is valid.
     if !sys.is_meta_bucket(bucket) && bucketname::validate_strict(bucket).is_err() {
         return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
@@ -39,7 +38,7 @@ pub fn checkBucketAndObjectNames(ctx: &Ctx, sys: &SysDirs, bucket: &str, object:
 }
 
 // Checks for all ListObjects arguments validity.
-pub fn checkListObjsArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &str, marker: &str) -> Result<()> {
+pub fn checkListObjsArgs(_ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &str, _marker: &str) -> Result<()> {
     // Verify if bucket is valid.
     if !sys.is_meta_bucket(bucket) && bucketname::validate_strict(bucket).is_err() {
         return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
@@ -58,7 +57,7 @@ pub fn checkListObjsArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &str, m
 }
 
 // Checks for all ListMultipartUploads arguments validity.
-pub fn checkListMultipartArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str) -> Result<()> {
+pub fn checkListMultipartArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &str, keyMarker: &str, uploadIDMarker: &str, _delimiter: &str) -> Result<()> {
     checkListObjsArgs(ctx, sys, bucket, prefix, keyMarker)?;
     // S3 ignores upload-id-marker when key-marker is absent.
     if !uploadIDMarker.is_empty() && !keyMarker.is_empty() {
@@ -125,7 +124,7 @@ pub fn checkAbortMultipartArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &
 }
 
 // Checks Object arguments validity.
-pub fn checkObjectArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
+pub fn checkObjectArgs(_ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
     // Verify if bucket is valid.
     if !sys.is_meta_bucket(bucket) && bucketname::validate_strict(bucket).is_err() {
         return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
@@ -147,7 +146,7 @@ pub fn checkObjectArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> 
 }
 
 // Checks for PutObject arguments validity.
-pub fn checkPutObjectArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
+pub fn checkPutObjectArgs(_ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
     // Verify if bucket is valid.
     if !sys.is_meta_bucket(bucket) && bucketname::validate_strict(bucket).is_err() {
         return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());

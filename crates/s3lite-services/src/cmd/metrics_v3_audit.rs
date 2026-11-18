@@ -24,7 +24,7 @@ pub static auditTotalMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| N
 
 // loadAuditMetrics - `MetricsLoaderFn` for audit
 // such as failed messages and total messages.
-pub async fn loadAuditMetrics(_ctx: &CancellationToken, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub async fn loadAuditMetrics(_ctx: &CancellationToken, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let audit = logger::CurrentStats();
     for (id, st) in audit.iter() {
         let labels = [targetID, id.as_str()];

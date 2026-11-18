@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/crypto/auto-encryption.go (40 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 use crate::internal::config;
 use crate::pkg::env;
 

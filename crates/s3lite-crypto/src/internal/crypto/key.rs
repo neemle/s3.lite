@@ -8,7 +8,6 @@ use crate::prelude::*;
 use crate::sio;
 use crate::internal::logger;
 use hmac::{Hmac, Mac};
-use rand::Rng;
 use sha2::Sha256; // Go: internal/hash/sha256 (drop-in sha256)
 
 type HmacSha256 = Hmac<Sha256>;

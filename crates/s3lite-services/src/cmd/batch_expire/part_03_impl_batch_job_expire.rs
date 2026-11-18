@@ -5,21 +5,11 @@ use crate::prelude::*;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use chrono::{DateTime, Utc};
-use futures::future::BoxFuture;
-use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
-use crate::s3_client::pkg::tags;
-use crate::internal::bucket::versioning;
-use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
 use crate::pkg::env;
-use crate::pkg::policy;
-use crate::pkg::wildcard;
 use crate::pkg::workers;
-use crate::pkg::xtime;
 use super::*;
 
 impl BatchJobExpire {
@@ -210,7 +200,7 @@ impl BatchJobExpire {
             if toDel.len() > 10 { // batch up to 10 objects/versions to be expired simultaneously.
                 let xfer: Vec<expireObjInfo> = toDel.clone();
                 tokio::select! {
-                    r = expireCh.send(xfer) => {
+                    _r = expireCh.send(xfer) => {
                         toDel.clear(); // resetting toDel
                     }
                     _ = ctx.cancelled() => {

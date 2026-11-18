@@ -19,7 +19,7 @@
 //! Server reply: `101 Switching Protocols` with `Upgrade: websocket`, `Connection: Upgrade` and
 //! `Sec-WebSocket-Accept: base64(sha1(key + GUID))`. Error replies are the ones gobwas picks (405, 400, 426).
 #![warn(unused_must_use)]
-use anyhow::{anyhow, Error, Result};
+use anyhow::{anyhow, Result};
 use base64::Engine;
 use std::collections::HashMap;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};

@@ -89,7 +89,7 @@ pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
     let mut denies: Vec<Vec<HashMap<String, String>>> = Vec::new(); // per Deny statement, alternative tags that keep it from matching
     // add collects the tags of a statement that applies to action on the
     // object, whatever its conditions.
-    let mut add = |denies: &mut Vec<Vec<HashMap<String, String>>>, effect: policy::Effect, conditions: &condition::Functions, values: &HashMap<String, Vec<String>>, fromSet: &mut Vec<HashMap<String, String>>| {
+    let add = |denies: &mut Vec<Vec<HashMap<String, String>>>, effect: policy::Effect, conditions: &condition::Functions, values: &HashMap<String, Vec<String>>, fromSet: &mut Vec<HashMap<String, String>>| {
         let candidates = existingObjectTagsCandidatesFor(effect, conditions, values);
         if effect == policy::Allow {
             fromSet.extend(candidates);
@@ -100,7 +100,7 @@ pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
     if reqInfo.Cred.read().AccessKey.is_empty() {
         let p = match auth.buckets.policy_sys.Get(&bucket).await {
             Ok(p) => p,
-            Err(err) => return Vec::new(),
+            Err(_err) => return Vec::new(),
         };
         let values = getConditionValues(auth.iam, r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
         let mut fromSet: Vec<HashMap<String, String>> = Vec::new();
@@ -183,18 +183,18 @@ impl IAMSys {
         } else if derived && !roleARN.is_empty() {
             let parsed = match arn::Parse(&roleARN) {
                 Ok(p) => p,
-                Err(err) => return Vec::new(),
+                Err(_err) => return Vec::new(),
             };
             names = newMappedPolicy(&self.rolesMap.read().get(&parsed).cloned().unwrap_or_default()).toSlice();
         } else {
             let loader = unreadTagMappings { IAMStoreSys: store.clone() };
             match cache.policyDBGet(&loader, &name, false, false).await {
                 Ok((n, _)) => names = n,
-                Err(err) => return Vec::new(),
+                Err(_err) => return Vec::new(),
             }
             let groups = match cache.policyDBGetGroups(&loader, !names.is_empty(), &cred.Groups).await {
                 Ok(g) => g,
-                Err(err) => return Vec::new(),
+                Err(_err) => return Vec::new(),
             };
             names.extend(groups);
             if derived && names.is_empty() {
@@ -243,7 +243,7 @@ pub fn combineExistingObjectTags(sets: Vec<Vec<HashMap<String, String>>>) -> Vec
                 }
                 let t = match tags::MapToObjectTags(&merged) {
                     Ok(t) => t,
-                    Err(err) => continue,
+                    Err(_err) => continue,
                 };
                 if seen.Contains(&t.String()) {
                     continue;
@@ -335,7 +335,7 @@ pub fn uniqueExistingObjectTagMaps(candidates: Vec<HashMap<String, String>>) -> 
     for candidate in candidates {
         let t = match tags::MapToObjectTags(&candidate) {
             Ok(t) => t,
-            Err(err) => continue,
+            Err(_err) => continue,
         };
         if seen.Contains(&t.String()) {
             continue;

@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 
-use base64::Engine as _;
 
 // hash/crc32 constants
 pub const crc32_IEEE: u32 = 0xedb88320;

@@ -2,11 +2,9 @@
 use rand::TryRng as _;
 use subtle::ConstantTimeEq;
 use s3lite_time::Timestamp;
-use super::super::*;
 use super::*;
-use crate::jwt;
 use crate::prelude::*;
-use chrono::{DateTime, TimeZone, Utc};
+use chrono::{TimeZone, Utc};
 use std::io::Read;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
@@ -347,7 +345,7 @@ pub fn GenerateSecretKey(mut length: isize, random: Option<&mut dyn Read>) -> Re
 pub(super) struct RandReader;
 impl Read for RandReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        use rand::Rng;
+        
         rand::rngs::SysRng.try_fill_bytes(buf).expect("operating system randomness");
         Ok(buf.len())
     }

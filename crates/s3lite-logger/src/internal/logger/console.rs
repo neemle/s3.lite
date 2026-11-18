@@ -203,7 +203,7 @@ impl Logger for infoMsg {
         Fprintln(&logJSON);
     }
 
-    fn quiet(&self, msg: &str, args: &[&dyn std::fmt::Display]) {}
+    fn quiet(&self, _msg: &str, _args: &[&dyn std::fmt::Display]) {}
 
     fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         if msg == "" {
@@ -306,7 +306,7 @@ impl Logger for startupMsg {
         Fprintln(&logJSON);
     }
 
-    fn quiet(&self, msg: &str, args: &[&dyn std::fmt::Display]) {}
+    fn quiet(&self, _msg: &str, _args: &[&dyn std::fmt::Display]) {}
 
     fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         if msg == "" {

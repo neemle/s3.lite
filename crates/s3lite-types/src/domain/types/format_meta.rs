@@ -1,6 +1,5 @@
 //! PORT OF go-src/cmd/format-meta.go (52 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 // Format related consts

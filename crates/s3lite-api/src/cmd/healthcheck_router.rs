@@ -1,7 +1,6 @@
 //! The router of the health endpoints: liveness, readiness and the cluster probes, GET and HEAD.
 use super::rest_kit::RestReq;
 use super::*;
-use crate::prelude::*;
 use axum::extract::{Request, State};
 use axum::response::Response;
 use axum::routing::get;

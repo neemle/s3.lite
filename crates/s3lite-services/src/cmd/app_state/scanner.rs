@@ -5,7 +5,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use std::sync::atomic::AtomicI32;
 use std::sync::atomic::AtomicI64;
-use crate::internal::config;
 use crate::internal::cachevalue;
 
 s3lite_state::state_struct! {

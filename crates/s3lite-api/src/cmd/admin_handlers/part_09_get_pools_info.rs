@@ -2,24 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use std::io::{Read, Write};
-use std::sync::atomic::{AtomicU64, AtomicI64, AtomicBool, Ordering};
-use base64::Engine as _;
-use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
-use tokio::sync::mpsc;
 use crate::admin_types;
-use crate::admin_types::logger::log;
-use crate::s3_client::pkg::set;
-use crate::internal::auth;
-use crate::internal::dsync;
-use crate::internal::grid;
-use crate::internal::handlers;
-use crate::internal::ioutil as xioutil;
-use crate::internal::kms;
-use crate::internal::logger;
-use crate::pkg::net as xnet;
-use crate::pkg::policy;
 use super::*;
 
 pub async fn getPoolsInfo(objectAPI: &Arc<dyn ObjectLayer>, ctx: &Ctx, allDisks: &[admin_types::Disk]) -> Result<HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>>> {
@@ -66,7 +49,7 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
     let ldapCfg = app.iam.iam_sys.LDAPConfig.read().clone();
     if ldapCfg.Enabled() {
         match ldapCfg.LDAP.Connect() {
-            Err(err) => {
+            Err(_err) => {
                 if ldapCfg.LDAP.ServerAddr == "" {
                     ldap.Status = "Not Configured".to_string();
                 } else {

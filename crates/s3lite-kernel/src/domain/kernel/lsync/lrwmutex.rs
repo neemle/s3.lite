@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/lsync/lrwmutex.go (192 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 use rand::RngExt;

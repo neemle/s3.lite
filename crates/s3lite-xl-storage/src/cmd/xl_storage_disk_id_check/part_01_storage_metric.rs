@@ -3,15 +3,11 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 use std::future::Future;
-use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use arc_swap::{ArcSwap, ArcSwapOption};
-use rand::{RngExt, SeedableRng};
-use std::sync::LazyLock;
-use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::cachevalue;
 use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
 use super::*;
 
 //go:generate stringer -type=storageMetric -trimprefix=storageMetric $GOFILE

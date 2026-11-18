@@ -22,7 +22,7 @@ use crate::prelude::*;
 // -- If IP of the entry doesn't match, this means entry is
 //
 //	for another instance. Log an error to console.
-pub async fn initFederatorBackend(app: &'static AppState, buckets: Vec<String>, objLayer: Arc<dyn ObjectLayer>) {
+pub async fn initFederatorBackend(app: &'static AppState, buckets: Vec<String>, _objLayer: Arc<dyn ObjectLayer>) {
     if buckets.len() == 0 {
         return;
     }
@@ -84,7 +84,7 @@ pub async fn initFederatorBackend(app: &'static AppState, buckets: Vec<String>, 
 
     // Add/update buckets that are not registered with the DNS
     let bucketsToBeUpdatedSlice = bucketsToBeUpdated.ToSlice();
-    let mut g = errgroup::WithNErrs(bucketsToBeUpdatedSlice.len()).WithConcurrency(50);
+    let g = errgroup::WithNErrs(bucketsToBeUpdatedSlice.len()).WithConcurrency(50);
 
     for index in 0..bucketsToBeUpdatedSlice.len() {
         let bucketsToBeUpdatedSlice = bucketsToBeUpdatedSlice.clone();

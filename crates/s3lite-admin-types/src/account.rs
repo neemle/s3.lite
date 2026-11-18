@@ -2,7 +2,6 @@
 //! madmin-go v3 account info, server update status and bucket metadata import report types (part B).
 use s3lite_time::Timestamp;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 
 // ---------------------------------------------------------------------------------------------
 // Account info

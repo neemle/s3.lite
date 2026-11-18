@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 
 // The constants, SubSystems, SanitizeValue and HasSpace live in s3lite-config.
 pub use s3lite_config::consts::*;

@@ -3,7 +3,6 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 use s3lite_ctx::Ctx;
 
 /// Go `time.Duration(f)`: float64 -> int64 conversion on x86-64 (CVTTSD2SI) yields the "integer indefinite" value

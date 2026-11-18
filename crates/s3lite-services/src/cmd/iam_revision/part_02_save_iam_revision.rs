@@ -3,10 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::LazyLock;
 use sha2::{Digest, Sha256};
-use crate::admin_types;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use super::*;
@@ -149,7 +146,7 @@ pub async fn saveIAMRevision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStora
             return expireIAMSTSConfig(&ctx, store, path).await;
         }
         // TODO(port): item = &UserIdentity{...}; needs owned storage that outlives this block
-        let mut tmpExpire = UserIdentity { Version: 1, Deleted: true, ..Default::default() };
+        let tmpExpire = UserIdentity { Version: 1, Deleted: true, ..Default::default() };
         item = Box::leak(Box::new(tmpExpire));
         ctx = withIAMReplicationTime(&ctx, previous.timestamp());
     }
@@ -293,7 +290,7 @@ pub async fn saveIAMRevision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStora
             setIAMRecordUpdatedAt(item, &at);
         }
         if !at.is_after(&previous.timestamp()) {
-            at = (previous.timestamp() + std::time::Duration::from_nanos(1));
+            at = previous.timestamp() + std::time::Duration::from_nanos(1);
             setIAMRecordUpdatedAt(item, &at);
         }
     }
@@ -307,7 +304,7 @@ pub async fn saveIAMRevision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStora
                 // It is safe to forget this key only after its signed lifetime.
                 let expiration = previous.Credentials.Expiration.clone();
                 if !expiration.is_zero() && !expiration.is_equal(&*timeSentinel) && (expiration + globalMaxSkewTime).is_after(&v.ExpiresAt) {
-                    v.ExpiresAt = (expiration + globalMaxSkewTime);
+                    v.ExpiresAt = expiration + globalMaxSkewTime;
                 }
                 if previous.ExpiresAt.is_after(&v.ExpiresAt) {
                     v.ExpiresAt = previous.ExpiresAt.clone();
@@ -342,7 +339,7 @@ pub async fn saveIAMRevision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStora
                 if replicated {
                     return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
                 }
-                at = (parent.RevokedBefore + std::time::Duration::from_nanos(1));
+                at = parent.RevokedBefore + std::time::Duration::from_nanos(1);
                 setIAMRecordUpdatedAt(item, &at);
             }
         }
@@ -378,7 +375,7 @@ impl IAMObjectStore {
 }
 
 impl IAMEtcdStore {
-    pub async fn listIAMConfigPaths(&self, ctx: &Ctx) -> Result<Vec<String>> {
+    pub async fn listIAMConfigPaths(&self, _ctx: &Ctx) -> Result<Vec<String>> {
         let kvs = self.client.get_prefix(&(iamConfigPrefix.to_string() + "/"), true).await?;
         Ok(kvs.into_iter().map(|kv| kv.key).collect())
     }

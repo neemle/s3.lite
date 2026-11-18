@@ -307,7 +307,7 @@ impl AMQPTarget {
     }
 
     // send - sends an event to the AMQP091.
-    pub fn send(&self, eventData: event::Event, ch: &AmqpChannel, confirms: bool) -> Result<()> {
+    pub fn send(&self, eventData: event::Event, ch: &AmqpChannel, _confirms: bool) -> Result<()> {
         let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
         let key = eventData.S3.Bucket.Name.clone() + "/" + &objectName;
 

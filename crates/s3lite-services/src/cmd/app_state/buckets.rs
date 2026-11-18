@@ -4,7 +4,6 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use crate::internal::cachevalue;
-use crate::pkg::set;
 
 s3lite_state::state_struct! {
     /// Bucket metadata and per-bucket configuration systems.

@@ -383,7 +383,7 @@ pub(super) mod tests {
         assert_eq!(n, 2);
         let (k, r) = ReadMapKeyZC(r).unwrap();
         assert_eq!(k, b"a");
-        let (i, r) = ReadIntBytes(r).unwrap();
+        let (i, _r) = ReadIntBytes(r).unwrap();
         assert_eq!(i, -5);
         assert!(Skip(&b).unwrap().is_empty());
         let mut rd = NewReaderBuf(b.clone());

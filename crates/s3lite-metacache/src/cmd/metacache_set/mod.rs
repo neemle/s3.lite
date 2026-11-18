@@ -7,5 +7,4 @@ mod part_01_list_path_options;
 mod part_02_impl_metacache_reader;
 mod part_05_list_path_raw_options;
 pub use part_01_list_path_options::*;
-pub use part_02_impl_metacache_reader::*;
 pub use part_05_list_path_raw_options::*;

@@ -2,13 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::internal::bpool;
-use crate::internal::ioutil as xioutil;
-use futures::future::BoxFuture;
-use std::sync::LazyLock;
-use std::io::{Read, Write};
-use tokio::io::AsyncWriteExt;
-use tokio::sync::mpsc::{Receiver, Sender};
+use tokio::sync::mpsc::Sender;
 use super::*;
 
 impl metacacheReader {

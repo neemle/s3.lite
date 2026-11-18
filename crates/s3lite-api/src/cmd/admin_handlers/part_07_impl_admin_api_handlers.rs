@@ -203,7 +203,7 @@ pub async fn deleteObjectPerfBucket(app: &'static AppState, objectAPI: &dyn Obje
     }).await;
 }
 
-pub fn validateObjPerfOptions(ctx: &Ctx, storageInfo: &admin_types::StorageInfo, concurrent: i64, size: i64, autotune: bool) -> (bool, bool, String) {
+pub fn validateObjPerfOptions(_ctx: &Ctx, storageInfo: &admin_types::StorageInfo, concurrent: i64, size: i64, autotune: bool) -> (bool, bool, String) {
     let capacityNeeded: u64 = (concurrent * size) as u64;
     let capacity = GetTotalUsableCapacityFree(&storageInfo.Disks, storageInfo);
 

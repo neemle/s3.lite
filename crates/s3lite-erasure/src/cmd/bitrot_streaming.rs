@@ -5,7 +5,6 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio_util::task::TaskTracker;
-use crate::internal::http as xhttp;
 use crate::internal::ioutil;
 use crate::internal::ringbuffer;
 

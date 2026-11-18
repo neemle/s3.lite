@@ -161,7 +161,7 @@ impl dataUsageCacheInfo {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 4);
         o = msgp::AppendString(o, "Name");
-        o = msgp::AppendString(o, (&z.Name));
+        o = msgp::AppendString(o, &z.Name);
         o = msgp::AppendString(o, "NextCycle");
         o = msgp::AppendUint32(o, (*(&z.NextCycle)) as u32);
         o = msgp::AppendString(o, "LastUpdate");
@@ -274,7 +274,7 @@ impl dataUsageEntry {
 impl dataUsageHash {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendString(o, (&self.0));
+        o = msgp::AppendString(o, &self.0);
         Ok(o)
     }
 

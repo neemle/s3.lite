@@ -219,7 +219,7 @@ pub fn reliableRename(host: &dyn XlStorageHost, srcFilePath: &str, dstFilePath: 
                 }
             }
         }
-        if let Err(serr) = Lstat(host, &pathx::clean(srcFilePath)) {
+        if let Err(_serr) = Lstat(host, &pathx::clean(srcFilePath)) {
             // The source is gone: a late call, which the caller cleans up.
             return err;
         }

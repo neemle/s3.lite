@@ -3,7 +3,6 @@
 //! carries it as a payload of the peer S3 client calls.
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 // BucketOptions provides options for ListBuckets and GetBucketInfo call.
 #[derive(Clone, Default, Serialize, Deserialize)]

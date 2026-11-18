@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
-use crate::prelude::*;
 use std::collections::HashMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 

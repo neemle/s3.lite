@@ -2,16 +2,10 @@
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
-use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
-use crate::admin_types;
 use crate::internal::auth;
 use crate::internal::handlers;
 use crate::internal::http as xhttp;
-use crate::internal::logger;
-use crate::internal::mcontext;
-use crate::pkg::net as xnet;
-use super::*;
 
 pub const copyDirective: &str = "COPY";
 pub const replaceDirective: &str = "REPLACE";

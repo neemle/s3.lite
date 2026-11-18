@@ -4,12 +4,8 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
-use futures::StreamExt;
 use s3lite_ctx::Ctx;
-use crate::admin_types;
 use crate::internal::bucket::lifecycle;
-use crate::internal::http as xhttp;
-use crate::pkg::sync::errgroup;
 use super::*;
 
  // Go stdlib errors: Is

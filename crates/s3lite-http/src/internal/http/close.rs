@@ -1,9 +1,6 @@
 //! PORT OF go-src/internal/http/close.go (44 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 use crate::internal::ioutil as xioutil;
-use crate::internal::ioutil::IoCloser;
 
 // DrainBody close non nil response with any response Body.
 // convenient wrapper to drain any remaining data on response body.

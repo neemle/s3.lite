@@ -3,9 +3,7 @@
 //! Hand written, operating on a small [`SignRequest`] description (method, url pieces and
 //! headers) instead of `*http.Request`.
 #![warn(unused_must_use)]
-use hmac::KeyInit as _;
 use s3lite_time::Timestamp;
-use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 

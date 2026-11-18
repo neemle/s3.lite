@@ -22,7 +22,7 @@ pub static healthDrivesCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
 
 /// loadClusterHealthDriveMetrics - `MetricsLoaderFn` for cluster storage drive metrics
 /// such as online, offline and total drives.
-pub fn loadClusterHealthDriveMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadClusterHealthDriveMetrics(_ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let clusterDriveMetrics = c.clusterDriveMetrics.Get().unwrap_or_default();
 
     m.Set(healthDrivesOfflineCount, clusterDriveMetrics.offlineDrives as f64, &[]);
@@ -44,7 +44,7 @@ pub static healthNodesOnlineCountMD: LazyLock<MetricDescriptor> = LazyLock::new(
 
 /// loadClusterHealthNodeMetrics - `MetricsLoaderFn` for cluster health node
 /// metrics.
-pub fn loadClusterHealthNodeMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadClusterHealthNodeMetrics(_ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let nodesUpDown = c.nodesUpDown.Get().unwrap_or_default();
 
     m.Set(healthNodesOfflineCount, nodesUpDown.Offline as f64, &[]);
@@ -73,7 +73,7 @@ pub static healthCapacityUsableFreeBytesMD: LazyLock<MetricDescriptor> = LazyLoc
 
 /// loadClusterHealthCapacityMetrics - `MetricsLoaderFn` for cluster storage
 /// capacity metrics.
-pub fn loadClusterHealthCapacityMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadClusterHealthCapacityMetrics(_ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let clusterDriveMetrics = c.clusterDriveMetrics.Get().unwrap_or_default();
 
     let storageInfo = clusterDriveMetrics.storageInfo;

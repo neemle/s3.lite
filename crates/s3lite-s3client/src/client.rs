@@ -9,13 +9,10 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
-use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc;
 
 use super::object::*;
-use super::pkg::credentials::Credentials;
 use super::pkg::tags::Tags;
 use super::request::*;
 use super::signer;
@@ -338,7 +335,7 @@ impl Client {
     }
 
     /// PresignHeader - generates a presigned URL for the given method, additionally signing extraHeaders.
-    pub fn PresignHeader<C: ?Sized, V: ReqParams>(&self, ctx: &C, method: &str, target: PresignTarget<'_>, params: PresignParams<'_, V>) -> Result<URL> {
+    pub fn PresignHeader<C: ?Sized, V: ReqParams>(&self, _ctx: &C, method: &str, target: PresignTarget<'_>, params: PresignParams<'_, V>) -> Result<URL> {
         self.presignPairs(method, target, params.reqParams.to_pairs(), params.extraHeaders)
     }
 
@@ -368,7 +365,7 @@ impl Client {
     }
 
     /// Presign - generates a presigned URL for the given method.
-    pub fn Presign<C: ?Sized, V: ReqParams>(&self, ctx: &C, method: &str, target: PresignTarget<'_>, reqParams: &V) -> Result<URL> {
+    pub fn Presign<C: ?Sized, V: ReqParams>(&self, _ctx: &C, method: &str, target: PresignTarget<'_>, reqParams: &V) -> Result<URL> {
         self.presignPairs(method, target, reqParams.to_pairs(), &Header::default())
     }
 
@@ -383,7 +380,7 @@ impl Client {
     }
 
     /// PresignedPutObject - Returns a presigned URL to upload an object without credentials.
-    pub fn PresignedPutObject<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, expires: Duration) -> Result<URL> {
+    pub fn PresignedPutObject<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, expires: Duration) -> Result<URL> {
         self.presignPairs("PUT", PresignTarget { bucketName, objectName, expires }, Vec::new(), &Header::default())
     }
 
@@ -424,7 +421,7 @@ impl Client {
     // ---- buckets -------------------------------------------------------------------------------
 
     /// MakeBucket creates a new bucket with bucketName with a context to control cancellations and timeouts.
-    pub async fn MakeBucket<C: ?Sized>(&self, ctx: &C, bucketName: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub async fn MakeBucket<C: ?Sized>(&self, _ctx: &C, bucketName: &str, opts: MakeBucketOptions) -> Result<()> {
         // S3 client makeBucket: s3utils.CheckValidBucketNameStrict (a plain error, not an ErrorResponse)
         super::pkg::s3utils::CheckValidBucketNameStrict(bucketName)?;
         let c = &*self.inner;
@@ -453,7 +450,7 @@ impl Client {
     }
 
     /// BucketExists verifies if bucket exists and you have permission to access it.
-    pub async fn BucketExists<C: ?Sized>(&self, ctx: &C, bucketName: &str) -> Result<bool> {
+    pub async fn BucketExists<C: ?Sized>(&self, _ctx: &C, bucketName: &str) -> Result<bool> {
         checkBucket(bucketName)?;
         match self.inner.execute("HEAD", ReqMeta::new(bucketName, "")).await {
             Ok(_) => Ok(true),
@@ -467,7 +464,7 @@ impl Client {
     }
 
     /// RemoveBucket removes a bucket, bucket should be empty to be successfully removed.
-    pub async fn RemoveBucket<C: ?Sized>(&self, ctx: &C, bucketName: &str) -> Result<()> {
+    pub async fn RemoveBucket<C: ?Sized>(&self, _ctx: &C, bucketName: &str) -> Result<()> {
         checkBucket(bucketName)?;
         self.inner.execute("DELETE", ReqMeta::new(bucketName, "")).await?;
         self.inner.bucketLoc.lock().remove(bucketName);
@@ -475,7 +472,7 @@ impl Client {
     }
 
     /// ListBuckets list all buckets owned by this authenticated user.
-    pub async fn ListBuckets<C: ?Sized>(&self, ctx: &C) -> Result<Vec<BucketInfo>> {
+    pub async fn ListBuckets<C: ?Sized>(&self, _ctx: &C) -> Result<Vec<BucketInfo>> {
         let resp = self.inner.execute("GET", ReqMeta::new("", "")).await?;
         let body = resp.bytes().await.map_err(anyhow::Error::new)?;
         let root = xml::parse(&body).map_err(|e| anyhow!(e))?;
@@ -489,7 +486,7 @@ impl Client {
     }
 
     /// GetBucketVersioning gets the versioning configuration set on a bucket.
-    pub async fn GetBucketVersioning<C: ?Sized>(&self, ctx: &C, bucketName: &str) -> Result<BucketVersioningConfiguration> {
+    pub async fn GetBucketVersioning<C: ?Sized>(&self, _ctx: &C, bucketName: &str) -> Result<BucketVersioningConfiguration> {
         checkBucket(bucketName)?;
         let resp = self.inner.execute("GET", ReqMeta::new(bucketName, "").q("versioning", "")).await?;
         let body = resp.bytes().await.map_err(anyhow::Error::new)?;
@@ -509,7 +506,7 @@ impl Client {
         Ok(cfg)
     }
 
-    async fn setVersioning<C: ?Sized>(&self, ctx: &C, bucketName: &str, status: &str) -> Result<()> {
+    async fn setVersioning<C: ?Sized>(&self, _ctx: &C, bucketName: &str, status: &str) -> Result<()> {
         checkBucket(bucketName)?;
         let body = format!("{XML_HEADER}<VersioningConfiguration xmlns=\"{s3Namespace}\"><Status>{status}</Status></VersioningConfiguration>");
         self.inner.execute("PUT", ReqMeta::new(bucketName, "").q("versioning", "").xmlBody(body.into_bytes())).await?;
@@ -528,7 +525,7 @@ impl Client {
 
     /// GetObjectLockConfig gets object lock configuration of given bucket.
     /// Returns (objectLock, mode, validity, unit).
-    pub async fn GetObjectLockConfig<C: ?Sized>(&self, ctx: &C, bucketName: &str) -> Result<(String, Option<RetentionMode>, Option<u32>, Option<String>)> {
+    pub async fn GetObjectLockConfig<C: ?Sized>(&self, _ctx: &C, bucketName: &str) -> Result<(String, Option<RetentionMode>, Option<u32>, Option<String>)> {
         checkBucket(bucketName)?;
         let resp = self.inner.execute("GET", ReqMeta::new(bucketName, "").q("object-lock", "")).await?;
         let body = resp.bytes().await.map_err(anyhow::Error::new)?;
@@ -553,7 +550,7 @@ impl Client {
 
     /// SetObjectLockConfig sets object lock configuration in given bucket (mode, validity and unit
     /// are optional; unit is "DAYS" or "YEARS").
-    pub async fn SetObjectLockConfig<C: ?Sized>(&self, ctx: &C, bucketName: &str, retention: DefaultRetention<'_>) -> Result<()> {
+    pub async fn SetObjectLockConfig<C: ?Sized>(&self, _ctx: &C, bucketName: &str, retention: DefaultRetention<'_>) -> Result<()> {
         checkBucket(bucketName)?;
         let body = objectLockBody(&retention);
         self.inner.execute("PUT", ReqMeta::new(bucketName, "").q("object-lock", "").xmlBody(body.into_bytes())).await?;
@@ -564,21 +561,21 @@ impl Client {
 
     /// GetBucketConfig fetches the raw document of a bucket sub-resource (`lifecycle`, `replication`,
     /// `tagging`, `policy`, `notification`, `encryption`, `cors`, ...).
-    pub async fn GetBucketConfig<C: ?Sized>(&self, ctx: &C, bucketName: &str, subresource: &str) -> Result<Vec<u8>> {
+    pub async fn GetBucketConfig<C: ?Sized>(&self, _ctx: &C, bucketName: &str, subresource: &str) -> Result<Vec<u8>> {
         checkBucket(bucketName)?;
         let resp = self.inner.execute("GET", ReqMeta::new(bucketName, "").q(subresource, "")).await?;
         Ok(resp.bytes().await.map_err(anyhow::Error::new)?.to_vec())
     }
 
     /// SetBucketConfig uploads the raw document of a bucket sub-resource.
-    pub async fn SetBucketConfig<C: ?Sized>(&self, ctx: &C, bucketName: &str, subresource: &str, document: Vec<u8>) -> Result<()> {
+    pub async fn SetBucketConfig<C: ?Sized>(&self, _ctx: &C, bucketName: &str, subresource: &str, document: Vec<u8>) -> Result<()> {
         checkBucket(bucketName)?;
         self.inner.execute("PUT", ReqMeta::new(bucketName, "").q(subresource, "").xmlBody(document)).await?;
         Ok(())
     }
 
     /// RemoveBucketConfig deletes a bucket sub-resource.
-    pub async fn RemoveBucketConfig<C: ?Sized>(&self, ctx: &C, bucketName: &str, subresource: &str) -> Result<()> {
+    pub async fn RemoveBucketConfig<C: ?Sized>(&self, _ctx: &C, bucketName: &str, subresource: &str) -> Result<()> {
         checkBucket(bucketName)?;
         self.inner.execute("DELETE", ReqMeta::new(bucketName, "").q(subresource, "")).await?;
         Ok(())
@@ -635,13 +632,13 @@ impl Client {
 
     /// StatObject verifies if object exists, you have permission to access it
     /// and returns information about the object.
-    pub async fn StatObject<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, opts: StatObjectOptions) -> Result<ObjectInfo> {
+    pub async fn StatObject<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, opts: StatObjectOptions) -> Result<ObjectInfo> {
         self.inner.statObject(bucketName, objectName, &opts).await
     }
 
     /// StatObjectPartial is StatObject returning, together with the error, the partial object
     /// information carried by the failed response (version id, delete marker, replication ready).
-    pub async fn StatObjectPartial<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, opts: StatObjectOptions) -> (ObjectInfo, Option<anyhow::Error>) {
+    pub async fn StatObjectPartial<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, opts: StatObjectOptions) -> (ObjectInfo, Option<anyhow::Error>) {
         if let Err(e) = checkBucket(bucketName).and_then(|_| checkObject(objectName)) {
             return (ObjectInfo::default(), Some(e));
         }
@@ -654,7 +651,7 @@ impl Client {
 
     /// GetObject wrapper function that accepts a request context. The returned object is lazy:
     /// the first Read / Stat issues the request.
-    pub async fn GetObject<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, opts: GetObjectOptions) -> Result<Object> {
+    pub async fn GetObject<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, opts: GetObjectOptions) -> Result<Object> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         Ok(Object::lazy(self.inner.clone(), bucketName, objectName, opts))
@@ -664,7 +661,7 @@ impl Client {
     ///
     /// Sizes below the part size (16MiB by default) are uploaded with one PUT, larger ones with a
     /// multipart upload; `size == -1` streams the reader in `PartSize` (default 64MiB) buffers.
-    pub async fn PutObject<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, ctx: &C, bucketName: &str, objectName: &str, mut reader: R, size: i64, opts: PutObjectOptions) -> Result<UploadInfo> {
+    pub async fn PutObject<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, _ctx: &C, bucketName: &str, objectName: &str, mut reader: R, size: i64, opts: PutObjectOptions) -> Result<UploadInfo> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let c = &*self.inner;
@@ -684,7 +681,7 @@ impl Client {
     }
 
     /// RemoveObject removes an object from a bucket.
-    pub async fn RemoveObject<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, opts: RemoveObjectOptions) -> Result<()> {
+    pub async fn RemoveObject<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, opts: RemoveObjectOptions) -> Result<()> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         self.inner.execute("DELETE", removeMeta(bucketName, objectName, &opts)).await?;
@@ -693,7 +690,7 @@ impl Client {
 
     /// RemoveObjects removes multiple objects from a bucket while it is possible to specify objects
     /// versions which are received from objectsCh. Remove failures are sent back via error channel.
-    pub fn RemoveObjects<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectsCh: mpsc::Receiver<ObjectInfo>, opts: RemoveObjectsOptions) -> mpsc::Receiver<RemoveObjectError> {
+    pub fn RemoveObjects<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectsCh: mpsc::Receiver<ObjectInfo>, opts: RemoveObjectsOptions) -> mpsc::Receiver<RemoveObjectError> {
         let (tx, rx) = mpsc::channel::<RemoveObjectError>(1);
         tokio::spawn(removeObjectsTask(self.inner.clone(), bucketName.to_string(), objectsCh, opts.GovernanceBypass, tx));
         rx
@@ -701,7 +698,7 @@ impl Client {
 
     /// ListObjects returns objects list after evaluating the passed options.
     /// A listing error is delivered as an ObjectInfo with `Err` set.
-    pub fn ListObjects<C: ?Sized>(&self, ctx: &C, bucketName: &str, opts: ListObjectsOptions) -> mpsc::Receiver<ObjectInfo> {
+    pub fn ListObjects<C: ?Sized>(&self, _ctx: &C, bucketName: &str, opts: ListObjectsOptions) -> mpsc::Receiver<ObjectInfo> {
         let (tx, rx) = mpsc::channel::<ObjectInfo>(1);
         let inner = self.inner.clone();
         let bucket = bucketName.to_string();
@@ -714,7 +711,7 @@ impl Client {
     // ---- tagging / retention ------------------------------------------------------------------
 
     /// GetObjectTagging fetches object tag(s) with options to target a specific object version in a versioned bucket.
-    pub async fn GetObjectTagging<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, opts: GetObjectTaggingOptions) -> Result<Tags> {
+    pub async fn GetObjectTagging<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, opts: GetObjectTaggingOptions) -> Result<Tags> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let meta = taggingMeta(bucketName, objectName, &opts.VersionID, &opts.Internal.ReplicationProxyRequest);
@@ -725,7 +722,7 @@ impl Client {
 
     /// PutObjectTagging replaces or creates object tag(s) with options
     /// to specify a version ID
-    pub async fn PutObjectTagging<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, objectTags: &Tags, opts: PutObjectTaggingOptions) -> Result<()> {
+    pub async fn PutObjectTagging<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, objectTags: &Tags, opts: PutObjectTaggingOptions) -> Result<()> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let meta = taggingMeta(bucketName, objectName, &opts.VersionID, &opts.Internal.ReplicationProxyRequest);
@@ -736,7 +733,7 @@ impl Client {
 
     /// RemoveObjectTagging removes object tag(s) with options to control a specific object
     /// version in a versioned bucket
-    pub async fn RemoveObjectTagging<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, opts: RemoveObjectTaggingOptions) -> Result<()> {
+    pub async fn RemoveObjectTagging<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, opts: RemoveObjectTaggingOptions) -> Result<()> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let meta = taggingMeta(bucketName, objectName, &opts.VersionID, &opts.Internal.ReplicationProxyRequest);
@@ -745,7 +742,7 @@ impl Client {
     }
 
     /// GetObjectRetention retrieves retention mode and until date of an object version.
-    pub async fn GetObjectRetention<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<RetentionMode>, Option<Timestamp>)> {
+    pub async fn GetObjectRetention<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, versionID: &str) -> Result<(Option<RetentionMode>, Option<Timestamp>)> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let mut meta = ReqMeta::new(bucketName, objectName).q("retention", "");
@@ -761,7 +758,7 @@ impl Client {
     }
 
     /// PutObjectRetention sets retention mode and until date of an object version.
-    pub async fn PutObjectRetention<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, retention: ObjectRetention<'_>) -> Result<()> {
+    pub async fn PutObjectRetention<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, retention: ObjectRetention<'_>) -> Result<()> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let body = retentionBody(&retention);
@@ -774,7 +771,7 @@ impl Client {
     }
 
     /// GetObjectLegalHold gets legal-hold status of given object.
-    pub async fn GetObjectLegalHold<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, versionID: &str) -> Result<Option<LegalHoldStatus>> {
+    pub async fn GetObjectLegalHold<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, versionID: &str) -> Result<Option<LegalHoldStatus>> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let mut meta = ReqMeta::new(bucketName, objectName).q("legal-hold", "");
@@ -789,7 +786,7 @@ impl Client {
     }
 
     /// PutObjectLegalHold sets the legal-hold status (`ON` / `OFF`) of an object version.
-    pub async fn PutObjectLegalHold<C: ?Sized>(&self, ctx: &C, dest: ObjectRef<'_>, versionID: &str, status: &LegalHoldStatus) -> Result<()> {
+    pub async fn PutObjectLegalHold<C: ?Sized>(&self, _ctx: &C, dest: ObjectRef<'_>, versionID: &str, status: &LegalHoldStatus) -> Result<()> {
         checkBucket(dest.bucketName)?;
         checkObject(dest.objectName)?;
         let body = format!("{}<LegalHold xmlns=\"{}\"><Status>{}</Status></LegalHold>", XML_HEADER, s3Namespace, escape(&status.0));
@@ -856,7 +853,7 @@ impl Core {
     }
 
     /// CopyObject - copies an object from source object to destination object on server side.
-    pub async fn CopyObject<C: ?Sized>(&self, ctx: &C, sourceBucket: &str, sourceObject: &str, destBucket: &str, destObject: &str, metadata: HashMap<String, String>, srcOpts: CopySrcOptions, dstOpts: PutObjectOptions) -> Result<ObjectInfo> {
+    pub async fn CopyObject<C: ?Sized>(&self, _ctx: &C, sourceBucket: &str, sourceObject: &str, destBucket: &str, destObject: &str, metadata: HashMap<String, String>, srcOpts: CopySrcOptions, dstOpts: PutObjectOptions) -> Result<ObjectInfo> {
         checkBucket(sourceBucket)?;
         checkObject(sourceObject)?;
         checkBucket(destBucket)?;
@@ -880,7 +877,7 @@ impl Core {
     }
 
     /// CopyObjectPart - creates a part in a multipart upload by copying (a part of) an existing object.
-    pub async fn CopyObjectPart<C: ?Sized>(&self, ctx: &C, args: CopyPartArgs<'_>) -> Result<CompletePart> {
+    pub async fn CopyObjectPart<C: ?Sized>(&self, _ctx: &C, args: CopyPartArgs<'_>) -> Result<CompletePart> {
         args.validate()?;
         let meta = args.requestMeta()?;
         let resp = self.inner.execute("PUT", meta).await?;
@@ -893,7 +890,7 @@ impl Core {
     }
 
     /// PutObject - Upload object. Uploads using single PUT call.
-    pub async fn PutObject<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, ctx: &C, bucket: &str, object: &str, mut data: R, size: i64, md5Base64: &str, sha256Hex: &str, opts: PutObjectOptions) -> Result<UploadInfo> {
+    pub async fn PutObject<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, _ctx: &C, bucket: &str, object: &str, mut data: R, size: i64, md5Base64: &str, sha256Hex: &str, opts: PutObjectOptions) -> Result<UploadInfo> {
         checkBucket(bucket)?;
         checkObject(object)?;
         let args = PutArgs { dest: ObjectRef::new(bucket, object), size, opts: &opts, md5Base64, sha256Hex };
@@ -901,14 +898,14 @@ impl Core {
     }
 
     /// NewMultipartUpload - Initiates new multipart upload and returns the new uploadID.
-    pub async fn NewMultipartUpload<C: ?Sized>(&self, ctx: &C, bucket: &str, object: &str, opts: PutObjectOptions) -> Result<String> {
+    pub async fn NewMultipartUpload<C: ?Sized>(&self, _ctx: &C, bucket: &str, object: &str, opts: PutObjectOptions) -> Result<String> {
         checkBucket(bucket)?;
         checkObject(object)?;
         self.inner.newMultipartUpload(bucket, object, &opts).await
     }
 
     /// PutObjectPart - Upload an object part.
-    pub async fn PutObjectPart<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, ctx: &C, bucket: &str, object: &str, uploadID: &str, partID: i32, mut data: R, size: i64, opts: PutObjectPartOptions) -> Result<ObjectPart> {
+    pub async fn PutObjectPart<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, _ctx: &C, bucket: &str, object: &str, uploadID: &str, partID: i32, mut data: R, size: i64, opts: PutObjectPartOptions) -> Result<ObjectPart> {
         checkBucket(bucket)?;
         checkObject(object)?;
         checkPartArgs(uploadID, partID)?;
@@ -926,7 +923,7 @@ impl Core {
     }
 
     /// ListObjectParts - List uploaded parts of an incomplete upload.x
-    pub async fn ListObjectParts<C: ?Sized>(&self, ctx: &C, up: UploadRef<'_>, partNumberMarker: i32, maxParts: i32) -> Result<Vec<ObjectPart>> {
+    pub async fn ListObjectParts<C: ?Sized>(&self, _ctx: &C, up: UploadRef<'_>, partNumberMarker: i32, maxParts: i32) -> Result<Vec<ObjectPart>> {
         checkBucket(up.dest.bucketName)?;
         checkObject(up.dest.objectName)?;
         if up.uploadID == "" {
@@ -954,14 +951,14 @@ impl Core {
     }
 
     /// CompleteMultipartUpload - Concatenate uploaded parts and commit to an object.
-    pub async fn CompleteMultipartUpload<C: ?Sized>(&self, ctx: &C, bucket: &str, object: &str, uploadID: &str, parts: Vec<CompletePart>, opts: PutObjectOptions) -> Result<UploadInfo> {
+    pub async fn CompleteMultipartUpload<C: ?Sized>(&self, _ctx: &C, bucket: &str, object: &str, uploadID: &str, parts: Vec<CompletePart>, opts: PutObjectOptions) -> Result<UploadInfo> {
         checkBucket(bucket)?;
         checkObject(object)?;
         self.inner.completeMultipartUpload(UploadRef::new(bucket, object, uploadID), &parts, &opts).await
     }
 
     /// AbortMultipartUpload - Abort an incomplete upload.
-    pub async fn AbortMultipartUpload<C: ?Sized>(&self, ctx: &C, bucket: &str, object: &str, uploadID: &str) -> Result<()> {
+    pub async fn AbortMultipartUpload<C: ?Sized>(&self, _ctx: &C, bucket: &str, object: &str, uploadID: &str) -> Result<()> {
         checkBucket(bucket)?;
         checkObject(object)?;
         self.inner.abortMultipartUpload(bucket, object, uploadID).await
@@ -971,7 +968,7 @@ impl Core {
     /// partial objects and also downloading objects with special conditions
     /// matching etag, modtime etc.
     /// Returns (body, object info, response headers).
-    pub async fn GetObject<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, opts: GetObjectOptions) -> Result<(Object, ObjectInfo, Header)> {
+    pub async fn GetObject<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, opts: GetObjectOptions) -> Result<(Object, ObjectInfo, Header)> {
         checkBucket(bucketName)?;
         checkObject(objectName)?;
         let c = &*self.inner;
@@ -984,7 +981,7 @@ impl Core {
     }
 
     /// StatObject is a lower level API implemented to support special conditions matching etag, modtime on a request.
-    pub async fn StatObject<C: ?Sized>(&self, ctx: &C, bucketName: &str, objectName: &str, opts: StatObjectOptions) -> Result<ObjectInfo> {
+    pub async fn StatObject<C: ?Sized>(&self, _ctx: &C, bucketName: &str, objectName: &str, opts: StatObjectOptions) -> Result<ObjectInfo> {
         self.inner.statObject(bucketName, objectName, &opts).await
     }
 }
@@ -1755,7 +1752,7 @@ async fn readExact<R: tokio::io::AsyncRead + Unpin + Send>(reader: &mut R, size:
         readToEnd(reader, &mut buf).await?;
         return Ok(buf);
     }
-    let (buf, eof) = readUpTo(reader, size as usize).await?;
+    let (buf, _eof) = readUpTo(reader, size as usize).await?;
     if (buf.len() as i64) != size {
         return Err(anyhow::Error::new(ErrUnexpectedEOF(buf.len() as i64, size, bucket, object)));
     }

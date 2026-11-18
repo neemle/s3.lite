@@ -1,6 +1,5 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![warn(unused_must_use)]
-use crate::prelude::*;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Default)]

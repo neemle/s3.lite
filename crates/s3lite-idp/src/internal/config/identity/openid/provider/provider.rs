@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/config/identity/openid/provider/provider.go (62 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 /// DiscoveryDoc - parses the output from openid-configuration

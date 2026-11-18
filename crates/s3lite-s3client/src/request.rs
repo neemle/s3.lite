@@ -10,7 +10,7 @@ use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
-use super::pkg::credentials::{self, Credentials, SignatureType, Value};
+use super::pkg::credentials::Value;
 use super::pkg::s3utils;
 use super::signer::{self, SignRequest};
 use super::types::*;

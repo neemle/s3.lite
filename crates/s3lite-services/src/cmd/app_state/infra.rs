@@ -1,22 +1,12 @@
 //! AppState context `infra`: Object layer slot, local drives, locks, grid, transports, operation timeouts, pool metrics.
 #![warn(unused_must_use)]
 use super::super::*;
-use crate::prelude::*;
 use std::sync::LazyLock;
-use std::sync::atomic::AtomicI32;
-use crate::s3_client::pkg::set;
 use parking_lot::RwLock as PLRwLock;
 use crate::internal::grid;
 use crate::internal::handlers;
-use crate::internal::config::drive;
-use parking_lot::Mutex;
-use parking_lot::RwLock;
-use s3lite_rpc_proto::cmd::peer_s3_common::*;
-use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 
 s3lite_state::state_struct! {
     /// Object layer slot, local drives, locks, grid, transports, operation timeouts, pool metrics.

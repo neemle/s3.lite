@@ -3,19 +3,11 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
-use chrono::{DateTime, Utc};
 use rand::Rng;
 use s3lite_ctx::Ctx;
-use s3lite_rpc_client::gob;
 use crate::domain::kernel::units;
-use s3lite_urlkit as url;
 use crate::admin_types;
-use crate::s3_client as s3c;
-use crate::s3_client::pkg::credentials;
-use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
-use crate::pkg::randreader;
 use super::*;
 
 pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> admin_types::NetperfNodeResult {
@@ -38,7 +30,7 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> a
             continue;
         }
         // go func(index int) { ... }(index)
-        for i in 0..connectionsPerPeer {
+        for _i in 0..connectionsPerPeer {
             let ctx = ctx.clone();
             let r = r.clone();
             let errStr = errStr.clone();

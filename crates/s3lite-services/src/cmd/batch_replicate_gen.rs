@@ -11,11 +11,11 @@ impl BatchJobReplicateCredentials {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 3);
         o = msgp::AppendString(o, "AccessKey");
-        o = msgp::AppendString(o, (&z.AccessKey));
+        o = msgp::AppendString(o, &z.AccessKey);
         o = msgp::AppendString(o, "SecretKey");
-        o = msgp::AppendString(o, (&z.SecretKey));
+        o = msgp::AppendString(o, &z.SecretKey);
         o = msgp::AppendString(o, "SessionToken");
-        o = msgp::AppendString(o, (&z.SessionToken));
+        o = msgp::AppendString(o, &z.SessionToken);
         Ok(o)
     }
 
@@ -97,7 +97,7 @@ impl BatchJobReplicateFlags {
 impl BatchJobReplicateResourceType {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendString(o, (&self.0));
+        o = msgp::AppendString(o, &self.0);
         Ok(o)
     }
 
@@ -119,13 +119,13 @@ impl BatchJobReplicateSource {
         o = msgp::AppendString(o, "Type");
         o = msgp::Wrap(z.Type.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Bucket");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "Prefix");
         o = msgp::Wrap(z.Prefix.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Endpoint");
-        o = msgp::AppendString(o, (&z.Endpoint));
+        o = msgp::AppendString(o, &z.Endpoint);
         o = msgp::AppendString(o, "Path");
-        o = msgp::AppendString(o, (&z.Path));
+        o = msgp::AppendString(o, &z.Path);
         o = msgp::AppendString(o, "Creds");
         o = msgp::Wrap(z.Creds.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Snowball");
@@ -187,13 +187,13 @@ impl BatchJobReplicateTarget {
         o = msgp::AppendString(o, "Type");
         o = msgp::Wrap(z.Type.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Bucket");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "Prefix");
-        o = msgp::AppendString(o, (&z.Prefix));
+        o = msgp::AppendString(o, &z.Prefix);
         o = msgp::AppendString(o, "Endpoint");
-        o = msgp::AppendString(o, (&z.Endpoint));
+        o = msgp::AppendString(o, &z.Endpoint);
         o = msgp::AppendString(o, "Path");
-        o = msgp::AppendString(o, (&z.Path));
+        o = msgp::AppendString(o, &z.Path);
         o = msgp::AppendString(o, "Creds");
         o = msgp::Wrap(z.Creds.MarshalMsg(o), &[])?;
         Ok(o)
@@ -250,7 +250,7 @@ impl BatchJobReplicateV1 {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 4);
         o = msgp::AppendString(o, "APIVersion");
-        o = msgp::AppendString(o, (&z.APIVersion));
+        o = msgp::AppendString(o, &z.APIVersion);
         o = msgp::AppendString(o, "Flags");
         o = msgp::Wrap(z.Flags.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Target");

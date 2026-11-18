@@ -2,16 +2,7 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
-use sha2::{Digest, Sha256};
-use std::sync::LazyLock;
-use crate::internal::auth;
 use crate::internal::config::identity::ldap as idldap;
-use crate::internal::config::identity::openid;
-use crate::internal::logger;
-use crate::admin_types;
-use crate::pkg::policy;
-use crate::pkg::wildcard;
 use crate::domain::kernel::net as gonet;
 use super::super::rest_kit::RestReq;
 use super::*;
@@ -113,7 +104,7 @@ impl stsLDAPLoginKeyLimiterSet {
 
     pub fn cleanup(&self, inner: &mut stsLDAPLoginKeyLimiterSetInner, now: Timestamp) {
         let ttl = self.ttl;
-        inner.entries.retain(|key, entry| {
+        inner.entries.retain(|_key, entry| {
             // delete when entry.inFlight == 0 && now.Sub(entry.lastSeen) > l.ttl
             !(entry.inFlight == 0 && (now - entry.lastSeen).to_std().unwrap_or(Duration::ZERO) > ttl)
         });

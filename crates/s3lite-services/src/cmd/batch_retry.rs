@@ -5,7 +5,6 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::time::Instant;
 use crate::internal::auth;
-use crate::internal::http as xhttp;
 use crate::pkg::policy;
 
 // An unavailable dependency is not an authorization decision. It stops the

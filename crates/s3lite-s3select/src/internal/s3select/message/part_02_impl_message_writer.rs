@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::Write;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
-use std::sync::LazyLock;
 use parking_lot::Mutex as PMutex;
 use tokio::sync::mpsc;
 use tokio::time::{interval_at, Instant};
@@ -210,7 +209,7 @@ impl messageWriter {
             _ = self.doneCh.cancelled() => {
                 Err(anyhow!("messageWriter is done"))
             }
-            r = self.errCh.send(msg) => {
+            _r = self.errCh.send(msg) => {
                 // Wait until the `start` go-routine is done.
                 self.doneCh.cancelled().await;
                 Ok(())

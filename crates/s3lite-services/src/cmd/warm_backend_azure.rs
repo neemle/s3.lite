@@ -38,14 +38,14 @@ impl WarmBackend for warmBackendAzure {
         self.PutWithMeta(object, r, length, HashMap::new()).await
     }
 
-    async fn Get(&self, object: &str, rv: remoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+    async fn Get(&self, object: &str, _rv: remoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
         if opts.startOffset < 0 {
             return Err(anyhow::Error::new(InvalidRange::default()));
         }
         self.tier.get(object, opts.startOffset, opts.length).await
     }
 
-    async fn Remove(&self, object: &str, rv: remoteVersionID) -> Result<()> {
+    async fn Remove(&self, object: &str, _rv: remoteVersionID) -> Result<()> {
         self.tier.remove(object).await
     }
 

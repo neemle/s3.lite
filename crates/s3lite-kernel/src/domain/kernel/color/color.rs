@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/color/color.go (160 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 use std::io::IsTerminal as _;
 use std::sync::atomic::{AtomicBool, Ordering};

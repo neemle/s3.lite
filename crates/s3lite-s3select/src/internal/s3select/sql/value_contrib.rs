@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/s3select/sql/value_contrib.go (38 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 pub fn timestampCompare(op: &str, left: Time, right: Time) -> bool {
     match op {

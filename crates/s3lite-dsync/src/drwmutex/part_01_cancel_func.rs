@@ -3,10 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use parking_lot::Mutex as PMutex;
-use rand::RngExt;
-use tokio::sync::mpsc::unbounded_channel;
 use tokio_util::sync::CancellationToken;
-use super::*;
 
 // ---- context helpers (Go: context.WithTimeout / context.CancelFunc) ----
 

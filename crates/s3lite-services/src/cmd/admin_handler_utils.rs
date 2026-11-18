@@ -5,9 +5,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::kms_go::kes;
 use crate::admin_types;
-use crate::internal::auth;
 use crate::internal::config;
-use crate::internal::http as xhttp;
 use crate::pkg::policy;
 
 // Go variadic `actions ...policy.AdminAction`: accept a single action, an array, a slice or a Vec.
@@ -233,7 +231,7 @@ pub fn importError(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: 
 }
 
 // wraps import error for more context
-pub fn importErrorWithAPIErr(ctx: &Ctx, apiErr: APIErrorCode, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
+pub fn importErrorWithAPIErr(_ctx: &Ctx, apiErr: APIErrorCode, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
     if entity.is_empty() {
         return errorCodes.ToAPIErrWithErr(apiErr, Some(&anyhow!("error importing {fname} with: {err}")));
     }

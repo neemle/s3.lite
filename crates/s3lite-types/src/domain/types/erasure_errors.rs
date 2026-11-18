@@ -1,8 +1,5 @@
 //! PORT OF go-src/cmd/erasure-errors.go (29 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
-use std::sync::LazyLock;
 
 // ErasureError - an erasure-coded operation that cannot meet its quorum or has nothing to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]

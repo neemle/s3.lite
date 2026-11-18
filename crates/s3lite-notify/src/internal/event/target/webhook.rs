@@ -128,7 +128,7 @@ impl WebhookTarget {
             let a = self.addr.to_socket_addrs()?.next().ok_or_else(|| anyhow!("no address"))?;
             Ok(std::net::TcpStream::connect_timeout(&a, Duration::from_secs(5))?)
         })();
-        let conn = match conn {
+        let _conn = match conn {
             Ok(c) => c,
             Err(err) => {
                 if crate::pkg::net::IsNetworkOrHostDown(&err, false) {

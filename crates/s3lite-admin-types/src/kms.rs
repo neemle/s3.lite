@@ -2,7 +2,6 @@
 //! madmin-go v3 kms-commands.go types (+ the `KMS` info struct from info-commands.go).
 use s3lite_time::Timestamp;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 
 /// KMSStatus contains various informations about
 /// the KMS connected to a s3.lite server - like

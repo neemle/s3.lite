@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/config/identity/ldap/config.go (363 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 use crate::internal::config;
 use crate::internal::pkg::ldap;

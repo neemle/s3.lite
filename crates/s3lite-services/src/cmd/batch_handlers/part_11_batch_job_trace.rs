@@ -2,26 +2,10 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use rand::RngExt as _;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::units;
 use crate::admin_types;
 use crate::s3_client as s3c;
-use crate::s3_client::pkg::credentials;
-use crate::s3_client::pkg::encrypt;
-use crate::s3_client::pkg::tags;
-use crate::internal::amztime;
-use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::config::batch;
-use crate::internal::crypto;
-use crate::internal::hash;
-use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
-use crate::pkg::console;
-use crate::pkg::env;
-use crate::pkg::policy;
-use crate::pkg::workers;
 use super::*;
 
 pub fn batchJobTrace(d: batchJobMetric, job: &str, startTime: std::time::SystemTime, duration: Duration, info: &dyn objTraceInfoer, attempts: i64, err: Option<&Error>) -> admin_types::TraceInfo {

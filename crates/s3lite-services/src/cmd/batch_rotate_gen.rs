@@ -13,9 +13,9 @@ impl BatchJobKeyRotateEncryption {
         o = msgp::AppendString(o, "Type");
         o = msgp::Wrap(z.Type.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Key");
-        o = msgp::AppendString(o, (&z.Key));
+        o = msgp::AppendString(o, &z.Key);
         o = msgp::AppendString(o, "Context");
-        o = msgp::AppendString(o, (&z.Context));
+        o = msgp::AppendString(o, &z.Context);
         Ok(o)
     }
 
@@ -99,13 +99,13 @@ impl BatchJobKeyRotateV1 {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 5);
         o = msgp::AppendString(o, "APIVersion");
-        o = msgp::AppendString(o, (&z.APIVersion));
+        o = msgp::AppendString(o, &z.APIVersion);
         o = msgp::AppendString(o, "Flags");
         o = msgp::Wrap(z.Flags.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Bucket");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "Prefix");
-        o = msgp::AppendString(o, (&z.Prefix));
+        o = msgp::AppendString(o, &z.Prefix);
         o = msgp::AppendString(o, "Encryption");
         o = msgp::Wrap(z.Encryption.MarshalMsg(o), &[])?;
         Ok(o)
@@ -175,7 +175,7 @@ impl BatchKeyRotateFilter {
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "KMSKeyID");
-        o = msgp::AppendString(o, (&z.KMSKeyID));
+        o = msgp::AppendString(o, &z.KMSKeyID);
         Ok(o)
     }
 
@@ -257,9 +257,9 @@ impl BatchKeyRotateNotification {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 2);
         o = msgp::AppendString(o, "Endpoint");
-        o = msgp::AppendString(o, (&z.Endpoint));
+        o = msgp::AppendString(o, &z.Endpoint);
         o = msgp::AppendString(o, "Token");
-        o = msgp::AppendString(o, (&z.Token));
+        o = msgp::AppendString(o, &z.Token);
         Ok(o)
     }
 
@@ -294,7 +294,7 @@ impl BatchKeyRotateNotification {
 impl BatchKeyRotationType {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendString(o, (&self.0));
+        o = msgp::AppendString(o, &self.0);
         Ok(o)
     }
 

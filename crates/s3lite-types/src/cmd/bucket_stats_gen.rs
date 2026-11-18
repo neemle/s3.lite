@@ -1,8 +1,7 @@
 //! PORT OF go-src/cmd/bucket-stats_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)]
+#![warn(unused_must_use)] #![allow(unused_assignments)]
 use super::*;
-use crate::prelude::*;
 
 impl ReplQNodeStats {
     /// MarshalMsg implements msgp.Marshaler
@@ -11,7 +10,7 @@ impl ReplQNodeStats {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 7);
         o = msgp::AppendString(o, "NodeName");
-        o = msgp::AppendString(o, (&z.NodeName));
+        o = msgp::AppendString(o, &z.NodeName);
         o = msgp::AppendString(o, "Uptime");
         o = msgp::AppendInt64(o, (*(&z.Uptime)) as i64);
         o = msgp::AppendString(o, "ActiveWorkers");

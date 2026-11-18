@@ -8,7 +8,7 @@
 //!
 //! Serde writes and reads Go's `json.Marshal` spelling (RFC 3339 with the fraction's trailing zeros trimmed,
 //! the zero time as `0001-01-01T00:00:00Z`).
-use chrono::{DateTime, Datelike as _, Duration as CDuration, TimeZone, Timelike as _, Utc};
+use chrono::{DateTime, Datelike as _, Duration as CDuration, TimeZone, Utc};
 use std::ops::{Add, AddAssign, Deref, Sub, SubAssign};
 use std::time::Duration;
 

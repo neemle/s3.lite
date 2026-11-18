@@ -2,21 +2,11 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
-use chrono::{DateTime, Utc};
+use std::sync::atomic::Ordering;
 use rand::RngExt;
-use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 use crate::admin_types;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock;
-use crate::internal::bucket::replication;
-use crate::internal::color;
-use crate::internal::config::heal;
-use crate::internal::event;
-use crate::internal::ioutil as xioutil;
-use crate::pkg::console;
 use s3lite_rt::supervisor::spawn_supervised;
 use super::*;
 
@@ -205,7 +195,7 @@ pub async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn Objec
                     let objAPI = objAPI.clone();
                     tokio::spawn(async move { storeDataUsageInBackend(&ctx.to_token(), objAPI, results_rx).await });
                 }
-                let mut err = objAPI.NSScanner(&ctx, results_tx, cycleInfo.current as u32, scanMode).await;
+                let err = objAPI.NSScanner(&ctx, results_tx, cycleInfo.current as u32, scanMode).await;
                 if let Some(z) = objAPI.as_any().downcast_ref::<erasureServerPools>() {
                     sweepPurgedMarkers(&ctx, z).await;
                 }

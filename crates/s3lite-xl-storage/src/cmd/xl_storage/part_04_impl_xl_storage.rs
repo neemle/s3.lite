@@ -2,22 +2,10 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::mpsc;
-use uuid::Uuid;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use crate::domain::kernel::units;
-use crate::admin_types;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::replication;
-use crate::internal::cachevalue;
-use crate::internal::config::storageclass;
-use crate::internal::disk;
 use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
 use super::*;
 
 impl xlStorage {
@@ -107,7 +95,7 @@ impl xlStorage {
 
     // Make a volume entry.
     pub fn SetDiskID(&self, id: impl Into<String>) {
-    let id: String = id.into();
+    let _id: String = id.into();
         // NO-OP for xlStorage as it is handled either by xlStorageDiskIDCheck{} for local disks or
         // storage rest server for remote disks.
     }
@@ -126,7 +114,7 @@ impl xlStorage {
     }
 
     // Make a volume entry.
-    pub async fn MakeVol(&self, ctx: &Ctx, volume: &str) -> Result<()> {
+    pub async fn MakeVol(&self, _ctx: &Ctx, volume: &str) -> Result<()> {
         let s = self;
         if !isValidVolname(volume) {
             return Err(RequestError::InvalidArgument.into());
@@ -187,7 +175,7 @@ fn makeVolErr(err: Error) -> Error {
 }
 
 // List all the volumes from drivePath.
-pub fn listVols(host: &dyn XlStorageHost, ctx: &Ctx, dirPath: &str) -> Result<Vec<VolInfo>> {
+pub fn listVols(host: &dyn XlStorageHost, _ctx: &Ctx, dirPath: &str) -> Result<Vec<VolInfo>> {
     checkPathLength(dirPath)?;
     let entries = readDir(host, dirPath).map_err(listVolsErr)?;
     let mut volsInfo: Vec<VolInfo> = Vec::with_capacity(entries.len());

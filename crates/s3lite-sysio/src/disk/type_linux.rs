@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/disk/type_linux.go (53 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 // Go build tag: linux && !s390x && !arm && !386

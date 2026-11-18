@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/s3select/json/record.go (208 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 use std::any::Any;
@@ -46,7 +45,7 @@ impl Default for Record {
 // `dst.(*Record)` type assertions.
 impl sql::Record for Record {
     /// Get - gets the value for a column name.
-    fn Get(&self, name: &str) -> Result<Option<Box<sql::Value>>> {
+    fn Get(&self, _name: &str) -> Result<Option<Box<sql::Value>>> {
         // Get is implemented directly in the sql package.
         Err(anyhow!("not implemented here"))
     }

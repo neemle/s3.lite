@@ -3,9 +3,6 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::internal::config;
-use crate::internal::mcontext;
-use crate::pkg::env;
 use axum::response::{IntoResponse, Response};
 use ::http::StatusCode;
 use s3lite_promkit as prom;

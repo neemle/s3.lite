@@ -30,7 +30,7 @@ pub trait EngineHost: Send + Sync + 'static {
     /// Engine hook (`renameAll`): renames `src` to `dst`, creating the parent directories of `dst` below `base_dir`.
     /// The default is the plain filesystem call (a missing source is `FileNotFound`); the root supplies the
     /// drive's reliable rename with its error mapping.
-    fn rename_all(&self, src: &str, dst: &str, base_dir: &str) -> Result<()> {
+    fn rename_all(&self, src: &str, dst: &str, _base_dir: &str) -> Result<()> {
         if let Some(parent) = std::path::Path::new(dst).parent() {
             let _ = std::fs::create_dir_all(parent);
         }
@@ -48,7 +48,7 @@ pub trait EngineHost: Send + Sync + 'static {
     /// Engine hook (`newStorageAPI`): opens the drive behind `endpoint`, the local drive (`xlStorage` plus the disk-id
     /// wrapper) or the remote one (grid storage client). The engine cannot link either adapter (sibling crates), so
     /// the root builds the drive. The default host cannot open a drive.
-    fn new_storage_api(&self, endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
+    fn new_storage_api(&self, _endpoint: Endpoint, _opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
         Err(anyhow!("storage adapters are not installed"))
     }
 }

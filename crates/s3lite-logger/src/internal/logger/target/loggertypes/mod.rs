@@ -2,6 +2,5 @@
 #![warn(unused_must_use)]
 
 mod targettype_string;
-pub use targettype_string::*;
 mod types;
 pub use types::*;

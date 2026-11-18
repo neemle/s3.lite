@@ -2,19 +2,13 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
 use s3lite_ctx::Ctx;
-use crate::internal::amztime;
 use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::replication;
 use crate::internal::crypto;
-use crate::internal::hash::sha256;
-use crate::internal::http as xhttp;
-use crate::pkg::sync::errgroup;
 use super::*;
 
-pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp, etag: &str, quorum: i64) -> Result<FileInfo> {
+pub fn findFileInfoInQuorum(_ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp, etag: &str, quorum: i64) -> Result<FileInfo> {
     // with less quorum return error.
     if quorum < 1 {
         return Err(readQuorumError(RQInsufficientOnlineDrives));

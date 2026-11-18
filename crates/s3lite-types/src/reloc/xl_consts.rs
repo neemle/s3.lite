@@ -1,6 +1,5 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![warn(unused_must_use)]
-use crate::prelude::*;
 
 /// Version id of an object written without versioning ("null version").
 pub const nullVersionID: &str = "null";

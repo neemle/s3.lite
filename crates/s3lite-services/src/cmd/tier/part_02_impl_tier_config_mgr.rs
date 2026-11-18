@@ -3,9 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
-use chrono::{DateTime, Utc};
 use parking_lot::RwLock as PLRwLock;
-use std::sync::LazyLock;
 use crate::internal::crypto;
 use crate::internal::hash;
 use crate::internal::kms;
@@ -40,7 +38,7 @@ impl TierConfigMgr {
     }
 
     // Add adds tier to config if it passes all validations.
-    pub async fn Add(&self, ctx: &Ctx, tier: admin_types::TierConfig, ignoreInUse: bool) -> Result<()> {
+    pub async fn Add(&self, _ctx: &Ctx, tier: admin_types::TierConfig, ignoreInUse: bool) -> Result<()> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // check if tier name is in all caps
@@ -137,7 +135,7 @@ impl TierConfigMgr {
     }
 
     // Edit replaces the credentials of the remote tier specified by tierName with creds.
-    pub async fn Edit(&self, ctx: &Ctx, tierName: &str, creds: admin_types::TierCreds) -> Result<()> {
+    pub async fn Edit(&self, _ctx: &Ctx, tierName: &str, creds: admin_types::TierCreds) -> Result<()> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // check if tier by this name exists
@@ -214,7 +212,7 @@ impl TierConfigMgr {
     }
 
     // getDriver returns a warmBackend interface object initialized with remote tier config matching tierName
-    pub async fn getDriver(&self, ctx: &Ctx, tierName: &str) -> Result<Arc<dyn WarmBackend>> {
+    pub async fn getDriver(&self, _ctx: &Ctx, tierName: &str) -> Result<Arc<dyn WarmBackend>> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // Lookup in-memory drivercache

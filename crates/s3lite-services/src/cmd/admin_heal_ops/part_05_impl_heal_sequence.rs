@@ -2,12 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::admin_types;
-use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
-use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
-use tokio::sync::mpsc;
-use parking_lot::RwLock as RWMutex;
 use super::*;
 
 impl healSequence {
@@ -27,7 +21,7 @@ impl healSequence {
                 // meta are always upto date and correct.
                 h.mutex.write().settings.Recursive = true;
                 let h2 = h.clone();
-                objAPI.HealObjects(&h.ctx, BucketPrefix::new(objAPI.sys_dirs().meta(), &metaPrefix), h.settings(), Arc::new(move |bucket: String, object: String, versionID: String, scanMode: admin_types::HealScanMode| {
+                objAPI.HealObjects(&h.ctx, BucketPrefix::new(objAPI.sys_dirs().meta(), &metaPrefix), h.settings(), Arc::new(move |bucket: String, object: String, versionID: String, _scanMode: admin_types::HealScanMode| {
                     let h = h2.clone();
                     Box::pin(async move {
                         if h.isQuitting() {
@@ -92,7 +86,7 @@ impl healSequence {
     }
 
     // healObject - heal the given object and record result
-    pub async fn healObject(&self, bucket: &str, object: &str, versionID: &str, scanMode: admin_types::HealScanMode) -> Result<()> {
+    pub async fn healObject(&self, bucket: &str, object: &str, versionID: &str, _scanMode: admin_types::HealScanMode) -> Result<()> {
         if self.isQuitting() {
             return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
         }

@@ -5,21 +5,14 @@ use crate::prelude::*;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use chrono::{DateTime, Utc};
-use futures::future::BoxFuture;
-use parking_lot::{Mutex, RwLock};
-use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
+use parking_lot::RwLock;
+use tokio::io::{AsyncRead};
 use s3lite_ctx::Ctx;
-use crate::internal::bpool;
 use crate::internal::cachevalue;
 use crate::internal::grid;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::rest;
-use crate::admin_types;
-use crate::pkg::net as xnet;
 use super::*;
 
 impl storageRESTClient {
@@ -27,7 +20,7 @@ impl storageRESTClient {
     // RenameFile - renames a file.
     pub async fn RenameFile(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
+        let (ctx, _cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
         storageRenameFileRPC
             .Call(

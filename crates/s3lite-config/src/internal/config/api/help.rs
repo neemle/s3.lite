@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/config/api/help.go (120 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use crate::internal::config;
 
 pub fn defaultHelpPostfix(key: &str) -> String {

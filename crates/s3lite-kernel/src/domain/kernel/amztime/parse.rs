@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/amztime/parse.go (82 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use super::*;
 use crate::prelude::*;
 use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 

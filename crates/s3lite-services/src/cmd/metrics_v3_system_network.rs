@@ -32,7 +32,7 @@ pub static internodeRecvBytesTotalMD: LazyLock<MetricDescriptor> = LazyLock::new
 /// loadNetworkInternodeMetrics - reads internode network metrics.
 ///
 /// This is a `MetricsLoaderFn`.
-pub fn loadNetworkInternodeMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub fn loadNetworkInternodeMetrics(app: &AppState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let connStats = app.tele.conn_stats.toServerConnStats();
     let rpcStats = rest::GetRPCStats();
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {

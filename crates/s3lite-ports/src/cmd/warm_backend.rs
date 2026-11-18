@@ -3,11 +3,7 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use async_trait::async_trait;
-use std::collections::HashMap;
 use std::sync::LazyLock;
-use crate::admin_types;
-use crate::internal::http as xhttp;
 
 /// WarmBackendGetOpts is used to express byte ranges within an object. The zero
 /// value represents the entire byte range of an object.

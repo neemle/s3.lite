@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/ioutil/discard.go (40 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use std::io::{Read, Write};
 
 // Discard is just like io.Discard without the io.ReaderFrom compatible

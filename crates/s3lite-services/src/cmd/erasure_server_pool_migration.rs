@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
-use crate::pkg::sync::errgroup;
 
 // Go ctx.Err(): the context here is a CancellationToken
 fn ctx_Err(ctx: &Ctx) -> Option<Error> {

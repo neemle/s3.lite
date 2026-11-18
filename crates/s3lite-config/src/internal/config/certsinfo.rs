@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/config/certsinfo.go (94 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 use crate::internal::color;
 // extra crate: x509-parser (not in Cargo.toml)

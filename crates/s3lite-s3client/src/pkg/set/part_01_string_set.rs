@@ -2,7 +2,6 @@
 use crate::prelude::*;
 use std::borrow::Borrow;
 use std::collections::BTreeSet;
-use super::*;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StringSet(pub BTreeSet<String>);

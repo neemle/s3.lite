@@ -5,7 +5,6 @@ use crate::internal::auth;
 use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
-use super::*;
 
 impl adminAPIHandlers {
     // ListLDAPPolicyMappingEntities lists users/groups mapped to given/all policies.

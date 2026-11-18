@@ -2,25 +2,6 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use base64::Engine as _;
-use base64::engine::general_purpose::{URL_SAFE_NO_PAD as RawURLEncoding, STANDARD as StdEncoding};
-use chrono::{DateTime, TimeZone, Utc};
-use futures::FutureExt;
-use crate::admin_types;
-use crate::s3_client::pkg::tags;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock;
-use crate::internal::bucket::replication;
-use crate::internal::config::storageclass;
-use crate::internal::crypto;
-use crate::internal::event;
-use crate::internal::grid;
-use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
-use crate::sio;
-use crate::pkg::mimedb;
-use crate::pkg::sync::errgroup;
 use super::*;
 
 impl erasureObjects {

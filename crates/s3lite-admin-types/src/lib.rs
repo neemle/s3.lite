@@ -40,12 +40,10 @@
 
 // Lower crates this crate consumes; the moved files keep their `crate::domain::kernel::..`, `crate::vendor::..`,
 // `crate::internal::ioutil`, `crate::pkg::set`, `crate::sio::..`, `crate::s3_client::..` paths.
-pub(crate) use s3lite_kernel::domain;
 pub(crate) use s3lite_s3client as s3_client;
-pub(crate) use s3lite_sio as sio;
 pub(crate) mod internal {
     pub use s3lite_kernel::domain::kernel::pubsub;
-    pub use s3lite_kernel::internal::ioutil;
+    
 }
 pub(crate) mod pkg {
     pub use s3lite_kernel::domain::kernel::set;

@@ -7,7 +7,6 @@
 //! `xlStorageNSScanner`) build it once with [`ScannerService::of`] and hand it down.
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::time::Duration;
 

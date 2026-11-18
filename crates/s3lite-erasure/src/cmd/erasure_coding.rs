@@ -28,7 +28,7 @@ impl Default for Erasure {
 }
 
 // NewErasure creates a new ErasureStorage.
-pub fn NewErasure(ctx: &Ctx, dataBlocks: usize, parityBlocks: usize, blockSize: i64) -> Result<Erasure> {
+pub fn NewErasure(_ctx: &Ctx, dataBlocks: usize, parityBlocks: usize, blockSize: i64) -> Result<Erasure> {
     // Check the parameters for sanity now.
     if dataBlocks == 0 {
         return Err(anyhow::Error::new(ShardError::InvShardNum));
@@ -72,7 +72,7 @@ impl Erasure {
 
     // EncodeData encodes the given data and returns the erasure-coded data.
     // It returns an error if the erasure coding failed.
-    pub fn EncodeData(&self, ctx: &Ctx, data: &[u8]) -> Result<Vec<Vec<u8>>> {
+    pub fn EncodeData(&self, _ctx: &Ctx, data: &[u8]) -> Result<Vec<Vec<u8>>> {
         if data.is_empty() {
             return Ok(vec![Vec::new(); self.dataBlocks + self.parityBlocks]);
         }
@@ -100,7 +100,7 @@ impl Erasure {
 
     // DecodeDataAndParityBlocks decodes the given erasure-coded data and verifies it.
     // It returns an error if the decoding failed.
-    pub fn DecodeDataAndParityBlocks(&self, ctx: &Ctx, data: &mut [Vec<u8>]) -> Result<()> {
+    pub fn DecodeDataAndParityBlocks(&self, _ctx: &Ctx, data: &mut [Vec<u8>]) -> Result<()> {
         Ok(self.encoder().reconstruct(data)?)
     }
 

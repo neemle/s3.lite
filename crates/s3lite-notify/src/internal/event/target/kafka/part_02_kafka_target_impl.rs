@@ -6,7 +6,6 @@ use crate::internal::event;
 use crate::internal::logger;
 use crate::internal::once;
 use crate::internal::store;
-use crate::pkg::net as xnet;
 use s3lite_kafka as sk;
 use std::path::Path;
 use super::*;

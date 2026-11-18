@@ -38,7 +38,7 @@ impl lockRESTClient {
     pub async fn call(&self, ctx: CancellationToken, h: &grid::SingleHandler<dsync::LockArgs, dsync::LockResp>, args: dsync::LockArgs) -> Result<bool> {
         let gctx = grid::Ctx::from(ctx);
         let r = h.Call(gctx, self.connection.as_deref().map(|c| c as &dyn grid::Requester), args).await?;
-        let mut ok = r.Code == dsync::RespOK;
+        let ok = r.Code == dsync::RespOK;
         let mut err: Result<bool> = Ok(ok);
         match r.Code {
             dsync::RespLockConflict | dsync::RespLockNotFound | dsync::RespOK => {

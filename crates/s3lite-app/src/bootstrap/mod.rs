@@ -7,8 +7,7 @@
 //! fills a variable are forced here so a bad env value fails at boot, not later.
 #![warn(unused_must_use)]
 
-use s3lite_api::cmd::SRError;
-use s3lite_api::{internal, pkg, s3_client};
+use s3lite_api::internal;
 
 use crate::cmd::App;
 

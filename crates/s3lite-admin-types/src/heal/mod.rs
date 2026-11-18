@@ -4,4 +4,3 @@
 mod part_01_heal_scan_mode;
 mod part_02_impl_display_heal_scan_mode;
 pub use part_01_heal_scan_mode::*;
-pub use part_02_impl_display_heal_scan_mode::*;

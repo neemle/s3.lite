@@ -4,4 +4,3 @@
 mod part_01_max_cors_rules;
 mod part_02_impl_rule;
 pub use part_01_max_cors_rules::*;
-pub use part_02_impl_rule::*;

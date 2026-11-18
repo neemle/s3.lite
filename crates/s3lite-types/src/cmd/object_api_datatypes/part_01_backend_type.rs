@@ -2,11 +2,10 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::admin_types;
-use crate::domain::kernel::units;
 use super::*;
 
 // BackendType - represents different backend types.

@@ -2,17 +2,11 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 use const_format::concatcp;
-use futures::future::BoxFuture;
 use std::sync::LazyLock;
-use std::io::Read;
 use s3lite_ctx::Ctx;
-use s3lite_rt::io;
 use crate::internal::bucket::lifecycle;
-use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;
-use super::*;
 
  // github.com/google/uuid
 

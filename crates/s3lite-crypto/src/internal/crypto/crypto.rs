@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/crypto/crypto.go (72 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 use crate::sio;
 
 // DARECiphers returns a list of supported cipher suites

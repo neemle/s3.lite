@@ -2,16 +2,8 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
-use regex::Regex;
-use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
-use crate::admin_types;
 use crate::internal::bucket::replication;
-use crate::internal::crypto;
-use crate::internal::http as xhttp;
-use super::*;
 
 pub use s3lite_types::reloc::replication::{replStatusRegex, replicateTargetDecision, newReplicateTargetDecision, ReplicateDecision, ResyncDecision, ResyncTargetDecision, ReplicationState};
 
@@ -156,7 +148,7 @@ impl replicatedInfos {
 
 /// parse k-v pairs of target ARN to stringified ReplicateTargetDecision delimited by ',' into a
 /// ReplicateDecision struct
-pub fn parseReplicateDecision(ctx: &Ctx, bucket: &str, s: &str) -> (ReplicateDecision, Option<Error>) {
+pub fn parseReplicateDecision(_ctx: &Ctx, _bucket: &str, s: &str) -> (ReplicateDecision, Option<Error>) {
     let mut r = ReplicateDecision {
         targetsMap: HashMap::new(),
     };

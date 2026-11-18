@@ -2,32 +2,8 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use std::sync::LazyLock;
-use parking_lot::RwLock as PLRwLock;
-use std::sync::atomic::Ordering;
 use crate::admin_types;
 use crate::internal::config;
-use crate::internal::config::api;
-use crate::internal::config::batch;
-use crate::internal::config::compress;
-use crate::internal::config::dns;
-use crate::internal::config::drive;
-use crate::internal::config::etcd;
-use crate::internal::config::heal;
-use crate::internal::config::identity::ldap as xldap;
-use crate::internal::config::identity::openid;
-use crate::internal::config::identity::plugin as idplugin;
-use crate::internal::config::identity::tls as xtls;
-use crate::internal::config::ilm;
-use crate::internal::config::notify;
-use crate::internal::config::policy::opa;
-use crate::internal::config::policy::plugin as polplugin;
-use crate::internal::config::scanner;
-use crate::internal::config::storageclass;
-use crate::internal::crypto;
-use crate::internal::http as xhttp;
-use crate::internal::logger;
-use crate::pkg::env;
 use super::*;
 
 // configLogOnceConsoleFn adapts configLogOnceConsoleIf to the logger targets' LogOnce callback.

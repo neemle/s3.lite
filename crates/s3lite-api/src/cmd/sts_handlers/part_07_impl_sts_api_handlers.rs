@@ -3,7 +3,6 @@ use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::super::*;
 use crate::internal::arn;
 use crate::internal::config::identity::plugin as idplugin;
-use crate::prelude::*;
 use s3lite_urlkit as url;
 use super::*;
 

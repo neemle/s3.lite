@@ -4,4 +4,3 @@
 mod part_01_add_or_update_idp_handler;
 mod part_02_impl_admin_api_handlers;
 pub use part_01_add_or_update_idp_handler::*;
-pub use part_02_impl_admin_api_handlers::*;

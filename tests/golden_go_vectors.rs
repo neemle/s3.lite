@@ -13,7 +13,6 @@ use s3lite_types::cmd::*;
 use s3lite_erasure::cmd::*;
 use s3lite_msgp as msgp;
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 
 const VECTORS: &str = include_str!("fixtures/go_oracle/go_vectors.json");
 

@@ -11,7 +11,6 @@ pub mod dns_srv;
 mod part_01_dn_search_result;
 mod part_02_impl_config;
 pub use part_01_dn_search_result::*;
-pub use part_02_impl_config::*;
 
 
 pub use super::go_ldap::*;

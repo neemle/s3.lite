@@ -3,7 +3,6 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -129,7 +128,7 @@ impl xml_Marshaler for NoncurrentVersionTransition {
 
 impl xml_Unmarshaler for NoncurrentVersionTransition {
     /// UnmarshalXML decodes NoncurrentVersionExpiration
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, startElement: &xml_StartElement) -> Result<()> {
+    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, _startElement: &xml_StartElement) -> Result<()> {
         // type noncurrentVersionTransitionWrapper NoncurrentVersionTransition
         let mut val = NoncurrentVersionTransition::default();
         while let Some(se) = d.NextStart()? {

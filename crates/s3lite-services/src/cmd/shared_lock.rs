@@ -5,7 +5,6 @@ use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 
 use tokio::sync::mpsc;
-use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 
 // Copyright (c) 2015-2022 MinIO, Inc.

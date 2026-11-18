@@ -1,8 +1,6 @@
 //! PORT OF go-src/cmd/xl-storage-format-utils.go (208 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
-use std::collections::HashMap;
 use xxhash_rust::xxh3;
 
 /// getFileInfoVersions partitions this object's versions such that,

@@ -1,7 +1,6 @@
 //! Locking vocabulary of the ports layer (relocation step R12): the lock context handed out by a namespace lock and the
 //! variadic-objects adapter of `NewNSLock`. Pure data and a conversion trait, no lock implementation.
 #![warn(unused_must_use)]
-use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::Arc;
 

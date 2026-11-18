@@ -2,15 +2,10 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
 use s3lite_ctx::Ctx;
-use crate::internal::amztime;
-use crate::internal::auth;
 use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::bucket::versioning;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
-use crate::pkg::policy;
 use super::*;
 
 // checkPutObjectLockAllowed enforces object retention policy and legal hold policy

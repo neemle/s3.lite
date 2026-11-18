@@ -8,7 +8,6 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_xmlio as xml;
-use super::*;
 
 /// The config files of a bucket that the archive holds.
 pub const exportedConfigFiles: [&str; 11] = [

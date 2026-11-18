@@ -3,7 +3,6 @@
 use crate::prelude::*;
 use std::fmt;
 use super::super::go_ldap as goldap;
-use super::*;
 
 // ---------------------------------------------------------------------------------------------
 // DN helpers

@@ -5,11 +5,8 @@ use parking_lot::RwLock as PLRwLock;
 use crate::domain::kernel::units;
 use crate::internal::config::api;
 use s3lite_time::SignedDuration;
-use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use crate::internal::mcontext;
-use super::*;
 
 
 
@@ -63,7 +60,7 @@ pub const cgroupV1MemLimitFile: &str = "/sys/fs/cgroup/memory/memory.limit_in_by
 pub const cgroupV2MemLimitFile: &str = "/sys/fs/cgroup/memory.max";
 
 pub fn cgroupMemLimit() -> u64 {
-    let mut limit: u64;
+    let limit: u64;
     let mut buf = std::fs::read(cgroupV2MemLimitFile);
     if buf.is_err() {
         buf = std::fs::read(cgroupV1MemLimitFile);

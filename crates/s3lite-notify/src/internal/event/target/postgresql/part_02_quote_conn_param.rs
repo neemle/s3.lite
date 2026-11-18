@@ -3,11 +3,9 @@ use super::super::*;
 use crate::prelude::*;
 use crate::internal::event;
 use crate::internal::logger;
-use crate::internal::once;
 use crate::internal::store;
-use crate::pkg::net as xnet;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use super::*;
 
 // quoteConnParam renders a value for a libpq keyword/value connection string.

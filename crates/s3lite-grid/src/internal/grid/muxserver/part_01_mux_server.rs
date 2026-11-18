@@ -6,9 +6,6 @@ use crate::prelude::*;
 use std::sync::atomic::{AtomicI64, Ordering};
 use parking_lot::Mutex as PMutex;
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
-use crate::internal::ioutil as xioutil;
-use super::*;
 
 pub struct muxServer {
     pub ID: u64,
@@ -29,7 +26,7 @@ pub struct muxServer {
     pub clientPingInterval: Duration,
 }
 
-pub fn newMuxStateless(ctx: &Ctx, msg: message, c: Arc<Connection>, handler: StatelessHandler) -> Arc<muxServer> {
+pub fn newMuxStateless(ctx: &Ctx, msg: message, c: Arc<Connection>, _handler: StatelessHandler) -> Arc<muxServer> {
     let ctx = ctx.clone();
     let ctx = setCaller(&ctx, Some(c.remote.clone()));
     let ctx = if msg.DeadlineMS > 0 {

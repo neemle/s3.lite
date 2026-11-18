@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/hash/errors.go (92 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 use std::fmt;

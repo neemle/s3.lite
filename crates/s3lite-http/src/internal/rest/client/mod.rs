@@ -6,4 +6,3 @@ mod part_02_resp_body_monitor;
 mod part_03_impl_client;
 pub use part_01_log_subsys::*;
 pub use part_02_resp_body_monitor::*;
-pub use part_03_impl_client::*;

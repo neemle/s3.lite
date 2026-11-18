@@ -2,27 +2,9 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::Arc;
-use std::time::Duration;
-use std::sync::LazyLock;
-use parking_lot::{Mutex, RwLock};
-use serde::{Deserialize, Serialize};
 use crate::admin_types;
-use crate::s3_client;
-use crate::s3_client::pkg::credentials;
-use crate::s3_client::pkg::replication;
-use crate::s3_client::pkg::set;
 use crate::internal::auth;
-use crate::internal::bucket::cors;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::bucket::replication as sreplication;
-use crate::internal::bucket::versioning;
-use crate::internal::logger;
-use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
-use futures::future::BoxFuture;
 use futures::FutureExt;
 use super::*;
 
@@ -213,7 +195,7 @@ impl SiteReplicationSys {
         if !mapping.Policy.is_empty() && self.deps().iam.iam_sys.GetUsersSysType() == LDAPUsersSysType && userType == stsUser {
             // Validate that the user or group exists in LDAP and use the normalized
             // form of the entityName (which will be an LDAP DN).
-            let mut err: Result<()> = Ok(());
+            let err: Result<()> = Ok(());
             if isGroup {
                 match self.deps().iam.iam_sys.LDAPConfig.read().GetValidatedGroupDN(None, &entityName) {
                     Err(e) => {

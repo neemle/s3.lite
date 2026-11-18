@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/config/etcd/help.go (68 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use crate::internal::config;
 
 // etcd config documented in default config

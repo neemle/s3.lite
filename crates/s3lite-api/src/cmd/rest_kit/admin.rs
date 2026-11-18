@@ -204,7 +204,7 @@ where
                 Ok(resp) | Err(AdminErr(resp)) => resp,
             };
             standard_headers(&mut resp, app, &requestID);
-            let mut resp = named(name, resp);
+            let resp = named(name, resp);
             audit(&ctx, &head, (claims, &[]), &resp, (started, clock));
             resp
         })

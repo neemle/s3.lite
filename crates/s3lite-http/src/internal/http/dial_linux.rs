@@ -8,7 +8,6 @@ use futures::future::BoxFuture;
 use futures::FutureExt;
 use tokio_util::sync::CancellationToken;
 
-use crate::internal::deadlineconn;
 
 // unix.TCP_FASTOPEN_CONNECT (not exported by every libc version)
 const TCP_FASTOPEN_CONNECT: i32 = 30;
@@ -48,7 +47,7 @@ pub fn syscall_SetsockoptString(fd: i32, level: i32, opt: i32, s: &str) -> Resul
 }
 
 pub fn setTCPParametersFn(opts: TCPOptions) -> ControlFn {
-    Arc::new(move |network: &str, address: &str, c: RawConn| -> Result<()> {
+    Arc::new(move |_network: &str, address: &str, c: RawConn| -> Result<()> {
         let mut address = address.to_string();
         // c.Control(func(fdPtr uintptr) {
         {

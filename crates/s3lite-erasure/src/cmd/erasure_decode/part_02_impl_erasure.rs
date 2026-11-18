@@ -2,14 +2,12 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::internal::ioutil as xioutil;
-use futures::stream::{FuturesUnordered, StreamExt};
 use super::*;
 
 impl Erasure {
     // Decode reads from readers, reconstructs data if needed and writes the data to the writer.
     // A set of preferred drives can be supplied. In that case they will be used and the data reconstructed.
-    pub async fn Decode(&self, ctx: &Ctx, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), readers: Vec<Option<ReaderAtShared>>, offset: i64, length: i64, totalLength: i64, prefer: &[bool]) -> (i64, Option<Error>) {
+    pub async fn Decode(&self, _ctx: &Ctx, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), readers: Vec<Option<ReaderAtShared>>, offset: i64, length: i64, totalLength: i64, prefer: &[bool]) -> (i64, Option<Error>) {
         if offset < 0 || length < 0 {
             return (-1, Some(RequestError::InvalidArgument.into()));
         }

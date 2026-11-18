@@ -4,7 +4,6 @@ use super::super::*;
 use crate::internal::auth;
 use crate::internal::config::identity::openid;
 use crate::admin_types;
-use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_urlkit as url;

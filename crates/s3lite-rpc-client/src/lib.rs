@@ -87,16 +87,15 @@ pub mod cmd;
 pub use env::{DefaultRpcClientHost, RpcClientHost};
 
 pub(crate) use s3lite_admin_types as admin_types;
-pub(crate) use s3lite_kernel::domain;
 pub(crate) mod internal {
     pub use s3lite_dsync as dsync;
     pub use s3lite_http::internal::{http, rest};
-    pub use s3lite_kernel::domain::kernel::{bpool, cachevalue};
+    pub use s3lite_kernel::domain::kernel::cachevalue;
     pub use s3lite_kernel::internal::{bucket, ioutil};
     pub use s3lite_logger::internal::logger;
     pub use s3lite_grid::internal::grid;
 }
 pub(crate) mod pkg {
     pub use s3lite_kernel::domain::kernel::net;
-    pub use s3lite_kernel::pkg::sync;
+    
 }

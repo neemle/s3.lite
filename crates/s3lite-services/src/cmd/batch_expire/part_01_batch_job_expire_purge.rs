@@ -3,24 +3,11 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use chrono::{DateTime, Utc};
-use futures::future::BoxFuture;
-use std::sync::LazyLock;
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
-use crate::internal::bucket::versioning;
-use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
-use crate::pkg::env;
-use crate::pkg::policy;
 use crate::pkg::wildcard;
-use crate::pkg::workers;
 use crate::pkg::xtime;
-use super::*;
 
 // Copyright (c) 2015-2023 MinIO, Inc.
 //
@@ -187,7 +174,7 @@ impl BatchJobExpireFilter {
             if !obj.UserTags.is_empty() {
                 let t = match tags::ParseObjectTags(&obj.UserTags) {
                     Ok(t) => t,
-                    Err(err) => return false,
+                    Err(_err) => return false,
                 };
                 tagMap = t.ToMap();
             }

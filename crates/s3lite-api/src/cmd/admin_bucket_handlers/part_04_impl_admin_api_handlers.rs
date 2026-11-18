@@ -45,7 +45,7 @@ impl adminAPIHandlers {
         let mut bucketMap: HashMap<String, BucketMetadata> = HashMap::with_capacity(zr.names().len());
         let mut importedFields: HashMap<String, importMetadataFields> = HashMap::with_capacity(zr.names().len());
         let mut blockedBuckets: HashMap<String, ()> = HashMap::new();
-        let mut markImported = |importedFields: &mut HashMap<String, importMetadataFields>, bucket: &str, configFile: &str| {
+        let markImported = |importedFields: &mut HashMap<String, importMetadataFields>, bucket: &str, configFile: &str| {
             let fields = importedFields.entry(bucket.to_string()).or_insert_with(importMetadataFields::default);
             fields.add(configFile);
         };
@@ -140,7 +140,7 @@ impl adminAPIHandlers {
                 continue;
             }
             if fileName == bucketVersioningConfig {
-                let mut reader = match zr.open(&file) {
+                let reader = match zr.open(&file) {
                     Ok(r) => r,
                     Err(err) => {
                         rpt.SetStatus(bucket, fileName, Some(&err));

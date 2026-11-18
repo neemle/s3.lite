@@ -5,14 +5,11 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
-use sha2::{Digest, Sha256};
+use chrono::Utc;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
-use crate::internal::crypto;
 use crate::internal::http as xhttp;
-use crate::internal::hash;
 use s3lite_kernel::domain::kernel::amztime;
 
 // ObjectInfoTarget - what `FileInfo::ToObjectInfoFor` needs to know about the object it converts to.

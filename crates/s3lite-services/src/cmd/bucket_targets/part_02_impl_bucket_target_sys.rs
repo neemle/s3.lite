@@ -2,13 +2,8 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use crate::internal::bucket::replication;
-use crate::internal::crypto;
-use crate::internal::kms;
 use crate::admin_types;
 use crate::s3_client;
-use crate::s3_client::credentials;
-use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use super::*;
 
@@ -194,7 +189,7 @@ impl BucketTargetSys {
     }
 
     /// ListBucketTargets - gets list of bucket targets for this bucket.
-    pub fn ListBucketTargets(&self, ctx: &Ctx, bucket: &str) -> Result<admin_types::BucketTargets> {
+    pub fn ListBucketTargets(&self, _ctx: &Ctx, bucket: &str) -> Result<admin_types::BucketTargets> {
         let sys = self;
         let _g = sys.RLock();
 

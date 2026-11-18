@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/config/identity/ldap/help.go (118 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use crate::internal::config;
 
 // Help template for LDAP identity feature.

@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 
-use std::sync::LazyLock;
 use std::io::Read;
 
 /// Config - replication configuration specified in

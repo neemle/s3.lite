@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 
 // tierRemoteTuple is the complete identity of an object in a remote tier.

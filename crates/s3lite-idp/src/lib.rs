@@ -91,5 +91,4 @@
 pub mod internal;
 pub mod pkg;
 mod prelude;
-pub(crate) use s3lite_kernel::domain;
 pub(crate) use s3lite_s3client as s3_client;

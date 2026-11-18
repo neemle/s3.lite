@@ -2,13 +2,9 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use s3lite_rt::io;
-use crate::internal::grid;
 use crate::internal::ioutil as xioutil;
 use futures::future::BoxFuture;
-use tokio::io::AsyncWriteExt;
-use tokio::sync::mpsc::{Receiver, Sender};
-use super::*;
+use tokio::sync::mpsc::Sender;
 
  // Go stdlib errors: Is
  // io.EOF / io.ErrUnexpectedEOF

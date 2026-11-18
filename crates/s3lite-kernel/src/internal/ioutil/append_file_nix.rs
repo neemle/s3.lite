@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/ioutil/append-file_nix.go (47 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 use std::os::unix::fs::OpenOptionsExt;

@@ -2,12 +2,10 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use futures::future::BoxFuture;
 use sha2::Digest;
 use s3lite_ctx::Ctx;
 use crate::internal::crypto;
 use crate::internal::hash::sha256;
-use crate::internal::ioutil as xioutil;
 
 // io.Copy(sha256, r): the size and SHA-256 of everything r yields.
 async fn hashReplicaContent(r: &mut (dyn tokio::io::AsyncRead + Send + Unpin)) -> Result<(u64, Vec<u8>)> {
@@ -221,7 +219,7 @@ impl erasureObjects {
                 let opts = opts.clone();
                 let incoming = incoming.clone();
                 let fi = fi.clone();
-                let ctx = ctx.clone();
+                let _ctx = ctx.clone();
                 Box::pin(async move {
                     // A marker-only peer write does not reconcile the stored protection.
                     // It therefore cannot replace a protected version, even with equal data.
@@ -282,5 +280,5 @@ impl erasureObjects {
 
 // pr.CloseWithError(err) on the pipe reader (the reader itself was handed to fn above)
 // TODO(port): PipeReader ownership: Go shares *PipeReader between fn and the error path
-fn pr_close_with_error(err: &Error) {}
+fn pr_close_with_error(_err: &Error) {}
 pub use s3lite_ports::cmd::engine_vocab::{replicaContentGuardFn, replicaContentOpenFn};

@@ -38,7 +38,7 @@ impl Default for KeycloakProvider {
 #[async_trait::async_trait]
 impl Provider for KeycloakProvider {
     /// LoginWithUser authenticates username/password, not needed for Keycloak
-    async fn LoginWithUser(&self, username: &str, password: &str) -> Result<()> {
+    async fn LoginWithUser(&self, _username: &str, _password: &str) -> Result<()> {
         Err(ErrNotImplemented())
     }
 

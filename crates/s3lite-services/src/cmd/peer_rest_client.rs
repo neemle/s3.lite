@@ -6,13 +6,10 @@ use super::*;
 use crate::prelude::*;
 use crate::internal::grid;
 use crate::admin_types;
-use crate::internal::rest;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
-use crate::pkg::net as xnet;
 use s3lite_urlkit as url;
 use s3lite_rpc_client::gob;
-use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 use s3lite_time::Timestamp;
 use super::metacache::metacache;
@@ -175,7 +172,7 @@ impl peerRESTClientRoot for peerRESTClient {
         Ok(rx)
     }
 
-    async fn SpeedTest(&self, ctx: &grid::Ctx, opts: speedTestOpts) -> Result<SpeedTestResult> {
+    async fn SpeedTest(&self, _ctx: &grid::Ctx, opts: speedTestOpts) -> Result<SpeedTestResult> {
         let mut values = url::Values::default();
         values.Set(peerRESTSize, opts.objectSize.to_string());
         values.Set(peerRESTConcurrent, opts.concurrency.to_string());

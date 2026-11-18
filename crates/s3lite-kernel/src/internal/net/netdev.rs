@@ -1,5 +1,4 @@
 //! Per-interface network counters (`NetDevLine`, the wire type of the node metrics) and the procfs reader.
-use super::*;
 use crate::prelude::*;
 
 /// Per-interface network counters (mirrors the procfs net/dev columns). The serde names are the admin API wire format.

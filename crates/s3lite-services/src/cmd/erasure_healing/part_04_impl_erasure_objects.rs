@@ -2,13 +2,9 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use chrono::{DateTime, Utc};
 use crate::admin_types;
 use s3lite_ctx::Ctx;
-use crate::internal::grid;
 use crate::internal::logger;
-use crate::pkg::sync::errgroup;
 use super::*;
 
 impl erasureObjects {

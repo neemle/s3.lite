@@ -2,25 +2,17 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_errkit::WireCode;
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use chrono::{DateTime, Utc};
-use futures::future::BoxFuture;
-use parking_lot::{Mutex, RwLock};
+use parking_lot::RwLock;
 use tokio::io::{AsyncRead, AsyncReadExt, BufReader};
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
-use crate::internal::bpool;
 use crate::internal::cachevalue;
 use crate::internal::grid;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::rest;
-use crate::admin_types;
 use crate::pkg::net as xnet;
-use super::*;
 
 // Response body returned by the rest client (io.ReadCloser). The rest client hands out a blocking
 // io.ReadCloser; this wrapper exposes it as a tokio AsyncRead and keeps the Closer for DrainBody.

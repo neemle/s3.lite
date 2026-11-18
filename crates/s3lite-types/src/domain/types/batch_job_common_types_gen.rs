@@ -1,6 +1,6 @@
 //! msgp codecs (generated shape, hand-kept) of the batch job common types; they live with the types (inherent impls
 //! must sit in the crate of the type). The wire format is the Go `msgp` map encoding, unchanged.
-#![warn(unused_must_use)]
+#![warn(unused_must_use)] #![allow(unused_assignments)]
 use super::*;
 use crate::prelude::*;
 use s3lite_msgp as msgp;
@@ -247,9 +247,9 @@ impl BatchJobNotification {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 2);
         o = msgp::AppendString(o, "Endpoint");
-        o = msgp::AppendString(o, (&z.Endpoint));
+        o = msgp::AppendString(o, &z.Endpoint);
         o = msgp::AppendString(o, "Token");
-        o = msgp::AppendString(o, (&z.Token));
+        o = msgp::AppendString(o, &z.Token);
         Ok(o)
     }
 
@@ -288,9 +288,9 @@ impl BatchJobKV {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 2);
         o = msgp::AppendString(o, "Key");
-        o = msgp::AppendString(o, (&z.Key));
+        o = msgp::AppendString(o, &z.Key);
         o = msgp::AppendString(o, "Value");
-        o = msgp::AppendString(o, (&z.Value));
+        o = msgp::AppendString(o, &z.Value);
         Ok(o)
     }
 

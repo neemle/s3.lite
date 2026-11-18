@@ -2,18 +2,9 @@
 use super::super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
-use std::time::Duration;
-use base64::Engine as _;
-use chrono::{DateTime, Utc};
-use hmac::{Hmac, Mac};
 use std::sync::LazyLock;
-use sha2::Sha256;
-use subtle::ConstantTimeEq;
-use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
-use crate::s3_client::pkg::tags;
 use crate::internal::arn;
-use crate::internal::auth;
 use crate::pkg::policy;
 use crate::pkg::policy::condition;
 use super::*;
@@ -187,7 +178,7 @@ pub fn batchStatementNeedsRequest(st: &policy::Statement, args: &policy::Args, s
     // Policy variables in condition values.
     if !st.Conditions.is_empty() {
         match serde_json::to_vec(&st.Conditions) {
-            Err(err) => return true,
+            Err(_err) => return true,
             Ok(data) => {
                 if batchConditionsNeedVariables(&data, supplied) {
                     return true;
@@ -219,7 +210,7 @@ pub fn batchUnsuppliedVariable(s: &str, supplied: &HashMap<String, bool>) -> boo
 pub fn batchConditionsNeedVariables(data: &[u8], supplied: &HashMap<String, bool>) -> bool {
     let conditions: HashMap<String, HashMap<String, condition::ValueSet>> = match serde_json::from_slice(data) {
         Ok(c) => c,
-        Err(err) => return true,
+        Err(_err) => return true,
     };
     for (name, keys) in conditions.iter() {
         let name = name.strip_prefix("ForAnyValue:").unwrap_or(name);
@@ -233,12 +224,12 @@ pub fn batchConditionsNeedVariables(data: &[u8], supplied: &HashMap<String, bool
             for value in values.iter() {
                 let mut s = match value.GetString() {
                     Ok(s) => s,
-                    Err(err) => return true,
+                    Err(_err) => return true,
                 };
                 if name == "BinaryEquals" {
                     let decoded = match base64::engine::general_purpose::STANDARD.decode(&s) {
                         Ok(d) => d,
-                        Err(err) => return true,
+                        Err(_err) => return true,
                     };
                     s = String::from_utf8_lossy(&decoded).to_string();
                 }

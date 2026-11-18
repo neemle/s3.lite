@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/config/compress/legacy.go (59 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use crate::internal::config;
 
 // Legacy envs.

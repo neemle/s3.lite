@@ -4,7 +4,6 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::LazyLock;
 use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 

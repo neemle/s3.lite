@@ -322,7 +322,7 @@ impl Config {
     pub fn UnmarshalXML(&mut self, xml: &str) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
         // type config Config
-        let mut parsedConfig: Config = quick_xml::de::from_str(xml)?;
+        let parsedConfig: Config = quick_xml::de::from_str(xml)?;
 
         // Go validates nested elements while decoding (FilterRule, FilterRuleList and Queue UnmarshalXML), in document order.
         for q in parsedConfig.QueueList.iter() {

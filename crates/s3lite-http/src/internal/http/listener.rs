@@ -5,7 +5,6 @@ use crate::prelude::*;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::internal::deadlineconn;
 
 // ---- stand-ins for Go's syscall.RawConn / net.ListenConfig ----
 
@@ -365,7 +364,7 @@ pub async fn newHTTPListener(ctx: CancellationToken, serverAddrs: &[String], mut
     let mut listenErrs: Vec<Option<Error>> = (0..serverAddrs.len()).map(|_| None).collect();
 
     if opts.Trace.is_none() {
-        opts.Trace = Some(Arc::new(|msg: &str| {})); // Noop if not defined.
+        opts.Trace = Some(Arc::new(|_msg: &str| {})); // Noop if not defined.
     }
     let Trace = opts.Trace.clone().unwrap();
 

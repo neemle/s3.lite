@@ -2,24 +2,10 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::any::Any;
-use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
-use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
-use s3lite_xmlio as xml;
 use xxhash_rust::xxh3::xxh3_64;
-use crate::admin_types;
-use crate::s3_client::pkg::tags;
-use crate::internal::amztime;
-use crate::internal::bucket::encryption as sse;
 use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock;
-use crate::internal::bucket::replication;
-use crate::internal::http as xhttp;
 use crate::internal::logger;
-use crate::internal::s3select;
-use crate::pkg::net as xnet;
-use super::*;
 
 pub use s3lite_types::reloc::ilm::{RestoreRequestType, SelectRestoreRequest, Encryption, MetadataEntry, S3Location, OutputLocation, SelectParameters, selectParamsXMLName, RestoreObjectRequest, maxRestoreObjectRequestSize, parseRestoreRequest};
 

@@ -2,8 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
-use parking_lot::{Mutex, RwLock as RWMutex};
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::Ordering;
 use crate::internal::bucket::replication;
 use super::*;
 
@@ -121,7 +120,7 @@ impl ReplicationStats {
         r.calculateBucketReplicationStats(bucket, bucketStats)
     }
 
-    pub fn incQ(&self, bucket: &str, sz: i64, isDeleteRepl: bool, opType: replication::Type) {
+    pub fn incQ(&self, bucket: &str, sz: i64, _isDeleteRepl: bool, _opType: replication::Type) {
         let r = self;
         let mut q = r.qCache.RWMutex.write();
         {
@@ -133,7 +132,7 @@ impl ReplicationStats {
         q.srQueueStats.nowCount.fetch_add(1, Ordering::SeqCst);
     }
 
-    pub fn decQ(&self, bucket: &str, sz: i64, isDelMarker: bool, opType: replication::Type) {
+    pub fn decQ(&self, bucket: &str, sz: i64, _isDelMarker: bool, _opType: replication::Type) {
         let r = self;
         let mut q = r.qCache.RWMutex.write();
         {
@@ -285,7 +284,7 @@ impl ReplicationStats {
             for (_, v) in brs.Stats.iter() {
                 // NOTE: Go shadows `tx` here, so the outer tx is never updated
                 let tx = tx.merge(&v.XferRateLrg);
-                let tx = tx.merge(&v.XferRateSml);
+                let _tx = tx.merge(&v.XferRateSml);
             }
         }
         qs.XferStats.insert(Total.to_string(), tx);

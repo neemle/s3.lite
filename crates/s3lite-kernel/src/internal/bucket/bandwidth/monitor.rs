@@ -147,7 +147,7 @@ pub type SelectionFunction = Box<dyn Fn(&str) -> bool + Send + Sync>;
 /// SelectBuckets will select all the buckets passed in.
 pub fn SelectBuckets(buckets: Vec<String>) -> SelectionFunction {
     if buckets.len() == 0 {
-        return Box::new(|bucket: &str| true);
+        return Box::new(|_bucket: &str| true);
     }
     Box::new(move |bucket: &str| buckets.iter().any(|b| b == bucket))
 }

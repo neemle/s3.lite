@@ -1,7 +1,6 @@
 //! Crate-private helpers the stems used to get from sibling stems of the root `cmd` (`logging`, `common_main`,
 //! `admin_handler_utils`): the two subsystem log wrappers, and `contextCanceled`.
 #![warn(unused_must_use)]
-use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger::{self, Subsys};
 

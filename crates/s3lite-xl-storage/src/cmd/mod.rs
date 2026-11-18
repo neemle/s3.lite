@@ -8,13 +8,9 @@
 use s3lite_types::cmd::*;
 use s3lite_types::domain::types::*;
 use s3lite_types::reloc::{
-    api_errors::*, api_shapes::*, erasure::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, readers::*,
-    replication::*, reserved::*, usage::*, usage_cache::*, xl_consts::*,
+    erasure::*, misc::*, usage_cache::*, xl_consts::*,
 };
 use s3lite_ports::cmd::*;
-use s3lite_msgp as msgp;
-use s3lite_kernel::domain::kernel::hostaddr::*;
-use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
@@ -48,7 +44,6 @@ pub use os_reliable::*;
 pub use os_rename_linux::*;
 pub use os_rename_nolinux::*;
 pub use os_unix::*;
-pub use osmetric_string::*;
 pub use storagemetric_string::*;
 pub use xl_storage::*;
 pub use xl_storage_disk_id_check::*;

@@ -3,23 +3,13 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use crate::internal::auth;
-use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::bucket::replication;
-use crate::internal::bucket::versioning;
 use crate::internal::config::dns;
 use crate::internal::crypto;
 use crate::internal::event;
 use crate::internal::hash;
 use crate::internal::ioutil;
-use crate::internal::kms;
-use crate::internal::logger;
-use crate::admin_types;
-use crate::s3_client as s3c;
-use crate::s3_client::pkg::tags;
-use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use super::*;
 
 // toAPIErrorCode - Converts embedded errors. Convenience
 // function written to handle all cases where we have known types of

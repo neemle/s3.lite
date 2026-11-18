@@ -12,4 +12,3 @@ pub use part_02_sr_policy_mapping::*;
 pub use part_03_sr_site_summary::*;
 pub use part_04_replicate_info::*;
 pub use part_05_proxy_metric::*;
-pub use part_06_stats_msgp::*;

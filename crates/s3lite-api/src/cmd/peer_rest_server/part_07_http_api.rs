@@ -1,7 +1,7 @@
 //! The HTTP half of the peer REST server (the grid half is registered in `registerPeerRESTHandlers`): the calls that
 //! stream or run long (binary update, profiling, speed tests, replication MRF) as axum handlers under
 //! `/minio/peer/<version>/<method>`.
-use super::super::rest_kit::{self, PeerErr, RestReq, bytes_reply, empty_reply, gob_reply, keepalive_response, named};
+use super::super::rest_kit::{self, PeerErr, RestReq, empty_reply, gob_reply, keepalive_response, named};
 use super::super::*;
 use super::*;
 use crate::domain::kernel::units;

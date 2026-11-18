@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/rest/rpc-stats.go (86 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -92,10 +91,10 @@ pub fn setupReqStatsUpdate(req: HttpRequest) -> (HttpRequest, Box<dyn FnOnce() +
                 .tcpTimeForFirstByteTotalDur
                 .fetch_add(start.elapsed().as_nanos() as u64, Ordering::SeqCst);
         }),
-        ConnectStart: Box::new(move |network, addr| {
+        ConnectStart: Box::new(move |_network, _addr| {
             ds_c.store(nowNanos(), Ordering::SeqCst);
         }),
-        ConnectDone: Box::new(move |network, addr, err| {
+        ConnectDone: Box::new(move |_network, _addr, err| {
             if err.is_none() {
                 de_c.store(nowNanos(), Ordering::SeqCst);
             }

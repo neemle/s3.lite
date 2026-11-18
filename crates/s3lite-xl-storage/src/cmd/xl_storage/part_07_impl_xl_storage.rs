@@ -2,22 +2,9 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::mpsc;
-use uuid::Uuid;
 use s3lite_ctx::Ctx;
 use s3lite_sysio::fsops;
 use crate::domain::kernel::units;
-use crate::admin_types;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::replication;
-use crate::internal::cachevalue;
-use crate::internal::config::storageclass;
-use crate::internal::disk;
-use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
 use super::*;
 
 impl xlStorage {
@@ -238,7 +225,7 @@ impl xlStorage {
     //
     // Additionally ReadFile also starts reading from an offset. ReadFile
     // semantics are same as io.ReadFull.
-    pub async fn ReadFile(&self, ctx: &Ctx, p: &StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+    pub async fn ReadFile(&self, _ctx: &Ctx, p: &StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
         let s = self;
         let (volume, path, offset, buffer) = (p.volume.as_str(), p.path.as_str(), dst.offset, dst.buf);
         if offset < 0 {

@@ -6,7 +6,7 @@ use super::trace::{TraceCfg, traced};
 use super::RestReq;
 use s3lite_types::reloc::api_errors::APIError;
 use axum::extract::{RawPathParams, Request, State};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use http::{HeaderMap, Method, Uri};
 use regex::Regex;
 use std::collections::HashMap;

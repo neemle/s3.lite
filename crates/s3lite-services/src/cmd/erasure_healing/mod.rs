@@ -6,6 +6,5 @@ mod part_02_impl_erasure_objects;
 mod part_03_impl_erasure_objects;
 mod part_04_impl_erasure_objects;
 pub use part_01_healing_metric::*;
-pub use part_02_impl_erasure_objects::*;
 pub use part_03_impl_erasure_objects::*;
 pub use part_04_impl_erasure_objects::*;

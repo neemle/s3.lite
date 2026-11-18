@@ -3,13 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::gojson;
-use crate::internal::color;
-use crate::internal::config;
-use crate::internal::config::storageclass;
 use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
-use crate::pkg::sync::errgroup;
-use std::sync::Once;
 use super::*;
 
  // encoding/json

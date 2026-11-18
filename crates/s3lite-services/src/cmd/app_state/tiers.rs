@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
-use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
+use parking_lot::RwLock as PLRwLock;
 use std::sync::LazyLock;
 use s3lite_promkit as prom;
 

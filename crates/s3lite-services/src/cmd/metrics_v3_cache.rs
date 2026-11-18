@@ -77,7 +77,7 @@ pub struct storageMetrics {
 
 pub fn newDataUsageInfoCache(app: &'static AppState) -> Arc<cachevalue::Cache<DataUsageInfo>> {
     let loadDataUsage = move || -> Result<DataUsageInfo> {
-        let mut u = DataUsageInfo::default();
+        let u = DataUsageInfo::default();
         let objLayer = app.infra.object_layer();
         let Some(objLayer) = objLayer else { return Ok(u) };
 

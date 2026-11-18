@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/config/scanner/scanner.go (202 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 use crate::internal::config;
 use std::sync::LazyLock;

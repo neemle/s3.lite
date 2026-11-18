@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use std::sync::LazyLock;
 
 // Copyright (c) 2015-2023 MinIO, Inc.
 //

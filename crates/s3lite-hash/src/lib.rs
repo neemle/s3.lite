@@ -47,7 +47,6 @@
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
-pub(crate) use s3lite_kernel::domain;
 mod prelude;
 
 pub mod internal;

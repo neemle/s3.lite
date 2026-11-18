@@ -1,6 +1,5 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![warn(unused_must_use)]
-use crate::prelude::*;
 
 // Reserved bucket name and path live in the kernel (shared with s3lite-rpc-proto); re-exported so the type stems find
 // every reserved name in one place.

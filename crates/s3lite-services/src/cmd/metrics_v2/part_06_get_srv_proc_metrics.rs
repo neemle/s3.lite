@@ -3,24 +3,6 @@ use s3lite_ctx::Ctx;
 use super::super::*;
 use crate::prelude::*;
 use std::borrow::Cow;
-use std::future::Future;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::UNIX_EPOCH;
-use async_trait::async_trait;
-use futures::future::BoxFuture;
-use std::sync::LazyLock;
-use parking_lot::RwLock as PLRwLock;
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
-use crate::admin_types;
-use crate::kms_go::kes;
-use crate::internal::bucket::lifecycle;
-use crate::internal::cachevalue;
-use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
-use crate::internal::mcontext;
-use crate::internal::rest;
 use s3lite_promkit as prom;
 use crate::cmd::proc_self;
 use super::*;
@@ -173,7 +155,7 @@ pub fn getGoMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(app, move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         metrics.push(MetricV2 {
             Description: getSrvGORoutineCountMD(),
@@ -234,7 +216,7 @@ pub fn getBucketTTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(app, move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         getHistogramMetrics(&bucketHTTPRequestsDuration,
             getBucketTTFBDistributionMD(), true, true)
     });
@@ -246,7 +228,7 @@ pub fn getS3TTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(app, move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         getHistogramMetrics(&httpRequestsDuration,
             getS3TTFBDistributionMD(), true, true)
     });
@@ -258,7 +240,7 @@ pub fn getTierMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(app, move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         return app.tiers.tier_metrics.Report().await;
     });
     Arc::new(mg)

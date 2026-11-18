@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/xl-storage-free-version.go (110 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use uuid::Uuid;
 use crate::internal::bucket::lifecycle;
 

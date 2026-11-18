@@ -2,13 +2,8 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use chrono::{DateTime, Utc};
 use crate::admin_types;
 use s3lite_ctx::Ctx;
-use crate::internal::grid;
-use crate::internal::logger;
-use crate::pkg::sync::errgroup;
 use super::*;
 
 impl erasureObjects {
@@ -78,7 +73,7 @@ impl erasureObjects {
             && !dryRun && remove {
                 let mut wg = Vec::new();
                 // Remove versions in bulk for each disk
-                for (index, disk) in storageDisks.iter().enumerate() {
+                for (_index, disk) in storageDisks.iter().enumerate() {
                     if disk.is_none() {
                         continue;
                     }

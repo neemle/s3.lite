@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 
-use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 
 use crate::internal::dsync;
@@ -34,7 +33,7 @@ impl lockRESTServer {
     // RefreshHandler - refresh the current lock
     pub async fn RefreshHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         // Add a timeout similar to what we expect upstream.
-        let (ctx, cancel) = context_WithTimeout(dsync::DefaultTimeouts.RefreshCall);
+        let (ctx, _cancel) = context_WithTimeout(dsync::DefaultTimeouts.RefreshCall);
 
         let resp = lockRPCRefresh.NewResponse();
         let refreshed = match self.ll.Refresh(ctx, args.clone()).await {
@@ -50,7 +49,7 @@ impl lockRESTServer {
     // LockHandler - Acquires a lock.
     pub async fn LockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         // Add a timeout similar to what we expect upstream.
-        let (ctx, cancel) = context_WithTimeout(dsync::DefaultTimeouts.Acquire);
+        let (ctx, _cancel) = context_WithTimeout(dsync::DefaultTimeouts.Acquire);
         let resp = lockRPCLock.NewResponse();
         let r = self.ll.Lock(ctx, args.clone()).await;
         if let Ok(false) = r {
@@ -71,7 +70,7 @@ impl lockRESTServer {
     // RLockHandler - Acquires an RLock.
     pub async fn RLockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         // Add a timeout similar to what we expect upstream.
-        let (ctx, cancel) = context_WithTimeout(dsync::DefaultTimeouts.Acquire);
+        let (ctx, _cancel) = context_WithTimeout(dsync::DefaultTimeouts.Acquire);
         let resp = lockRPCRLock.NewResponse();
         let mut err: Option<Error> = None;
         match self.ll.RLock(ctx, args.clone()).await {
@@ -139,7 +138,7 @@ pub fn registerLockRESTHandlers(app: &'static AppState, gm: &grid::Manager) {
 }
 
 impl lockRESTServer {
-    pub fn makeResp(&self, dst: dsync::LockResp, err: Option<Error>) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+    pub fn makeResp(&self, _dst: dsync::LockResp, err: Option<Error>) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         let mut dst = dsync::LockResp { Code: dsync::RespOK, ..Default::default() };
         match err {
             None => {}

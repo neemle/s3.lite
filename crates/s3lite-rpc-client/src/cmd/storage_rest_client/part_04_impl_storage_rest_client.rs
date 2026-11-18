@@ -3,28 +3,17 @@ use super::super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
-use chrono::{DateTime, Utc};
-use futures::future::BoxFuture;
-use parking_lot::{Mutex, RwLock};
+use parking_lot::Mutex;
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
-use crate::internal::bpool;
-use crate::internal::cachevalue;
 use crate::internal::grid;
-use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
 use crate::internal::rest;
-use crate::admin_types;
-use crate::pkg::net as xnet;
 use super::*;
 
 impl storageRESTClient {
     pub async fn ReadVersion(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
+        let (ctx, _cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
         let fields = [
             (storageRESTOrigVolume, loc.origvolume),
             (storageRESTVolume, loc.path.volume),
@@ -54,7 +43,7 @@ impl storageRESTClient {
     // ReadXL - reads all contents of xl.meta of a file.
     pub async fn ReadXL(&self, ctx: &Ctx, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
+        let (ctx, _cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
         // Use websocket when not reading data.
         if !readData {
@@ -82,7 +71,7 @@ impl storageRESTClient {
     // ReadAll - reads all contents of a file.
     pub async fn ReadAll(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
+        let (ctx, _cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
         let mut gridBytes = match storageReadAllRPC
             .Call(
@@ -187,7 +176,7 @@ impl storageRESTClient {
     }
 
     // DeleteVersions - deletes list of specified versions if present
-    pub async fn DeleteVersions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
+    pub async fn DeleteVersions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, _opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
         let ctx: Ctx = ctx.clone();
         let n = versions.len();
         if versions.is_empty() {
@@ -206,7 +195,7 @@ impl storageRESTClient {
 
         let req = RestReq::withBody(values, rest::RequestBody::Buffer(::bytes::Bytes::from(buffer)), -1);
         let respBody = match self.call(&ctx, storageRESTMethodDeleteVersions, req).await {
-            Err(err) if ctx.is_cancelled() => return sameErrForAll(n, anyhow::anyhow!("context canceled")), // ctx.Err()
+            Err(_err) if ctx.is_cancelled() => return sameErrForAll(n, anyhow::anyhow!("context canceled")), // ctx.Err()
             Err(err) => return sameErrForAll(n, err),
             Ok(b) => b,
         };
@@ -225,7 +214,7 @@ impl storageRESTClient {
     // RenamePart - renames multipart part file
     pub async fn RenamePart(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skipParent: String) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
+        let (ctx, _cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
         storageRenamePartRPC
             .Call(

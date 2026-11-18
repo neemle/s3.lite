@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/s3select/genmessage.go (184 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 // go:build ignore (generator helpers; kept for 1:1 parity)
 

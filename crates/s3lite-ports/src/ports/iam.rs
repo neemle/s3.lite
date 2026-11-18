@@ -5,7 +5,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_etcd::cmd::options;
 use s3lite_types::reloc::iam::{
-    iamRevisionIndex, iamWatchEvent, GroupInfo, IAMUserType, MappedPolicy, MappedPolicyMap, PolicyDoc, UserIdentity, UsersSysType,
+    iamRevisionIndex, iamWatchEvent, GroupInfo, IAMUserType, MappedPolicyMap, PolicyDoc, UserIdentity, UsersSysType,
 };
 use std::any::Any;
 

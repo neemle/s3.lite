@@ -11,7 +11,7 @@ impl BucketMetadata {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 27);
         o = msgp::AppendString(o, "Name");
-        o = msgp::AppendString(o, (&z.Name));
+        o = msgp::AppendString(o, &z.Name);
         o = msgp::AppendString(o, "Created");
         o = msgp::AppendGoTime(o, (*(&z.Created)).clone());
         o = msgp::AppendString(o, "LockEnabled");

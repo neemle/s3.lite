@@ -4,10 +4,6 @@ use super::super::*;
 use crate::prelude::*;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
-use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
-use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use parking_lot::RwLock as RWMutex;
 use super::*;
@@ -160,9 +156,9 @@ impl allHealState {
     pub async fn LaunchNewHealSequence(&self, rt: &RuntimeState, h: Arc<healSequence>, objAPI: Arc<dyn ObjectLayer>) -> (
         Vec<u8>, APIError, String,
     ) {
-        let mut respBytes: Vec<u8> = Vec::new();
-        let mut apiErr: APIError;
-        let mut errMsg: String;
+        let respBytes: Vec<u8> = Vec::new();
+        let apiErr: APIError;
+        let errMsg: String;
         if h.forceStarted {
             let (_, e) = self.stopHealSequence(rt, &pathJoin(&[&h.bucket, &h.object])).await;
             apiErr = e;

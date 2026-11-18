@@ -12,5 +12,3 @@ mod part_01_lexer;
 mod part_02_impl_ctx;
 mod part_03_impl_ctx;
 pub use part_01_lexer::*;
-pub use part_02_impl_ctx::*;
-pub use part_03_impl_ctx::*;

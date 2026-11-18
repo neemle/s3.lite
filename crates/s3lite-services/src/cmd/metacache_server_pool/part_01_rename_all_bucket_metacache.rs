@@ -5,11 +5,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use super::super::metacache::metacache;
 use crate::internal::grid;
-use crate::internal::ioutil as xioutil;
 use futures::future::BoxFuture;
-use tokio::sync::mpsc::{Receiver, Sender};
-use tokio_util::sync::CancellationToken;
-use super::*;
 
 pub fn renameAllBucketMetacache(host: RootXlStorageHost, epPath: &str, sys: &SysDirs) -> Result<()> {
     // Rename all previous `.minio.sys/buckets/<bucketname>/.metacache` to
@@ -165,7 +161,7 @@ impl erasureServerPools {
 
         if !o.ID.is_empty() && !o.Transient {
             // We have an existing list ID, continue streaming.
-            let mut lerr: Option<Error>;
+            let lerr: Option<Error>;
             if o.Create {
                 o.debugln(&[&"Creating", &*o]);
                 let (e, er) = z.listAndSave(ctx, o).await;

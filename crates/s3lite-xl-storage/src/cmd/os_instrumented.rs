@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use s3lite_sysio::fsops::{self, oflag};
 use crate::admin_types;
 use crate::internal::disk;
-use crate::internal::ioutil as ioutilx;
 use crate::host::XlStorageHost;
 
 //go:generate stringer -type=osMetric -trimprefix=osMetric $GOFILE
@@ -108,7 +107,7 @@ pub type OsCallDone<'a> = Box<dyn FnOnce(Option<&Error>) + Send + 'a>;
 pub fn updateOSMetrics<'a>(host: &'a dyn XlStorageHost, s: osMetric, paths: &[&str]) -> OsCallDone<'a> {
     if host.trace().NumSubscribers(admin_types::TraceOS) == 0 {
         let osAction = host.os_metrics().time(s);
-        return Box::new(move |err: Option<&Error>| osAction());
+        return Box::new(move |_err: Option<&Error>| osAction());
     }
 
     let startTime = Timestamp::now();

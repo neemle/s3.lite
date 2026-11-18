@@ -5,7 +5,6 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::borrow::Cow;
 use std::sync::LazyLock;
-use tokio_util::sync::CancellationToken;
 use crate::s3_client::pkg::set;
 
 pub const apiRejectedAuthTotal: MetricName = Cow::Borrowed("rejected_auth_total");
@@ -70,7 +69,7 @@ pub static apiTrafficRecvBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| 
 // This includes node level S3 HTTP metrics.
 //
 // This function currently ignores `opts`.
-pub fn loadAPIRequestsHTTPMetrics(tele: &'static TeleState, ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub fn loadAPIRequestsHTTPMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     // Collect node level S3 HTTP metrics.
     let httpStats = tele.http_stats.toServerHTTPStats(false);
 
@@ -108,7 +107,7 @@ pub fn loadAPIRequestsHTTPMetrics(tele: &'static TeleState, ctx: &Ctx, m: &mut M
 // loadAPIRequestsTTFBMetrics - loads S3 TTFB metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub fn loadAPIRequestsTTFBMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub fn loadAPIRequestsTTFBMetrics(_ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let renameLabels: HashMap<String, String> = HashMap::from([("api".to_string(), "name".to_string())]);
     let labelsFilter: HashMap<String, set::StringSet> = HashMap::new();
     m.SetHistogram(apiRequestsTTFBSecondsDistribution, &httpRequestsDuration, &labelsFilter, &renameLabels, &[],
@@ -119,7 +118,7 @@ pub fn loadAPIRequestsTTFBMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsC
 // loadAPIRequestsNetworkMetrics - loads S3 network metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub fn loadAPIRequestsNetworkMetrics(tele: &'static TeleState, ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub fn loadAPIRequestsNetworkMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let connStats = tele.conn_stats.toServerConnStats();
     m.Set(apiTrafficSentBytes, connStats.s3OutputBytes as f64, &["type", "s3"]);
     m.Set(apiTrafficRecvBytes, connStats.s3InputBytes as f64, &["type", "s3"]);
@@ -152,7 +151,7 @@ pub static bucketAPIRequestsTTFBSecondsDistributionMD: LazyLock<MetricDescriptor
 // This is a `MetricsLoaderFn`.
 //
 // This includes bucket level S3 HTTP metrics and S3 network in/out metrics.
-pub fn loadBucketAPIHTTPMetrics(tele: &'static TeleState, ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
+pub fn loadBucketAPIHTTPMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
     if buckets.is_empty() {
         return Ok(());
     }
@@ -194,7 +193,7 @@ pub fn loadBucketAPIHTTPMetrics(tele: &'static TeleState, ctx: &Ctx, m: &mut Met
 // loadBucketAPITTFBMetrics - loads bucket S3 TTFB metrics.
 //
 // This is a `MetricsLoaderFn`.
-pub fn loadBucketAPITTFBMetrics(ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
+pub fn loadBucketAPITTFBMetrics(_ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache, buckets: &[String]) -> Result<()> {
     let renameLabels: HashMap<String, String> = HashMap::from([("api".to_string(), "name".to_string())]);
     let labelsFilter: HashMap<String, set::StringSet> = HashMap::new();
     m.SetHistogram(apiRequestsTTFBSecondsDistribution, &bucketHTTPRequestsDuration, &labelsFilter, &renameLabels,

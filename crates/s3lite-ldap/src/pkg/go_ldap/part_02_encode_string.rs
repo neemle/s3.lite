@@ -364,7 +364,7 @@ pub struct EntryAttribute {
 }
 
 impl EntryAttribute {
-    pub fn PrettyPrint(&self, indent: usize) -> String {
+    pub fn PrettyPrint(&self, _indent: usize) -> String {
         format!("{}: {:?}", self.Name, self.Values)
     }
 }

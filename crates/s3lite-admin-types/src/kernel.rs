@@ -1,6 +1,5 @@
 //! madmin-go shim: kernel.go (kernel version helpers; not referenced by ported code yet)
 #![warn(unused_must_use)]
-use crate::prelude::*;
 
 // VersionFromRelease converts a kernel release string like "5.15.0-91-generic"
 // into a comparable uint32 (major<<16 | minor<<8 | patch). Returns 0 if it cannot be parsed.

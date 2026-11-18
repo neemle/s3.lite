@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/config/policy/opa/legacy.go (46 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use crate::internal::config;
 
 // Legacy OPA envs

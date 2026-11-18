@@ -64,13 +64,13 @@ pub trait MetacacheHost: Send + Sync + 'static {
     }
     /// Deletes `prefix` of `bucket` on every drive of the object layer (Go `objAPI.(deleteAllStorager).deleteAll`);
     /// only called when [`MetacacheHost::delete_all_support`] answered `Supported`.
-    async fn delete_all(&self, ctx: &Ctx, bucket: &str, prefix: &str) {}
+    async fn delete_all(&self, _ctx: &Ctx, _bucket: &str, _prefix: &str) {}
     /// Lifecycle, versioning, retention and replication configuration of `bucket` (an unknown bucket has none).
-    async fn bucket_listing_meta(&self, ctx: &Ctx, bucket: &str) -> BucketListingMeta {
+    async fn bucket_listing_meta(&self, _ctx: &Ctx, _bucket: &str) -> BucketListingMeta {
         BucketListingMeta::default()
     }
     /// Versioning configuration of `bucket`, `None` when it cannot be read.
-    async fn bucket_versioning(&self, bucket: &str) -> Option<versioning::Versioning> {
+    async fn bucket_versioning(&self, _bucket: &str) -> Option<versioning::Versioning> {
         None
     }
     /// Opens the sealed part checksums of the encrypted objects the listing converts (`ToObjectInfo`); default: opens
@@ -80,7 +80,7 @@ pub trait MetacacheHost: Send + Sync + 'static {
     }
     /// `triggerExpiryAndRepl`: applies lifecycle expiry and replication healing to a listed entry; true when the entry
     /// must be skipped (the listing is not versioned and the object is expired).
-    fn trigger_expiry_and_repl(&self, ctx: &Ctx, o: &listPathOptions, entry: &mut metaCacheEntry) -> bool {
+    fn trigger_expiry_and_repl(&self, _ctx: &Ctx, _o: &listPathOptions, _entry: &mut metaCacheEntry) -> bool {
         false
     }
 }

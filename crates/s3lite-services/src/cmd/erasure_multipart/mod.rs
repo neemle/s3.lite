@@ -10,8 +10,4 @@ mod part_06_impl_erasure_objects;
 mod part_07_impl_erasure_objects;
 pub use part_01_io_writer::*;
 pub use part_02_paginate_multipart_uploads::*;
-pub use part_03_impl_erasure_objects::*;
-pub use part_04_impl_erasure_objects::*;
 pub use part_05_impl_erasure_objects::*;
-pub use part_06_impl_erasure_objects::*;
-pub use part_07_impl_erasure_objects::*;

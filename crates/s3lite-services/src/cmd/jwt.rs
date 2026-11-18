@@ -5,7 +5,6 @@ use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
 use crate::prelude::*;
 
-use std::sync::LazyLock;
 
 use crate::internal::auth;
 use crate::internal::jwt as xjwt;
@@ -95,7 +94,7 @@ pub async fn metricsRequestAuthenticateWith(auth: &AuthCtx<'_>, ctx: &Ctx, req: 
     // The parser's key lookup is a sync callback: the (async) lookup runs first, from the token's unverified access
     // key, and the callback hands its result over. The signature is still checked with that key.
     let lookedUp = parking_lot::Mutex::new(Some(metricsSigningKeyWith(auth, ctx, &token).await));
-    if let Err(err) = xjwt::ParseWithClaims(&token, &mut claims, Some(&|_claims: &xjwt::MapClaims| -> Result<Vec<u8>> {
+    if let Err(_err) = xjwt::ParseWithClaims(&token, &mut claims, Some(&|_claims: &xjwt::MapClaims| -> Result<Vec<u8>> {
         lookedUp.lock().take().unwrap_or_else(|| Err(AuthTokenError::Authentication.into()))
     })) {
         return Err(AuthTokenError::Authentication.into());

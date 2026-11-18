@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/config/batch/batch.go (160 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 use crate::internal::config;
 use crate::pkg::env;

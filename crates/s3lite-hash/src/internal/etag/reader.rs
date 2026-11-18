@@ -63,7 +63,7 @@ impl Tagger for wrapReader {
 }
 
 impl AsyncRead for wrapReader {
-    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         Pin::new(&mut self.get_mut().Reader).poll_read(cx, buf)
     }
 }
@@ -128,7 +128,7 @@ pub struct Reader {
 // If the provided etag is not nil the returned
 // Reader compares the etag with the computed
 // MD5 sum once the r returns io.EOF.
-pub fn NewReader(ctx: CancellationToken, r: IoReader, etag: ETag, forceMD5: &[u8]) -> Reader {
+pub fn NewReader(_ctx: CancellationToken, r: IoReader, etag: ETag, forceMD5: &[u8]) -> Reader {
     // TODO(port): `if er, ok := r.(*Reader); ok { if er.readN == 0 && Equal(etag, er.checksum) { return er } }`
     // needs a downcast of the boxed reader; skipped (pure optimization).
     if forceMD5.len() != 0 {
@@ -236,7 +236,7 @@ impl Hash for UUIDHash {
     fn Write(&mut self, p: &[u8]) -> usize {
         p.len()
     }
-    fn Sum(&self, b: Vec<u8>) -> Vec<u8> {
+    fn Sum(&self, _b: Vec<u8>) -> Vec<u8> {
         self.uuid.clone()
     }
     fn Reset(&mut self) {}

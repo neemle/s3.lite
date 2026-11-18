@@ -89,7 +89,7 @@ pub fn getOpenIDCfgNameFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<Strin
     let s = auth.cfg.server_config.read().clone().unwrap_or_default();
     let configs = match auth.iam.iam_sys.OpenIDConfig.read().GetConfigList(&s) {
         Ok(c) => c,
-        Err(err) => return (String::new(), false),
+        Err(_err) => return (String::new(), false),
     };
     for cfg in configs.iter() {
         if roleArn.and_then(|v| v.as_str()) == Some(cfg.RoleARN.as_str()) {

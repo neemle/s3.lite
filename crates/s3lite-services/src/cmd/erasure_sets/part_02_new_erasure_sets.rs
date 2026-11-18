@@ -7,13 +7,7 @@ use crate::pkg::set;
 use crate::admin_types;
 use crate::internal::dsync;
 use crate::internal::logger;
-use crate::pkg::console;
-use crate::pkg::sync::errgroup;
-use std::sync::LazyLock;
 use parking_lot::RwLock as RWMutex;
-use rand::RngExt;
-use tokio::sync::mpsc;
-use chrono::{DateTime, Utc};
 use siphasher::sip::SipHasher24;
 use std::hash::Hasher;
 use super::*;
@@ -100,7 +94,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
         }
     }
 
-    let sets_out = Arc::new(parking_lot::Mutex::new(Vec::<Arc<erasureObjects>>::new()));
+    let _sets_out = Arc::new(parking_lot::Mutex::new(Vec::<Arc<erasureObjects>>::new()));
     let deploymentID = *uuid::Uuid::parse_str(&format.formatMetaV1.ID).expect("uuid.MustParse").as_bytes();
 
     let s = Arc::new_cyclic(|weak: &std::sync::Weak<erasureSets>| {
@@ -225,7 +219,7 @@ impl erasureSets {
                     let mut futs = vec![];
                     for set in &s.sets {
                         let set = set.clone();
-                        let ctx = ctx.clone();
+                        let _ctx = ctx.clone();
                         futs.push(async move {
                             set.cleanupStaleUploads().await;
                         });

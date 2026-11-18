@@ -21,13 +21,12 @@ use crate::prelude::*;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-use super::Error; // kms::Error (shadows prelude::Error)
+ // kms::Error (shadows prelude::Error)
 use std::sync::atomic::AtomicU64;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
 use hmac::{Hmac, Mac};
-use rand::Rng;
 use sha2::Sha256; // TODO(port): Go uses internal/hash/sha256 (SIMD wrapper); plain sha2 here
 use super::conn::conn;
 use crate::kms_go::kms as kmsgo; // TODO(port): kms-go/kms
@@ -256,7 +255,7 @@ pub fn parseCiphertext(b: &[u8]) -> (Vec<u8>, kmsgo::SecretKeyType) {
     if b[0] == b'{' && b[b.len() - 1] == b'}' {
         // JSON object
         let mut c = ciphertext::default();
-        if let Err(err) = c.UnmarshalJSON(b) {
+        if let Err(_err) = c.UnmarshalJSON(b) {
             // It may happen that a random ciphertext starts with '{' and ends with '}'.
             // In such a case, parsing will fail but we must not return an error. Instead
             // we return the ciphertext as it is.

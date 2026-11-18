@@ -3,4 +3,3 @@
 #![warn(unused_must_use)]
 
 pub mod config;
-pub(crate) use s3lite_http::internal::http;

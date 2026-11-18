@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/config/errors.go (248 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 // UI errors
 // Go: `ErrXxx = newErrFn(msg, action, hint)` package vars of type ErrFn, called as `ErrXxx(err)`.

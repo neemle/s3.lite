@@ -2,18 +2,7 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::any::Any;
-use std::sync::LazyLock;
-use const_format::concatcp;
-use crate::admin_types;
-use crate::s3_client::pkg::set;
-use crate::internal::auth;
-use crate::internal::config;
-use crate::internal::config::identity::openid;
-use crate::internal::jwt;
-use crate::pkg::env;
 use crate::pkg::policy;
-use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use super::*;
 
@@ -337,7 +326,7 @@ impl IAMStoreSys {
 
     // fetches all policy docs from cache.
     // If bucketName is non-empty, returns policy docs matching the bucket.
-    pub async fn listPolicyDocs(&self, ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
+    pub async fn listPolicyDocs(&self, _ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
         let cache = self.rlock();
         let mut ret: HashMap<String, PolicyDoc> = HashMap::new();
         for (k, v) in &cache.iamPolicyDocsMap {

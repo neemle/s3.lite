@@ -2,14 +2,8 @@
 use s3lite_ctx::Ctx;
 use super::super::*;
 use crate::prelude::*;
-use std::io::{Read, Write};
-use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
-use rand::{RngExt, SeedableRng};
-use tokio_util::sync::CancellationToken;
-use crate::internal::http as xhttp;
-use crate::internal::ioutil::{IoCloser, IoReadCloser};
-use crate::internal::mcontext;
-use crate::pkg::net as xnet;
+use std::sync::atomic::Ordering;
+use rand::SeedableRng;
 use super::*;
 
 // probeHealth runs one HealthCheckFn call. A panic inside the callback counts as a failed probe: in Go the process

@@ -19,7 +19,6 @@ use const_format::concatcp;
 use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_kernel::domain::kernel::amztime;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
-use base64::Engine as _;
 use chrono::{TimeZone, Utc};
 use std::sync::LazyLock;
 use s3lite_msgp as msgp;
@@ -198,21 +197,21 @@ impl WalkDirOptions {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 8);
         o = msgp::AppendString(o, "Bucket");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "BaseDir");
-        o = msgp::AppendString(o, (&z.BaseDir));
+        o = msgp::AppendString(o, &z.BaseDir);
         o = msgp::AppendString(o, "Recursive");
         o = msgp::AppendBool(o, *(&z.Recursive));
         o = msgp::AppendString(o, "ReportNotFound");
         o = msgp::AppendBool(o, *(&z.ReportNotFound));
         o = msgp::AppendString(o, "FilterPrefix");
-        o = msgp::AppendString(o, (&z.FilterPrefix));
+        o = msgp::AppendString(o, &z.FilterPrefix);
         o = msgp::AppendString(o, "ForwardTo");
-        o = msgp::AppendString(o, (&z.ForwardTo));
+        o = msgp::AppendString(o, &z.ForwardTo);
         o = msgp::AppendString(o, "Limit");
         o = msgp::AppendInt(o, (*(&z.Limit)) as i64);
         o = msgp::AppendString(o, "DiskID");
-        o = msgp::AppendString(o, (&z.DiskID));
+        o = msgp::AppendString(o, &z.DiskID);
         Ok(o)
     }
 

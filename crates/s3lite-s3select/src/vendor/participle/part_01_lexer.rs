@@ -3,13 +3,6 @@ use crate::prelude::*;
 use std::collections::HashSet;
 use std::marker::PhantomData;
 use std::sync::Arc as StdArc;
-use crate::internal::s3select::sql::{
-    AliasedExpression, AndCondition, Between, Boolean, CastFunc, Compare, Condition, ConditionOperand,
-    ConditionRHS, CountFunc, DateAddFunc, DateDiffFunc, Expression, ExtractFunc, FuncExpr, Identifier, In,
-    JSONPath, JSONPathElement, Like, ListExpr, LiteralString, LitValue, MultOp, NegatedTerm, ObjectKey,
-    OpFactor, OpUnaryTerm, Operand, PrimaryTerm, QuotedIdentifier, Select, SelectExpression, SimpleArgFunc,
-    SubstringFunc, TableExpression, TrimFunc, UnaryTerm,
-};
 use super::*;
 
 // ---------------------------------------------------------------------------------------------

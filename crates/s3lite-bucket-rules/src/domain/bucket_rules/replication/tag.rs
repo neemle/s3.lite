@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 
-use std::sync::LazyLock;
 
 /// Tag - a tag for a replication configuration Rule filter.
 // XMLName `xml:"Tag" json:"Tag"` is expressed with serde rename.

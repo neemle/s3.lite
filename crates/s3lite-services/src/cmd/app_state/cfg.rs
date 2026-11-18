@@ -1,20 +1,16 @@
 //! AppState context `cfg`: Reloadable configuration groups, KMS, DNS store, etcd client (design: ConfigHandles).
 #![warn(unused_must_use)]
 use super::super::*;
-use crate::prelude::*;
 use std::sync::LazyLock;
 use parking_lot::Mutex as PLMutex;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::atomic::AtomicBool;
-use crate::pkg::net as xnet;
-use crate::pkg::set;
 use crate::internal::config;
 use crate::internal::kms;
 use crate::internal::config::compress;
 use crate::internal::config::dns;
 use crate::internal::config::drive;
 use crate::internal::config::storageclass;
-use crate::internal::config::etcd;
 
 s3lite_state::state_struct! {
     /// Reloadable configuration groups, KMS, DNS store, etcd client (design: ConfigHandles).

@@ -4,7 +4,6 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
-use chrono::{DateTime, Utc};
 use parking_lot::RwLock as PLRwLock;
 
 use crate::internal::logger;

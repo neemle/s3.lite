@@ -5,16 +5,12 @@ use crate::prelude::*;
 use std::io::Read;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
-use chrono::{DateTime, Utc};
-use rand::Rng;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
-use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::randreader;
-use super::*;
 
  // encoding/gob
  // github.com/dustin/go-humanize
@@ -67,7 +63,7 @@ impl Read for firstByteRecorder {
 
 // Runs the speedtest on local s3.lite process.
 pub async fn selfSpeedTest(app: &AppState, ctx: &Ctx, opts: speedTestOpts) -> Result<SpeedTestResult> {
-    let mut res = SpeedTestResult::default();
+    let _res = SpeedTestResult::default();
     let objAPI = app.infra.object_layer();
     if objAPI.is_none() {
         return Err(PeerError::ServerNotInitialized.into());

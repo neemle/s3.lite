@@ -104,7 +104,7 @@ pub fn loadProcFSMetrics(ctx: &Ctx, m: &mut MetricValues) {
 }
 
 /// loadProcessMetrics - `MetricsLoaderFn` for process metrics
-pub fn loadProcessMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadProcessMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     // TODO(port): runtime.NumGoroutine() has no Rust equivalent; use tokio task count if available
     m.Set(processGoRoutineTotal, tokio::runtime::Handle::try_current().map_or(0, |h| h.metrics().num_alive_tasks()) as f64, &[]);
 

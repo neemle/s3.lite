@@ -74,7 +74,7 @@ fn exitProcess(app: App, handles: &RootHandles, success: bool) -> ! {
 }
 
 // stopProcess shuts the server down; whether it did so cleanly.
-async fn stopProcess(app: App, handles: &RootHandles) -> bool {
+async fn stopProcess(app: App, _handles: &RootHandles) -> bool {
     shutdownHealMRFWithTimeout(app).await; // this can take time sometimes, it needs to be executed
     // before stopping s3 operations
 

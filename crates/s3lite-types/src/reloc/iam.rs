@@ -11,7 +11,6 @@ use s3lite_policy::domain::policy;
 use s3lite_s3client::pkg::set;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::Arc;
 
 // `cmd::config::sysConfigPrefix` (not part of this crate yet): the config prefix inside the meta bucket.
 const sysConfigPrefix: &str = "config";

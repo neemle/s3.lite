@@ -9,9 +9,7 @@ use crate::kms_go::mtls;
 use crate::kms_go::kes;
 use crate::kms_go::kms as kmsgo;
 use crate::internal::pkg::certs;
-use crate::internal::pkg::ellipses;
 use crate::internal::pkg::env;
-use tls::x509;
 use super::*;
 
 // Copyright (c) 2015-2023 MinIO, Inc.

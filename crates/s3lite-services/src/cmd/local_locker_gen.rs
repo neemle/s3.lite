@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/local-locker_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)]
+#![warn(unused_must_use)] #![allow(unused_assignments)]
 use super::*;
 use crate::prelude::*;
 
@@ -11,21 +11,21 @@ impl lockRequesterInfo {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 9);
         o = msgp::AppendString(o, "Name");
-        o = msgp::AppendString(o, (&z.Name));
+        o = msgp::AppendString(o, &z.Name);
         o = msgp::AppendString(o, "Writer");
         o = msgp::AppendBool(o, *(&z.Writer));
         o = msgp::AppendString(o, "UID");
-        o = msgp::AppendString(o, (&z.UID));
+        o = msgp::AppendString(o, &z.UID);
         o = msgp::AppendString(o, "Timestamp");
         o = msgp::AppendInt64(o, (*(&z.Timestamp)) as i64);
         o = msgp::AppendString(o, "TimeLastRefresh");
         o = msgp::AppendInt64(o, (*(&z.TimeLastRefresh)) as i64);
         o = msgp::AppendString(o, "Source");
-        o = msgp::AppendString(o, (&z.Source));
+        o = msgp::AppendString(o, &z.Source);
         o = msgp::AppendString(o, "Group");
         o = msgp::AppendBool(o, *(&z.Group));
         o = msgp::AppendString(o, "Owner");
-        o = msgp::AppendString(o, (&z.Owner));
+        o = msgp::AppendString(o, &z.Owner);
         o = msgp::AppendString(o, "Quorum");
         o = msgp::AppendInt(o, (*(&z.Quorum)) as i64);
         Ok(o)

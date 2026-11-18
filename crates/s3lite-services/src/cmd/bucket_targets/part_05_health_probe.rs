@@ -1,6 +1,5 @@
 //! The liveness probe of the bucket replication targets: an anonymous GET of the health endpoint of each target (any S3
 //! server serves one), all targets at once.
-use super::*;
 use crate::admin_types;
 use crate::prelude::*;
 use tokio::sync::mpsc;

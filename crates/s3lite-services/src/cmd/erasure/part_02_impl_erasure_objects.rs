@@ -4,19 +4,15 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
-use crate::internal::dsync;
 use crate::internal::ioutil as xioutil;
-use crate::pkg::sync::errgroup;
-use std::sync::LazyLock;
 use rand::seq::SliceRandom;
 use rand::RngExt;
 use tokio::sync::mpsc;
-use chrono::{DateTime, Utc};
 use super::*;
 
 impl erasureObjects {
     // StorageInfo - returns underlying storage statistics.
-    pub async fn StorageInfo(&self, ctx: &Ctx) -> StorageInfo {
+    pub async fn StorageInfo(&self, _ctx: &Ctx) -> StorageInfo {
         let er = self;
         let disks = (er.getDisks)();
         let endpoints = (er.getEndpoints)();
@@ -24,7 +20,7 @@ impl erasureObjects {
     }
 
     // LocalStorageInfo - returns underlying local storage statistics.
-    pub async fn LocalStorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
+    pub async fn LocalStorageInfo(&self, _ctx: &Ctx, metrics: bool) -> StorageInfo {
         let er = self;
         let disks = (er.getDisks)();
         let endpoints = (er.getEndpoints)();
@@ -371,10 +367,10 @@ impl objectIO for erasureObjects {
     fn store_sys_dirs(&self) -> &SysDirs {
         self.sys()
     }
-    async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
+    async fn GetObjectNInfo(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
         erasureObjects::GetObjectNInfo(self, bucket, object, rs.as_ref(), &h, opts).await
     }
-    async fn PutObject(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+    async fn PutObject(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
         erasureObjects::PutObject(self, bucket, object, data, opts).await
     }
 }
@@ -384,7 +380,7 @@ async fn cleanupDeletedOnDisk(ctx: Ctx, xl: Arc<dyn XlStorageHost>, sleeper: Arc
     let drivePath = disk.Endpoint().Path.clone();
     // readDirFn's filter is synchronous: collect the entries, then run the (async) deadline workers.
     let mut ddirs: Vec<String> = Vec::new();
-    let _ = readDirFn(&*xl, &pathJoin(&[&drivePath, sys.trash()]), |ddir: String, typ: FileMode| -> Result<()> {
+    let _ = readDirFn(&*xl, &pathJoin(&[&drivePath, sys.trash()]), |ddir: String, _typ: FileMode| -> Result<()> {
         ddirs.push(ddir);
         Ok(())
     });

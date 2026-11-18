@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/config/drive/help.go (35 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 use crate::internal::config;
 
 // MaxTimeout is the max timeout for drive

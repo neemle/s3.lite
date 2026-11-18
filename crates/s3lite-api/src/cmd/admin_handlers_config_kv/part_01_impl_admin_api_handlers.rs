@@ -5,7 +5,6 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::internal::config;
 use crate::pkg::policy;
-use super::*;
 
 /// The body of a config call (kv text, at most `maxEConfigJSONSize` bytes).
 pub async fn configBody(c: &mut AdminCall) -> std::result::Result<bytes::Bytes, AdminErr> {
@@ -44,7 +43,7 @@ impl adminAPIHandlers {
 }
 
 /// Applies a changed config of a subsystem that can be applied while the server runs and tells the peers to reload it.
-pub async fn applyDynamic(app: &'static AppState, ctx: &Ctx, objectAPI: &dyn ObjectLayer, cfg: &config::Config, subSys: &str) -> Result<()> {
+pub async fn applyDynamic(app: &'static AppState, _ctx: &Ctx, objectAPI: &dyn ObjectLayer, cfg: &config::Config, subSys: &str) -> Result<()> {
     ConfigApplier::new(app).applyDynamicConfigForSubSys(&GlobalContext, Some(objectAPI), cfg, subSys).await?;
     // Go ignores the per-peer errors.
     let _ = app.notify.notification_sys.SignalConfigReload(subSys).await;

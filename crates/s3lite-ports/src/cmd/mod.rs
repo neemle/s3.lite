@@ -8,13 +8,11 @@
 use s3lite_types::cmd::*;
 use s3lite_types::domain::types::*;
 use s3lite_types::reloc::{
-    api_errors::*, api_shapes::*, erasure::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, readers::*,
-    replication::*, reserved::*, usage::*, usage_cache::*, xl_consts::*,
+    erasure::*, iam::*, ilm::*, locking::*, misc::*, readers::*,
+    replication::*, reserved::*, usage::*, xl_consts::*,
 };
 use s3lite_msgp as msgp;
-use s3lite_kernel::domain::kernel::hostaddr::*;
 use s3lite_kernel::domain::kernel::miscutil::*;
-use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 
 pub mod background_newdisks_heal_ops_gen;
@@ -28,12 +26,10 @@ pub mod object_options_impls;
 pub mod storage_interface;
 pub mod warm_backend;
 
-pub use background_newdisks_heal_ops_gen::*;
 pub use engine_vocab::*;
 pub use healing_tracker::*;
 pub use iam_cache::*;
 pub use local_drives::*;
-pub use object_options_impls::*;
 pub use object_api_interface::*;
 pub use object_api_interface_gen::*;
 pub use storage_interface::*;

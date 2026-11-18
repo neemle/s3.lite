@@ -2,12 +2,10 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc, TimeZone};
+use chrono::{Utc, TimeZone};
 use std::io::Read;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
-use crate::internal::http as xhttp;
-use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

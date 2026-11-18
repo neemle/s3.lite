@@ -3,7 +3,6 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use crate::admin_types;
-use std::sync::atomic::Ordering;
 use super::*;
 
 pub use crate::reloc::replication::{ReplicationLastMinute, ReplicationLastHour};

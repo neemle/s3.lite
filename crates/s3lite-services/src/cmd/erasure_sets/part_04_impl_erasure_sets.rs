@@ -4,17 +4,6 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
 use crate::admin_types;
-use crate::internal::dsync;
-use crate::internal::logger;
-use crate::pkg::console;
-use crate::pkg::sync::errgroup;
-use std::sync::LazyLock;
-use parking_lot::RwLock as RWMutex;
-use rand::RngExt;
-use tokio::sync::mpsc;
-use chrono::{DateTime, Utc};
-use siphasher::sip::SipHasher24;
-use std::hash::Hasher;
 use super::*;
 
 impl erasureSets {
@@ -112,7 +101,7 @@ impl erasureSets {
             }
 
             // Build the new disks first (async), then swap them in under the lock (no awaits under lock).
-            let mut toInstall: Vec<(usize, usize, Arc<dyn StorageAPI>)> = vec![];
+            let _toInstall: Vec<(usize, usize, Arc<dyn StorageAPI>)> = vec![];
             let _mu = s.erasureDisksMu.write();
 
             for (index, format) in tmpNewFormats.iter().enumerate() {
@@ -182,42 +171,42 @@ impl erasureSets {
     }
 
     // PutObjectMetadata - replace or add metadata to an existing object/version
-    pub async fn PutObjectMetadata(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn PutObjectMetadata(&self, _ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let s = self;
         let er = s.getHashedSet(object);
         er.PutObjectMetadata(bucket, object, opts).await
     }
 
     // DecomTieredObject - moves tiered object to another pool during decommissioning.
-    pub async fn DecomTieredObject(&self, ctx: &Ctx, bucket: &str, object: &str, fi: FileInfo, opts: ObjectOptions) -> Result<()> {
+    pub async fn DecomTieredObject(&self, _ctx: &Ctx, bucket: &str, object: &str, fi: FileInfo, opts: ObjectOptions) -> Result<()> {
         let s = self;
         let er = s.getHashedSet(object);
         er.DecomTieredObject(bucket, object, fi, opts).await
     }
 
     // PutObjectTags - replace or add tags to an existing object
-    pub async fn PutObjectTags(&self, ctx: &Ctx, bucket: &str, object: &str, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn PutObjectTags(&self, _ctx: &Ctx, bucket: &str, object: &str, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let s = self;
         let er = s.getHashedSet(object);
         er.PutObjectTags(bucket, object, tags, opts).await
     }
 
     // DeleteObjectTags - delete object tags from an existing object
-    pub async fn DeleteObjectTags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn DeleteObjectTags(&self, _ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let s = self;
         let er = s.getHashedSet(object);
         er.DeleteObjectTags(bucket, object, opts).await
     }
 
     // GetObjectTags - get object tags from an existing object
-    pub async fn GetObjectTags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<tags::Tags> {
+    pub async fn GetObjectTags(&self, _ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<tags::Tags> {
         let s = self;
         let er = s.getHashedSet(object);
         er.GetObjectTags(bucket, object, opts).await
     }
 
     // TransitionObject - transition object content to target tier.
-    pub async fn TransitionObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
+    pub async fn TransitionObject(&self, _ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
         let s = self;
         s.getHashedSet(object).TransitionObject(bucket, object, opts).await
     }

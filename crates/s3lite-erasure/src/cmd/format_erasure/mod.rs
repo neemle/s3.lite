@@ -6,4 +6,3 @@ mod part_02_load_format_erasure;
 mod part_03_impl_deref_mut_format_erasure_v3;
 pub use part_01_format_backend_erasure::*;
 pub use part_02_load_format_erasure::*;
-pub use part_03_impl_deref_mut_format_erasure_v3::*;

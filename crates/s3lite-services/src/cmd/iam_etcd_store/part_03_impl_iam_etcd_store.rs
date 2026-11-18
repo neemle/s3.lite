@@ -2,10 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
-use std::sync::LazyLock;
-use crate::s3_client::pkg::set;
-use crate::internal::config;
-use crate::internal::kms;
 use s3lite_ctx::Ctx;
 use s3lite_etcd::WatchEvent;
 use super::*;
@@ -38,7 +34,7 @@ impl IAMEtcdStore {
     }
 
     // One watch of the keys below `keyPath` until it fails or ends; its error, if any.
-    async fn watchOnce(&self, ctx: &Ctx, keyPath: &str, ch: &tokio::sync::mpsc::Sender<iamWatchEvent>) -> Option<Error> {
+    async fn watchOnce(&self, _ctx: &Ctx, keyPath: &str, ch: &tokio::sync::mpsc::Sender<iamWatchEvent>) -> Option<Error> {
         let mut watch = match self.client.watch_prefix(keyPath).await {
             Ok(w) => w,
             Err(e) => return Some(e),

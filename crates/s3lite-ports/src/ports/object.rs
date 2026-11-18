@@ -20,8 +20,6 @@ use crate::s3_client::pkg::tags;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
-use futures::future::BoxFuture;
 
 // ObjectRef addresses an object by bucket and key.
 #[derive(Clone, Copy, Debug)]

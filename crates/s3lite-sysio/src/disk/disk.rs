@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/disk/disk.go (62 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 // Info stat fs struct is container which holds following values

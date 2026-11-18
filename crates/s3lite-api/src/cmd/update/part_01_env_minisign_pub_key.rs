@@ -2,15 +2,8 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
-use std::io::{BufRead, Read};
-use std::sync::atomic::{AtomicU32, Ordering};
+use chrono::{NaiveDateTime, TimeZone, Utc};
 use std::sync::LazyLock;
-use crate::internal::http as xhttp;
-use crate::internal::logger;
-use crate::pkg::env;
-use crate::pkg::net as xnet;
-use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //

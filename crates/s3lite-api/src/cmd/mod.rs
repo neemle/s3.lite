@@ -16,20 +16,13 @@ use s3lite_erasure::cmd::*;
 use s3lite_etcd::cmd::*;
 use s3lite_types::reloc::{
     api_errors::*, api_shapes::*, erasure::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, readers::*,
-    replication::*, reserved::*, usage::*, usage_cache::*, xl_consts::*,
+    replication::*, reserved::*, usage::*, usage_cache::*,
 };
 use s3lite_kernel::domain::kernel::hostaddr::*;
 use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
-pub use crate::domain::kernel::dynamic_timeouts::*;
-pub use crate::domain::types::erasure_errors::*;
-pub use crate::domain::types::format_meta::*;
-pub use crate::domain::types::hasher::*;
-pub use crate::domain::types::last_minute::*;
-pub use crate::domain::types::typed_errors::*;
-pub use crate::domain::types::batch_job_common_types::*;
 // The application layer (s3lite-services): its whole `cmd` namespace is part of ours.
 pub use s3lite_services::cmd::*;
 
@@ -44,7 +37,6 @@ pub use admin_handlers_idp_ldap::*;
 pub mod admin_handlers_idp_openid;
 pub use admin_handlers_idp_openid::*;
 pub mod admin_handlers_pools;
-pub use admin_handlers_pools::*;
 pub mod admin_handlers_site_replication;
 pub use admin_handlers_site_replication::*;
 pub mod admin_handlers_users;
@@ -56,7 +48,6 @@ pub use admin_router::*;
 pub mod bootstrap_peer_server;
 pub use bootstrap_peer_server::*;
 pub mod bootstrap_peer_server_gen;
-pub use bootstrap_peer_server_gen::*;
 pub mod bucket_federation;
 pub use bucket_federation::*;
 pub mod grid;
@@ -107,7 +98,6 @@ pub use update::*;
 pub mod batch_admin_handlers;
 pub use batch_admin_handlers::*;
 pub mod metacache_walk_rest;
-pub use metacache_walk_rest::*;
 
 /// io.CopyN for the request-body drains: how many bytes were copied and why the copy stopped early (`StreamEnd` when
 /// the source ended before `n` bytes, otherwise the read or write error); `None` when all `n` bytes were copied.

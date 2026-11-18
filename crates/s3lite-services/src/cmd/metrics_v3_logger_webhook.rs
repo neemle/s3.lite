@@ -26,7 +26,7 @@ pub static webhookTotalMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(||
 
 /// loadLoggerWebhookMetrics - `MetricsLoaderFn` for logger webhook
 /// such as failed messages and total messages.
-pub fn loadLoggerWebhookMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadLoggerWebhookMetrics(_ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
     let mut tgts = logger::SystemTargets();
     tgts.extend(logger::AuditTargets());
     for t in &tgts {

@@ -5,7 +5,6 @@ use super::super::*;
 use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
-use super::*;
 
 /// The largest body of a quota or remote target document.
 const maxTargetBodySize: usize = 1 << 20;

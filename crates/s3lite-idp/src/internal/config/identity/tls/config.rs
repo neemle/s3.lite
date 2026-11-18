@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/config/identity/tls/config.go (126 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 use std::sync::LazyLock;

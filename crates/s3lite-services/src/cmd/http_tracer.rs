@@ -1,14 +1,6 @@
 //! PORT OF go-src/cmd/http-tracer.go (200 lines)
 #![warn(unused_must_use)]
-use s3lite_time::Timestamp;
-use super::*;
-use crate::prelude::*;
 use std::sync::LazyLock;
-use s3lite_ctx::Ctx;
-use crate::admin_types;
-use crate::internal::handlers;
-use crate::internal::http as xhttp;
-use crate::internal::mcontext;
 
 pub static ldapPwdRegex: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("(?s)(^.*?)LDAPPassword=([^&]*?)(&(.*?))?$").unwrap());
 

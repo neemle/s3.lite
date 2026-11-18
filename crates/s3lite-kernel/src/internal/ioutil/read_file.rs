@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use std::io::Read;
 
-use s3lite_sysio::disk;
 
 // OpenFileDirectIO allows overriding default function.
 pub use s3lite_sysio::disk::OpenFileDirectIO;

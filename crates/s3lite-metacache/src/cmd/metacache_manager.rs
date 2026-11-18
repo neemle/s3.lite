@@ -130,7 +130,7 @@ impl metacacheManager {
     }
 
     // getBucket will get a bucket metacache or load it from disk if needed.
-    pub async fn getBucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str) -> Arc<bucketMetacache> {
+    pub async fn getBucket(self: &Arc<Self>, _ctx: &Ctx, bucket: &str) -> Arc<bucketMetacache> {
         self.init.call_once(|| self.initManager());
 
         // Return a transient bucket for invalid or system buckets.

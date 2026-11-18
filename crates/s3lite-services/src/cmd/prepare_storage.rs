@@ -2,8 +2,6 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use s3lite_erasure::env::EngineHost;
 use crate::domain::kernel::units;
 use s3lite_urlkit as url;
 use crate::internal::http as xhttp;
@@ -256,7 +254,7 @@ pub async fn waitForFormatErasure(deps: &ObjectLayerDeps, pool: &FormatPool<'_>)
 
     // defer func() { if err == nil && format != nil { ... } }()
     let res: Result<formatErasureV3> = async {
-        let mut format = connectLoadInitFormats(deps, false, &storageDisks, pool).await;
+        let format = connectLoadInitFormats(deps, false, &storageDisks, pool).await;
         if let Ok(f) = format {
             return Ok(f);
         }

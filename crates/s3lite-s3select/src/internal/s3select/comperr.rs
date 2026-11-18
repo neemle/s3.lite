@@ -2,7 +2,6 @@
 //! gzip.ErrChecksum, zstd.Err*, ... are `errInvalidCompression`; everything else, io.EOF included, is passed on as it
 //! is). The Rust codecs report io::Error values of their own; the adapters of progress.rs turn them into `CompErr` so
 //! that the texts (`cause(...)`) and the classification are Go's. DOS-83.
-use super::*;
 
 /// A decompressor error with Go's identity and text.
 #[derive(Debug, Clone, PartialEq, Eq)]

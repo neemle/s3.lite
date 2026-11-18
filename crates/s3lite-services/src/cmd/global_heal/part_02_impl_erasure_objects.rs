@@ -10,22 +10,19 @@ use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
 use crate::internal::bucket::versioning;
 use crate::internal::color;
-use crate::internal::config::storageclass;
-use crate::internal::logger;
 use crate::pkg::console;
 use crate::pkg::wildcard;
 use crate::pkg::workers;
 use futures::future::BoxFuture;
 use rand::seq::SliceRandom;
 use tokio::sync::mpsc;
-use chrono::{DateTime, Utc};
 use super::*;
 
 impl erasureObjects {
     // healErasureSet lists and heals all objects in a specific erasure set
     pub async fn healErasureSet(&self, ctx: &Ctx, buckets: &[String], tracker: Arc<sharedHealingTracker>) -> Result<()> {
         let er = self;
-        let heal = self.deps.heal;
+        let _heal = self.deps.heal;
         let ilm = self.deps.ilm;
         let app = self.deps.app;
         let Some(bgSeq) = self
@@ -538,7 +535,7 @@ impl erasureObjects {
                         let jt = jt.clone();
                         let healEntry = healEntry.clone();
                         let bucket = bucket.clone();
-                        let resolver = resolver.clone();
+                        let _resolver = resolver.clone();
                         Box::new(move |entries: &mut metaCacheEntries, _: &[Option<Error>]| {
                             let jt = jt.clone();
                             let healEntry = healEntry.clone();

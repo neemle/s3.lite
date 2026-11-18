@@ -1,10 +1,8 @@
 //! AppState context `batch`: Batch job metrics, config and pool.
 #![warn(unused_must_use)]
 use super::super::*;
-use crate::prelude::*;
 use std::sync::LazyLock;
 use crate::internal::config::batch;
-use crate::internal::config;
 
 s3lite_state::state_struct! {
     /// Batch job metrics, config and pool.

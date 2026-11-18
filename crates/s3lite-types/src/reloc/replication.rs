@@ -343,7 +343,7 @@ impl rateMeasurement {
         // Calculate aggregate avg bandwidth and exp window avg
         let mut m = self.lock.lock();
         // defer: m.startTime = endTime; m.lock.Unlock()
-        let r: () = (|| {
+        let _r: () = (|| {
             if m.startTime.is_zero() {
                 return;
             }
@@ -596,7 +596,7 @@ pub fn calcAvg(x: f64, y: f64, n1: i64, n2: i64) -> f64 {
 
 impl XferStats {
     // Add a new transfer
-    pub fn addSize(&mut self, sz: i64, t: Duration) {
+    pub fn addSize(&mut self, sz: i64, _t: Duration) {
         let rx = self;
         if rx.measure.is_none() {
             rx.measure = Some(newRateMeasurement(Timestamp::now()));

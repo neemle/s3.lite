@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/site-replication-utils_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)]
+#![warn(unused_must_use)] #![allow(unused_assignments)]
 use super::*;
 use crate::prelude::*;
 
@@ -15,7 +15,7 @@ impl SiteResyncStatus {
         o = msgp::AppendString(o, "ss");
         o = msgp::Wrap(z.Status.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "did");
-        o = msgp::AppendString(o, (&z.DeplID));
+        o = msgp::AppendString(o, &z.DeplID);
         o = msgp::AppendString(o, "bkts");
         o = msgp::AppendMapHeader(o, z.BucketStatuses.len() as u32);
         for (zv1, zv2) in z.BucketStatuses.iter() {

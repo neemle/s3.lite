@@ -1,5 +1,4 @@
 // The queue worker of one http target: it collects log entries into a batch and sends it, retrying failed sends.
-use super::super::*;
 use super::*;
 use crate::prelude::*;
 use crossbeam_channel::{Receiver, bounded, select, tick};

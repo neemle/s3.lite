@@ -2,12 +2,7 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
-use chrono::{DateTime, Utc};
-use crate::internal::http as xhttp;
-use crate::pkg::sync::errgroup;
-use super::*;
 
  // Go stdlib errors: Is, As
 
@@ -83,7 +78,7 @@ pub(super) fn time_IsZero(t: &Timestamp) -> bool {
 #[cfg(test)]
 mod time_is_zero_tests {
     use super::*;
-    use chrono::TimeZone;
+    use chrono::{TimeZone, Utc};
 
     #[test]
     fn only_year_one_is_zero() {

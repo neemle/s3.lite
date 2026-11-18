@@ -6,20 +6,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use chrono::{DateTime, Utc};
-use futures::future::BoxFuture;
-use parking_lot::{Mutex, RwLock};
-use tokio::io::{AsyncRead, AsyncReadExt};
+use parking_lot::Mutex;
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
-use crate::internal::bpool;
 use crate::internal::cachevalue;
 use crate::internal::grid;
-use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
 use crate::internal::rest;
-use crate::admin_types;
-use crate::pkg::net as xnet;
 use super::*;
 
 /// What a storage REST call sends: the query values and an optional body of `length` bytes (-1 when unknown).
@@ -206,7 +198,7 @@ impl storageRESTClient {
 
         // if 'NoOp' we do not cache the value.
         if opts.NoOp {
-            let (ctx, cancel) = context_WithTimeout(&ctx, Duration::from_secs(5));
+            let (ctx, _cancel) = context_WithTimeout(&ctx, Duration::from_secs(5));
 
             opts.DiskID = self.diskID.read().clone();
             return Self::diskInfoRPC(&self.gridConn, ctx, opts).await;
@@ -222,7 +214,7 @@ impl storageRESTClient {
                 let diskID = diskID.clone();
                 // the cachevalue update fn is async: the grid call is awaited by GetAsync.
                 Box::pin(async move {
-                    let (ctx, cancel) = context_WithTimeout(&Ctx::background(), Duration::from_secs(5));
+                    let (ctx, _cancel) = context_WithTimeout(&Ctx::background(), Duration::from_secs(5));
 
                     let nopts = DiskInfoOptions { DiskID: diskID.read().clone(), Metrics: true, ..Default::default() };
                     Self::diskInfoRPC(&gridConn, ctx, nopts).await
@@ -234,20 +226,20 @@ impl storageRESTClient {
     }
 
     // MakeVolBulk - create multiple volumes in a bulk operation.
-    pub async fn MakeVolBulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
-        let ctx: Ctx = ctx.clone();
+    pub async fn MakeVolBulk(&self, ctx: &Ctx, _volumes: Vec<String>) -> Result<()> {
+        let _ctx: Ctx = ctx.clone();
         Err(RequestError::InvalidArgument.into())
     }
 
     // MakeVol - create a volume on a remote disk.
-    pub async fn MakeVol(&self, ctx: &Ctx, volume: String) -> Result<()> {
-        let ctx: Ctx = ctx.clone();
+    pub async fn MakeVol(&self, ctx: &Ctx, _volume: String) -> Result<()> {
+        let _ctx: Ctx = ctx.clone();
         Err(RequestError::InvalidArgument.into())
     }
 
     // ListVols - List all volumes on a remote disk.
     pub async fn ListVols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
-        let ctx: Ctx = ctx.clone();
+        let _ctx: Ctx = ctx.clone();
         Err(RequestError::InvalidArgument.into())
     }
 
@@ -275,8 +267,8 @@ impl storageRESTClient {
     }
 
     // DeleteVol - Deletes a volume over the network.
-    pub async fn DeleteVol(&self, ctx: &Ctx, volume: String, forceDelete: bool) -> Result<()> {
-        let ctx: Ctx = ctx.clone();
+    pub async fn DeleteVol(&self, ctx: &Ctx, _volume: String, _forceDelete: bool) -> Result<()> {
+        let _ctx: Ctx = ctx.clone();
         Err(RequestError::InvalidArgument.into())
     }
 
@@ -286,7 +278,7 @@ impl storageRESTClient {
         let mut values = Values::new();
         values.Set(storageRESTVolume, &volume);
         values.Set(storageRESTFilePath, &path);
-        let mut respBody = self.call(&ctx, storageRESTMethodAppendFile, RestReq::withBody(values, rest::RequestBody::Buffer(::bytes::Bytes::from(buf)), -1)).await?;
+        let respBody = self.call(&ctx, storageRESTMethodAppendFile, RestReq::withBody(values, rest::RequestBody::Buffer(::bytes::Bytes::from(buf)), -1)).await?;
         respBody.Drain();
         Ok(())
     }
@@ -300,7 +292,7 @@ impl storageRESTClient {
         values.Set(storageRESTOrigVolume, &origvolume);
 
         let body = rest::RequestBody::Reader(Box::new(SyncReqBody(erase_reader_lifetime(src.reader))));
-        let mut respBody = self.call(&ctx, storageRESTMethodCreateFile, RestReq::withBody(values, body, src.size)).await?;
+        let respBody = self.call(&ctx, storageRESTMethodCreateFile, RestReq::withBody(values, body, src.size)).await?;
         // waitForHTTPResponse consumes the body (drain handled there).
         match waitForHTTPResponse(Box::new(respBody)).await {
             Ok(_) => Ok(()),
@@ -310,7 +302,7 @@ impl storageRESTClient {
 
     pub async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
+        let (ctx, _cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
         storageWriteMetadataRPC
             .Call(
@@ -332,7 +324,7 @@ impl storageRESTClient {
 
     pub async fn UpdateMetadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
+        let (ctx, _cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
         storageUpdateMetadataRPC
             .Call(
@@ -354,7 +346,7 @@ impl storageRESTClient {
 
     pub async fn DeleteVersion(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
+        let (ctx, _cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
         storageDeleteVersionRPC
             .Call(

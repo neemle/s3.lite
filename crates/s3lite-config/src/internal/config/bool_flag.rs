@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/config/bool-flag.go (91 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 /// BoolFlag - wrapper bool type.

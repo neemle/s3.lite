@@ -2,24 +2,10 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use std::sync::atomic::{AtomicU64, Ordering};
-use chrono::{DateTime, Utc};
 use futures::future::join_all;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::domain::kernel::bucketname;
-use crate::s3_client::pkg::set;
-use crate::s3_client::pkg::tags;
-use crate::internal::bpool;
-use crate::internal::bucket::lifecycle;
-use crate::internal::cachevalue;
-use crate::internal::config::storageclass;
-use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
-use crate::pkg::sync::errgroup;
-use crate::pkg::wildcard;
-use crate::pkg::workers;
 use super::*;
 
 impl erasureServerPools {
@@ -32,7 +18,7 @@ impl erasureServerPools {
         let cancel = ctx.clone();
         // defer cancel()
         let res = async {
-            let mu: Arc<tokio::sync::Mutex<()>> = Arc::new(tokio::sync::Mutex::new(()));
+            let _mu: Arc<tokio::sync::Mutex<()>> = Arc::new(tokio::sync::Mutex::new(()));
             let firstErr: Arc<parking_lot::Mutex<Option<Error>>> = Arc::new(parking_lot::Mutex::new(None));
 
             let allBuckets = self.ListBuckets(&ctx, BucketOptions::default()).await?;

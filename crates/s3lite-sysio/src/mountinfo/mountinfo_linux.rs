@@ -64,7 +64,7 @@ impl mountInfos {
         }
         let ppath = path.strip_suffix("/").unwrap_or(path).to_string() + "/";
         let crossMounts: Vec<mountInfo> = self.0.iter().filter(|mount| isCrossMount(mount, path, &ppath)).cloned().collect();
-        let msg = "Cross-device mounts detected on path ({}) at following locations {}. Export path should not have any sub-mounts, refusing to start.";
+        let _msg = "Cross-device mounts detected on path ({}) at following locations {}. Export path should not have any sub-mounts, refusing to start.";
         if crossMounts.len() > 0 {
             // if paths didn't match then we do have cross-device mount.
             let list = crossMounts.iter().map(super::mountinfo::mountInfo::String).collect::<Vec<_>>().join(" ");

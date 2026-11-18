@@ -5,7 +5,6 @@ use crate::domain::kernel::global_context::GlobalContext;
 use crate::prelude::*;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
-use base64::Engine as _;
 use md5::{Digest as _, Md5};
 
 pub struct ssec {}

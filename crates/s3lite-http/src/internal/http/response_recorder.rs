@@ -2,7 +2,6 @@
 //! [`ResponseStats`] through `note_header` / `note_write`.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
-use super::*;
 use crate::prelude::*;
 use std::io::{Read, Write};
 

@@ -4,7 +4,6 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
-use tokio_util::sync::CancellationToken;
 
 use crate::internal::pubsub;
 use crate::admin_types;

@@ -121,7 +121,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
             return Err(StorageError::SkipFile.into());
         }
         let stopFn = svc.scanner.scanner_metrics.log(svc.app, scannerMetricScanObject, &[&s.drivePath, &pathJoin(&[&item.bucket, &item.objectPath()])]);
-        let mut res: HashMap<String, String> = HashMap::with_capacity(8);
+        let res: HashMap<String, String> = HashMap::with_capacity(8);
         // defer func() { stopFn(res) }()
         let res = std::cell::RefCell::new(res);
         let _defer = scopeguard::guard((), |_| {
@@ -156,7 +156,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
 
         let versioned = vcfg.as_ref().is_some_and(|v| v.Versioned(&item.objectPath()));
         let mut objInfos: Vec<ObjectInfo> = Vec::with_capacity(fivs.Versions.len());
-        for (i, fi) in fivs.Versions.iter().enumerate() {
+        for (_i, fi) in fivs.Versions.iter().enumerate() {
             objInfos.push(fi.ToObjectInfo(&svc.app.cfg, &item.bucket, &item.objectPath(), versioned));
         }
         let mut sizeS = sizeSummary::default();

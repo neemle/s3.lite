@@ -2,17 +2,10 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use std::borrow::Cow;
-use base64::Engine as _;
-use rand::RngExt as _;
 use crate::s3_client::pkg::tags;
 use crate::internal::crypto;
-use crate::internal::etag;
-use crate::internal::hash;
 use crate::internal::http as xhttp;
-use crate::internal::kms;
 use crate::pkg::env;
-use crate::pkg::policy;
 use crate::pkg::workers;
 use super::*;
 
@@ -325,7 +318,7 @@ impl std::error::Error for batchKeyRotationJobError {}
 
 impl BatchJobKeyRotateV1 {
     // Validate validates the job definition input
-    pub async fn Validate(&self, cfg: &ConfigState, ctx: &Ctx, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn Validate(&self, cfg: &ConfigState, ctx: &Ctx, _job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
         let r = self;
         // if r == nil { return nil } -- receiver is never nil in Rust
 

@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::event;
-use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::internal::once;
 use crate::internal::store;

@@ -3,11 +3,9 @@
 //! net/http-style request: the S3 front and the REST kit build it from the `http` types of their own request. The signature
 //! of a request is verified by `sigv4_verify` (admin, STS) and by s3s (S3).
 use super::super::*;
-use crate::prelude::*;
 use crate::internal::handlers;
 use crate::internal::http as xhttp;
 use ::http::{HeaderMap, Method, Uri};
-use s3lite_ctx::Ctx;
 use s3lite_urlkit as url;
 
 /// A request without its body.

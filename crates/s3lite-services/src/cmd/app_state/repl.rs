@@ -1,16 +1,11 @@
 //! AppState context `repl`: Bucket and site replication, bucket targets, bandwidth monitor, transports.
 #![warn(unused_must_use)]
 use super::super::*;
-use crate::prelude::*;
 use std::sync::LazyLock;
 use std::sync::atomic::AtomicBool;
 use crate::internal::bucket::bandwidth;
 use crate::internal::http::RoundTripper;
-use crate::internal::bucket::replication;
 use crate::internal::once;
-use parking_lot::RwLock;
-use s3lite_rpc_proto::cmd::peer_s3_common::*;
-use std::io::Read;
 use std::sync::Arc;
 
 /// The roundtripper for external (not peer) servers: set by the API config reload, read by the batch jobs and federation.

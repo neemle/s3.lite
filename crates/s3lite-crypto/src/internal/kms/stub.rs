@@ -22,7 +22,7 @@ use super::conn::conn;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-use super::Error; // kms::Error (shadows prelude::Error)
+ // kms::Error (shadows prelude::Error)
 use std::sync::atomic::AtomicU64;
 use chrono::TimeZone;
 use std::sync::LazyLock;

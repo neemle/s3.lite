@@ -3,11 +3,9 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
-use chrono::{DateTime, Utc};
 use parking_lot::{Mutex as PLMutex, MutexGuard};
 use tokio_util::sync::CancellationToken;
 use crate::internal::dsync;
-use super::*;
 
 //go:generate msgp -file=$GOFILE -unexported
 

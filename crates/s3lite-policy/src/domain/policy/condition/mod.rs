@@ -3,8 +3,7 @@
 //! A port of the Go package: the key names, the condition operators with their value validation and evaluation,
 //! the JSON (un)marshalling of `Condition` blocks and the policy variable substitution.
 use super::*;
-use crate::domain::kernel::{set, wildcard};
-use crate::prelude::*;
+use crate::domain::kernel::wildcard;
 use std::sync::LazyLock;
 use std::borrow::Cow;
 use std::collections::BTreeSet;

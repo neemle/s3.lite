@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/notification-summary.go (70 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 use crate::admin_types;
 

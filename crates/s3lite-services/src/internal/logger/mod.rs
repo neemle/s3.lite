@@ -8,7 +8,7 @@
 #![warn(unused_must_use)]
 
 use crate::cmd::ReqHead;
-use crate::internal::{handlers, http as xhttp};
+use crate::internal::handlers;
 use s3lite_logger::internal::logger as core;
 use std::collections::HashMap;
 

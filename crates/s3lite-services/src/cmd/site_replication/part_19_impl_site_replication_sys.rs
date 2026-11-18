@@ -2,34 +2,15 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
-use std::sync::LazyLock;
-use parking_lot::{Mutex, RwLock};
-use serde::{Deserialize, Serialize};
 use crate::admin_types;
-use crate::s3_client;
-use crate::s3_client::pkg::credentials;
-use crate::s3_client::pkg::replication;
-use crate::s3_client::pkg::set;
-use crate::internal::auth;
-use crate::internal::bucket::cors;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::bucket::replication as sreplication;
-use crate::internal::bucket::versioning;
-use crate::internal::logger;
-use crate::pkg::ldap as xldap;
-use crate::pkg::policy;
-use futures::future::BoxFuture;
-use futures::FutureExt;
 use super::*;
 
 impl SiteReplicationSys {
 
     /// heal iam policies present on this site to peers, provided current cluster has the most recent update.
-    pub async fn healPolicies(&self, objAPI: &Arc<dyn ObjectLayer>, policy: &str, info: &srStatusInfo) -> Result<()> {
+    pub async fn healPolicies(&self, _objAPI: &Arc<dyn ObjectLayer>, policy: &str, info: &srStatusInfo) -> Result<()> {
         // create IAM policy on peer cluster if missing
         let empty: HashMap<String, srPolicyStatsSummary> = HashMap::new();
         let ps = info.PolicyStats.get(policy).unwrap_or(&empty);
@@ -87,7 +68,7 @@ impl SiteReplicationSys {
     }
 
     /// heal user policy mappings present on this site to peers, provided current cluster has the most recent update.
-    pub async fn healUserPolicies(&self, objAPI: &Arc<dyn ObjectLayer>, user: &str, info: &srStatusInfo) -> Result<()> {
+    pub async fn healUserPolicies(&self, _objAPI: &Arc<dyn ObjectLayer>, user: &str, info: &srStatusInfo) -> Result<()> {
         // create user policy mapping on peer cluster if missing
         let empty: HashMap<String, srUserStatsSummary> = HashMap::new();
         let us = info.UserStats.get(user).unwrap_or(&empty);
@@ -152,7 +133,7 @@ impl SiteReplicationSys {
     }
 
     /// heal group policy mappings present on this site to peers, provided current cluster has the most recent update.
-    pub async fn healGroupPolicies(&self, objAPI: &Arc<dyn ObjectLayer>, group: &str, info: &srStatusInfo) -> Result<()> {
+    pub async fn healGroupPolicies(&self, _objAPI: &Arc<dyn ObjectLayer>, group: &str, info: &srStatusInfo) -> Result<()> {
         // create group policy mapping on peer cluster if missing
         let empty: HashMap<String, srGroupStatsSummary> = HashMap::new();
         let gs = info.GroupStats.get(group).unwrap_or(&empty);
@@ -220,7 +201,7 @@ impl SiteReplicationSys {
 
     /// heal all users and their service accounts that are present on this site,
     /// provided current cluster has the most recent update.
-    pub async fn healUsers(&self, objAPI: &Arc<dyn ObjectLayer>, user: &str, info: &srStatusInfo) -> Result<()> {
+    pub async fn healUsers(&self, _objAPI: &Arc<dyn ObjectLayer>, user: &str, info: &srStatusInfo) -> Result<()> {
         // create user if missing; fix user policy mapping if missing
         let empty: HashMap<String, srUserStatsSummary> = HashMap::new();
         let us = info.UserStats.get(user).unwrap_or(&empty);

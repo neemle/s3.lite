@@ -2,19 +2,11 @@
 use super::super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
-use base64::Engine as _;
-use std::sync::LazyLock;
 use crate::internal::auth;
-use crate::internal::etag;
-use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::internal::jwt as xjwt;
 use crate::internal::logger;
-use crate::internal::mcontext;
 use crate::pkg::policy;
-use s3lite_ctx::Ctx;
-use s3lite_urlkit as url;
 use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
@@ -76,14 +68,14 @@ pub fn getClaimsFromTokenWithSecretWith(auth: &AuthCtx<'_>, token: &str, secret:
     // on the client side and is treated like an opaque value.
     let mut claims = match auth::ExtractClaims(token, secret) {
         Ok(c) => c,
-        Err(err) => {
+        Err(_err) => {
             use subtle::ConstantTimeEq;
             if secret.as_bytes().ct_eq(auth.iam.active_cred.read().SecretKey.as_bytes()).unwrap_u8() == 1 {
                 return Err(AuthTokenError::Authentication.into());
             }
             match auth::ExtractClaims(token, &auth.iam.active_cred.read().SecretKey) {
                 Ok(c) => c,
-                Err(err) => return Err(AuthTokenError::Authentication.into()),
+                Err(_err) => return Err(AuthTokenError::Authentication.into()),
             }
         }
     };

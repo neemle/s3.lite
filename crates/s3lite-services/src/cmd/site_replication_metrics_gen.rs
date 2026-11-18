@@ -33,7 +33,7 @@ impl SRStatus {
             }
         }
         o = msgp::AppendString(o, "Endpoint");
-        o = msgp::AppendString(o, (&z.Endpoint));
+        o = msgp::AppendString(o, &z.Endpoint);
         o = msgp::AppendString(o, "Secure");
         o = msgp::AppendBool(o, *(&z.Secure));
         Ok(o)

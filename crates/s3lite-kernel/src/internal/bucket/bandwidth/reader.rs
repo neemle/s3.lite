@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use futures::future::BoxFuture;
-use std::future::Future;
 use std::pin::Pin;
 use std::task::{ready, Context, Poll};
 use tokio::io::{AsyncRead, ReadBuf};

@@ -8,7 +8,6 @@ use tokio_util::sync::CancellationToken;
 use crate::internal::logger;
 use crate::internal::store;
 use crate::pkg::workers;
-use super::*;
 
  // pkg/workers
 
@@ -380,7 +379,7 @@ impl TargetList {
 
 // Logs (once) a failure of the target `id`, tagged with its ID.
 fn logTargetError(id: &TargetID, err: &Error) {
-    let mut reqInfo = logger::ReqInfo::default();
+    let reqInfo = logger::ReqInfo::default();
     reqInfo.AppendTags("targetID", &id.String());
     // TODO(port): context.Background() dropped; SetReqInfo(ctx, reqInfo)
     logger::LogOnceIf(&logger::SetReqInfo(&s3lite_kernel::domain::kernel::global_context::GlobalContext, reqInfo), logSubsys, err, &id.String(), &[]);

@@ -8,4 +8,3 @@ mod part_04_impl_meta_cache_entries_sorted;
 pub use part_01_os_mode_dir::*;
 pub use part_02_impl_meta_cache_entries::*;
 pub use part_03_merge_entry_channels_with_resolver::*;
-pub use part_04_impl_meta_cache_entries_sorted::*;

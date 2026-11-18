@@ -1,7 +1,5 @@
 //! PORT OF go-src/cmd/xl-storage_noatime_supported.go (34 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 // Disallow updating access times
 // Add non-block to avoid syscall to attempt to set epoll on files.

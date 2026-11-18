@@ -8,7 +8,6 @@ pub mod kms;
 
 pub(crate) use s3lite_config::internal::config;
 pub(crate) use s3lite_http::internal::http;
-pub(crate) use s3lite_kernel::internal::ioutil;
 pub(crate) use s3lite_logger::internal::logger;
 pub(crate) use s3lite_admin_types as admin_types;
 pub(crate) use crate::pkg;

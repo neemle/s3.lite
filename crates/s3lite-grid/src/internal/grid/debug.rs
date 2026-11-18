@@ -194,7 +194,7 @@ pub fn getHosts(n: usize) -> Result<(Vec<String>, Vec<std::net::TcpListener>)> {
     for _ in 0..n {
         let l = match std::net::TcpListener::bind("127.0.0.1:0") {
             Ok(l) => l,
-            Err(err) => match std::net::TcpListener::bind("[::1]:0") {
+            Err(_err) => match std::net::TcpListener::bind("[::1]:0") {
                 Ok(l) => l,
                 Err(err) => {
                     return Err(anyhow!("httptest: failed to listen on a port: {err}"));
@@ -312,7 +312,7 @@ impl NetDialer {
     // (*net.Dialer).DialContext as a ContextDialer
     pub fn DialContext(&self) -> ContextDialer {
         let timeout = self.Timeout;
-        ContextDialer(Arc::new(move |ctx: Ctx, network: String, address: String| {
+        ContextDialer(Arc::new(move |_ctx: Ctx, _network: String, address: String| {
             Box::pin(async move {
                 // TODO(port): honour ctx cancellation, network ("tcp"/"tcp4"/"tcp6")
                 let s = tokio::time::timeout(timeout, tokio::net::TcpStream::connect(address)).await??;
@@ -323,7 +323,7 @@ impl NetDialer {
     }
 }
 
-pub fn dummyRequestValidate(r: &HttpRequest) -> Result<()> {
+pub fn dummyRequestValidate(_r: &HttpRequest) -> Result<()> {
     Ok(())
 }
 

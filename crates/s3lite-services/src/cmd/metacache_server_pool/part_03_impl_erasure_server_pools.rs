@@ -2,13 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use super::super::metacache::metacache;
-use crate::internal::grid;
-use crate::internal::ioutil as xioutil;
-use futures::future::BoxFuture;
-use tokio::sync::mpsc::{Receiver, Sender};
 use tokio_util::sync::CancellationToken;
-use super::*;
 
 impl erasureServerPools {
     pub async fn listAndSave(self: &Arc<Self>, ctx: &Ctx, o: &mut listPathOptions) -> (metaCacheEntriesSorted, Option<Error>) {

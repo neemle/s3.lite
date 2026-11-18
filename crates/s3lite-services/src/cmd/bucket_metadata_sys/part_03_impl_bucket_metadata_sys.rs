@@ -2,25 +2,12 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
-use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
 use parking_lot::RwLock as RWMutex;
 use rand::RngExt;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::s3_client::pkg::set;
-use crate::s3_client::pkg::tags;
-use crate::internal::bucket::cors;
-use crate::internal::bucket::encryption as bucketsse;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::bucket::replication;
-use crate::internal::bucket::versioning;
-use crate::internal::event;
-use crate::internal::kms;
 use crate::internal::logger;
-use crate::pkg::policy;
-use crate::pkg::sync::errgroup;
 use super::*;
 
 impl BucketMetadataSys {
@@ -40,7 +27,7 @@ impl BucketMetadataSys {
     // The returned object may not be modified.
     // reloaded will be true if metadata refreshed from disk
     pub async fn GetConfig(&self, ctx: &Ctx, bucket: &str) -> (BucketMetadata, bool, Result<()>) {
-        let mut reloaded = false;
+        let reloaded = false;
         let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (newBucketMetadata(bucket), reloaded, Err(PeerError::ServerNotInitialized.into()));

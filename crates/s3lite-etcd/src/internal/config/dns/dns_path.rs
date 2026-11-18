@@ -1,7 +1,6 @@
 //! PORT OF go-src/internal/config/dns/dns_path.go (57 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 
 // ---- helpers standing in for Go stdlib / github.com/miekg/dns (not present in Cargo.toml) ----
 

@@ -60,7 +60,7 @@ pub struct HTTPConsoleLoggerSys {
 
 /// NewConsoleLogger - creates new HTTPConsoleLoggerSys with all nodes subscribed to
 /// the console logging pub sub system
-pub fn NewConsoleLogger(ctx: &Ctx, w: Box<dyn std::io::Write + Send + Sync>) -> Arc<HTTPConsoleLoggerSys> {
+pub fn NewConsoleLogger(_ctx: &Ctx, w: Box<dyn std::io::Write + Send + Sync>) -> Arc<HTTPConsoleLoggerSys> {
     Arc::new(HTTPConsoleLoggerSys {
         totalMessages: AtomicI64::new(0),
         failedMessages: AtomicI64::new(0),
@@ -208,7 +208,7 @@ impl HTTPConsoleLoggerSys {
         self.sendEntry(ctx, entry)
     }
 
-    fn sendEntry(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
+    fn sendEntry(&self, _ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
         let sys = self;
         let mut lg = log::Info::default();
         if let Some(e) = entry.downcast_ref::<log::Entry>() {

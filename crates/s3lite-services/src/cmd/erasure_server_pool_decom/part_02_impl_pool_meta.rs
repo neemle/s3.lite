@@ -2,20 +2,10 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
-use chrono::{DateTime, Utc};
 use rand::RngExt;
-use tokio::io::AsyncReadExt;
 use s3lite_ctx::Ctx;
-use crate::admin_types;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::bucket::replication;
-use crate::internal::bucket::versioning;
-use crate::internal::hash;
 use crate::internal::logger;
 use crate::pkg::console;
-use crate::pkg::env;
-use crate::pkg::workers;
 use crate::domain::kernel::units;
 use super::*;
 
@@ -111,7 +101,7 @@ impl poolMeta {
         Ok(update)
     }
 
-    pub async fn load(&mut self, ctx: &Ctx, pool: &Arc<erasureSets>, pools: &[Arc<erasureSets>]) -> Result<()> {
+    pub async fn load(&mut self, ctx: &Ctx, pool: &Arc<erasureSets>, _pools: &[Arc<erasureSets>]) -> Result<()> {
         let data = match readConfig(ctx, pool.as_ref(), poolMetaName).await {
             Ok(data) => data,
             Err(err) => {
@@ -283,7 +273,7 @@ impl erasureServerPools {
               let (z, ctx, poolIndices, pools) = (z.clone(), ctx.clone(), poolIndices.clone(), pools.clone());
               async move {
                 // Resume decommissioning of pools, but wait 3 minutes for cluster to stabilize.
-                if let Err(err) = sleepContext(&ctx, Duration::from_secs(3 * 60)).await {
+                if let Err(_err) = sleepContext(&ctx, Duration::from_secs(3 * 60)).await {
                     return;
                 }
                 loop {

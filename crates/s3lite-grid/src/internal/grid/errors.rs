@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/grid/errors.go (43 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 // Copyright (c) 2015-2023 MinIO, Inc.
 //
@@ -20,7 +18,6 @@ use crate::prelude::*;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-use std::sync::LazyLock;
 
 // Sentinel errors: compare with `.to_string()` (see PORTING.md).
 

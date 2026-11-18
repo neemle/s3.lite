@@ -2,28 +2,11 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::io::{Read, Write};
-use std::sync::atomic::{AtomicU64, AtomicI64, AtomicBool, Ordering};
-use base64::Engine as _;
-use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
-use tokio::sync::mpsc;
 use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use crate::admin_types;
-use crate::admin_types::logger::log;
-use crate::s3_client::pkg::set;
-use crate::internal::auth;
-use crate::internal::dsync;
-use crate::internal::grid;
-use crate::internal::handlers;
-use crate::internal::ioutil as xioutil;
-use crate::internal::kms;
-use crate::internal::logger;
-use crate::pkg::net as xnet;
 use crate::pkg::policy;
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
-use super::*;
 
  // Go stdlib errors: Is / As / Join
 
@@ -233,7 +216,7 @@ impl adminAPIHandlers {
 
     async fn commitPeersV2(&self, c: &AdminCall, run: &mut updateRunV2) {
         let peers = &self.app.notify.notification_sys.peerClients;
-        let mut ng = WithNPeers(peers.len());
+        let ng = WithNPeers(peers.len());
         for (idx, client) in peers.iter().enumerate().filter(|(idx, _)| !run.failed.contains(idx)) {
             let (client, ctx) = (client.clone(), c.ctx.clone());
             let host = client.as_ref().unwrap().host.clone();
@@ -260,7 +243,7 @@ impl adminAPIHandlers {
     async fn restartPeersV2(&self, c: &AdminCall, run: &mut updateRunV2) {
         let startTime = Timestamp::now() + chrono::Duration::from_std(restartUpdateDelay).unwrap_or_default();
         let peers = &self.app.notify.notification_sys.peerClients;
-        let mut ng = WithNPeers(peers.len());
+        let ng = WithNPeers(peers.len());
         for (idx, client) in peers.iter().enumerate().filter(|(idx, _)| !run.failed.contains(idx)) {
             let client = client.clone();
             let host = client.as_ref().unwrap().host.clone();

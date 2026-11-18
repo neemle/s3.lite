@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 
-use std::sync::LazyLock;
 // TODO(port): s3client/pkg/tags location in the crate
 use crate::s3_client::pkg::tags;
 

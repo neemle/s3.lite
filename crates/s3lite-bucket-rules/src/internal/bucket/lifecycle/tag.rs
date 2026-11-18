@@ -32,7 +32,7 @@ pub fn errUnknownXMLTag() -> anyhow::Error {
 
 impl xml_Unmarshaler for Tag {
     /// UnmarshalXML - decodes XML data.
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
+    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, _start: &xml_StartElement) -> Result<()> {
         let (mut keyAlreadyParsed, mut valueAlreadyParsed) = (false, false);
         while let Some(se) = d.NextStart()? {
             let mut s = String::new();

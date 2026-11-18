@@ -2,7 +2,6 @@
 //! madmin-go v3 bucket-targets.go (remote replication targets, ARN) and bucket quota (quota-commands.go) types.
 use s3lite_time::Timestamp;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 use super::users::{ser_go_time, str_newtype};
 use super::{Credentials, LatencyStat};
 

@@ -72,7 +72,7 @@ impl BucketVersioningSys {
 
     /// Get returns stored bucket policy
     pub async fn Get(&self, bucket: &str) -> Result<versioning::Versioning> {
-        let sys = self;
+        let _sys = self;
         if self.rt.sys_dirs().is_meta_bucket(bucket) {
             return Ok(versioning::Versioning {
                 XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(),

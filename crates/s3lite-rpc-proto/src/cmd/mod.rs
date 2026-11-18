@@ -20,4 +20,3 @@ pub use lock_rest_server_common::*;
 pub use peer_s3_common::*;
 pub use peer_rest_common::*;
 pub use storage_rest_common::*;
-pub use storage_rest_common_gen::*;

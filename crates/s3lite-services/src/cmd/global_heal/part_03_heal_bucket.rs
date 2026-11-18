@@ -2,23 +2,9 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::admin_types;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::bucket::replication;
-use crate::internal::bucket::versioning;
-use crate::internal::color;
-use crate::internal::config::storageclass;
-use crate::internal::logger;
-use crate::pkg::console;
-use crate::pkg::wildcard;
-use crate::pkg::workers;
-use futures::future::BoxFuture;
-use rand::seq::SliceRandom;
-use tokio::sync::mpsc;
-use chrono::{DateTime, Utc};
 use super::*;
 
-pub async fn healBucket(bg: &allHealState, bucket: &str, scan: admin_types::HealScanMode) -> Result<()> {
+pub async fn healBucket(bg: &allHealState, bucket: &str, _scan: admin_types::HealScanMode) -> Result<()> {
     // Get background heal sequence to send elements to heal
     if let Some(bgSeq) = bg.getHealSequenceByToken(bgHealingUUID).0 {
         return bgSeq.queueHealTask(healSource { bucket: bucket.to_string(), ..Default::default() }, admin_types::HealItemBucket).await;

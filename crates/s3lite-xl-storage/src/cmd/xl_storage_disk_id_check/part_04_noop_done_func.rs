@@ -2,16 +2,10 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::future::Future;
-use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
-use arc_swap::{ArcSwap, ArcSwapOption};
+use std::sync::atomic::Ordering;
 use rand::{RngExt, SeedableRng};
 use std::sync::LazyLock;
-use crate::admin_types;
 use s3lite_ctx::Ctx;
-use s3lite_rt::io;
-use crate::internal::cachevalue;
-use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use super::*;
 
@@ -110,7 +104,7 @@ fn offlineIfFaulty(goOffline: &(dyn Fn(Error, Duration) + Send + Sync), what: &s
 impl xlStorageDiskIDCheck {
     /// monitorDiskStatus should be called once when a drive has been marked offline.
     /// Once the disk has been deemed ok, it will return to online status.
-    pub async fn monitorDiskStatus(self: Arc<Self>, spent: Duration, fn_: String) {
+    pub async fn monitorDiskStatus(self: Arc<Self>, _spent: Duration, fn_: String) {
         let p = self;
         let mut t = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(5), Duration::from_secs(5));
 

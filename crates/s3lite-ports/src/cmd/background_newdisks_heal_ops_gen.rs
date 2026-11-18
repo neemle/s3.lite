@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/background-newdisks-heal-ops_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)]
+#![warn(unused_must_use)] #![allow(unused_assignments)]
 use super::*;
 use crate::prelude::*;
 
@@ -11,7 +11,7 @@ impl healingTracker {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 29);
         o = msgp::AppendString(o, "ID");
-        o = msgp::AppendString(o, (&z.ID));
+        o = msgp::AppendString(o, &z.ID);
         o = msgp::AppendString(o, "PoolIndex");
         o = msgp::AppendInt(o, (*(&z.PoolIndex)) as i64);
         o = msgp::AppendString(o, "SetIndex");
@@ -19,9 +19,9 @@ impl healingTracker {
         o = msgp::AppendString(o, "DiskIndex");
         o = msgp::AppendInt(o, (*(&z.DiskIndex)) as i64);
         o = msgp::AppendString(o, "Path");
-        o = msgp::AppendString(o, (&z.Path));
+        o = msgp::AppendString(o, &z.Path);
         o = msgp::AppendString(o, "Endpoint");
-        o = msgp::AppendString(o, (&z.Endpoint));
+        o = msgp::AppendString(o, &z.Endpoint);
         o = msgp::AppendString(o, "Started");
         o = msgp::AppendGoTime(o, (*(&z.Started)).clone());
         o = msgp::AppendString(o, "LastUpdate");
@@ -39,9 +39,9 @@ impl healingTracker {
         o = msgp::AppendString(o, "BytesFailed");
         o = msgp::AppendUint64(o, (*(&z.BytesFailed)) as u64);
         o = msgp::AppendString(o, "Bucket");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "Object");
-        o = msgp::AppendString(o, (&z.Object));
+        o = msgp::AppendString(o, &z.Object);
         o = msgp::AppendString(o, "ResumeItemsHealed");
         o = msgp::AppendUint64(o, (*(&z.ResumeItemsHealed)) as u64);
         o = msgp::AppendString(o, "ResumeItemsFailed");
@@ -65,7 +65,7 @@ impl healingTracker {
             o = msgp::AppendString(o, zv2);
         }
         o = msgp::AppendString(o, "HealID");
-        o = msgp::AppendString(o, (&z.HealID));
+        o = msgp::AppendString(o, &z.HealID);
         o = msgp::AppendString(o, "ItemsSkipped");
         o = msgp::AppendUint64(o, (*(&z.ItemsSkipped)) as u64);
         o = msgp::AppendString(o, "BytesSkipped");

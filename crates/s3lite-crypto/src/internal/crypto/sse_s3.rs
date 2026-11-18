@@ -6,7 +6,6 @@ use crate::prelude::*;
 use crate::internal::http as xhttp;
 use crate::internal::kms;
 use crate::internal::logger;
-use base64::Engine as _;
 use tokio_util::sync::CancellationToken;
 
 pub struct sses3 {}

@@ -10,7 +10,7 @@ use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
 use s3lite_auth::jwt;
 use s3lite_types::reloc::iam::{
-    iamRevisionIndex, iamStorageWatcher, statusDisabled, GroupInfo, IAMUserType, MappedPolicy, MappedPolicyMap, PolicyDoc, UserIdentity,
+    iamRevisionIndex, statusDisabled, GroupInfo, IAMUserType, MappedPolicy, MappedPolicyMap, PolicyDoc, UserIdentity,
     UsersSysType,
 };
 

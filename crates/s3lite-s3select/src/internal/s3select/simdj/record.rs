@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/s3select/simdj/record.go (228 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 use crate::vendor::csvparser as csv;
@@ -189,6 +188,6 @@ pub fn iterToValue(iter: simdjson::Iter) -> Result<Box<sql::Value>> {
 }
 
 // NewRecord - creates new empty JSON record.
-pub fn NewRecord(f: sql::SelectObjectFormat, obj: simdjson::Object) -> Record {
+pub fn NewRecord(_f: sql::SelectObjectFormat, obj: simdjson::Object) -> Record {
     Record { object: obj }
 }

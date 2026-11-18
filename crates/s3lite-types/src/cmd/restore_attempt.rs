@@ -4,12 +4,9 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
-use crate::prelude::*;
-use chrono::{DateTime, Utc};
 use const_format::concatcp;
 use std::sync::LazyLock;
 use crate::internal::bucket::lifecycle;
-use crate::internal::http as xhttp;
 
 // The version that POST marks ongoing names the native restore attempt that
 // owns the marker. Clients cannot set it: requests with reserved metadata are

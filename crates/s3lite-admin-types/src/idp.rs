@@ -1,7 +1,6 @@
 #![warn(unused_must_use)]
 //! madmin-go v3 identity provider (IDP / LDAP / OpenID) types (part B).
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 
 // Identity provider names (used for access key `userProvider` and similar).
 pub const BuiltinProvider: &str = "builtin";

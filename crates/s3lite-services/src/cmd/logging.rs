@@ -1,7 +1,5 @@
 //! PORT OF go-src/cmd/logging.go (226 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 use crate::internal::grid;
 use crate::internal::logger;

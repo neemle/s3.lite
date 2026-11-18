@@ -382,7 +382,7 @@ fn fill_proc_owner(pid: i32, p: &mut ProcInfo) -> Res<()> {
 }
 
 /// GetProcInfo returns current s3.lite process information.
-pub async fn GetProcInfo<C: ?Sized>(ctx: &C, addr: &str) -> ProcInfo {
+pub async fn GetProcInfo<C: ?Sized>(_ctx: &C, addr: &str) -> ProcInfo {
     proc_info(addr)
 }
 

@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 
-use std::sync::LazyLock;
 
 use crate::internal::bpool;
 
@@ -145,7 +144,7 @@ impl Forwarder {
     // customErrHandler is originally implemented to avoid having the following error
     //
     //	`http: proxy error: context canceled` printed by Golang
-    pub fn customErrHandler(&self, r: &http::Request<Bytes>, err: Error) -> http::Response<Bytes> {
+    pub fn customErrHandler(&self, _r: &http::Request<Bytes>, err: Error) -> http::Response<Bytes> {
         // TODO(port): `err != context.Canceled` comparison
         if let Some(Logger) = &self.Logger
             && err.to_string() != "context canceled" {

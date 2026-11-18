@@ -2,20 +2,10 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use base64::Engine as _;
-use base64::engine::general_purpose::{URL_SAFE_NO_PAD as RawURLEncoding, STANDARD as StdEncoding};
-use chrono::{DateTime, TimeZone, Utc};
-use crate::s3_client::pkg::set;
-use crate::internal::config::storageclass;
-use crate::internal::crypto;
-use crate::internal::hash;
-use crate::internal::http as xhttp;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
+use chrono::{TimeZone, Utc};
 use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
-use crate::sio;
-use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
-use super::*;
 
 // Port notes: `ctx context.Context` params are dropped (PORTING.md). Sentinel errors are called as
 // `errFoo()`; `errors.Is(a, b)` -> `s3lite_errkit::has(&a, &b)`; variadic `pathJoin(a, b)` -> `pathJoin(&[a, b])`;
@@ -194,7 +184,7 @@ impl erasureObjects {
                     let wait = sleeper.Timer(&GlobalContext);
                     let fi = match disk.ReadVersion(&GlobalContext, VersionLoc { origvolume: String::new(), path: StoragePath::new(self.sys().multipart().to_string(), uploadIDPath.clone()), versionID: String::new() }, ReadOptions::default()).await {
                         Ok(fi) => fi,
-                        Err(err) => {
+                        Err(_err) => {
                             hasSkippedUploads = true;
                             continue;
                         }
@@ -245,7 +235,7 @@ impl erasureObjects {
             }
             let vi = match disk.StatVol(&GlobalContext, pathJoin(&[self.sys().tmp(), &tmpDir])).await {
                 Ok(vi) => vi,
-                Err(err) => continue,
+                Err(_err) => continue,
             };
             let w = xioutil::NewDeadlineWorker(xl.drive_max_timeout());
             let drivePath = drivePath.clone();
@@ -270,7 +260,7 @@ impl erasureObjects {
 // readDirNames lists the entries of dirPath (Go: readDirFn(dirPath, func(name string, typ os.FileMode) error)).
 fn readDirNames(host: &dyn XlStorageHost, dirPath: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    let _ = readDirFn(host, dirPath, |name: String, typ: FileMode| -> Result<()> {
+    let _ = readDirFn(host, dirPath, |name: String, _typ: FileMode| -> Result<()> {
         names.push(name);
         Ok(())
     });

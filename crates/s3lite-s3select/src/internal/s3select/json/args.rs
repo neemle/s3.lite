@@ -31,7 +31,7 @@ impl ReaderArgs {
 
 impl ReaderArgs {
     /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut Decoder, start: &StartElement) -> Result<()> {
+    pub fn UnmarshalXML(&mut self, d: &mut Decoder, _start: &StartElement) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
         // type subReaderArgs ReaderArgs
         let mut parsedArgs = ReaderArgs::default();
@@ -73,7 +73,7 @@ impl WriterArgs {
 
 impl WriterArgs {
     /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut Decoder, start: &StartElement) -> Result<()> {
+    pub fn UnmarshalXML(&mut self, d: &mut Decoder, _start: &StartElement) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
         // type subWriterArgs WriterArgs
         let mut parsedArgs = WriterArgs::default();

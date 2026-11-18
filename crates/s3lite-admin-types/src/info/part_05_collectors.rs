@@ -4,8 +4,6 @@
 use s3lite_time::Timestamp;
 use super::*;
 use super::sysroot::p;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 type Res<T> = std::result::Result<T, String>;
 use std::io;
@@ -212,7 +210,7 @@ fn append_err(cur: &mut String, msg: String) {
 }
 
 /// GetSysConfig returns config values from the system (only those affecting s3.lite performance)
-pub async fn GetSysConfig<C: ?Sized>(ctx: &C, addr: &str) -> SysConfig {
+pub async fn GetSysConfig<C: ?Sized>(_ctx: &C, addr: &str) -> SysConfig {
     sys_config(addr)
 }
 
@@ -255,7 +253,7 @@ fn selinux_service() -> Res<SysService> {
 }
 
 /// GetSysServices returns info of sys services that affect s3.lite
-pub async fn GetSysServices<C: ?Sized>(ctx: &C, addr: &str) -> SysServices {
+pub async fn GetSysServices<C: ?Sized>(_ctx: &C, addr: &str) -> SysServices {
     sys_services(addr)
 }
 
@@ -295,7 +293,7 @@ fn in_dirs(dirs: &str, bin: &str) -> bool {
 }
 
 /// GetSysErrors returns issues in system setup/config
-pub async fn GetSysErrors<C: ?Sized>(ctx: &C, addr: &str) -> SysErrors {
+pub async fn GetSysErrors<C: ?Sized>(_ctx: &C, addr: &str) -> SysErrors {
     sys_errors(addr, &std::env::var("PATH").unwrap_or_default())
 }
 
@@ -441,7 +439,7 @@ fn partition_of(m: &MountEntry) -> Partition {
 }
 
 /// GetPartitions returns all disk partitions information of a node running linux only operating system.
-pub async fn GetPartitions<C: ?Sized>(ctx: &C, addr: &str) -> Partitions {
+pub async fn GetPartitions<C: ?Sized>(_ctx: &C, addr: &str) -> Partitions {
     partitions(addr)
 }
 

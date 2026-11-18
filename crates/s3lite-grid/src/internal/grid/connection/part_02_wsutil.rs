@@ -3,13 +3,10 @@ use s3lite_ctx::Ctx;
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::logger;
-use crate::internal::pubsub;
-use crate::pkg::net as xnet;
 use futures::future::BoxFuture;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU32, AtomicU64};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use super::*;
 
 // github.com/gobwas/ws/wsutil (only what is used here)

@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/s3select/csv/args.go (212 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 use crate::internal::s3select::xmldecode::{Decoder, StartElement, Token, XmlErr};
@@ -44,7 +43,7 @@ impl ReaderArgs {
 
 impl ReaderArgs {
     /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut Decoder, start: &StartElement) -> Result<()> {
+    pub fn UnmarshalXML(&mut self, d: &mut Decoder, _start: &StartElement) -> Result<()> {
         let args = self;
         args.reset_defaults();
 
@@ -184,7 +183,7 @@ impl WriterArgs {
 
 impl WriterArgs {
     /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut Decoder, start: &StartElement) -> Result<()> {
+    pub fn UnmarshalXML(&mut self, d: &mut Decoder, _start: &StartElement) -> Result<()> {
         let args = self;
         args.reset_defaults();
 

@@ -2,24 +2,7 @@
 use s3lite_ctx::Ctx;
 use super::super::*;
 use crate::prelude::*;
-use std::borrow::Cow;
-use std::future::Future;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::UNIX_EPOCH;
-use async_trait::async_trait;
-use futures::future::BoxFuture;
-use std::sync::LazyLock;
-use parking_lot::RwLock as PLRwLock;
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
-use crate::admin_types;
-use crate::kms_go::kes;
-use crate::internal::bucket::lifecycle;
-use crate::internal::cachevalue;
-use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
-use crate::internal::mcontext;
+use std::sync::atomic::Ordering;
 use crate::internal::rest;
 use super::*;
 
@@ -32,7 +15,7 @@ pub fn getHTTPMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<Met
     };
     // Go closure reads mg.metricsGroupOpts.bucketOnly
     let mgMetricsGroupOpts = opts;
-    mg.RegisterRead(app, move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         if !mgMetricsGroupOpts.bucketOnly {
             let httpStats = tele.http_stats.toServerHTTPStats(true);
@@ -208,7 +191,7 @@ pub fn getNetworkMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         cacheInterval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(app, move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(10);
         let connStats = tele.conn_stats.toServerConnStats();
         let rpcStats = rest::GetRPCStats();

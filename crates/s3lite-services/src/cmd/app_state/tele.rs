@@ -2,12 +2,10 @@
 #![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
-use std::time::UNIX_EPOCH;
 use std::sync::LazyLock;
 use crate::admin_types;
 use crate::internal::pubsub;
-use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
-use crate::internal::config::drive;
+use parking_lot::RwLock as PLRwLock;
 
 s3lite_state::state_struct! {
     /// Trace bus, request statistics, metric collectors, profiler, bootstrap tracer.

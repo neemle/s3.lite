@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/http/headers.go (275 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 // Standard S3 HTTP response constants
 pub const LastModified: &str = "Last-Modified";

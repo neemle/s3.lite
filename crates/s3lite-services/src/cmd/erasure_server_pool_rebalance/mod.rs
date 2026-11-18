@@ -6,6 +6,5 @@ mod part_02_impl_erasure_server_pools;
 mod part_03_impl_erasure_server_pools;
 mod part_04_impl_erasure_server_pools;
 pub use part_01_rebalance_stats::*;
-pub use part_02_impl_erasure_server_pools::*;
 pub use part_03_impl_erasure_server_pools::*;
 pub use part_04_impl_erasure_server_pools::*;

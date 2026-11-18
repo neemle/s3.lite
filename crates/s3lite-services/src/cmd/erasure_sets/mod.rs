@@ -8,4 +8,3 @@ mod part_04_impl_erasure_sets;
 pub use part_01_sets_dsync_lockers::*;
 pub use part_02_new_erasure_sets::*;
 pub use part_03_list_deleted_buckets::*;
-pub use part_04_impl_erasure_sets::*;

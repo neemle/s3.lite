@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 
-use std::sync::LazyLock;
 
 /// Status represents Enabled/Disabled status
 pub type Status = String;

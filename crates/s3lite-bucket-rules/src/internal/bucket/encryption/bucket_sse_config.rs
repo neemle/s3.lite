@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/bucket/encryption/bucket-sse-config.go (171 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 use std::io::Read;
 

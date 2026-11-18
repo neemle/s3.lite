@@ -11,7 +11,7 @@ use std::net::ToSocketAddrs;
 // It is possible to have a disconnected client in this tiny window of time.
 pub fn CheckPortAvailability(host: &str, port: &str, opts: TCPOptions) -> Result<()> {
     // lc := &net.ListenConfig{ Control: func(network, address string, c syscall.RawConn) error {...} }
-    let lc_Control = |network: &str, address: &str, fd: RawConn| -> Result<()> {
+    let lc_Control = |_network: &str, _address: &str, fd: RawConn| -> Result<()> {
         if opts.Interface != "" {
             // When interface is specified look for specifically port availability on
             // the specified interface if any.

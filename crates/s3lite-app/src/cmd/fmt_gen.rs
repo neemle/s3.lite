@@ -1,9 +1,7 @@
 //! PORT OF go-src/cmd/fmt-gen.go (119 lines)
 #![warn(unused_must_use)]
 use super::*;
-use s3lite_api::prelude::*;
 use s3lite_kernel::domain::kernel::gojson;
-use std::sync::LazyLock;
 use std::path::PathBuf;
 
 // fatal prints the message to stderr and exits with status 1 (Go log.Fatal).

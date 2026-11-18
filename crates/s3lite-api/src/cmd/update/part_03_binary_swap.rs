@@ -1,6 +1,5 @@
 // Staging and swapping of the server binary: the downloaded binary is checked (SHA-256, minisign signature) and
 // written next to the executable as `.<name>.new`; the commit step swaps it in with `self-replace`.
-use super::*;
 use crate::prelude::*;
 use sha2::Digest;
 use std::io::{Read, Write};
@@ -91,7 +90,6 @@ pub fn commitStagedBinary() -> Result<()> {
 mod tests {
     use super::*;
     use base64::Engine;
-    use blake2::Digest as _;
     use ed25519_dalek::Signer;
 
     const b64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;

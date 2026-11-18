@@ -11,7 +11,7 @@ use std::io::{Read, Seek, SeekFrom};
 
 /// The generated thrift types (`github.com/fraugster/parquet-go/parquet`) that callers inspect.
 pub mod parquet {
-    use super::*;
+    
 
     pub type ConvertedType = i32;
     pub const ConvertedType_UTF8: ConvertedType = 0;

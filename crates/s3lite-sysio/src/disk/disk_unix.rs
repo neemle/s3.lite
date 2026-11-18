@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/disk/disk_unix.go (41 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 // SameDisk reports whether di1 and di2 describe the same disk.

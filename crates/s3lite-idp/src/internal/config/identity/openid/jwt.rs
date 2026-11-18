@@ -188,7 +188,7 @@ impl Config {
         };
 
         // mclaims := jwtgo.MapClaims(claims)  (same underlying map)
-        let mut jwtToken = match jp.ParseWithClaims(token, claims, keyFuncCallback) {
+        let jwtToken = match jp.ParseWithClaims(token, claims, keyFuncCallback) {
             Ok(t) => t,
             Err(_) => {
                 // Re-populate the public key in-case the JWKS

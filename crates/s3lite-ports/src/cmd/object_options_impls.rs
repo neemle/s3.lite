@@ -19,7 +19,7 @@ impl ObjectOptions {
         {
             return false;
         }
-        let id = match uuid::Uuid::parse_str(&o.VersionID) {
+        let _id = match uuid::Uuid::parse_str(&o.VersionID) {
             Ok(id) if !id.is_nil() => id,
             _ => return false,
         };

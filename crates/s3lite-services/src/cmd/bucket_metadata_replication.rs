@@ -271,7 +271,7 @@ pub fn localBucketConfigUpdatedAt(meta: impl std::borrow::Borrow<BucketMetadata>
     let mut now = now;
     for lower in [created, at] {
         if !now.is_after(lower) {
-            now = (lower + std::time::Duration::from_nanos(1));
+            now = lower + std::time::Duration::from_nanos(1);
         }
     }
     now

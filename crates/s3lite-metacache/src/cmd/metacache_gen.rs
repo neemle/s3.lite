@@ -86,7 +86,7 @@ impl crate::cmd::metacache::metacache {
 
 #[cfg(test)]
 mod hand_port_tests {
-    use super::*;
+    
 
     fn s(v: &str) -> Vec<u8> {
         let mut o = Vec::new();

@@ -4,11 +4,10 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::{Mutex, RwLock as RWMutex};
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use s3lite_ctx::Ctx;
 use s3lite_rt::supervisor::spawn_supervised;
 use crate::internal::bucket::replication;
-use super::*;
 
  // github.com/rcrowley/go-metrics
 
@@ -348,7 +347,7 @@ impl ReplicationStats {
 }
 
 // NewReplicationStats initialize in-memory replication statistics
-pub fn NewReplicationStats(app: &'static AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
+pub fn NewReplicationStats(app: &'static AppState, ctx: &Ctx, _objectAPI: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
     let rs = ReplicationStats {
         app,
         Cache: (),

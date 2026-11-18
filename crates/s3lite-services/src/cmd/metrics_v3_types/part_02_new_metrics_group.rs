@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::logger;
-use crate::s3_client::pkg::set;
 use s3lite_promkit as prom;
 use super::*;
 

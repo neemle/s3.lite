@@ -10,7 +10,6 @@
 //! is the out-parameter form.
 #![warn(unused_must_use)]
 use anyhow::{anyhow, Error, Result};
-use std::collections::HashMap;
 mod wire;
 use wire::{decode_value, encode_value, Decoder as GoDecoder, Encoder as GoEncoder};
 use serde::de::DeserializeOwned;
@@ -123,6 +122,7 @@ pub fn RegisterName<T>(_name: &str, _value: T) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
 
     #[test]
     fn roundtrip() {

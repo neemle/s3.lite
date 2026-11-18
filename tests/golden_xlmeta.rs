@@ -2,7 +2,7 @@
 //! bitrot verification. The decode / re-encode tests of the xl.meta types moved to `crates/s3lite-types/tests/golden_xlmeta.rs`.
 mod golden_common;
 
-use golden_common::{go_src, gunzip, read, testdata, untar, unzip, unzstd, walk, TempDir};
+use golden_common::{go_src, gunzip, read, testdata, untar, TempDir};
 use s3lite_types::cmd::*;
 use s3lite_types::reloc::erasure::*;
 use s3lite_erasure::cmd::*;

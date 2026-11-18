@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/bucket-replication-utils_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)]
+#![warn(unused_must_use)] #![allow(unused_assignments)]
 use super::*;
 use crate::prelude::*;
 
@@ -141,9 +141,9 @@ impl MRFReplicateEntry {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 3);
         o = msgp::AppendString(o, "b");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "o");
-        o = msgp::AppendString(o, (&z.Object));
+        o = msgp::AppendString(o, &z.Object);
         o = msgp::AppendString(o, "rc");
         o = msgp::AppendInt(o, (*(&z.RetryCount)) as i64);
         Ok(o)
@@ -205,15 +205,15 @@ impl ResyncTarget {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 11);
         o = msgp::AppendString(o, "Arn");
-        o = msgp::AppendString(o, (&z.Arn));
+        o = msgp::AppendString(o, &z.Arn);
         o = msgp::AppendString(o, "ResetID");
-        o = msgp::AppendString(o, (&z.ResetID));
+        o = msgp::AppendString(o, &z.ResetID);
         o = msgp::AppendString(o, "StartTime");
         o = msgp::AppendGoTime(o, (*(&z.StartTime)).clone());
         o = msgp::AppendString(o, "EndTime");
         o = msgp::AppendGoTime(o, (*(&z.EndTime)).clone());
         o = msgp::AppendString(o, "ResyncStatus");
-        o = msgp::AppendString(o, (&z.ResyncStatus));
+        o = msgp::AppendString(o, &z.ResyncStatus);
         o = msgp::AppendString(o, "ReplicatedSize");
         o = msgp::AppendInt64(o, (*(&z.ReplicatedSize)) as i64);
         o = msgp::AppendString(o, "FailedSize");
@@ -223,9 +223,9 @@ impl ResyncTarget {
         o = msgp::AppendString(o, "ReplicatedCount");
         o = msgp::AppendInt64(o, (*(&z.ReplicatedCount)) as i64);
         o = msgp::AppendString(o, "Bucket");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "Object");
-        o = msgp::AppendString(o, (&z.Object));
+        o = msgp::AppendString(o, &z.Object);
         Ok(o)
     }
 
@@ -359,7 +359,7 @@ impl TargetReplicationResyncStatus {
         o = msgp::AppendString(o, "lst");
         o = msgp::AppendGoTime(o, (*(&z.LastUpdate)).clone());
         o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, (&z.ResyncID));
+        o = msgp::AppendString(o, &z.ResyncID);
         o = msgp::AppendString(o, "rdt");
         o = msgp::AppendGoTime(o, (*(&z.ResyncBeforeDate)).clone());
         o = msgp::AppendString(o, "rst");
@@ -373,9 +373,9 @@ impl TargetReplicationResyncStatus {
         o = msgp::AppendString(o, "rrc");
         o = msgp::AppendInt64(o, (*(&z.ReplicatedCount)) as i64);
         o = msgp::AppendString(o, "bkt");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "obj");
-        o = msgp::AppendString(o, (&z.Object));
+        o = msgp::AppendString(o, &z.Object);
         Ok(o)
     }
 

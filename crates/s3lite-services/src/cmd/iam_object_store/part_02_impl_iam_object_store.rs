@@ -2,12 +2,8 @@
 use super::super::*;
 use crate::prelude::*;
 use std::any::Any;
-use crate::admin_types;
 use crate::internal::config;
-use crate::internal::ioutil as xioutil;
 use crate::internal::kms;
-use crate::internal::logger;
-use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use super::*;
@@ -24,7 +20,7 @@ impl IAMObjectStore {
         self.usersSysType.clone()
     }
 
-    pub async fn saveIAMConfig(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), objPath: &str, opts: Vec<options>) -> Result<()> {
+    pub async fn saveIAMConfig(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), objPath: &str, _opts: Vec<options>) -> Result<()> {
         let iamOS = self;
         if iamConfigNameUnstorable(objPath, &iamOS.auth.rt.sys_dirs()) {
             // What a single drive reports for the same key.

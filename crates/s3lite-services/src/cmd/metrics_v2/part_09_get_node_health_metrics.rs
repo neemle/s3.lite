@@ -2,25 +2,8 @@
 use s3lite_ctx::Ctx;
 use super::super::*;
 use crate::prelude::*;
-use std::borrow::Cow;
-use std::future::Future;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::UNIX_EPOCH;
-use async_trait::async_trait;
-use futures::future::BoxFuture;
-use std::sync::LazyLock;
-use parking_lot::RwLock as PLRwLock;
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
-use crate::admin_types;
-use crate::kms_go::kes;
-use crate::internal::bucket::lifecycle;
-use crate::internal::cachevalue;
-use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
+use std::sync::atomic::Ordering;
 use crate::internal::logger;
-use crate::internal::mcontext;
-use crate::internal::rest;
 use super::*;
 
 pub fn getNodeHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
@@ -123,7 +106,7 @@ pub fn getDistLockMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(app, move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         if !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
             return vec![];
         }
@@ -175,7 +158,7 @@ pub fn getNotificationMetrics(app: &'static AppState, opts: MetricsGroupOpts) ->
         metricsGroupOpts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(app, move |ctx: Ctx| async move {
+    mg.RegisterRead(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
 
         if let Some(eventNotifier) = app.notify.event_notifier.read().clone() {

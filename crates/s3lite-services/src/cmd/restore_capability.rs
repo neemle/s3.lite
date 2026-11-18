@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use async_trait::async_trait;
-use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use crate::internal::grid;
 
@@ -155,7 +154,7 @@ impl restoreCapabilityGate {
         // One deadline covers the wait for another check and the questions.
         let ctx = ctx.with_timeout(restoreCapabilityTimeout); let cancel = ctx.clone();
         // defer cancel()
-        let ended = |ctx: &Ctx| -> Error { anyhow!("{}: {}", NativeRestoreError::NativeRestoreUnavailable, "context deadline exceeded") };
+        let ended = |_ctx: &Ctx| -> Error { anyhow!("{}: {}", NativeRestoreError::NativeRestoreUnavailable, "context deadline exceeded") };
         let _permit = tokio::select! {
             p = g.turn.acquire() => p.unwrap(),
             _ = ctx.cancelled() => {

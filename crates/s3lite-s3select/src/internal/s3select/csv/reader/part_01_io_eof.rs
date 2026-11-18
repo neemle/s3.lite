@@ -3,13 +3,10 @@ use super::super::*;
 use crate::prelude::*;
 use std::io::Read;
 use std::sync::Arc;
-use crossbeam_channel::{bounded, select, Receiver, Sender};
+use crossbeam_channel::{Receiver, Sender};
 use parking_lot::Mutex as PMutex;
 use crate::internal::bpool;
 use crate::internal::ioutil::IoReadCloser;
-use crate::internal::s3select::sql;
-use crate::vendor::csvparser as csv;
-use super::*;
 
  // csvparser
 
@@ -75,7 +72,7 @@ impl bufio_Reader {
         }
 
         // Read new data: try a limited number of times.
-        let mut i = 100;
+        let i = 100;
         while i > 0 {
             match self.rd.read(&mut self.buf[self.w..]) {
                 Ok(0) => {

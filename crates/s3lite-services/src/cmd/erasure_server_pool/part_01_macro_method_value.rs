@@ -3,25 +3,10 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
-use std::sync::LazyLock;
-use std::sync::atomic::{AtomicU64, Ordering};
-use chrono::{DateTime, Utc};
-use futures::future::join_all;
 use s3lite_ctx::Ctx;
-use crate::admin_types;
-use crate::s3_client::pkg::set;
-use crate::s3_client::pkg::tags;
-use crate::internal::bpool;
-use crate::internal::bucket::lifecycle;
-use crate::internal::cachevalue;
 use crate::internal::config::storageclass;
-use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use crate::pkg::sync::errgroup;
-use crate::pkg::wildcard;
-use crate::pkg::workers;
 use crate::domain::kernel::units;
-use super::*;
 
 // Go method values (e.g. `opts.replicaObjectInfo = z.replicaObjectInfo`) are bound
 // through this macro: it closes over an Arc<erasureServerPools> and forwards.
@@ -82,7 +67,7 @@ impl erasureServerPools {
 pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServerPools, deps: Arc<ObjectLayerDeps>) -> Result<ObjectLayerParts> {
     let mut deploymentID = String::new();
     let mut commonParityDrives = 0;
-    let mut err: Option<Error>;
+    let _err: Option<Error>;
 
     let mut formats: Vec<Option<formatErasureV3>> = vec![None; endpointServerPools.len()];
     let mut storageDisks: Vec<Vec<Option<Arc<dyn StorageAPI>>>> = vec![Vec::new(); endpointServerPools.len()];
@@ -236,7 +221,7 @@ impl erasureServerPools {
                 }
                 _ = &mut timer => {
                     // z.mpCache.Range(...)
-                    self.mpCache.retain(|id, info| {
+                    self.mpCache.retain(|_id, info| {
                         if Timestamp::now().signed_duration_since(*info.Initiated).to_std().unwrap_or_default() >= self.deps.cfg.api_config.getStaleUploadsExpiry() {
                             // z.mpCache.Delete(id)
                             // No need to notify to peers, each node will delete its own cache.

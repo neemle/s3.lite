@@ -9,7 +9,6 @@
 use crate::prelude::*;
 use std::sync::LazyLock;
 use s3lite_config::internal::config;
-use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 use s3lite_kernel::domain::kernel::hostaddr::globalDNSCache;
 use s3lite_kernel::domain::kernel::net as xnet;
 use s3lite_logger::internal::logger;

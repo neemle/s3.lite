@@ -8,11 +8,11 @@ pub mod types_env;
 /// The names of the lower crates' `cmd` namespaces that the installers (and the services they call) use.
 pub(crate) mod lower {
     pub use s3lite_types::cmd::*;
-    pub use s3lite_types::domain::types::*;
-    pub use s3lite_ports::cmd::*;
-    pub use s3lite_xl_storage::cmd::*;
-    pub use s3lite_metacache::cmd::{metacache_bucket::*, metacache_entries::*, metacache_manager::*, metacache_marker::*};
-    pub use s3lite_rpc_client::cmd::*;
-    pub use s3lite_rpc_proto::cmd::*;
-    pub use s3lite_erasure::cmd::*;
+    
+    
+    
+    
+    
+    
+    
 }

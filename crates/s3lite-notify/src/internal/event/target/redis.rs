@@ -345,7 +345,7 @@ pub fn NewRedisTarget(id: &str, args: RedisArgs, loggerOnce: logger::LogOnce) ->
         3,
         Duration::from_mins(2),
         Box::new(move || dialRedis(&args2)),
-        Box::new(|c: &mut RedisConn, t: SystemTime| {
+        Box::new(|c: &mut RedisConn, _t: SystemTime| {
             ::redis::cmd("PING").query::<()>(c)?;
             Ok(())
         }),

@@ -89,7 +89,7 @@ impl xml_Marshaler for Filter {
 
 impl xml_Unmarshaler for Filter {
     /// UnmarshalXML - decodes XML data.
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
+    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, _start: &xml_StartElement) -> Result<()> {
         self.set = true;
         while let Some(se) = d.NextStart()? {
             self.decodeChild(d, &se)?;

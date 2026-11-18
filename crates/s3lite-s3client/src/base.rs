@@ -1,6 +1,6 @@
 //! Local import seam of the client implementation files (std / anyhow / bytes only).
 #![warn(unused_must_use)]
-pub use anyhow::{anyhow, bail};
+pub use anyhow::anyhow;
 pub use bytes::Bytes;
 pub use std::collections::HashMap;
 pub use std::sync::Arc;

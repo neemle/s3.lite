@@ -1,7 +1,6 @@
 //! PORT OF go-src/cmd/replication-trust.go (193 lines)
 #![warn(unused_must_use)]
 use super::*;
-use crate::prelude::*;
 use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::replication as objectreplication;

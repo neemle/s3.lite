@@ -2,10 +2,8 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
-use parking_lot::{Mutex, RwLock as RWMutex};
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use super::*;
+use parking_lot::RwLock as RWMutex;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 pub use s3lite_types::reloc::replication::{RunningStat, beta, rateMeasurementData, rateMeasurement, newRateMeasurement, exponentialMovingAverage, ActiveWorkerStat, QStat, InQueueMetric, XferStats, newXferStats, calcAvg, ReplicationMRFStats};
 

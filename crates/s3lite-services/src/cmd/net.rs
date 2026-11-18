@@ -3,14 +3,8 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::internal::config;
-use crate::internal::logger;
-use crate::s3_client::pkg::set;
-use crate::pkg::net as xnet;
 use crate::domain::kernel::net;
 use s3lite_urlkit as url;
-use std::sync::LazyLock;
-use std::net::IpAddr;
 
 // Pure host/IP helpers (moved down into the kernel `hostaddr`, W3 relocation R1).
 pub use crate::domain::kernel::hostaddr::{ipTo4, isHostIP, sortIPs};

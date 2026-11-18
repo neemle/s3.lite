@@ -1,5 +1,5 @@
 //! `api` and `batch` sub-systems: defaults, KV overrides, env overrides, validation errors.
-use crate::common::{clean, env_with, kvs};
+use crate::common::{clean, env_with};
 use s3lite_config::internal::config::{api, batch, KVS};
 use s3lite_time::SignedDuration;
 use std::time::Duration;

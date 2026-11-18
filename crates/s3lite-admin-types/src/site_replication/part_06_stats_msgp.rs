@@ -1,7 +1,6 @@
 //! msgp codecs of the site replication statistics (moved from cmd::bucket_stats_gen: inherent impls must live next to their types).
 use crate::prelude::*;
 use s3lite_msgp as msgp;
-use super::*;
 
 // PORTED(msgp): admin_types.RStat / admin_types.TimedErrStats / admin_types.LatencyStat. UNVERIFIED: the madmin-go module
 // (v3.0.110) is not vendored in go-src, so the wire names are the Go field names (RStat: Count, Bytes;

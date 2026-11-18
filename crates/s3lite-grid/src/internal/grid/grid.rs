@@ -2,7 +2,6 @@
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::internal::bpool;
 use std::sync::LazyLock;
 
 // Copyright (c) 2015-2023 MinIO, Inc.

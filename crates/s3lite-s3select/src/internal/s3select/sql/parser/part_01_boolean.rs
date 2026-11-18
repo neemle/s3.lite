@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use std::cell::RefCell;
-use super::*;
 
 // The `parser:"..."` struct tags are kept as `// parser:` comments; the grammar they describe is compiled from the
 // verbatim tags in part_03_grammar.rs by the participle engine, and the hand written parser in vendor::participle builds

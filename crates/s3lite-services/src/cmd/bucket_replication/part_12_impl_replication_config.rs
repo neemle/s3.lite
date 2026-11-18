@@ -2,29 +2,9 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, AtomicUsize, Ordering};
-use chrono::{DateTime, Utc};
-use std::sync::LazyLock;
-use tokio_util::sync::CancellationToken;
-use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::admin_types;
-use crate::s3_client as s3c;
-use crate::s3_client::pkg::encrypt;
-use crate::s3_client::pkg::tags;
-use crate::internal::amztime;
-use crate::internal::bucket::bandwidth;
-use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
-use crate::internal::config::storageclass;
-use crate::internal::crypto;
-use crate::internal::event;
-use crate::internal::hash;
 use crate::internal::http as xhttp;
-use crate::internal::ioutil as xioutil;
-use crate::internal::kms;
-use crate::internal::logger;
-use crate::internal::once;
 use super::*;
 
 /// Resync decisions of a bucket replication config (the pure part of the impl lives with the type in s3lite-types).
@@ -208,7 +188,7 @@ pub fn newresyncer(app: &'static AppState) -> replicationResyncer {
         RWMutex: tokio::sync::RwLock::new(()),
         app,
     };
-    for i in 0..rs.workerSize {
+    for _i in 0..rs.workerSize {
         let _ = rs.workerCh.try_send(());
     }
     rs
@@ -247,7 +227,7 @@ impl replicationResyncer {
         let _g = s.RWMutex.write().await;
         {
             let mut statusMap = s.statusMap.lock();
-            for (bucket, m) in statusMap.iter_mut() {
+            for (_bucket, m) in statusMap.iter_mut() {
                 let arns: Vec<String> = m.TargetsMap.keys().cloned().collect();
                 for arn in arns {
                     let mut st = m.TargetsMap[&arn].clone();

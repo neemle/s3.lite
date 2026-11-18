@@ -19,7 +19,6 @@
 #![warn(unused_must_use)]
 use super::{connectReq, connectResp, message, muxConnectError, pingMsg, pongMsg, Flags, HandlerID, Op};
 use crate::prelude::*;
-use std::time::SystemTime;
 
 // ---------------------------------------------------------------------------
 // tinylib/msgp primitives (byte slice flavour)

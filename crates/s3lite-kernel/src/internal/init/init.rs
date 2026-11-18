@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/init/init.go (25 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 // Go: func init() -- runs automatically at program start; call this from main.
 pub fn init() {

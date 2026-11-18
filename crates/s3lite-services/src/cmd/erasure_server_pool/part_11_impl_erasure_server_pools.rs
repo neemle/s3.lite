@@ -2,23 +2,10 @@
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
-use std::sync::atomic::{AtomicU64, Ordering};
-use chrono::{DateTime, Utc};
-use futures::future::join_all;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::domain::kernel::bucketname;
-use crate::s3_client::pkg::set;
-use crate::s3_client::pkg::tags;
-use crate::internal::bpool;
-use crate::internal::bucket::lifecycle;
 use crate::internal::cachevalue;
-use crate::internal::config::storageclass;
-use crate::internal::ioutil as xioutil;
-use crate::internal::logger;
-use crate::pkg::sync::errgroup;
-use crate::pkg::wildcard;
-use crate::pkg::workers;
 use super::*;
 
 impl erasureServerPools {
@@ -128,7 +115,7 @@ impl erasureServerPools {
     // Note that set distribution is ignored so it should only be used in cases where
     // data is not distributed across sets. Errors are logged but individual
     // disk failures are not returned.
-    pub async fn deleteAll(&self, ctx: &Ctx, bucket: &str, prefix: &str) {
+    pub async fn deleteAll(&self, _ctx: &Ctx, bucket: &str, prefix: &str) {
         for servers in self.serverPools.iter() {
             for set in servers.sets.iter() {
                 set.deleteAll(bucket, prefix).await;

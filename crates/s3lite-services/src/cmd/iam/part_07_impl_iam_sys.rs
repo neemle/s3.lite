@@ -2,30 +2,11 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::atomic::{AtomicU64, Ordering};
-use chrono::{DateTime, Timelike, Utc};
-use std::sync::LazyLock;
-use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
-use rand::RngExt;
-use tokio_util::sync::CancellationToken;
 use crate::admin_types;
 use crate::s3_client::pkg::set;
-use crate::internal::arn;
 use crate::internal::auth;
-use crate::internal::color;
-use crate::internal::config;
-use crate::internal::config::identity::ldap as xldap;
-use crate::internal::config::identity::openid;
-use crate::internal::config::identity::plugin as idplugin;
-use crate::internal::config::identity::tls as xtls;
-use crate::internal::config::policy::opa;
-use crate::internal::config::policy::plugin as polplugin;
-use crate::internal::http as xhttp;
-use crate::internal::jwt;
 use crate::internal::logger;
-use crate::pkg::env;
 use crate::pkg::ldap;
-use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use super::*;
 
@@ -34,7 +15,7 @@ impl IAMSys {
     // NormalizeLDAPAccessKeypairs - normalize the access key pairs (service
     // accounts) for LDAP users. This normalizes the parent user and the group names
     // whenever the parent user parses validly as a DN.
-    pub async fn NormalizeLDAPAccessKeypairs(&self, ctx: &Ctx, accessKeyMap: &mut HashMap<String, admin_types::SRSvcAccCreate>) -> (Vec<String>, Option<Error>) {
+    pub async fn NormalizeLDAPAccessKeypairs(&self, _ctx: &Ctx, accessKeyMap: &mut HashMap<String, admin_types::SRSvcAccCreate>) -> (Vec<String>, Option<Error>) {
         let mut skippedAccessKeys: Vec<String> = Vec::new();
         let ldapCfg = self.LDAPConfig.read();
         let mut conn = match ldapCfg.LDAP.Connect() {
@@ -128,12 +109,12 @@ impl IAMSys {
         (skippedAccessKeys, None)
     }
 
-    pub async fn getStoredLDAPPolicyMappingKeys(&self, ctx: &Ctx, isGroup: bool) -> set::StringSet {
+    pub async fn getStoredLDAPPolicyMappingKeys(&self, _ctx: &Ctx, isGroup: bool) -> set::StringSet {
         let mut entityKeysInStorage = set::NewStringSet();
         let store = self.store();
         let cache = store.rlock();
         let cachedPolicyMap = if isGroup { &cache.iamGroupPolicyMap } else { &cache.iamSTSPolicyMap };
-        for (k, v) in snapshot(cachedPolicyMap) {
+        for (k, _v) in snapshot(cachedPolicyMap) {
             entityKeysInStorage.Add(k);
         }
         drop(cache);

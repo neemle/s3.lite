@@ -6,7 +6,6 @@ use crate::internal::auth;
 use crate::internal::config::identity::openid;
 use crate::pkg::policy;
 use crate::prelude::*;
-use bytes::Bytes;
 use s3lite_urlkit as url;
 use sha2::{Digest, Sha256};
 use super::*;

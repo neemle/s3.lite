@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/bucket/versioning/error.go (45 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 /// Error is the generic type for any error happening during tag
 /// parsing.

@@ -10,18 +10,11 @@ use s3lite_types::cmd::*;
 use s3lite_types::domain::types::*;
 use s3lite_ports::cmd::*;
 use s3lite_xl_storage::cmd::*;
-use s3lite_metacache::cmd::*;
-use s3lite_rpc_client::cmd::*;
-use s3lite_rpc_proto::cmd::*;
 use s3lite_erasure::cmd::*;
-use s3lite_etcd::cmd::*;
 use s3lite_types::reloc::{
-    api_errors::*, api_shapes::*, erasure::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, readers::*,
-    replication::*, reserved::*, usage::*, usage_cache::*, xl_consts::*,
+    erasure::*, hostnet::*, layout::*,
 };
 use s3lite_kernel::domain::kernel::hostaddr::*;
-use s3lite_kernel::domain::kernel::miscutil::*;
-use s3lite_kernel::domain::kernel::objnames::*;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 // The application and inbound layers (the whole `cmd` namespace of s3lite-services is part of s3lite-api's).

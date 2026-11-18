@@ -5,5 +5,4 @@ mod part_01_chan_tx;
 mod part_02_impl_mux_client;
 mod part_03_impl_mux_client;
 pub use part_01_chan_tx::*;
-pub use part_02_impl_mux_client::*;
 pub use part_03_impl_mux_client::*;

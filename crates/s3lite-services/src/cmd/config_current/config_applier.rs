@@ -21,7 +21,6 @@ use crate::internal::config::notify;
 use crate::internal::config::scanner;
 use crate::internal::config::storageclass;
 use crate::internal::crypto;
-use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::env;
 use super::*;
@@ -142,7 +141,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     async fn lookup_dns_webhook(&self, ctx: &Ctx) {
-        let (dnsURL, dnsUser, dnsPass, mut err) = match env::LookupEnv(config::EnvDNSWebhook) {
+        let (dnsURL, dnsUser, dnsPass, err) = match env::LookupEnv(config::EnvDNSWebhook) {
             Ok((a, b, c)) => (a, b, c, None),
             Err(e) => (String::new(), String::new(), String::new(), Some(e)),
         };
@@ -200,7 +199,7 @@ impl<'a> ConfigApplier<'a> {
         if cfg.dns_config.read().is_some() {
             // if global DNS is already configured, indicate with a warning, in case
             // users are confused.
-            configLogIf(ctx, Some(&anyhow!("DNS store is already configured with {:?}, etcd is not used for DNS store", cfg.dns_config.read().as_ref().map(|d| "<dns store>"))), &[]);
+            configLogIf(ctx, Some(&anyhow!("DNS store is already configured with {:?}, etcd is not used for DNS store", cfg.dns_config.read().as_ref().map(|_d| "<dns store>"))), &[]);
             return;
         }
         let domainNames = rt.domain_names.read().clone();
@@ -371,7 +370,7 @@ async fn apply_logger_webhook(app: &AppState, a: &ApplyArgs<'_>) {
         }
     };
     let userAgent = getUserAgent(getSrvMode(&app.rt));
-    for (n, l) in loggerCfg.HTTP.iter_mut() {
+    for (_n, l) in loggerCfg.HTTP.iter_mut() {
         if l.Enabled {
             l.LogOnceIf = Some(configLogOnceConsoleFn());
             l.UserAgent = userAgent.clone();
@@ -394,7 +393,7 @@ async fn apply_audit_webhook(app: &AppState, a: &ApplyArgs<'_>) {
         }
     };
     let userAgent = getUserAgent(getSrvMode(&app.rt));
-    for (n, l) in loggerCfg.AuditWebhook.iter_mut() {
+    for (_n, l) in loggerCfg.AuditWebhook.iter_mut() {
         if l.Enabled {
             l.LogOnceIf = Some(configLogOnceConsoleFn());
             l.UserAgent = userAgent.clone();
@@ -417,7 +416,7 @@ async fn apply_audit_kafka(app: &AppState, a: &ApplyArgs<'_>) {
             Default::default()
         }
     };
-    for (n, l) in loggerCfg.AuditKafka.iter_mut() {
+    for (_n, l) in loggerCfg.AuditKafka.iter_mut() {
         if l.Enabled {
             if l.TLS.Enable {
                 l.TLS.RootCAs = globalRootCertStore(&app.rt).map(|a| (*a).clone());

@@ -3,16 +3,10 @@ use super::super::*;
 use crate::prelude::*;
 use super::super::metacache::metacache;
 use s3lite_ctx::Ctx;
-use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock;
-use crate::internal::bucket::versioning;
 use crate::internal::color;
 use crate::internal::hash;
-use crate::pkg::console;
 use futures::future::BoxFuture;
 use rand::seq::SliceRandom;
-use std::io::Read;
-use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc::{Receiver, Sender};
 use super::*;
 

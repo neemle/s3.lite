@@ -1,10 +1,9 @@
 //! The HTTP half of the storage REST server (the grid half is registered in `registerStorageRESTHandlers`): the
 //! streaming calls (append, create, read file, verify, ...) as axum handlers. One wildcard route serves every drive;
 //! the drive is part of the path (`/minio/storage/<drive path>/v63/<method>`).
-use super::super::rest_kit::{self, RestReq, StorageErr, bytes_reply, empty_reply, keepalive_response, named};
+use super::super::rest_kit::{RestReq, StorageErr, bytes_reply, empty_reply, keepalive_response, named};
 use super::super::*;
 use super::*;
-use crate::internal::http as xhttp;
 use crate::pkg::net as xnet;
 use crate::prelude::*;
 use axum::body::Body;
@@ -14,7 +13,6 @@ use chrono::{TimeZone, Utc};
 use futures::TryStreamExt;
 use futures::future::{BoxFuture, FutureExt};
 use http::{Method, StatusCode};
-use s3lite_ctx::Ctx;
 use tokio::io::AsyncReadExt;
 use tokio_util::sync::CancellationToken;
 

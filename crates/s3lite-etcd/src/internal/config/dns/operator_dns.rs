@@ -101,7 +101,7 @@ impl Store for OperatorDNS {
 
     // DeleteRecord - Removes a specific DNS entry
     // No Op for Operator because operator deals on with bucket entries
-    async fn DeleteRecord(&self, record: SrvRecord) -> Result<()> {
+    async fn DeleteRecord(&self, _record: SrvRecord) -> Result<()> {
         Err(anyhow::Error::new(DnsError::NotImplemented))
     }
 
@@ -122,7 +122,7 @@ impl Store for OperatorDNS {
     // This is a No Op for Operator because, there is no intent to enforce global
     // namespace at s3.lite level with this DNS entry. The global namespace in
     // enforced by the Kubernetes Operator
-    async fn Get(&self, bucket: &str) -> Result<Vec<SrvRecord>> {
+    async fn Get(&self, _bucket: &str) -> Result<Vec<SrvRecord>> {
         Err(anyhow::Error::new(DnsError::NotImplemented))
     }
 

@@ -9,7 +9,6 @@ mod part_05_eval_action_from_lifecycle;
 mod part_06_impl_dynamic_sleeper;
 pub use part_01_data_scanner_sleep_per_folder::*;
 pub use part_02_scan_data_folder::*;
-pub use part_03_impl_folder_scanner::*;
 pub use part_04_scanner_item::*;
 pub use part_05_eval_action_from_lifecycle::*;
 pub use part_06_impl_dynamic_sleeper::*;

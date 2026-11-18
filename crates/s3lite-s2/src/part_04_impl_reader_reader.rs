@@ -2,8 +2,6 @@
 use std::pin::Pin;
 use std::task::{ready, Context, Poll};
 use tokio::io::{AsyncRead, ReadBuf};
-use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
 use super::*;
 
 impl Reader {

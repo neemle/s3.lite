@@ -2,8 +2,6 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
-use super::*;
 
 // ReplDiffOpts holds options for the replication diff call
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

@@ -121,7 +121,6 @@ pub mod __private {
 
 // Layered seam (technique E1): the moved files keep their `crate::vendor::..`, `crate::admin_types`, `crate::pkg::..`,
 // `crate::domain::..` paths.
-pub(crate) use s3lite_kernel::domain;
 pub(crate) use s3lite_admin_types as admin_types;
 pub(crate) mod pkg {
     pub use s3lite_kernel::domain::kernel::net;

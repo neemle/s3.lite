@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use std::sync::LazyLock;
 use crate::admin_types;
 use crate::internal::cachevalue;
 use crate::internal::logger;
@@ -69,7 +68,7 @@ impl BucketQuotaSys {
     }
 
     // GetBucketUsageInfo return bucket usage info for a given bucket
-    pub async fn GetBucketUsageInfo(&self, ctx: &Ctx, bucket: &str) -> BucketUsageInfo {
+    pub async fn GetBucketUsageInfo(&self, _ctx: &Ctx, bucket: &str) -> BucketUsageInfo {
         self.Init(self.infra.object_layer());
 
         // TODO(port): Go returns (dui, err) with both populated (ReturnLastGood)
@@ -96,7 +95,7 @@ impl BucketQuotaSys {
 
 // parseBucketQuota parses BucketQuota from json
 // TODO(port): Go returns (quotaCfg, err) with both populated; Rust returns Result<BucketQuota>.
-pub fn parseBucketQuota(bucket: &str, data: &[u8]) -> Result<admin_types::BucketQuota> {
+pub fn parseBucketQuota(_bucket: &str, data: &[u8]) -> Result<admin_types::BucketQuota> {
     let quotaCfg: admin_types::BucketQuota = serde_json::from_slice(data)?;
     if !quotaCfg.IsValid() {
         if quotaCfg.Type == "fifo" {

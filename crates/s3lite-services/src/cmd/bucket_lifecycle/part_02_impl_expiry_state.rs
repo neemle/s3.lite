@@ -2,20 +2,10 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
-use std::any::Any;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
-use crate::admin_types;
-use crate::s3_client::pkg::tags;
-use crate::internal::amztime;
-use crate::internal::bucket::encryption as sse;
 use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock;
-use crate::internal::bucket::replication;
-use crate::internal::http as xhttp;
-use crate::internal::logger;
-use crate::internal::s3select;
 use crate::pkg::net as xnet;
 use super::*;
 
@@ -132,7 +122,7 @@ impl expiryState {
                             VersionID: oi.TransitionedObject.VersionID.clone(),
                         }).await.err();
                         let errIsNil = err.is_none();
-                        let errStr = err.as_ref().map(std::string::ToString::to_string);
+                        let _errStr = err.as_ref().map(std::string::ToString::to_string);
                         let ignored = ignoreNotFoundErr(err);
                         if let Some(e) = ignored {
                             transitionLogIf(&es.ctx, &e, &[]);
@@ -263,8 +253,8 @@ impl transitionState {
     pub async fn worker(self: Arc<Self>, objectAPI: Arc<dyn ObjectLayer>) {
         let t = self;
         loop {
-            let mut killRx = t.killChRx.clone();
-            let mut chRx = t.transitionChRx.clone();
+            let killRx = t.killChRx.clone();
+            let chRx = t.transitionChRx.clone();
             tokio::select! {
                 _ = async { killRx.lock().await.recv().await } => {
                     return;

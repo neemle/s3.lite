@@ -23,7 +23,6 @@ use s3lite_rt::supervisor::spawn_supervised;
 
 use std::time::Duration;
 
-use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 
 use crate::admin_types;

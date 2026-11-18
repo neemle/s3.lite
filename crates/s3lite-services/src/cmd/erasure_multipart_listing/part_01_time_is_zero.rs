@@ -2,13 +2,8 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use chrono::{DateTime, Utc};
 use std::sync::atomic::{AtomicI64, Ordering};
-use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use crate::internal::http as xhttp;
-use super::*;
 
  // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 
@@ -87,7 +82,7 @@ impl multipartScan {
     }
 
     pub async fn listDir(&self, disk: &dyn StorageAPI, bucket: &str, dir: &str, sys: &SysDirs) -> Result<Vec<String>> {
-        if let Some(err) = self.ctx.err() {
+        if let Some(_err) = self.ctx.err() {
             return Err(SlowDown {}.into());
         }
         let remaining = self.remaining.load(Ordering::SeqCst);

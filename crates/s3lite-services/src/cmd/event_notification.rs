@@ -6,7 +6,6 @@ use s3lite_ctx::Ctx;
 use crate::internal::crypto;
 use crate::internal::event;
 use crate::internal::http as xhttp;
-use crate::internal::pubsub;
 use crate::pkg::policy;
 use parking_lot::RwLock as RWMutex;
 
@@ -71,7 +70,7 @@ impl EventNotifier {
     }
 
     // InitBucketTargets - initializes event notification system from notification.xml of all buckets.
-    pub async fn InitBucketTargets(&self, ctx: &Ctx, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
+    pub async fn InitBucketTargets(&self, _ctx: &Ctx, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
         let evnot = self;
         if objAPI.is_none() {
             return Err(PeerError::ServerNotInitialized.into());

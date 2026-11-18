@@ -3,7 +3,6 @@
 use super::*;
 use s3lite_api::prelude::*;
 
-use std::io::{Read, Write};
 
 use std::sync::LazyLock;
 
@@ -130,7 +129,7 @@ pub fn Main(app: App, args: Vec<String>) {
         // defer func() { if err := recover(); ... freeze(-1) }()
         let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             // Run the app - exit on error.
-            if let Err(err) = run(app, &appName, &args) {
+            if let Err(_err) = run(app, &appName, &args) {
                 std::process::exit(1);
             }
         }));
@@ -144,7 +143,7 @@ pub fn Main(app: App, args: Vec<String>) {
     }
 
     // Run the app - exit on error.
-    if let Err(err) = run(app, &appName, &args) {
+    if let Err(_err) = run(app, &appName, &args) {
         std::process::exit(1); //nolint:gocritic
     }
 }

@@ -1,9 +1,5 @@
 //! PORT OF go-src/cmd/iam-revision-index.go (220 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
-use parking_lot::RwLock as PLRwLock;
-use crate::internal::auth;
 
 pub use s3lite_types::reloc::iam::{iamParentRevision, iamRevisionIndex, iamRevisionIndexState};
 

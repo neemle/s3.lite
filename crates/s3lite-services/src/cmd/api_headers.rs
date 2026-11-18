@@ -7,11 +7,9 @@ use crate::prelude::*;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::s3_client::pkg::tags;
-use s3lite_xmlio as xxml;
 use super::mime_words::{BEncoding, QEncoding};
 use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
-use chrono::{DateTime, Utc};
 
 // Returns a hexadecimal representation of time at the
 // time response is sent to the client.

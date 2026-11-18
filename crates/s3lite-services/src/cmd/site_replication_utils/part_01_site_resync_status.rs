@@ -2,11 +2,9 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 use parking_lot::RwLock as PLRwLock;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
-use super::*;
 
 // Copyright (c) 2015-2022 MinIO, Inc.
 //
@@ -258,7 +256,7 @@ impl siteResyncMetrics {
                     st.LastUpdate = s.LastUpdate;
                     st.Status = s.Status;
                     if s.Status == ResyncCanceled {
-                        for (bucket, status) in st.BucketStatuses.iter_mut() {
+                        for (_bucket, status) in st.BucketStatuses.iter_mut() {
                             if *status == ResyncPending || *status == ResyncStarted {
                                 *status = ResyncCanceled;
                             }

@@ -3,7 +3,6 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use chrono::{DateTime, Utc};
 
 // Copyright (c) 2015-2024 MinIO, Inc.
 //

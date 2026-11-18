@@ -1,7 +1,5 @@
 //! PORT OF go-src/internal/crypto/doc.go (117 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 // Package crypto implements AWS S3 related cryptographic building blocks
 // for implementing Server-Side-Encryption (SSE-S3) and Server-Side-Encryption

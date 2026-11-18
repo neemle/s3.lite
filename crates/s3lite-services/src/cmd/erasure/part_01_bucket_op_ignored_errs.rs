@@ -4,14 +4,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 use crate::internal::dsync;
-use crate::internal::ioutil as xioutil;
-use crate::pkg::sync::errgroup;
 use std::sync::LazyLock;
-use rand::seq::SliceRandom;
-use rand::RngExt;
-use tokio::sync::mpsc;
-use chrono::{DateTime, Utc};
-use super::*;
 
 // list all errors that can be ignore in a bucket operation.
 pub static bucketOpIgnoredErrs: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
@@ -96,7 +89,7 @@ impl erasureObjects {
     }
 
     // Shutdown function for object storage interface.
-    pub async fn Shutdown(&self, ctx: &Ctx) -> Result<()> {
+    pub async fn Shutdown(&self, _ctx: &Ctx) -> Result<()> {
         let er = self;
         // Add any object layer shutdown activities here.
         closeStorageDisks(&(er.getDisks)());

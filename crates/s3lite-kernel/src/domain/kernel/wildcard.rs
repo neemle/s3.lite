@@ -1,6 +1,5 @@
 //! pkg shim `wildcard` (owner: G5) -- pkg/wildcard
 #![warn(unused_must_use)]
-use crate::prelude::*;
 
 /// MatchSimple - finds whether the text matches/satisfies the pattern string.
 /// supports '*' wildcard in the pattern and ? for single characters.

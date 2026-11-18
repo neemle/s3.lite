@@ -120,21 +120,19 @@ pub use peer::{MetacachePeer, MetacachePeerRef};
 
 // Layered seam (technique E1 of the split plan): the moved stems keep their `crate::vendor::..`, `crate::internal::..`
 // paths; these private re-exports resolve them to the lower crates.
-pub(crate) use s3lite_admin_types as admin_types;
-pub(crate) use s3lite_s3client as s3_client;
 pub(crate) mod internal {
     pub use s3lite_bucket_rules::internal::bucket;
-    pub use s3lite_config::internal::config;
-    pub use s3lite_crypto::internal::crypto;
-    pub use s3lite_hash::internal::hash;
-    pub use s3lite_http::internal::http;
-    pub use s3lite_kernel::domain::kernel::{bpool, color};
-    pub use s3lite_kernel::internal::ioutil;
+    
+    
+    
+    
+    pub use s3lite_kernel::domain::kernel::bpool;
+    
     pub use s3lite_logger::internal::logger;
 }
 pub(crate) mod pkg {
     pub use s3lite_config::pkg::console;
-    pub use s3lite_kernel::domain::kernel::{ellipses, net, set, wildcard};
-    pub use s3lite_kernel::pkg::env;
+    
+    
 }
 pub(crate) use s3lite_kernel::domain;

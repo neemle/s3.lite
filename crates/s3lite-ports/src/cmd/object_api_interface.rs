@@ -5,11 +5,9 @@ use super::*;
 use crate::prelude::*;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
 use crate::internal::bucket::replication;
 use crate::internal::hash;
-use crate::internal::ioutil as xioutil;
 use crate::admin_types;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
@@ -263,7 +261,7 @@ impl ObjectOptions {
     }
 
     // SetDeleteReplicationState sets the delete replication options.
-    pub fn SetDeleteReplicationState(&mut self, dsc: ReplicateDecision, vID: &str) {
+    pub fn SetDeleteReplicationState(&mut self, dsc: ReplicateDecision, _vID: &str) {
         let o = self;
         o.DeleteReplication = ReplicationState {
             ReplicateDecisionStr: dsc.String(),

@@ -229,7 +229,7 @@ pub struct nopReadCloser {
 }
 
 impl Read for nopReadCloser {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, _p: &mut [u8]) -> std::io::Result<usize> {
         panic!("should not be called")
     }
 }

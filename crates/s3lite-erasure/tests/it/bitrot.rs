@@ -3,7 +3,7 @@
 use crate::common::*;
 use s3lite_erasure::cmd::{
     bitrotSelfTest, bitrotWriterSum, closeBitrotReaders, closeBitrotWriters, erasureSelfTest, newBitrotReader,
-    newBitrotWriter, ReadAt, ShardWriter,
+    newBitrotWriter, ShardWriter,
 };
 use s3lite_types::cmd::StorageError as SE;
 use s3lite_types::reloc::erasure::{bitrotShardFileSize, HighwayHash256S, SHA256};

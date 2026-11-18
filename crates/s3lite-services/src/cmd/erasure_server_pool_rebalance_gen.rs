@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/erasure-server-pool-rebalance_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)]
+#![warn(unused_must_use)] #![allow(unused_assignments)]
 use super::*;
 use crate::prelude::*;
 
@@ -91,7 +91,7 @@ impl rebalanceMeta {
         o = msgp::AppendString(o, "stopTs");
         o = msgp::AppendGoTime(o, (*(&z.StoppedAt)).clone());
         o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, (&z.ID));
+        o = msgp::AppendString(o, &z.ID);
         o = msgp::AppendString(o, "pf");
         o = msgp::AppendFloat64(o, *(&z.PercentFreeGoal) as f64);
         o = msgp::AppendString(o, "rss");
@@ -180,7 +180,7 @@ impl rebalanceMetric {
 impl rebalanceMetrics {
     /// MarshalMsg implements msgp.Marshaler
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
+        let _z = self;
         let mut o = b;
         o = msgp::AppendMapHeader(o, 0);
         Ok(o)
@@ -188,7 +188,7 @@ impl rebalanceMetrics {
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
+        let _z = self;
         let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
@@ -225,9 +225,9 @@ impl rebalanceStats {
             o = msgp::AppendString(o, zv2);
         }
         o = msgp::AppendString(o, "bu");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "ob");
-        o = msgp::AppendString(o, (&z.Object));
+        o = msgp::AppendString(o, &z.Object);
         o = msgp::AppendString(o, "no");
         o = msgp::AppendUint64(o, (*(&z.NumObjects)) as u64);
         o = msgp::AppendString(o, "nv");

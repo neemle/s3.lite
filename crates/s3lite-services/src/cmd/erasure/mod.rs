@@ -4,4 +4,3 @@
 mod part_01_bucket_op_ignored_errs;
 mod part_02_impl_erasure_objects;
 pub use part_01_bucket_op_ignored_errs::*;
-pub use part_02_impl_erasure_objects::*;

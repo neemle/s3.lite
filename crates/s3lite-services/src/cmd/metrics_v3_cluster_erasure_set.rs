@@ -84,7 +84,7 @@ pub fn b2f(v: bool) -> f64 {
 
 /// loadClusterErasureSetMetrics - `MetricsLoaderFn` for cluster storage erasure
 /// set metrics.
-pub fn loadClusterErasureSetMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
+pub fn loadClusterErasureSetMetrics(_ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
     let result = c.esetHealthResult.Get().unwrap_or_default();
 
     m.Set(erasureSetOverallWriteQuorum, result.WriteQuorum as f64, &[]);

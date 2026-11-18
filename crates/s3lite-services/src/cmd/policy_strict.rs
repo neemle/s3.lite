@@ -1,6 +1,5 @@
 //! PORT OF go-src/cmd/policy-strict.go (159 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 use serde_json::value::RawValue;
 use crate::pkg::policy;
@@ -104,7 +103,7 @@ pub fn validateStrictIAMPolicyWire(data: &[u8]) -> Result<Vec<u8>> {
     }
     // dec.DisallowUnknownFields() is expressed with #[serde(deny_unknown_fields)]
     let mut dec = serde_json::Deserializer::from_slice(trimmed);
-    let wire: strictIAMPolicyWire = match <strictIAMPolicyWire as Deserialize>::deserialize(&mut dec) {
+    let _wire: strictIAMPolicyWire = match <strictIAMPolicyWire as Deserialize>::deserialize(&mut dec) {
         Err(err) => return Err(policy::Errorf(&err.to_string())),
         Ok(w) => w,
     };

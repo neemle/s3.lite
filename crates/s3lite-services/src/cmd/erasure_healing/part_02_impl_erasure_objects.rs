@@ -2,19 +2,15 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use std::sync::LazyLock;
-use chrono::{DateTime, Utc};
 use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::grid;
-use crate::internal::logger;
-use crate::pkg::sync::errgroup;
 use super::*;
 
 impl erasureObjects {
     // Heals an object by re-writing corrupt/missing erasure blocks.
     pub async fn healObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
-        let mut opts = opts;
+        let opts = opts;
         let dryRun = opts.DryRun;
         let scanMode = opts.ScanMode;
 
@@ -40,7 +36,7 @@ impl erasureObjects {
 
         let mut lockHeld: Option<(Arc<dyn RWLocker>, LockContext)> = None; // lk / lkctx for the deferred Unlock
         let mut deferTmpID: Option<String> = None; // deferred er.deleteAll(.., tmpID)
-        let mut deferredErr: Option<Error> = None;
+        let _deferredErr: Option<Error> = None;
         let mut lockedCtx: Ctx = ctx.clone();
         let mut lockFailed: Option<Error> = None;
 

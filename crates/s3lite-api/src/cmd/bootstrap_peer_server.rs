@@ -164,7 +164,7 @@ pub fn getServerSystemCfg(endpoints: &EndpointServerPools, sys: &SysDirs, meta: 
 }
 
 impl bootstrapRESTServer {
-    pub fn VerifyHandler(&self, params: &mut grid::MSS) -> (ServerSystemConfig, Option<grid::RemoteErr>) {
+    pub fn VerifyHandler(&self, _params: &mut grid::MSS) -> (ServerSystemConfig, Option<grid::RemoteErr>) {
         (getServerSystemCfg(&self.rt.endpoints.read(), &self.rt.sys_dirs(), self.rt.meta_prefix()), None)
     }
 }

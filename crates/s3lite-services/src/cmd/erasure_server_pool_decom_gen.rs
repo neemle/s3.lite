@@ -1,6 +1,6 @@
 //! PORT OF go-src/cmd/erasure-server-pool-decom_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. Generated-port code mirrors the Go generator output (long bodies by design).
-#![warn(unused_must_use)]
+#![warn(unused_must_use)] #![allow(unused_assignments)]
 use super::*;
 use crate::prelude::*;
 
@@ -35,11 +35,11 @@ impl PoolDecommissionInfo {
             o = msgp::AppendString(o, zv2);
         }
         o = msgp::AppendString(o, "bkt");
-        o = msgp::AppendString(o, (&z.Bucket));
+        o = msgp::AppendString(o, &z.Bucket);
         o = msgp::AppendString(o, "pfx");
-        o = msgp::AppendString(o, (&z.Prefix));
+        o = msgp::AppendString(o, &z.Prefix);
         o = msgp::AppendString(o, "obj");
-        o = msgp::AppendString(o, (&z.Object));
+        o = msgp::AppendString(o, &z.Object);
         o = msgp::AppendString(o, "id");
         o = msgp::AppendInt64(o, (*(&z.ItemsDecommissioned)) as i64);
         o = msgp::AppendString(o, "idf");
@@ -180,7 +180,7 @@ impl PoolStatus {
         o = msgp::AppendString(o, "id");
         o = msgp::AppendInt(o, (*(&z.ID)) as i64);
         o = msgp::AppendString(o, "cl");
-        o = msgp::AppendString(o, (&z.CmdLine));
+        o = msgp::AppendString(o, &z.CmdLine);
         o = msgp::AppendString(o, "lu");
         o = msgp::AppendGoTime(o, (*(&z.LastUpdate)).clone());
         o = msgp::AppendString(o, "dec");
@@ -243,7 +243,7 @@ impl decomError {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "Err");
-        o = msgp::AppendString(o, (&z.Err));
+        o = msgp::AppendString(o, &z.Err);
         Ok(o)
     }
 

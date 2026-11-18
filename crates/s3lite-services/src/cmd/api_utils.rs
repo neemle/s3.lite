@@ -4,7 +4,6 @@
 use super::*;
 use crate::domain::kernel::pathx;
 use crate::internal::handlers;
-use crate::prelude::*;
 use s3lite_urlkit as url;
 
 pub const maxObjectList: i64 = 1000; // Limit number of objects in a listObjectsResponse/listObjectsVersionsResponse.
@@ -45,7 +44,7 @@ pub fn s3URLEncode(s: &str) -> String {
         return s.to_string();
     }
 
-    let mut buf = [0u8; 64];
+    let buf = [0u8; 64];
     let mut t: Vec<u8>;
 
     let required = sb.len() + 2 * hexCount;
