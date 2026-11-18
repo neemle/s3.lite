@@ -336,14 +336,10 @@ pub struct ReplicationPool {
     pub lrgworkers: parking_lot::RwLock<Vec<tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>>>,
 
     // mrf:
-    pub mrf_worker_kill_ch: tokio::sync::mpsc::Sender<()>,
-    pub mrf_worker_kill_ch_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>,
-    pub mrf_replica_ch: tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>,
-    pub mrf_replica_ch_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Box<dyn ReplicationWorkerOperation>>>>,
-    pub mrf_save_ch: tokio::sync::mpsc::Sender<MRFReplicateEntry>,
-    pub mrf_save_ch_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<MRFReplicateEntry>>>,
-    pub mrf_stop_ch: tokio::sync::mpsc::Sender<()>,
-    pub mrf_stop_ch_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>,
+    pub mrf_worker_kill: SharedQueue<()>,
+    pub mrf_replica: SharedQueue<Box<dyn ReplicationWorkerOperation>>,
+    pub mrf_save: SharedQueue<MRFReplicateEntry>,
+    pub mrf_stop: SharedQueue<()>,
     pub mrf_worker_size: AtomicUsize,
 }
 

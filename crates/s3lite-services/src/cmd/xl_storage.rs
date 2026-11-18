@@ -186,7 +186,7 @@ impl ObjectScan {
             present.store(true, Ordering::SeqCst);
             account_version(summary, &info, size, actual_size);
         });
-        s3lite_rt::block_on(item.apply_actions(self.svc, &self.ctx, self.obj_api.clone(), object_infos, self.object_lock.clone(), &mut summary, Some(accounting)));
+        s3lite_rt::block_on(ItemActions { item: &item, svc: self.svc, ctx: &self.ctx, obj_api: self.obj_api.clone(), versions: object_infos, retention: self.object_lock.clone(), summary: &mut summary, accounting: Some(accounting) }.apply());
 
         // apply tier sweep action on free versions
         self.sweep_free_versions(&versions, &item, versioned);
@@ -233,7 +233,7 @@ async fn scan_bucket_on_drive(app: &'static AppState, drive: &Arc<XlStorage>, ct
 
     let object_scan = ObjectScan { app, svc, drive: drive.clone(), ctx: ctx.clone(), versioning, object_lock, obj_api };
     let get_size: GetSizeFn = Arc::new(move |item: ScannerItem| object_scan.size_of(item));
-    let (mut data_usage_info, scan_error) = scan_data_folder(svc, ctx, disks, drive.clone(), cache, get_size, scan_mode, we_sleep).await;
+    let (mut data_usage_info, scan_error) = DataFolderScan { svc, disks, drive: drive.clone(), cache, get_size, scan_mode, we_sleep }.run(ctx).await;
     // defer xioutil.SafeClose(updates)
     xioutil::safe_close(updates);
     // Go closes the channel for every holder at once. A Rust channel closes when the last Sender is dropped, and

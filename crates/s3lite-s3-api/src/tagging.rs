@@ -10,7 +10,7 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::ObjectRef;
 use s3lite_services::cmd::{
     authorize_versioned_request_with_existing_tags, authorize_versioned_request_with_potential_tags, authorize_versioned_request_with_unread_tags,
-    current_replication_stats, get_must_replicate_options, get_opts, get_proxy_targets, must_replicate, proxy_tagging_to_rep_target,
+    current_replication_stats, get_must_replicate_options, get_opts, get_proxy_targets, must_replicate, proxy_tagging_to_rep_target, ProxyRequest,
     PUT_OBJECT_TAGGING_API, REMOVE_OBJECT_TAGGING_API, ReplProxyAPI, schedule_replication, send_event_to, ObjectInfoMustReplicate,
 };
 use s3lite_services::internal::{event, http as xhttp};
@@ -148,7 +148,8 @@ impl Target {
         if allowed != ERR_NONE {
             return Err(context.deny(allowed));
         }
-        let (result, code) = proxy_tagging_to_rep_target(&context.auth(), &context.ctx, &self.bucket, &self.key, tags, &self.opts, &targets, &context.head, action).await;
+        let request = ProxyRequest { ctx: &context.ctx, bucket: &self.bucket, object: &self.key, options: &self.opts, targets: &targets };
+        let (result, code) = proxy_tagging_to_rep_target(&context.auth(), &request, tags, &context.head, action).await;
         if code != ERR_NONE {
             return Err(context.deny(code));
         }

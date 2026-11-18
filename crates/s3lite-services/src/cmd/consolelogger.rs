@@ -138,16 +138,14 @@ impl HTTPConsoleLoggerSys {
     fn last_entries(&self, node: &str, log_kind: admin_types::LogMask, last: usize) -> Vec<log::Info> {
         let mut last_n: Vec<log::Info> = vec![log::Info::default(); last];
         let mut count: usize = 0;
-        {
-            let _guard = self.rw_mutex.read();
-            self.log_buf.lock().execute(|slot| {
-                let Some(info) = slot.filter(|info| info.send_log(node, log_kind)) else {
-                    return;
-                };
+        let guard = self.rw_mutex.read();
+        self.log_buf.lock().execute(|slot| {
+            if let Some(info) = slot.filter(|info| info.send_log(node, log_kind)) {
                 last_n[count % last] = info.clone();
                 count += 1;
-            });
-        }
+            }
+        });
+        drop(guard);
         if count == 0 {
             return Vec::new();
         }

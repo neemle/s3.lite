@@ -119,11 +119,11 @@ impl ObjectIO for ErasureObjects {
     fn store_sys_dirs(&self) -> &SysDirs {
         self.sys()
     }
-    async fn get_object_n_info(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, headers: ::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader> {
-        ErasureObjects::get_object_n_info(self, ObjectRef::new(bucket, object), rs.as_ref(), &headers, options).await
+    async fn get_object_n_info(&self, _ctx: &tokio_util::sync::CancellationToken, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {
+        ErasureObjects::get_object_n_info(self, object, request.rs.as_ref(), &request.headers, options).await
     }
-    async fn put_object(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
-        ErasureObjects::put_object(self, bucket, object, data, options).await
+    async fn put_object(&self, _ctx: &tokio_util::sync::CancellationToken, object: ObjectRef<'_>, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
+        ErasureObjects::put_object(self, object.bucket, object.object, data, options).await
     }
 }
 

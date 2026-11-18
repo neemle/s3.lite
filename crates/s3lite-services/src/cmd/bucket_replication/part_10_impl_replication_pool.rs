@@ -11,10 +11,20 @@ use crate::internal::http as xhttp;
 use crate::internal::logger;
 use super::*;
 
+/// What a full queue of the replication pool is about: a replica task (which also grows the workers of the failed
+/// objects) or a delete task.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum QueueKind {
+    Replicas,
+    Deletes,
+}
+
+type WorkerSender = tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>;
+
 impl ReplicationPool {
     /// getWorkerCh gets a worker channel deterministically based on bucket and object names.
     /// Must be able to grab read lock from p.
-    pub(crate) fn get_worker_ch(&self, bucket: &str, object: &str, _sz: i64) -> Option<tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>> {
+    pub(crate) fn get_worker_ch(&self, bucket: &str, object: &str, _sz: i64) -> Option<WorkerSender> {
         let hash = xxhash_rust::xxh3::xxh3_64(format!("{bucket}{object}").as_bytes());
         let _mu = self.mu.read();
         let workers = self.workers.read();
@@ -28,42 +38,16 @@ impl ReplicationPool {
         // (Go: `if p == nil { return }`; the Singleton Get() hands back a live pool here)
         // if object is large, queue it to a static set of large workers
         if ri.size >= MIN_LARGE_OBJ_SIZE {
-            let hash = xxhash_rust::xxh3::xxh3_64(format!("{}{}", ri.bucket, ri.name).as_bytes());
-            // select { case <-ctx.Done(): case ch <- ri: default: }
-            if self.ctx.err().is_some() {
-            } else {
-                let sent = {
-                    let lrgworkers = self.lrgworkers.read();
-                    lrgworkers[(hash % lrgworkers.len() as u64) as usize].try_send(Box::new(ri.clone()))
-                };
-                if sent.is_err() {
-                    self.queue_mrf_save(ri.to_mrf_entry());
-                    let (mut max_l_workers, existing);
-                    {
-                        let _mu = self.mu.read();
-                        max_l_workers = self.max_l_workers.load(Ordering::SeqCst);
-                        existing = self.lrgworkers.read().len();
-                    }
-                    max_l_workers = std::cmp::min(max_l_workers, LARGE_WORKER_COUNT);
-                    if self.active_lrg_workers() < max_l_workers {
-                        let workers = std::cmp::min(existing + 1, max_l_workers);
-                        self.resize_lrg_workers(workers, existing);
-                    }
-                }
-            }
+            self.queue_large_replica_task(ri);
             return;
         }
 
-        let ch: Option<tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>>;
-        let heal_ch: Option<tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>>;
-        if ri.op_type == replication::HEAL_REPLICATION_TYPE || ri.op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE {
-            ch = Some(self.mrf_replica_ch.clone());
-            heal_ch = self.get_worker_ch(&ri.bucket, &ri.name, ri.size);
+        let (channel, heal_channel) = if ri.op_type == replication::HEAL_REPLICATION_TYPE || ri.op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE {
+            (Some(self.mrf_replica.sender.clone()), self.get_worker_ch(&ri.bucket, &ri.name, ri.size))
         } else {
-            ch = self.get_worker_ch(&ri.bucket, &ri.name, ri.size);
-            heal_ch = None;
-        }
-        if ch.is_none() && heal_ch.is_none() {
+            (self.get_worker_ch(&ri.bucket, &ri.name, ri.size), None)
+        };
+        if channel.is_none() && heal_channel.is_none() {
             return;
         }
 
@@ -71,68 +55,93 @@ impl ReplicationPool {
         if self.ctx.err().is_some() {
             return;
         }
-        let mut sent = false;
-        if let Some(hash) = &heal_ch
-            && hash.try_send(Box::new(ri.clone())).is_ok() {
-                sent = true;
-            }
-        if !sent
-            && let Some(channel) = &ch
-                && channel.try_send(Box::new(ri.clone())).is_ok() {
-                    sent = true;
-                }
+        let sent = [&heal_channel, &channel].into_iter().flatten().any(|candidate| candidate.try_send(Box::new(ri.clone())).is_ok());
         if !sent {
             self.queue_mrf_save(ri.to_mrf_entry());
-            let (prio, mut max_workers);
-            {
+            self.handle_full_queue(QueueKind::Replicas);
+        }
+    }
+
+    /// Queues a large object to the static set of large workers.
+    fn queue_large_replica_task(self: &Arc<Self>, ri: ReplicateObjectInfo) {
+        let hash = xxhash_rust::xxh3::xxh3_64(format!("{}{}", ri.bucket, ri.name).as_bytes());
+        // select { case <-ctx.Done(): case ch <- ri: default: }
+        if self.ctx.err().is_some() {
+            return;
+        }
+        let sent = {
+            let lrgworkers = self.lrgworkers.read();
+            lrgworkers[(hash % lrgworkers.len() as u64) as usize].try_send(Box::new(ri.clone()))
+        };
+        if sent.is_err() {
+            self.queue_mrf_save(ri.to_mrf_entry());
+            self.grow_large_workers();
+        }
+    }
+
+    fn grow_large_workers(self: &Arc<Self>) {
+        let (max_l_workers, existing) = {
+            let _mu = self.mu.read();
+            (self.max_l_workers.load(Ordering::SeqCst), self.lrgworkers.read().len())
+        };
+        let max_l_workers = std::cmp::min(max_l_workers, LARGE_WORKER_COUNT);
+        if self.active_lrg_workers() < max_l_workers {
+            let workers = std::cmp::min(existing + 1, max_l_workers);
+            self.resize_lrg_workers(workers, existing);
+        }
+    }
+
+    /// A queue could not take a task: warns when the priority keeps the workers as they are, grows them otherwise.
+    fn handle_full_queue(self: &Arc<Self>, kind: QueueKind) {
+        let (priority, max_workers) = {
+            let _mu = self.mu.read();
+            (self.priority.read().clone(), self.max_workers.load(Ordering::SeqCst))
+        };
+        let incoming = if kind == QueueKind::Replicas { "traffic" } else { "deletes" };
+        match priority.as_str() {
+            "fast" => {
+                repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Unable to keep up with incoming {incoming}"), REPLICATION_SUBSYSTEM.as_ref(), &[logger::WARNING_KIND]);
+            }
+            "slow" => {
+                repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Unable to keep up with incoming {incoming} - we recommend increasing replication priority with `mc admin config set api replication_priority=auto`"), REPLICATION_SUBSYSTEM.as_ref(), &[logger::WARNING_KIND]);
+            }
+            _ => self.grow_workers(kind, max_workers),
+        }
+    }
+
+    fn grow_workers(self: &Arc<Self>, kind: QueueKind, max_workers: usize) {
+        let max_workers = std::cmp::min(max_workers, WORKER_MAX_LIMIT);
+        if self.active_workers() < max_workers {
+            let (workers, existing) = {
                 let _mu = self.mu.read();
-                prio = self.priority.read().clone();
-                max_workers = self.max_workers.load(Ordering::SeqCst);
-            }
-            match prio.as_str() {
-                "fast" => {
-                    repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Unable to keep up with incoming traffic"), REPLICATION_SUBSYSTEM.as_ref(), &[logger::WARNING_KIND]);
-                }
-                "slow" => {
-                    repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Unable to keep up with incoming traffic - we recommend increasing replication priority with `mc admin config set api replication_priority=auto`"), REPLICATION_SUBSYSTEM.as_ref(), &[logger::WARNING_KIND]);
-                }
-                _ => {
-                    max_workers = std::cmp::min(max_workers, WORKER_MAX_LIMIT);
-                    if self.active_workers() < max_workers {
-                        let (workers, existing);
-                        {
-                            let _mu = self.mu.read();
-                            workers = std::cmp::min(self.workers.read().len() + 1, max_workers);
-                            existing = self.workers.read().len();
-                        }
-                        self.resize_workers(workers, existing);
-                    }
-                    let max_mrf_workers = std::cmp::min(max_workers, MRF_WORKER_MAX_LIMIT);
-                    if self.active_mrf_workers() < max_mrf_workers {
-                        let workers;
-                        {
-                            let _mu = self.mu.read();
-                            workers = std::cmp::min(self.mrf_worker_size.load(Ordering::SeqCst) + 1, max_mrf_workers);
-                        }
-                        self.resize_failed_workers(workers);
-                    }
-                }
-            }
+                let existing = self.workers.read().len();
+                (std::cmp::min(existing + 1, max_workers), existing)
+            };
+            self.resize_workers(workers, existing);
+        }
+        if kind == QueueKind::Deletes {
+            return;
+        }
+        let max_mrf_workers = std::cmp::min(max_workers, MRF_WORKER_MAX_LIMIT);
+        if self.active_mrf_workers() < max_mrf_workers {
+            let workers = {
+                let _mu = self.mu.read();
+                std::cmp::min(self.mrf_worker_size.load(Ordering::SeqCst) + 1, max_mrf_workers)
+            };
+            self.resize_failed_workers(workers);
         }
     }
 }
 
 pub(crate) fn queue_replicate_deletes_wrapper(replication: &ReplState, mut doi: DeletedObjectReplicationInfo, existing_object_resync: ResyncDecision) {
-    if let Some(targets) = &existing_object_resync.targets {
-        for (k, value) in targets.iter() {
-            if value.replicate {
-                doi.reset_id = value.reset_id.clone();
-                doi.target_arn = k.clone();
-
-                if let Some(pool) = replication.replication_pool.get_non_blocking() {
-                    pool.queue_replica_delete_task(doi.clone());
-                }
-            }
+    let Some(targets) = &existing_object_resync.targets else {
+        return;
+    };
+    for (arn, target) in targets.iter().filter(|(_, target)| target.replicate) {
+        doi.reset_id = target.reset_id.clone();
+        doi.target_arn = arn.clone();
+        if let Some(pool) = replication.replication_pool.get_non_blocking() {
+            pool.queue_replica_delete_task(doi.clone());
         }
     }
 }
@@ -140,48 +149,19 @@ pub(crate) fn queue_replicate_deletes_wrapper(replication: &ReplState, mut doi: 
 impl ReplicationPool {
     pub(crate) fn queue_replica_delete_task(self: &Arc<Self>, mut doi: DeletedObjectReplicationInfo) {
         // (Go: `if p == nil { return }`)
-        let ch: Option<tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>>;
         // switch doi.OpType { case HealReplicationType, ExistingObjectReplicationType: fallthrough; default: }
-        ch = self.get_worker_ch(&doi.bucket, &doi.deleted_object.object_name, 0);
+        let channel = self.get_worker_ch(&doi.bucket, &doi.deleted_object.object_name, 0);
 
         // select { case <-p.ctx.Done(): case ch <- doi: default: ... }
         if self.ctx.err().is_some() {
             return;
         }
-        let sent = match &ch {
-            Some(channel) => channel.try_send(Box::new(doi.clone())).is_ok(),
-            None => false,
-        };
-        if !sent {
-            doi.retry_count += 1;
-            self.queue_mrf_save(doi.to_mrf_entry());
-            let (prio, mut max_workers);
-            {
-                let _mu = self.mu.read();
-                prio = self.priority.read().clone();
-                max_workers = self.max_workers.load(Ordering::SeqCst);
-            }
-            match prio.as_str() {
-                "fast" => {
-                    repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Unable to keep up with incoming deletes"), REPLICATION_SUBSYSTEM.as_ref(), &[logger::WARNING_KIND]);
-                }
-                "slow" => {
-                    repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Unable to keep up with incoming deletes - we recommend increasing replication priority with `mc admin config set api replication_priority=auto`"), REPLICATION_SUBSYSTEM.as_ref(), &[logger::WARNING_KIND]);
-                }
-                _ => {
-                    max_workers = std::cmp::min(max_workers, WORKER_MAX_LIMIT);
-                    if self.active_workers() < max_workers {
-                        let (workers, existing);
-                        {
-                            let _mu = self.mu.read();
-                            workers = std::cmp::min(self.workers.read().len() + 1, max_workers);
-                            existing = self.workers.read().len();
-                        }
-                        self.resize_workers(workers, existing);
-                    }
-                }
-            }
+        if channel.is_some_and(|candidate| candidate.try_send(Box::new(doi.clone())).is_ok()) {
+            return;
         }
+        doi.retry_count += 1;
+        self.queue_mrf_save(doi.to_mrf_entry());
+        self.handle_full_queue(QueueKind::Deletes);
     }
 }
 
@@ -211,94 +191,68 @@ pub struct ProxyResult {
 
 /// get Reader from replication target if active-active replication is in place and
 /// this node returns a 404
-pub async fn proxy_get_to_replication_target(config: &'static ConfigState, replication: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, headers: ::http::HeaderMap, options: ObjectOptions, proxy_targets: &admin_types::BucketTargets) -> (Option<GetObjectReader>, ProxyResult, Option<Error>) {
-    let (tgt, object_info, proxy) = proxy_head_to_rep_target(replication, ctx, bucket, object, rs, &options, proxy_targets).await;
+pub async fn proxy_get_to_replication_target(config: &'static ConfigState, replication: &ReplState, request: &ProxyRequest<'_>, range: Option<&HTTPRangeSpec>, headers: ::http::HeaderMap) -> (Option<GetObjectReader>, ProxyResult, Option<Error>) {
+    let (client, object_info, proxy) = proxy_head_to_rep_target(replication, request, range).await;
     if !proxy.proxy {
         return (None, proxy, None);
     }
-    let tgt = tgt.unwrap();
-    let (mut fn_, _, _) = match new_get_object_reader(config, None, object_info.clone(), &options, &headers).await {
-        Ok(replication_options) => replication_options,
-        Err(err) => return (None, proxy, Some(err)),
-    };
-    let mut gopts = s3c::GetObjectOptions {
-        version_id: options.version_id.clone(),
-        server_side_encryption: options.server_side_encryption.clone(),
-        internal: s3c::AdvancedGetOptions {
-            replication_proxy_request: "true".to_string(),
-            ..Default::default()
-        },
-        part_number: options.part_number,
-        ..Default::default()
-    };
-    // get correct offsets for encrypted object
-    if let Some(rs) = rs {
-        let headers = match Some(rs.clone()).to_header() {
-            Ok(headers) => headers,
-            Err(err) => return (None, proxy, Some(err)),
-        };
-        gopts.set(xhttp::RANGE, &headers);
+    let proxied = ProxiedRead { config, request, range, headers, client: client.unwrap() };
+    match proxied.reader(object_info).await {
+        Ok(reader) => (Some(reader), ProxyResult { proxy: true, ..Default::default() }, None),
+        Err(error) => (None, proxy, Some(error)),
     }
-    // Make sure to match ETag when proxying.
-    if let Err(err) = gopts.set_match_e_tag(&object_info.e_tag) {
-        return (None, proxy, Some(err));
-    }
-    let core = s3c::Core { client: tgt.client.clone(), ..Default::default() };
-    let (obj, _, headers) = match core.get_object(ctx, &tgt.bucket, object, gopts).await {
-        Ok(replication_options) => replication_options,
-        Err(err) => return (None, proxy, Some(err)),
-    };
-    let mut hm = ::http::HeaderMap::new();
-    for (name, values) in &headers.0 {
-        for value in values {
-            xhttp::hdr::add(&mut hm, name, value);
-        }
-    }
-    let headers = hm;
-    let obj_for_close = obj.clone();
-    let close_reader: Box<dyn FnOnce() + Send> = Box::new(move || { let _ = obj_for_close.close(); }); // Go ignores the returned error
-    let mut reader = match fn_(Box::new(obj), &headers, vec![close_reader]).await {
-        Ok(reader) => reader,
-        Err(err) => return (None, proxy, Some(err)),
-    };
-    reader.obj_info = object_info.duplicate();
-    if rs.is_some() {
-        let content_size = match parse_size_from_content_range(&headers) {
-            Ok(stat) => stat,
-            Err(err) => return (None, proxy, Some(err)),
-        };
-        reader.obj_info.size = content_size;
-    }
+}
 
-    (Some(reader), ProxyResult { proxy: true, ..Default::default() }, None)
+/// The read of an object from the replication target that has it.
+struct ProxiedRead<'a> {
+    config: &'static ConfigState,
+    request: &'a ProxyRequest<'a>,
+    range: Option<&'a HTTPRangeSpec>,
+    headers: ::http::HeaderMap,
+    client: Arc<TargetClient>,
+}
+
+impl ProxiedRead<'_> {
+    async fn reader(&self, object_info: ObjectInfo) -> Result<GetObjectReader> {
+        let request = self.request;
+        let (mut wrap_reader, _, _) = new_get_object_reader(self.config, None, object_info.clone(), request.options, &self.headers).await?;
+        let mut options = request.get_options(self.range)?;
+        // Make sure to match ETag when proxying.
+        options.set_match_e_tag(&object_info.e_tag)?;
+        let core = s3c::Core { client: self.client.client.clone(), ..Default::default() };
+        let (object, _, response_headers) = core.get_object(request.ctx, &self.client.bucket, request.object, options).await?;
+        let mut headers = ::http::HeaderMap::new();
+        for (name, values) in &response_headers.0 {
+            for value in values {
+                xhttp::hdr::add(&mut headers, name, value);
+            }
+        }
+        let object_for_close = object.clone();
+        let close_reader: Box<dyn FnOnce() + Send> = Box::new(move || { let _ = object_for_close.close(); }); // Go ignores the returned error
+        let mut reader = wrap_reader(Box::new(object), &headers, vec![close_reader]).await?;
+        reader.obj_info = object_info.duplicate();
+        if self.range.is_some() {
+            reader.obj_info.size = parse_size_from_content_range(&headers)?;
+        }
+        Ok(reader)
+    }
 }
 
 pub async fn get_proxy_targets(app: &'static AppState, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> admin_types::BucketTargets {
-    if options.version_suspended {
-        return admin_types::BucketTargets::default();
-    }
-    if options.proxy_request || (options.proxy_header_set && !options.proxy_request) {
+    if options.version_suspended || options.proxy_request || options.proxy_header_set {
         return admin_types::BucketTargets::default();
     }
     let config = match get_replication_config(&app.buckets, ctx, bucket).await {
         Ok(Some(config)) => config,
-        res => {
-            if let Err(error) = res {
-                repl_log_once_if(ctx, error, bucket, &[]);
-            }
-
+        Ok(None) => return admin_types::BucketTargets::default(),
+        Err(error) => {
+            repl_log_once_if(ctx, error, bucket, &[]);
             return admin_types::BucketTargets::default();
         }
     };
     let topts = replication::ObjectOpts { name: object.to_string(), ..Default::default() };
-    let tgt_arns = config.filter_target_arns(&topts);
-    let mut tgts = admin_types::BucketTargets { targets: vec![admin_types::BucketTarget::default(); tgt_arns.len()], ..Default::default() };
-    for (i, tgt_arn) in tgt_arns.iter().enumerate() {
-        let tgt = app.repl.bucket_target_sys.get_remote_bucket_target_by_arn(ctx, bucket, tgt_arn);
-        tgts.targets[i] = tgt;
-    }
-
-    tgts
+    let targets = config.filter_target_arns(&topts).iter().map(|arn| app.repl.bucket_target_sys.get_remote_bucket_target_by_arn(ctx, bucket, arn)).collect();
+    admin_types::BucketTargets { targets, ..Default::default() }
 }
 
 // `s3c::Object` implements io::Reader inside the s3lite-s3client crate (orphan rule).

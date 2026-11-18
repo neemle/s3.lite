@@ -16,7 +16,7 @@ use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
 use s3lite_services::cmd::{ AppState,
     authorize_versioned_request_with_existing_tags, authorize_versioned_request_with_potential_tags, current_replication_stats,
     EventArgs, get_decrypted_e_tag, GET_OBJECT_API, get_proxy_targets, LC_EVENT_SRC_S3_GET_OBJECT,
-    proxy_get_to_replication_target, ProxyResult, repl_log_if, send_event_to, decrypt_object_info, error_resp_to_object_error,
+    proxy_get_to_replication_target, ProxyRequest, ProxyResult, repl_log_if, send_event_to, decrypt_object_info, error_resp_to_object_error,
 };
 use s3lite_services::internal::{crypto, event};
 use s3lite_services::pkg::policy;
@@ -130,7 +130,8 @@ async fn proxy_get(rd: &Read) -> (Option<GetObjectReader>, ProxyResult) {
     let stats = current_replication_stats(&state.repl);
     stats.inc_proxy(&rd.bucket, GET_OBJECT_API, false);
     let rs = rd.rs.as_ref();
-    let (reader, proxy, failure) = proxy_get_to_replication_target(&state.cfg, &state.repl, &context.ctx, &rd.bucket, &rd.key, rs, context.head.headers.clone(), rd.opts.clone(), &targets).await;
+    let request = ProxyRequest { ctx: &context.ctx, bucket: &rd.bucket, object: &rd.key, options: &rd.opts, targets: &targets };
+    let (reader, proxy, failure) = proxy_get_to_replication_target(&state.cfg, &state.repl, &request, rs, context.head.headers.clone()).await;
     let failed = failure.is_some();
     if let Some(failure) = failure {
         stats.inc_proxy(&rd.bucket, GET_OBJECT_API, true);

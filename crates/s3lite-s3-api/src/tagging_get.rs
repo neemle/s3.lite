@@ -5,7 +5,7 @@ use crate::tagging::{proxied, Target};
 use anyhow::Error;
 use s3lite_services::cmd::{
     authorize_versioned_request_with_existing_tags, authorize_versioned_request_with_potential_tags, current_replication_stats,
-    GET_OBJECT_TAGGING_API, get_proxy_targets, proxy_get_tagging_to_rep_target,
+    GET_OBJECT_TAGGING_API, get_proxy_targets, proxy_get_tagging_to_rep_target, ProxyRequest,
 };
 use s3lite_services::pkg::policy;
 use s3lite_services::s3_client::pkg::tags::Tags;
@@ -68,7 +68,7 @@ impl Target {
         let stats = current_replication_stats(&context.state.repl);
         stats.inc_proxy(&self.bucket, GET_OBJECT_TAGGING_API, false);
         let (tags, result, code) =
-            proxy_get_tagging_to_rep_target(&context.auth(), &context.ctx, &self.bucket, &self.key, &self.opts, targets, &context.head, action).await;
+            proxy_get_tagging_to_rep_target(&context.auth(), &ProxyRequest { ctx: &context.ctx, bucket: &self.bucket, object: &self.key, options: &self.opts, targets }, &context.head, action).await;
         if code != ERR_NONE {
             return Err(context.deny(code));
         }

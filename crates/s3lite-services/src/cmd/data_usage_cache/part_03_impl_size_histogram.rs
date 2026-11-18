@@ -90,8 +90,8 @@ impl DataUsageCacheUsage for DataUsageCache {
 pub trait ObjectIO: Send + Sync {
     /// The system directory of the deployment the store belongs to.
     fn store_sys_dirs(&self) -> &SysDirs;
-    async fn get_object_n_info(&self, ctx: &CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, headers: ::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader>;
-    async fn put_object(&self, ctx: &CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo>;
+    async fn get_object_n_info(&self, ctx: &CancellationToken, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader>;
+    async fn put_object(&self, ctx: &CancellationToken, object: ObjectRef<'_>, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo>;
 }
 
 /// Loading and saving a cache through an `objectIO`.
@@ -125,7 +125,7 @@ impl CacheRead {
 
 /// Reads and decodes one data usage cache object into `cache`.
 async fn read_cache_object(cache: &mut DataUsageCache, ctx: &CancellationToken, store: &Arc<dyn ObjectIO>, bucket: &str, object: &str) -> Result<CacheRead> {
-    let reader = store.get_object_n_info(ctx, bucket, object, None, ::http::HeaderMap::new(), ObjectOptions { no_lock: true, ..Default::default() }).await;
+    let reader = store.get_object_n_info(ctx, ObjectRef::new(bucket, object), ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, ObjectOptions { no_lock: true, ..Default::default() }).await;
     let mut reader = match reader {
         Ok(reader) => reader,
         Err(error) if s3lite_errkit::find::<_, ObjectNotFound>(&error).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&error).is_some() => return Ok(CacheRead::Missing),
@@ -141,6 +141,27 @@ async fn read_cache_object(cache: &mut DataUsageCache, ctx: &CancellationToken, 
     Ok(CacheRead::Read { failed })
 }
 
+/// load := func(name string, timeout time.Duration) (bool, error)
+async fn load_attempt(cache: &mut DataUsageCache, ctx: &CancellationToken, store: &Arc<dyn ObjectIO>, name: &str, timeout: Duration) -> Result<bool> {
+    // Abandon if more than time.Minute, so we don't hold up scanner.
+    // drive timeout by default is 2 minutes, we do not need to wait longer.
+    let ctx = ctx.child_token();
+    let ctx2 = ctx.clone();
+    let _cancel = scopeguard::guard((), move |_| ctx2.cancel());
+    // TODO(port): context.WithTimeout -> wrap the whole body in tokio::time::timeout
+    let body = async {
+        let meta_path = path_join(&[BUCKET_META_PREFIX, name]);
+        let read = match read_cache_object(cache, &ctx, store, store.store_sys_dirs().meta(), &meta_path).await? {
+            CacheRead::Missing => read_cache_object(cache, &ctx, store, store.store_sys_dirs().buckets(), name).await?,
+            read => read,
+        };
+        Ok(read.should_retry())
+    };
+    tokio::time::timeout(timeout, body)
+        .await
+        .unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
+}
+
 #[async_trait]
 impl DataUsageCacheIO for DataUsageCache {
     // load the cache content with name from sysMetaBackgroundOpsBucket.
@@ -151,31 +172,10 @@ impl DataUsageCacheIO for DataUsageCache {
         // By default, empty data usage cache
         *self = DataUsageCache::default();
 
-        // load := func(name string, timeout time.Duration) (bool, error)
-        async fn load(cache: &mut DataUsageCache, ctx: &CancellationToken, store: &Arc<dyn ObjectIO>, name: &str, timeout: Duration) -> Result<bool> {
-            // Abandon if more than time.Minute, so we don't hold up scanner.
-            // drive timeout by default is 2 minutes, we do not need to wait longer.
-            let ctx = ctx.child_token();
-            let ctx2 = ctx.clone();
-            let _cancel = scopeguard::guard((), move |_| ctx2.cancel());
-            // TODO(port): context.WithTimeout -> wrap the whole body in tokio::time::timeout
-            let body = async {
-                let meta_path = path_join(&[BUCKET_META_PREFIX, name]);
-                let read = match read_cache_object(cache, &ctx, store, store.store_sys_dirs().meta(), &meta_path).await? {
-                    CacheRead::Missing => read_cache_object(cache, &ctx, store, store.store_sys_dirs().buckets(), name).await?,
-                    read => read,
-                };
-                Ok(read.should_retry())
-            };
-            tokio::time::timeout(timeout, body)
-                .await
-                .unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
-        }
-
         // Caches are read+written without locks,
         let mut retries = 0;
         while retries < 5 {
-            let retry = match load(self, ctx, &store, name, Duration::from_secs(60)).await {
+            let retry = match load_attempt(self, ctx, &store, name, Duration::from_secs(60)).await {
                 Ok(value) => value,
                 Err(error) => {
                     return Err(to_object_err(error, &[store.store_sys_dirs().buckets(), name]));
@@ -184,7 +184,7 @@ impl DataUsageCacheIO for DataUsageCache {
             if !retry {
                 break;
             }
-            let r2 = load(self, ctx, &store, &format!("{name}.bkp"), Duration::from_secs(30)).await;
+            let r2 = load_attempt(self, ctx, &store, &format!("{name}.bkp"), Duration::from_secs(30)).await;
             if let Ok(retry) = r2
                 && !retry {
                     // Only return when we have valid data from the backup

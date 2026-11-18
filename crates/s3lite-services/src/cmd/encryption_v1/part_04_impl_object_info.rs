@@ -28,13 +28,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
                 if input.is_empty() {
                     return Ok(input);
                 }
-                let mut key: Vec<u8> = Vec::new();
-                if crypto::SSE_COPY.is_requested(&headers) {
-                    let sse_copy_key = crypto::SSE_COPY.parse_http(&headers)?;
-                    key = sse_copy_key[..].to_vec();
-                } else if let Ok(k) = crypto::SSEC.parse_http(&headers) {
-                    key = k[..].to_vec();
-                }
+                let key = client_key_of(&headers)?;
                 decrypt_sealed_meta_with(config, &object_info, &key, &base_key, &input).await
             }) as futures::future::BoxFuture<'static, Result<Vec<u8>>>
         })
@@ -172,4 +166,12 @@ impl s3lite_types::cmd::MetaDecrypter for ConfigState {
     fn decrypt_object_meta(&self, oi: &ObjectInfo, ssec_key: &[u8], base_key: &str, input: Vec<u8>) -> Result<Vec<u8>> {
         decrypt_object_meta_no_header(self, oi, ssec_key, base_key, input)
     }
+}
+
+/// The key the client sent for the object: the copy source key, else the SSE-C key (none when it cannot be parsed).
+fn client_key_of(headers: &::http::HeaderMap) -> Result<Vec<u8>> {
+    if crypto::SSE_COPY.is_requested(headers) {
+        return Ok(crypto::SSE_COPY.parse_http(headers)?[..].to_vec());
+    }
+    Ok(crypto::SSEC.parse_http(headers).map(|key| key[..].to_vec()).unwrap_or_default())
 }
