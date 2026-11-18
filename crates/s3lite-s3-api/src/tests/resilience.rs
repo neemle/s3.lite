@@ -87,3 +87,53 @@ fn a_site_whose_iam_is_not_ready_answers_a_retryable_error_for_other_keys() {
         assert_eq!(root.status, StatusCode::SERVICE_UNAVAILABLE, "{}", root.shown());
     });
 }
+
+#[test]
+fn a_trace_subscriber_sees_the_request_its_path_and_its_answer() {
+    run(async {
+        let site = Gateway::start(Setup::bare()).await;
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(16);
+        let stop = CancellationToken::new();
+        site.state.tele.trace.subscribe(s3lite_services::admin_types::TRACE_S3, sender, stop.clone(), None).expect("subscribed");
+        let name = site.bucket_name("traced");
+        assert_eq!(Req::put(&name).send(&site).await.status, StatusCode::OK);
+        let put = Req::put(&format!("{name}/obj")).body("traced body").send(&site).await;
+        assert_eq!(put.status, StatusCode::OK, "{}", put.shown());
+        let mut functions = Vec::new();
+        while let Ok(Some(info)) = tokio::time::timeout(std::time::Duration::from_secs(5), receiver.recv()).await {
+            functions.push(info.func_name.clone());
+            let http = info.http.as_ref().expect("the http half of an s3 trace");
+            assert_eq!(http.req_info.method.as_str(), "PUT");
+            assert!(http.resp_info.status_code == 200, "{}", http.resp_info.status_code);
+            if functions.len() == 2 {
+                assert!(info.bytes >= 11, "the body of the request is counted: {}", info.bytes);
+                break;
+            }
+        }
+        assert_eq!(functions.len(), 2, "{functions:?}");
+        assert_eq!(functions[1], "s3.PutObject");
+        stop.cancel();
+    });
+}
+
+#[test]
+fn a_hard_quota_refuses_what_does_not_fit() {
+    run(async {
+        let site = Gateway::start(Setup::bare()).await;
+        let name = site.bucket_name("quota");
+        assert_eq!(Req::put(&name).send(&site).await.status, StatusCode::OK);
+        let quota = br#"{"quota":10,"quotatype":"hard"}"#.to_vec();
+        let ctx = s3lite_ctx::Ctx::background();
+        let metadata = site.state.buckets.bucket_metadata_sys.read().clone().expect("bucket metadata");
+        metadata.update(&ctx, &name, s3lite_services::cmd::BUCKET_QUOTA_CONFIG_FILE, quota).await.expect("quota stored");
+        let fits = Req::put(&format!("{name}/small")).body("tiny").send(&site).await;
+        assert_eq!(fits.status, StatusCode::OK, "{}", fits.shown());
+        let refused = Req::put(&format!("{name}/large")).body("this is far more than ten bytes").send(&site).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.shown());
+        assert_eq!(refused.error_code(), "XMinioAdminBucketQuotaExceeded", "{}", refused.shown());
+        let upload = Req::post(&format!("{name}/part")).query("uploads", "").send(&site).await;
+        let id = upload.element("UploadId").unwrap();
+        let part = Req::put(&format!("{name}/part")).query("partNumber", "1").query("uploadId", &id).body("this is far more than ten bytes").send(&site).await;
+        assert_eq!(part.status, StatusCode::BAD_REQUEST, "{}", part.shown());
+    });
+}

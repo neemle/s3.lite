@@ -8,6 +8,7 @@ mod access;
 mod bucket_config;
 mod buckets;
 mod compression;
+mod depth;
 mod encryption;
 mod guard;
 mod listing;

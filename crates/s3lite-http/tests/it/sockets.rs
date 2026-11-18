@@ -77,9 +77,13 @@ async fn a_dialer_without_a_time_limit_connects_and_one_with_a_tiny_limit_times_
     accepted.read_exact(&mut buffer).await.unwrap();
     assert_eq!(&buffer, b"hi");
 
-    let hurried = x::NetDialer { timeout: Duration::from_nanos(1), keep_alive: Duration::from_secs(30), control: None };
-    let by_name = format!("localhost:{}", address.rsplit(':').next().unwrap());
-    let error = hurried.dial_context(CancellationToken::new(), "tcp", &by_name).await.err().expect("times out");
+    // the socket is prepared slowly: by the time the connection could be made the limit is over
+    let slow: Option<_> = Some(std::sync::Arc::new(|_network: &str, _address: &str, _socket: i64| -> anyhow::Result<()> {
+        std::thread::sleep(Duration::from_millis(100));
+        Ok(())
+    }));
+    let hurried = x::NetDialer { timeout: Duration::from_millis(20), keep_alive: Duration::from_secs(30), control: slow };
+    let error = hurried.dial_context(CancellationToken::new(), "tcp", &address).await.err().expect("times out");
     assert!(error.to_string().contains("i/o timeout"), "{error}");
 }
 

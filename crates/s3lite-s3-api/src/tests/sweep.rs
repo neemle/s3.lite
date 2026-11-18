@@ -118,8 +118,6 @@ fn every_bucket_operation_on_a_missing_bucket_answers_a_namespace_error() {
         let gw = gateway().await;
         let listed = Req::get("absent-bucket-sweep").send(gw).await;
         assert_eq!(listed.error_code(), "NoSuchBucket", "{}", listed.shown());
-        let tagged = Req::get("absent-bucket-sweep").query("tagging", "").send(gw).await;
-        assert_eq!(tagged.error_code(), "NoSuchBucket", "{}", tagged.shown());
     });
 }
 

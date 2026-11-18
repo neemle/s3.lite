@@ -3,6 +3,7 @@
 //! connections, the certificate manager and the panic paths of every callback the crate runs.
 #![allow(dead_code)]
 
+mod certs_more;
 mod certs_tls;
 mod common;
 mod fallback;
@@ -17,6 +18,7 @@ mod rest_client;
 mod rest_more;
 mod server;
 mod sockets;
+mod tls_errors;
 mod tls_modes;
 mod tls_verify;
 mod transports;
