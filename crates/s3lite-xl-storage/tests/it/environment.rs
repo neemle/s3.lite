@@ -64,15 +64,15 @@ async fn every_drive_keeps_the_host_it_was_opened_with() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environment() {
-    let d = open_drive("trace");
+    let env = TestEnv::new();
+    let d = open_drive_on(&env, "trace");
     let (tx, mut rx) = mpsc::channel::<admin_types::TraceInfo>(64);
     let done = CancellationToken::new();
-    env()
-        .bus
+    env.bus
         .Subscribe(admin_types::TraceStorage, tx, done.clone(), None)
         .unwrap();
 
-    // The bus is shared by every test of this binary: look at the events of this test's volume only.
+    // The bus belongs to this test alone: no other test's storage calls can fill the channel (a full channel drops events).
     d.api().MakeVol(&ctx(), "trace-vol".into()).await.unwrap();
     d.api()
         .WriteAll(&ctx(), "trace-vol".into(), "f".into(), b"abc".to_vec())
@@ -80,16 +80,16 @@ async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environmen
         .unwrap();
 
     let mut funcs = Vec::new();
-    while let Ok(Some(ev)) = tokio::time::timeout(Duration::from_millis(500), rx.recv()).await {
+    while !(funcs.contains(&"storage.MakeVol".to_string()) && funcs.contains(&"storage.WriteAll".to_string())) {
+        let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await else {
+            break;
+        };
         if !ev.Path.contains("trace-vol") {
             continue;
         }
         assert_eq!(ev.NodeName, "node-1");
         assert_eq!(ev.TraceType, admin_types::TraceStorage);
         funcs.push(ev.FuncName);
-        if funcs.len() >= 2 {
-            break;
-        }
     }
     done.cancel();
     assert!(funcs.contains(&"storage.MakeVol".to_string()), "{funcs:?}");
@@ -98,18 +98,19 @@ async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environmen
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn os_calls_publish_os_trace_events_only_while_somebody_listens() {
-    let d = open_drive("ostrace");
+    let env = TestEnv::new();
+    let d = open_drive_on(&env, "ostrace");
     assert_eq!(
-        env().bus.NumSubscribers(admin_types::TraceOS),
+        env.bus.NumSubscribers(admin_types::TraceOS),
         0,
         "nobody listens: no event is built"
     );
     let (tx, mut rx) = mpsc::channel::<admin_types::TraceInfo>(4096);
     let done = CancellationToken::new();
-    env().bus.Subscribe(admin_types::TraceOS, tx, done.clone(), None).unwrap();
+    env.bus.Subscribe(admin_types::TraceOS, tx, done.clone(), None).unwrap();
     d.api().MakeVol(&ctx(), "bucket-os".into()).await.unwrap();
     let mut mine = None;
-    while let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(2), rx.recv()).await {
+    while let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await {
         if ev.Path.contains("bucket-os") {
             mine = Some(ev);
             break;
@@ -156,8 +157,8 @@ async fn open_calls_the_format_and_cleanup_hooks_with_the_drive_path() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_scanner_hook_runs_through_the_wrapper_and_the_updates_channel_is_released() {
-    let d = open_drive("scanhook");
-    let before = env().scans.load(Ordering::SeqCst);
+    let env = TestEnv::new();
+    let d = open_drive_on(&env, "scanhook");
     let (tx, mut rx) = mpsc::channel(4);
     let opts = NSScannerOpts {
         updates: Some(tx),
@@ -168,15 +169,15 @@ async fn the_scanner_hook_runs_through_the_wrapper_and_the_updates_channel_is_re
         .NSScanner(&ctx(), dataUsageCache::default(), opts)
         .await
         .unwrap();
-    assert_eq!(env().scans.load(Ordering::SeqCst), before + 1);
+    assert_eq!(env.scans.load(Ordering::SeqCst), 1, "this host's hook ran once");
     assert!(rx.recv().await.is_none(), "the sender is dropped when the scan is over");
     assert_eq!(d.xl.scanning.load(Ordering::SeqCst), 0, "no scan is running any more");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_cancelled_scan_never_reaches_the_hook_and_still_releases_the_channel() {
-    let d = open_drive("scancancel");
-    let before = env().scans.load(Ordering::SeqCst);
+    let env = TestEnv::new();
+    let d = open_drive_on(&env, "scancancel");
     let c = ctx().child();
     c.cancel();
     let (tx, mut rx) = mpsc::channel(4);
@@ -191,13 +192,15 @@ async fn a_cancelled_scan_never_reaches_the_hook_and_still_releases_the_channel(
         .await
         .unwrap_err();
     assert!(!err.to_string().is_empty());
-    assert_eq!(env().scans.load(Ordering::SeqCst), before, "the hook was not called");
+    assert_eq!(env.scans.load(Ordering::SeqCst), 0, "the hook was not called");
     assert!(rx.recv().await.is_none());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_walker_hook_runs_through_the_wrapper_after_the_disk_id_check() {
-    let d = open_formatted(
+    let env = TestEnv::new();
+    let d = open_formatted_on(
+        &env,
         "walkhook",
         &format_json("disk-a", &[&["disk-a"]], "SIPMOD+PARITY"),
         0,
@@ -206,20 +209,19 @@ async fn the_walker_hook_runs_through_the_wrapper_after_the_disk_id_check() {
     )
     .unwrap();
     d.disk.SetDiskID("disk-a");
-    let before = env().walks.load(Ordering::SeqCst);
     let mut sink = tokio::io::sink();
     let mut opts = WalkDirOptions::default();
     opts.Bucket = "bucket-a".into();
     opts.DiskID = "disk-a".into();
     d.api().WalkDir(&ctx(), opts.clone(), &mut sink).await.unwrap();
-    assert_eq!(env().walks.load(Ordering::SeqCst), before + 1);
+    assert_eq!(env.walks.load(Ordering::SeqCst), 1);
 
     opts.DiskID = "some-other-disk".into();
     let err = d.api().WalkDir(&ctx(), opts, &mut sink).await.unwrap_err();
     assert!(err.to_string().contains("does not match"), "{err:#}");
     assert_eq!(
-        env().walks.load(Ordering::SeqCst),
-        before + 1,
+        env.walks.load(Ordering::SeqCst),
+        1,
         "a wrong disk ID is refused before the walker runs"
     );
 }

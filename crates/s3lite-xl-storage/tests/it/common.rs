@@ -85,16 +85,24 @@ impl XlStorageHost for TestEnv {
     }
 }
 
-pub static TEST_ENV: LazyLock<Arc<TestEnv>> = LazyLock::new(|| Arc::new(TestEnv {
-    bus: s3lite_kernel::domain::kernel::pubsub::New(8),
-    os: osMetrics::default(),
-    scans: AtomicUsize::new(0),
-    walks: AtomicUsize::new(0),
-    migrations: Mutex::new(Vec::new()),
-    cleanups: Mutex::new(Vec::new()),
-    panic_in_scanner: AtomicBool::new(false),
-    panic_in_walker: AtomicBool::new(false),
-}));
+impl TestEnv {
+    /// A host of its own. A test that counts hook calls, listens on the trace bus or flips the panic flags needs one:
+    /// the counters, the bus and the flags of [`TEST_ENV`] are shared by every test running in parallel.
+    pub fn new() -> Arc<TestEnv> {
+        Arc::new(TestEnv {
+            bus: s3lite_kernel::domain::kernel::pubsub::New(8),
+            os: osMetrics::default(),
+            scans: AtomicUsize::new(0),
+            walks: AtomicUsize::new(0),
+            migrations: Mutex::new(Vec::new()),
+            cleanups: Mutex::new(Vec::new()),
+            panic_in_scanner: AtomicBool::new(false),
+            panic_in_walker: AtomicBool::new(false),
+        })
+    }
+}
+
+pub static TEST_ENV: LazyLock<Arc<TestEnv>> = LazyLock::new(TestEnv::new);
 
 /// The host every drive of this binary is opened with.
 pub fn env() -> &'static TestEnv {
@@ -158,13 +166,21 @@ pub fn sys() -> SysDirs {
 
 /// Opens an unformatted drive (no `format.json`).
 pub fn open_drive(tag: &str) -> Drive {
-    env();
-    let dir = unique_dir(tag);
-    open_at(dir, 0, 0, 0, false)
+    open_drive_on(&TEST_ENV, tag)
+}
+
+/// [`open_drive`] on the given host instead of the shared one.
+pub fn open_drive_on(host: &Arc<TestEnv>, tag: &str) -> Drive {
+    open_at_on(host, unique_dir(tag), 0, 0, 0, false)
 }
 
 pub fn open_at(dir: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> Drive {
-    let xl = newXLStorage(endpoint(&dir, pool, set, disk), cleanup, host(), sys()).expect("newXLStorage");
+    open_at_on(&TEST_ENV, dir, pool, set, disk, cleanup)
+}
+
+/// [`open_at`] on the given host instead of the shared one.
+pub fn open_at_on(host: &Arc<TestEnv>, dir: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> Drive {
+    let xl = newXLStorage(endpoint(&dir, pool, set, disk), cleanup, host.clone(), sys()).expect("newXLStorage");
     let disk = newXLStorageDiskIDCheck(xl.clone(), false);
     Drive { dir, xl, disk }
 }
@@ -193,12 +209,16 @@ pub fn format_json(this: &str, sets: &[&[&str]], algo: &str) -> String {
 
 /// Opens a drive whose `format.json` was written before the open (as after a restart).
 pub fn open_formatted(tag: &str, format: &str, pool: i64, set: i64, disk: i64) -> anyhow::Result<Drive> {
-    env();
+    open_formatted_on(&TEST_ENV, tag, format, pool, set, disk)
+}
+
+/// [`open_formatted`] on the given host instead of the shared one.
+pub fn open_formatted_on(host: &Arc<TestEnv>, tag: &str, format: &str, pool: i64, set: i64, disk: i64) -> anyhow::Result<Drive> {
     let dir = unique_dir(tag);
     std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
     std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
     let ep = endpoint(&dir, pool, set, disk);
-    match newXLStorage(ep, false, host(), sys()) {
+    match newXLStorage(ep, false, host.clone(), sys()) {
         Ok(xl) => {
             let disk = newXLStorageDiskIDCheck(xl.clone(), false);
             Ok(Drive { dir, xl, disk })

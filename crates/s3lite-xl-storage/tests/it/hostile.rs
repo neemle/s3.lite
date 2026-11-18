@@ -229,8 +229,9 @@ async fn garbage_metadata_inputs_never_panic() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_panicking_scanner_hook_unwinds_to_the_caller_and_keeps_the_scan_count_balanced() {
-    let d = open_drive("panicscan");
-    let e = env();
+    // A host of its own: the panic flag of the shared host would make every scan of every parallel test panic.
+    let e = TestEnv::new();
+    let d = open_drive_on(&e, "panicscan");
     e.panic_in_scanner.store(true, Ordering::SeqCst);
     let r = guarded(async {
         d.xl.NSScanner(
@@ -255,8 +256,8 @@ async fn a_panicking_scanner_hook_unwinds_to_the_caller_and_keeps_the_scan_count
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_panicking_walker_hook_unwinds_to_the_caller_and_leaves_the_drive_usable() {
-    let d = open_drive("panicwalk");
-    let e = env();
+    let e = TestEnv::new();
+    let d = open_drive_on(&e, "panicwalk");
     d.api().MakeVol(&ctx(), "bucket-a".into()).await.unwrap();
     e.panic_in_walker.store(true, Ordering::SeqCst);
     let r = guarded(async {
