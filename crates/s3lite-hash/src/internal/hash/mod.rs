@@ -2,8 +2,6 @@
 #![warn(unused_must_use)]
 
 pub mod sha256;
-mod checker;
-pub use checker::*;
 mod checksum;
 pub use checksum::*;
 mod crc;

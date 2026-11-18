@@ -130,12 +130,10 @@ fn reading_into_an_empty_buffer_is_not_eof() {
 }
 
 #[test]
-fn close_is_idempotent_and_an_arc_handle_reads_the_same_state() {
+fn an_arc_handle_reads_the_same_state() {
     let r = std::sync::Arc::new(reader(DIGITS, 9, "", "").unwrap());
     let io = hash::ArcReaderIo(r.clone());
     let mut io = io;
     assert_eq!(read_all(&mut io).unwrap(), DIGITS);
     assert_eq!(r.e_tag().string(), DIGITS_MD5);
-    r.close().unwrap();
-    r.close().unwrap();
 }

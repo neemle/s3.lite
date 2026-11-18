@@ -69,3 +69,85 @@ fn a_nil_reader_pointer_is_a_panic_with_a_clear_message() {
     let mut shared = some.clone_reader();
     assert_eq!(read_all(&mut shared).unwrap(), DIGITS);
 }
+
+const ABC_MD5: &str = "900150983cd24fb0d6963f7d28e17f72";
+
+#[test]
+fn references_given_once_or_twice_equal_merge_cleanly() {
+    let references = [("", ""), (ABC_MD5, ""), ("", ABC_MD5), (ABC_MD5, ABC_MD5)];
+    for (inner_md5, outer_md5) in references {
+        for (inner_sha, outer_sha) in [("", ""), (ABC_SHA256, ""), ("", ABC_SHA256), (ABC_SHA256, ABC_SHA256)] {
+            let mut outer = new_reader(
+                &ctx(),
+                inner(b"abc", 3, inner_md5, inner_sha),
+                Options { size: 3, actual_size: 3, md5_hex: outer_md5.to_string(), sha256_hex: outer_sha.to_string(), ..Default::default() },
+            )
+            .unwrap();
+            assert_eq!(read_all(&mut outer).unwrap(), b"abc", "md5 {inner_md5:?}/{outer_md5:?}, sha256 {inner_sha:?}/{outer_sha:?}");
+            assert_eq!(outer.e_tag().string(), ABC_MD5);
+        }
+    }
+}
+
+#[test]
+fn sizes_known_on_one_side_only_are_compatible() {
+    for (inner_size, outer_size) in [(3, -1), (-1, -1), (3, 3)] {
+        let mut outer = new_reader(&ctx(), inner(b"abc", inner_size, "", ""), Options { size: outer_size, actual_size: outer_size, ..Default::default() }).unwrap();
+        assert_eq!(read_all(&mut outer).unwrap(), b"abc", "sizes {inner_size}/{outer_size}");
+    }
+    let outer = new_reader(&ctx(), inner(b"abc", 3, "", ""), Options { size: 3, actual_size: 5, ..Default::default() }).unwrap();
+    assert_eq!((outer.size(), outer.actual_size()), (3, 3), "an actual size the inner reader knows stays");
+    let outer = new_reader(&ctx(), inner(b"abc", 3, "", ""), Options { size: 3, actual_size: -1, ..Default::default() }).unwrap();
+    assert_eq!(outer.actual_size(), 3);
+}
+
+/// A source that is its own tagger: the MD5 reader of the etag module.
+fn tagged(data: &[u8]) -> Box<dyn AnyReader> {
+    let source = Box::new(std::io::Cursor::new(data.to_vec()));
+    Box::new(EtagReader(s3lite_hash::internal::etag::new_reader(ctx().to_token(), source, s3lite_hash::internal::etag::ETag(Vec::new()), &[])))
+}
+
+#[test]
+fn a_source_that_computes_the_etag_is_not_hashed_twice() {
+    let mut sized = new_reader(&ctx(), tagged(DIGITS), Options { size: 9, actual_size: 9, ..Default::default() }).unwrap();
+    assert_eq!(read_all(&mut sized).unwrap(), DIGITS);
+    assert_eq!(sized.e_tag().string(), DIGITS_MD5, "the source's own etag is reported");
+
+    let mut capped = new_reader(&ctx(), tagged(DIGITS), Options { size: 4, actual_size: 4, ..Default::default() }).unwrap();
+    assert!(read_all(&mut capped).is_err(), "the declared size still limits the stream");
+
+    let mut unsized_source = new_reader(&ctx(), tagged(DIGITS), Options { size: -1, actual_size: -1, ..Default::default() }).unwrap();
+    assert_eq!(read_all(&mut unsized_source).unwrap(), DIGITS);
+    assert_eq!(unsized_source.e_tag().string(), DIGITS_MD5);
+}
+
+#[test]
+fn without_md5_an_unsized_source_is_read_as_it_is() {
+    let options = Options { size: -1, actual_size: -1, disable_md5: true, ..Default::default() };
+    let mut r = new_reader(&ctx(), src(DIGITS), options).unwrap();
+    assert_eq!(read_all(&mut r).unwrap(), DIGITS);
+    assert!(r.e_tag().0.is_empty());
+}
+
+#[test]
+fn a_sha256_reference_added_while_merging_is_verified() {
+    let mut outer = new_reader(&ctx(), inner(b"abc", 3, "", ""), Options { size: 3, actual_size: 3, sha256_hex: EMPTY_SHA256.to_string(), ..Default::default() }).unwrap();
+    let error = read_all(&mut outer).expect_err("the reference belongs to other content");
+    assert!(cause::<SHA256Mismatch>(&error).is_some(), "{error}");
+}
+
+#[test]
+fn a_sha256_reference_of_the_inner_reader_survives_an_outer_one_without_references() {
+    let mut outer = new_reader(&ctx(), inner(b"abc", 3, "", EMPTY_SHA256), Options { size: 3, actual_size: 3, ..Default::default() }).unwrap();
+    let error = read_all(&mut outer).expect_err("the inner reference still counts");
+    let mismatch = cause::<SHA256Mismatch>(&error).expect("SHA256Mismatch");
+    assert_eq!(mismatch.expected_sha256, EMPTY_SHA256);
+}
+
+#[test]
+fn an_async_source_is_read_through_the_sync_adapter() {
+    let source = Box::new(PlainReader(Box::new(SyncAdapter(std::io::Cursor::new(DIGITS.to_vec())))));
+    let mut r = new_reader(&ctx(), source, Options { size: 9, actual_size: 9, ..Default::default() }).unwrap();
+    assert_eq!(read_all(&mut r).unwrap(), DIGITS);
+    assert_eq!(r.e_tag().string(), DIGITS_MD5);
+}

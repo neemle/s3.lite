@@ -138,7 +138,7 @@ fn binary_encoding_round_trips() {
     let mut c = new_checksum_from_data(CHECKSUM_SHA256, b"abc").unwrap();
     let bytes = c.append_to(vec![], None);
     let back = checksum_from_bytes(&bytes).unwrap();
-    assert!(back.equal(&c), "{back:?} vs {c:?}");
+    assert_eq!(back, c);
     assert_eq!(back.as_map().unwrap().len(), 2);
     assert!(checksum_from_bytes(&[]).is_none());
     assert!(checksum_from_bytes(&bytes[..bytes.len() - 1]).is_none(), "truncated digest");

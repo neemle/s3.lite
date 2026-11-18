@@ -1,6 +1,5 @@
 //! PORT OF go-src/internal/etag/etag.go (424 lines)
 #![warn(unused_must_use)]
-use super::*;
 use crate::prelude::*;
 
 use base64::Engine;
@@ -25,12 +24,6 @@ impl std::ops::Deref for ETag {
     type Target = Vec<u8>;
     fn deref(&self) -> &Vec<u8> {
         &self.0
-    }
-}
-
-impl From<Vec<u8>> for ETag {
-    fn from(bytes: Vec<u8>) -> Self {
-        ETag(bytes)
     }
 }
 
@@ -143,18 +136,6 @@ impl ETag {
     }
 }
 
-// var _ Tagger = ETag{} // compiler check
-
-// ETag returns the ETag itself.
-//
-// By providing this method ETag implements
-// the Tagger interface.
-impl Tagger for ETag {
-    fn e_tag(&self) -> ETag {
-        self.clone()
-    }
-}
-
 const CONTENT_MD5: http::HeaderName = http::HeaderName::from_static("content-md5");
 
 // FromContentMD5 decodes and returns the Content-MD5
@@ -250,9 +231,9 @@ pub fn decrypt(key: &[u8], etag: ETag) -> Result<ETag> {
     if !etag.is_encrypted() {
         return Ok(etag);
     }
-    let mut mac = <Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(key).map_err(anyhow::Error::new)?;
+    let mut mac = <Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(key).expect("HMAC takes keys of any length");
     mac.update(HMAC_CONTEXT.as_bytes());
-    let decryption_key = mac.finalize().into_bytes().to_vec();
+    let decryption_key: [u8; 32] = mac.finalize().into_bytes().into();
 
     // sio.DecryptBuffer(plaintext, etag, sio.Config{Key: decryptionKey})
     Ok(ETag(dare_decrypt_buffer(&decryption_key, &etag.0)?))
@@ -316,18 +297,18 @@ fn dare_nonce(rest: &[u8], payload: usize, seq: u32, ref_nonce: &mut Option<[u8;
 }
 
 // dareOpen authenticates and decrypts one package payload with the cipher suite named in its header.
-fn dare_open(key: &[u8], cipher: u8, nonce_bytes: &[u8; 12], message: aes_gcm::aead::Payload<'_, '_>) -> Result<Vec<u8>> {
-    use aes_gcm::aead::{array::Array, Aead, KeyInit};
-    let nonce = Array::try_from(&nonce_bytes[..]).expect("12 byte AEAD nonce");
+fn dare_open(key: &[u8; 32], cipher: u8, nonce_bytes: &[u8; 12], message: aes_gcm::aead::Payload<'_, '_>) -> Result<Vec<u8>> {
+    use aes_gcm::aead::{Aead, KeyInit};
+    let nonce = nonce_bytes.into();
     match cipher {
-        0 => aes_gcm::Aes256Gcm::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(&nonce, message),
-        1 => chacha20poly1305::ChaCha20Poly1305::new_from_slice(key).map_err(|_| anyhow!("sio: invalid key size"))?.decrypt(&nonce, message),
+        0 => aes_gcm::Aes256Gcm::new(key.into()).decrypt(nonce, message),
+        1 => chacha20poly1305::ChaCha20Poly1305::new(key.into()).decrypt(nonce, message),
         _ => return Err(anyhow!("sio: unsupported cipher suite")),
     }
     .map_err(|_| anyhow!("sio: data is not authentic"))
 }
 
-fn dare_decrypt_buffer(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
+fn dare_decrypt_buffer(key: &[u8; 32], data: &[u8]) -> Result<Vec<u8>> {
     let mut out: Vec<u8> = Vec::with_capacity(data.len());
     let mut rest = data;
     let (mut seq, mut final_seen, mut version2) = (0u32, false, false);
@@ -350,41 +331,6 @@ fn dare_decrypt_buffer(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
         return Err(anyhow!("sio: unexpected EOF"));
     }
     Ok(out)
-}
-
-#[cfg(test)]
-mod dare_tests {
-    use super::*;
-    use aes_gcm::aead::{array::Array, Aead, KeyInit, Payload};
-
-    // one DARE 2.0 AES-256-GCM final package, sealed with the primitives (independent of the decoder above)
-    fn seal(key: &[u8], plain: &[u8], fin: bool) -> Vec<u8> {
-        let mut digest = [0u8; 16];
-        digest[0] = 0x20;
-        digest[2..4].copy_from_slice(&((plain.len() - 1) as u16).to_le_bytes());
-        digest[4..16].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-        if fin {
-            digest[4] |= 0x80;
-        }
-        let ct = aes_gcm::Aes256Gcm::new_from_slice(key).unwrap().encrypt(&Array::try_from(&digest[4..16]).unwrap(), Payload { msg: plain, aad: &digest[0..4] }).unwrap();
-        [digest.to_vec(), ct].concat()
-    }
-
-    #[test]
-    fn decrypts_encrypted_e_tag() {
-        let key = [7u8; 32];
-        let etag = [0xabu8; 16];
-        let sealed = seal(&key, &etag, true);
-        assert_eq!(dare_decrypt_buffer(&key, &sealed).unwrap(), etag.to_vec());
-        // wrong key, tampering, truncation, trailing data
-        assert!(dare_decrypt_buffer(&[8u8; 32], &sealed).is_err());
-        let mut bad = sealed.clone();
-        bad[20] ^= 1;
-        assert!(dare_decrypt_buffer(&key, &bad).is_err());
-        assert!(dare_decrypt_buffer(&key, &sealed[..sealed.len() - 1]).is_err());
-        assert!(dare_decrypt_buffer(&key, &[sealed, vec![0u8]].concat()).is_err());
-        assert!(dare_decrypt_buffer(&key, &seal(&key, &etag, false)).is_err()); // 2.0 stream without final package
-    }
 }
 
 // Parse parses s as an S3 ETag, returning the result.

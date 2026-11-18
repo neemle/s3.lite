@@ -85,10 +85,7 @@ pub fn get_content_checksum(headers: &http::HeaderMap) -> Result<Option<Checksum
     }
     let (kind, encoded) = read_content_checksum(headers);
     if kind == CHECKSUM_NONE {
-        if encoded == "" {
-            return Ok(None);
-        }
-        return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
+        return Ok(None);
     }
     new_checksum_with_type(kind, &encoded)
         .map(Some)
@@ -158,113 +155,80 @@ pub(crate) fn read_content_checksum(headers: &http::HeaderMap) -> (ChecksumType,
 }
 
 // ---------------------------------------------------------------------------
-// Rust-side hash.Hash implementations for Go's hash/crc32 and hash/crc64 (no Go counterpart here).
+// The CRC flavours as incremental hashers (Go hash/crc32 and hash/crc64; no counterpart in the sha2 family).
 // ---------------------------------------------------------------------------
-#[derive(Clone)]
-pub(crate) struct Crc32IEEEHasher {
-    pub hasher: crc32fast::Hasher,
+#[derive(Clone, Copy)]
+pub(crate) enum CrcKind {
+    Ieee,
+    Castagnoli,
+    Nvme,
 }
-impl DynDigest for Crc32IEEEHasher {
+
+impl CrcKind {
+    // The size of the checksum in bytes.
+    fn size(self) -> usize {
+        match self {
+            CrcKind::Ieee | CrcKind::Castagnoli => 4,
+            CrcKind::Nvme => 8,
+        }
+    }
+}
+
+// The CRC of everything written so far (zero before the first write).
+#[derive(Clone)]
+pub(crate) struct CrcHasher {
+    kind: CrcKind,
+    state: u64,
+}
+
+impl CrcHasher {
+    pub(crate) fn new(kind: CrcKind) -> Self {
+        CrcHasher { kind, state: 0 }
+    }
+}
+
+impl DynDigest for CrcHasher {
     fn update(&mut self, data: &[u8]) {
-        self.hasher.update(data);
+        self.state = match self.kind {
+            CrcKind::Ieee => {
+                let mut hasher = crc32fast::Hasher::new_with_initial(self.state as u32);
+                hasher.update(data);
+                u64::from(hasher.finalize())
+            }
+            CrcKind::Castagnoli => u64::from(crc32c::crc32c_append(self.state as u32, data)),
+            CrcKind::Nvme => crc64_update(self.state, data),
+        };
     }
     fn finalize_into(self, buffer: &mut [u8]) -> std::result::Result<(), InvalidBufferSize> {
-        if buffer.len() != 4 {
+        let size = self.kind.size();
+        if buffer.len() != size {
             return Err(InvalidBufferSize);
         }
-        buffer.copy_from_slice(&self.hasher.finalize().to_be_bytes());
+        buffer.copy_from_slice(&self.state.to_be_bytes()[8 - size..]);
         Ok(())
     }
     fn finalize_into_reset(&mut self, buffer: &mut [u8]) -> std::result::Result<(), InvalidBufferSize> {
-        if buffer.len() != 4 {
-            return Err(InvalidBufferSize);
-        }
-        buffer.copy_from_slice(&self.hasher.clone().finalize().to_be_bytes());
-        self.hasher = crc32fast::Hasher::new();
+        self.clone().finalize_into(buffer)?;
+        self.state = 0;
         Ok(())
     }
     fn reset(&mut self) {
-        self.hasher = crc32fast::Hasher::new();
+        self.state = 0;
     }
     fn output_size(&self) -> usize {
-        4
+        self.kind.size()
     }
     fn box_clone(&self) -> Box<dyn DynDigest> {
         Box::new(self.clone())
     }
 }
 
-#[derive(Clone)]
-pub(crate) struct Crc32CHasher {
-    pub state: u32,
-}
-impl DynDigest for Crc32CHasher {
-    fn update(&mut self, data: &[u8]) {
-        self.state = crc32c::crc32c_append(self.state, data);
+// crc64.Update(crc, tab, p)
+fn crc64_update(state: u64, data: &[u8]) -> u64 {
+    let table = &*CRC64_TABLE;
+    let mut crc = !state;
+    for &byte in data {
+        crc = table[((crc as u8) ^ byte) as usize] ^ (crc >> 8);
     }
-    fn finalize_into(self, buffer: &mut [u8]) -> std::result::Result<(), InvalidBufferSize> {
-        if buffer.len() != 4 {
-            return Err(InvalidBufferSize);
-        }
-        buffer.copy_from_slice(&self.state.to_be_bytes());
-        Ok(())
-    }
-    fn finalize_into_reset(&mut self, buffer: &mut [u8]) -> std::result::Result<(), InvalidBufferSize> {
-        if buffer.len() != 4 {
-            return Err(InvalidBufferSize);
-        }
-        buffer.copy_from_slice(&self.state.to_be_bytes());
-        self.state = 0;
-        Ok(())
-    }
-    fn reset(&mut self) {
-        self.state = 0;
-    }
-    fn output_size(&self) -> usize {
-        4
-    }
-    fn box_clone(&self) -> Box<dyn DynDigest> {
-        Box::new(self.clone())
-    }
-}
-
-// crc64.New(crc64Table)
-#[derive(Clone)]
-pub(crate) struct Crc64Hasher {
-    pub state: u64,
-}
-impl DynDigest for Crc64Hasher {
-    fn update(&mut self, data: &[u8]) {
-        // crc64.Update(crc, tab, p)
-        let tab = &*CRC64_TABLE;
-        let mut crc = !self.state;
-        for &byte in data {
-            crc = tab[((crc as u8) ^ byte) as usize] ^ (crc >> 8);
-        }
-        self.state = !crc;
-    }
-    fn finalize_into(self, buffer: &mut [u8]) -> std::result::Result<(), InvalidBufferSize> {
-        if buffer.len() != 8 {
-            return Err(InvalidBufferSize);
-        }
-        buffer.copy_from_slice(&self.state.to_be_bytes());
-        Ok(())
-    }
-    fn finalize_into_reset(&mut self, buffer: &mut [u8]) -> std::result::Result<(), InvalidBufferSize> {
-        if buffer.len() != 8 {
-            return Err(InvalidBufferSize);
-        }
-        buffer.copy_from_slice(&self.state.to_be_bytes());
-        self.state = 0;
-        Ok(())
-    }
-    fn reset(&mut self) {
-        self.state = 0;
-    }
-    fn output_size(&self) -> usize {
-        8
-    }
-    fn box_clone(&self) -> Box<dyn DynDigest> {
-        Box::new(self.clone())
-    }
+    !crc
 }

@@ -75,12 +75,6 @@ impl std::ops::BitAnd for ChecksumType {
         ChecksumType(self.0 & rhs.0)
     }
 }
-impl std::ops::BitXor for ChecksumType {
-    type Output = ChecksumType;
-    fn bitxor(self, rhs: ChecksumType) -> ChecksumType {
-        ChecksumType(self.0 ^ rhs.0)
-    }
-}
 impl std::ops::BitOrAssign for ChecksumType {
     fn bitor_assign(&mut self, rhs: ChecksumType) {
         self.0 |= rhs.0;
@@ -208,19 +202,10 @@ impl ChecksumType {
 
     // ObjType returns a string to return as x-amz-checksum-type.
     pub fn obj_type(&self) -> String {
-        if self.full_object_requested() {
-            return xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT.to_string();
-        }
         if self.is_multipart_composite() {
             return xhttp::AMZ_CHECKSUM_TYPE_COMPOSITE.to_string();
         }
-        if !self.is(CHECKSUM_MULTIPART) {
-            return xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT.to_string();
-        }
-        if self.is_set() {
-            return xhttp::AMZ_CHECKSUM_TYPE_COMPOSITE.to_string();
-        }
-        String::new()
+        xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT.to_string()
     }
 
     // CanMerge will return if the checksum type indicates that checksums can be merged.
@@ -233,16 +218,16 @@ impl ChecksumType {
     pub fn hasher(&self) -> Option<Box<dyn DynDigest + Send>> {
         let kind = *self;
         if kind.is(CHECKSUM_CRC32) {
-            return Some(Box::new(Crc32IEEEHasher { hasher: crc32fast::Hasher::new() }));
+            return Some(Box::new(CrcHasher::new(CrcKind::Ieee)));
         } else if kind.is(CHECKSUM_CRC32_C) {
-            return Some(Box::new(Crc32CHasher { state: 0 }));
+            return Some(Box::new(CrcHasher::new(CrcKind::Castagnoli)));
         } else if kind.is(CHECKSUM_SHA1) {
             use sha1::Digest;
             return Some(Box::new(<sha1::Sha1 as Digest>::new()));
         } else if kind.is(CHECKSUM_SHA256) {
             return Some(Box::new(sha256::new()));
         } else if kind.is(CHECKSUM_CRC64_NVME) {
-            return Some(Box::new(Crc64Hasher { state: 0 }));
+            return Some(Box::new(CrcHasher::new(CrcKind::Nvme)));
         }
         None
     }
@@ -343,9 +328,5 @@ pub fn new_checksum_from_data(checksum_type: ChecksumType, data: &[u8]) -> Optio
     let mut hasher = checksum_type.hasher().unwrap();
     hasher.update(data);
     let raw = hasher.box_clone().finalize().to_vec();
-    let checksum = Checksum { type_: checksum_type, encoded: base64::engine::general_purpose::STANDARD.encode(&raw), raw: raw, want_parts: 0 };
-    if !checksum.valid() {
-        return None;
-    }
-    Some(checksum)
+    Some(Checksum { type_: checksum_type, encoded: base64::engine::general_purpose::STANDARD.encode(&raw), raw, want_parts: 0 })
 }

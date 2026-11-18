@@ -148,11 +148,6 @@ impl Reader {
         Some(st.content_hash.clone())
     }
 
-    // Close and release resources.
-    pub fn close(&self) -> Result<()> {
-        Ok(())
-    }
-
     // io.Reader.Read through the shared pointer: the reader state is locked for the duration of the (plain,
     // synchronous) read, which serializes concurrent users the way callers of Go's *Reader are expected to.
     pub fn read_shared(&self, buffer: &mut [u8]) -> std::io::Result<usize> {
@@ -270,8 +265,9 @@ impl ReaderState {
                 }));
             }
         }
-        if self.content_hasher.is_some() {
-            self.verify_content_hash()?;
+        if let Some(hasher) = self.content_hasher.as_ref() {
+            let sum = hasher.box_clone().finalize().to_vec();
+            self.verify_content_hash(&sum)?;
         } else if let Some(hasher) = self.server_side_hasher.as_ref() {
             let sum = hasher.box_clone().finalize().to_vec();
             self.server_side_checksum_result = new_checksum_with_type(self.server_side_checksum_type, &base64::engine::general_purpose::STANDARD.encode(&sum));
@@ -280,19 +276,15 @@ impl ReaderState {
     }
 
     // verifyContentHash compares the client provided content checksum with the computed one.
-    fn verify_content_hash(&mut self) -> std::io::Result<()> {
+    fn verify_content_hash(&mut self, sum: &[u8]) -> std::io::Result<()> {
         if self.content_hash.type_.trailing() {
             self.load_trailing_checksum()?;
         }
-        let Some(hasher) = self.content_hasher.as_ref() else {
-            return Ok(());
-        };
-        let sum = hasher.box_clone().finalize().to_vec();
         if self.content_hash.raw != sum {
             return Err(std::io::Error::other(ChecksumMismatch {
                 algorithm: self.content_hash.type_.string(),
                 want: self.content_hash.encoded.clone(),
-                got: base64::engine::general_purpose::STANDARD.encode(&sum),
+                got: base64::engine::general_purpose::STANDARD.encode(sum),
             }));
         }
         Ok(())
@@ -315,12 +307,6 @@ impl ReaderState {
 }
 
 impl AnyReader for Reader {
-    fn is_tagger(&self) -> bool {
-        self.state.lock().src.is_tagger()
-    }
-    fn tagger_e_tag(&self) -> Option<etag::ETag> {
-        self.state.lock().src.tagger_e_tag()
-    }
     fn take_hash_reader(&mut self) -> Option<Reader> {
         let empty: Box<dyn AnyReader> = Box::new(PlainReader(Box::new(std::io::empty())));
         let st = self.state.get_mut();
@@ -344,12 +330,6 @@ impl AnyReader for Reader {
                 sha256: st.sha256.take(),
             }),
         })
-    }
-}
-
-impl Closer for Reader {
-    fn close(&mut self) -> Result<()> {
-        Reader::close(&*self)
     }
 }
 

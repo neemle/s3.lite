@@ -29,6 +29,7 @@ parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 serde = { workspace = true, features = ["derive", "rc"] }
 sha1 = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
+thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt", "io-util", "sync"] }
 tokio-util = { workspace = true, features = ["io", "codec"] }
 

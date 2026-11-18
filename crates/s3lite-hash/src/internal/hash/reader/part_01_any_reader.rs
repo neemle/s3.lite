@@ -54,14 +54,18 @@ impl<R: Read + Send + Unpin> tokio::io::AsyncRead for AsyncAdapter<R> {
     }
 }
 
-// AsyncRead -> io.Reader (polls to completion on the calling thread).
+// io.Reader over an AsyncRead: the read is polled to completion on the calling thread.
+fn read_blocking<T: AsyncRead + Unpin>(source: &mut T, buffer: &mut [u8]) -> std::io::Result<usize> {
+    let mut read_buffer = tokio::io::ReadBuf::new(buffer);
+    s3lite_rt::block_on(futures::future::poll_fn(|context| std::pin::Pin::new(&mut *source).poll_read(context, &mut read_buffer)))?;
+    Ok(read_buffer.filled().len())
+}
+
+// AsyncRead -> io.Reader
 pub struct SyncAdapter<T: tokio::io::AsyncRead + Send + Unpin>(pub T);
 impl<T: tokio::io::AsyncRead + Send + Unpin> Read for SyncAdapter<T> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        let mut rb = tokio::io::ReadBuf::new(buffer);
-        let inner = &mut self.0;
-        s3lite_rt::block_on(futures::future::poll_fn(|context| std::pin::Pin::new(&mut *inner).poll_read(context, &mut rb)))?;
-        Ok(rb.filled().len())
+        read_blocking(&mut self.0, buffer)
     }
 }
 
@@ -69,16 +73,10 @@ impl<T: tokio::io::AsyncRead + Send + Unpin> Read for SyncAdapter<T> {
 pub(crate) struct EtagWrapReader(pub etag::WrapReader);
 impl Read for EtagWrapReader {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        let mut rb = tokio::io::ReadBuf::new(buffer);
-        let inner = &mut self.0;
-        s3lite_rt::block_on(futures::future::poll_fn(|context| std::pin::Pin::new(&mut *inner).poll_read(context, &mut rb)))?;
-        Ok(rb.filled().len())
+        read_blocking(&mut self.0, buffer)
     }
 }
 impl AnyReader for EtagWrapReader {
-    fn is_tagger(&self) -> bool {
-        true
-    }
     fn tagger_e_tag(&self) -> Option<etag::ETag> {
         Some(etag::Tagger::e_tag(&self.0))
     }
@@ -88,10 +86,7 @@ impl AnyReader for EtagWrapReader {
 pub struct EtagReader(pub etag::Reader);
 impl Read for EtagReader {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        let mut rb = tokio::io::ReadBuf::new(buffer);
-        let inner = &mut self.0;
-        s3lite_rt::block_on(futures::future::poll_fn(|context| std::pin::Pin::new(&mut *inner).poll_read(context, &mut rb)))?;
-        Ok(rb.filled().len())
+        read_blocking(&mut self.0, buffer)
     }
 }
 impl AnyReader for EtagReader {
@@ -113,14 +108,6 @@ impl Read for SharedAny {
 impl etag::Tagger for SharedAny {
     fn e_tag(&self) -> etag::ETag {
         self.0.lock().tagger_e_tag().unwrap_or(etag::ETag(Vec::new()))
-    }
-}
-impl AnyReader for SharedAny {
-    fn is_tagger(&self) -> bool {
-        self.0.lock().is_tagger()
-    }
-    fn tagger_e_tag(&self) -> Option<etag::ETag> {
-        self.0.lock().tagger_e_tag()
     }
 }
 
@@ -261,8 +248,14 @@ fn merge_into_hash_reader(mut taken: Reader, opts: &Options, md5: Vec<u8>, sha25
     let state = taken.state.get_mut();
     check_mergeable(state, rsize, opts, &md5, &sha256)?;
 
-    state.checksum = etag::ETag(md5);
-    state.content_sha256 = sha256;
+    // A reference the new caller does not give stays; one it gives is checked from now on.
+    if !md5.is_empty() {
+        state.checksum = etag::ETag(md5);
+    }
+    if !sha256.is_empty() {
+        state.content_sha256 = sha256;
+        state.sha256.get_or_insert_with(|| Box::new(sha256::new()));
+    }
     if rsize < 0 && opts.size >= 0 {
         limit_source(state, opts.size);
         taken.size = opts.size;

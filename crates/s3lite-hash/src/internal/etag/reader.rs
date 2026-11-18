@@ -17,34 +17,25 @@ pub trait Tagger {
     fn e_tag(&self) -> ETag;
 }
 
-// hash.Hash (the subset used here)
-pub trait Hash: Send {
-    fn write_from(&mut self, bytes: &[u8]) -> usize;
-    fn sum(&self, bytes: Vec<u8>) -> Vec<u8>;
-    fn reset(&mut self);
-    fn size(&self) -> usize;
-    fn block_size(&self) -> usize;
+// What a Reader digests: the MD5 of the bytes it reads, or a forced digest (the caller knows the ETag already) that
+// ignores them.
+enum ContentDigest {
+    Md5(md5::Md5),
+    Forced(Vec<u8>),
 }
 
-// crypto/md5 as hash.Hash
-impl Hash for md5::Md5 {
-    fn write_from(&mut self, bytes: &[u8]) -> usize {
-        self.update(bytes);
-        bytes.len()
+impl ContentDigest {
+    fn update(&mut self, bytes: &[u8]) {
+        if let ContentDigest::Md5(md5) = self {
+            md5.update(bytes);
+        }
     }
-    fn sum(&self, bytes: Vec<u8>) -> Vec<u8> {
-        let mut bytes = bytes;
-        bytes.extend_from_slice(&self.clone().finalize());
-        bytes
-    }
-    fn reset(&mut self) {
-        Digest::reset(self);
-    }
-    fn size(&self) -> usize {
-        16
-    }
-    fn block_size(&self) -> usize {
-        64
+
+    fn sum(&self) -> Vec<u8> {
+        match self {
+            ContentDigest::Md5(md5) => md5.clone().finalize().to_vec(),
+            ContentDigest::Forced(sum) => sum.clone(),
+        }
     }
 }
 
@@ -116,7 +107,7 @@ pub fn wrap(wrapped: IoReader, content: Option<Arc<dyn Tagger + Send + Sync>>) -
 pub struct Reader {
     src: IoReader,
 
-    md5: Box<dyn Hash>,
+    digest: ContentDigest,
     checksum: ETag,
 
     read_n: i64,
@@ -129,22 +120,8 @@ pub struct Reader {
 // Reader compares the etag with the computed
 // MD5 sum once the r returns io.EOF.
 pub fn new_reader(_ctx: CancellationToken, reader: IoReader, etag: ETag, force_md5: &[u8]) -> Reader {
-    // TODO(port): `if er, ok := r.(*Reader); ok { if er.readN == 0 && Equal(etag, er.checksum) { return er } }`
-    // needs a downcast of the boxed reader; skipped (pure optimization).
-    if force_md5.len() != 0 {
-        return Reader {
-            src: reader,
-            md5: Box::new(new_uuid_hash(force_md5.to_vec())),
-            checksum: etag,
-            read_n: 0,
-        };
-    }
-    Reader {
-        src: reader,
-        md5: Box::new(md5::Md5::new()),
-        checksum: etag,
-        read_n: 0,
-    }
+    let digest = if force_md5.is_empty() { ContentDigest::Md5(md5::Md5::new()) } else { ContentDigest::Forced(force_md5.to_vec()) };
+    Reader { src: reader, digest, checksum: etag, read_n: 0 }
 }
 
 // Read reads up to len(p) bytes from the underlying
@@ -157,7 +134,7 @@ impl AsyncRead for Reader {
         std::task::ready!(Pin::new(&mut reader.src).poll_read(cx, buffer))?;
         let n = buffer.filled().len() - before;
         reader.read_n += n as i64;
-        reader.md5.write_from(&buffer.filled()[before..]);
+        reader.digest.update(&buffer.filled()[before..]);
 
         // io.EOF: zero bytes read into a non-empty buffer
         if n == 0 && rem > 0 && reader.checksum.len() != 0 {
@@ -190,68 +167,16 @@ impl Reader {
 // times may return different results.
 impl Tagger for Reader {
     fn e_tag(&self) -> ETag {
-        let sum = self.md5.sum(Vec::new());
-        ETag(sum)
+        ETag(self.digest.sum())
     }
 }
 
 // VerifyError is an error signaling that a
 // computed ETag does not match an expected
 // ETag.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, thiserror::Error)]
+#[error("etag: expected ETag \"{expected}\" does not match computed ETag \"{computed}\"")]
 pub struct VerifyError {
     pub expected: ETag,
     pub computed: ETag,
 }
-
-impl VerifyError {
-    pub fn error(&self) -> String {
-        format!(
-            "etag: expected ETag {:?} does not match computed ETag {:?}",
-            self.expected.string(),
-            self.computed.string()
-        )
-    }
-}
-
-impl std::fmt::Display for VerifyError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.error())
-    }
-}
-
-impl std::error::Error for VerifyError {}
-
-// UUIDHash - use uuid to make md5sum
-pub struct UUIDHash {
-    uuid: Vec<u8>,
-}
-
-// Write -  implement hash.Hash Write
-// Sum -  implement md5.Sum
-// Reset -  implement hash.Hash Reset
-// Size -  implement hash.Hash Size
-// BlockSize -  implement hash.Hash BlockSize
-impl Hash for UUIDHash {
-    fn write_from(&mut self, bytes: &[u8]) -> usize {
-        bytes.len()
-    }
-    fn sum(&self, _b: Vec<u8>) -> Vec<u8> {
-        self.uuid.clone()
-    }
-    fn reset(&mut self) {}
-    fn size(&self) -> usize {
-        self.uuid.len()
-    }
-    fn block_size(&self) -> usize {
-        64 // md5.BlockSize
-    }
-}
-
-// var _ hash.Hash = &UUIDHash{}
-
-// NewUUIDHash - new UUIDHash
-pub fn new_uuid_hash(uuid: Vec<u8>) -> UUIDHash {
-    UUIDHash { uuid }
-}
-

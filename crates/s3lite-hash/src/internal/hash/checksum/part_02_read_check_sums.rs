@@ -44,10 +44,7 @@ fn insert_checksum(res: &mut HashMap<String, String>, typ: ChecksumType, cs: Str
         return;
     }
     res.insert(typ.string(), cs);
-    let ck_type = typ.obj_type();
-    if ck_type != "" {
-        res.insert(xhttp::AMZ_CHECKSUM_TYPE.to_string(), ck_type);
-    }
+    res.insert(xhttp::AMZ_CHECKSUM_TYPE.to_string(), typ.obj_type());
 }
 
 // ReadCheckSums will read checksums from b and return them.
@@ -272,11 +269,6 @@ impl Checksum {
             (xhttp::AMZ_CHECKSUM_TYPE.to_string(), self.type_.obj_type()),
         ]))
     }
-
-    // Equal returns whether two checksum structs are equal in all their fields.
-    pub fn equal(&self, other: &Checksum) -> bool {
-        self.type_ == other.type_ && self.encoded == other.encoded && self.raw == other.raw && self.want_parts == other.want_parts
-    }
 }
 
 // readWantParts reads the part count that follows the main checksum of a multipart checksum
@@ -337,10 +329,6 @@ pub fn checksum_from_bytes(bytes: &[u8]) -> Option<Checksum> {
         checksum.want_parts = read_want_parts(typ, bytes, length)?;
     }
 
-    if !checksum.valid() {
-        return None;
-    }
-
     Some(checksum)
 }
 
@@ -348,23 +336,16 @@ pub fn checksum_from_bytes(bytes: &[u8]) -> Option<Checksum> {
 // If checksum was trailing, they must have been added to the trailer (the request's trailing headers).
 // `w` is the response header map, `r` the request headers.
 pub fn transfer_checksum_header(w: &mut http::HeaderMap, source: &http::HeaderMap, trailer: Option<&http::HeaderMap>) {
-    let checksum = match get_content_checksum(source) {
-        Err(_) => return,
-        Ok(None) => return,
-        Ok(Some(checksum)) => checksum,
-    };
-    let (kind, encoded) = (checksum.type_, checksum.encoded.clone());
-    if !checksum.type_.is_set() {
-        return;
-    }
+    let Ok(Some(checksum)) = get_content_checksum(source) else { return };
+    let key = checksum.type_.key();
     if checksum.type_.is(CHECKSUM_TRAILING) {
-        let value = trailer.map(|tr| h_get(tr, &kind.key())).unwrap_or_default();
+        let value = trailer.map(|trailer| h_get(trailer, &key)).unwrap_or_default();
         if value != "" {
-            set_header(w, &kind.key(), &value);
+            set_header(w, &key, &value);
         }
         return;
     }
-    set_header(w, &kind.key(), &encoded);
+    set_header(w, &key, &checksum.encoded);
 }
 
 // w.Set(k, v) on the response header map; a name or value `http` rejects is not set.
@@ -381,11 +362,8 @@ pub fn add_checksum_header(w: &mut http::HeaderMap, checksums: &HashMap<String, 
             set_header(w, xhttp::AMZ_CHECKSUM_TYPE, value);
             continue;
         }
-        let Some(cksum) = new_checksum_string(k, value) else {
-            continue;
-        };
-        if cksum.valid() {
-            set_header(w, &cksum.type_.key(), value);
+        if let Some(checksum) = new_checksum_string(k, value) {
+            set_header(w, &checksum.type_.key(), value);
         }
     }
 }

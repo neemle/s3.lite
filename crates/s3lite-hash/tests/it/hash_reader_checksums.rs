@@ -100,3 +100,12 @@ fn a_client_checksum_takes_precedence_over_the_server_side_one() {
     read_all(&mut &r).unwrap();
     assert!(r.server_side_checksum_result().is_none(), "only one of the two hashers is fed");
 }
+
+#[test]
+fn a_checksum_that_does_not_fit_its_algorithm_is_not_reported() {
+    let r = reader(DIGITS);
+    let short = Checksum { type_: CHECKSUM_CRC32, encoded: "AQ==".into(), raw: vec![1], want_parts: 0 };
+    r.add_non_trailing_checksum(Some(&short), true).unwrap();
+    assert!(r.content_crc().is_none() && r.checksum().is_none());
+    assert_eq!(r.content_crc_type(), CHECKSUM_CRC32, "the type is still what the client asked for");
+}

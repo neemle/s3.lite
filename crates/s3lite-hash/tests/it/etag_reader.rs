@@ -57,16 +57,6 @@ async fn forced_md5_replaces_the_computed_digest() {
     assert!(drain(&mut verified).await.is_ok(), "the forced value is what gets compared");
 }
 
-#[test]
-fn uuid_hash_is_a_constant_digest() {
-    use etag::Hash;
-    let mut h = etag::new_uuid_hash(vec![1, 2, 3]);
-    assert_eq!(h.write_from(b"ignored"), 7);
-    assert_eq!(h.sum(vec![9]), vec![1, 2, 3], "the prefix is not echoed: the digest is the UUID");
-    h.reset();
-    assert_eq!((h.size(), h.block_size()), (3, 64));
-}
-
 #[tokio::test]
 async fn wrap_forwards_reads_and_exposes_the_inner_tag() {
     assert!(etag::wrap(boxed(b""), None).e_tag().0.is_empty(), "no tagger, no etag");

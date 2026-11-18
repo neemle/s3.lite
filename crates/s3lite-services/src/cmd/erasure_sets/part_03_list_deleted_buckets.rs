@@ -136,7 +136,6 @@ impl ErasureSets {
         if Arc::ptr_eq(&src_set, &dst_set) && src_info.metadata_only && !src_info.legacy
             && let Some(version_only) = in_place_copy(&src_info, &src_opts, &dst_opts) {
             src_info.version_only |= version_only;
-            if let Some(reader) = src_info.reader.as_mut().and_then(Arc::get_mut) { let _ = reader.close(); } // We are not interested in the reader stream at this point close it.
             return src_set.copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts }).await;
         }
 

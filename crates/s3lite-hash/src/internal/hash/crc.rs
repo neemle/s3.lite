@@ -116,11 +116,8 @@ pub(crate) fn gf2_matrix_times(mat: &[u64], vec: u64) -> u64 {
 }
 
 pub(crate) fn gf2_matrix_square(square: &mut [u64], mat: &[u64]) {
-    if square.len() != mat.len() {
-        panic!("square matrix size mismatch");
-    }
-    for n in 0..mat.len() {
-        square[n] = gf2_matrix_times(mat, mat[n]);
+    for (slot, &row) in square.iter_mut().zip(mat) {
+        *slot = gf2_matrix_times(mat, row);
     }
 }
 
