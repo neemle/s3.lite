@@ -130,3 +130,31 @@ async fn uploads_are_listed_from_the_drives_with_prefix_and_pages() {
     let nothing = set.set.list_multipart_uploads(args("dir/zzz", 10)).await.unwrap();
     assert!(nothing.uploads.is_empty());
 }
+
+fn days_ago(days: i64) -> s3lite_time::Timestamp {
+    s3lite_time::Timestamp(chrono::Utc::now() - chrono::Duration::days(days))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn uploads_older_than_the_expiry_are_removed_and_younger_ones_are_kept() {
+    let set = DriveSet::start("mp-stale").await;
+    let stale = set.set.new_multipart_upload(BUCKET, "stale/object", ObjectOptions { m_time: days_ago(3), ..Default::default() }).await.expect("old upload").upload_id;
+    upload_part(&set, "stale/object", &stale, 1, &pattern(100, 1)).await.expect("part of the old upload");
+    let fresh = open_upload(&set, "fresh/object").await;
+    // a leftover directory of the temporary area that nobody touched for days is trashed, a trash directory is left to its own routine
+    for drive in 0..4 {
+        let old_directory = set.directory(drive).join(".minio.sys").join("tmp").join("leftover");
+        std::fs::create_dir_all(&old_directory).unwrap();
+        std::fs::File::open(&old_directory).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 3600)).unwrap();
+        std::fs::create_dir_all(set.directory(drive).join(".minio.sys").join("tmp").join(".trash")).unwrap();
+        std::fs::create_dir_all(set.directory(drive).join(".minio.sys").join("tmp").join("recent")).unwrap();
+    }
+
+    set.set.cleanup_stale_uploads().await;
+
+    let gone = set.set.get_multipart_info(BUCKET, "stale/object", &stale, ObjectOptions::default()).await.unwrap_err();
+    assert!(s3lite_errkit::find::<_, InvalidUploadID>(&gone).is_some(), "{gone}");
+    set.set.get_multipart_info(BUCKET, "fresh/object", &fresh, ObjectOptions::default()).await.expect("the fresh upload stays");
+    assert!(!set.directory(0).join(".minio.sys").join("tmp").join("leftover").exists());
+    assert!(set.directory(0).join(".minio.sys").join("tmp").join("recent").exists());
+}

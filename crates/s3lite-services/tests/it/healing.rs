@@ -165,3 +165,48 @@ async fn a_heal_whose_drive_cannot_take_the_data_fails() {
     let (_, error) = heal(&set, "obj", HealOpts::default()).await;
     assert!(error.is_some());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dangling_directory_object_is_removed_only_when_asked() {
+    let set = DriveSet::start("heal-dir-dangling").await;
+    set.put(BUCKET, "folder/", b"").await.unwrap();
+    for drive in 0..3 {
+        std::fs::remove_dir_all(object_dir(&set, drive, "folder")).unwrap();
+    }
+    let (_, kept) = heal(&set, "folder/", HealOpts { dry_run: true, remove: true, ..Default::default() }).await;
+    assert!(kept.is_some());
+    assert!(object_dir(&set, 3, "folder").exists(), "a dry run removes nothing");
+    let (_, removed) = heal(&set, "folder/", HealOpts { remove: true, ..Default::default() }).await;
+    assert!(removed.is_some());
+    assert!(!object_dir(&set, 3, "folder").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dry_run_of_a_directory_object_reports_the_missing_drive_and_creates_nothing() {
+    let set = DriveSet::start("heal-dir-dry").await;
+    set.put(BUCKET, "folder/", b"").await.unwrap();
+    std::fs::remove_dir_all(object_dir(&set, 1, "folder")).unwrap();
+    set.drives[2].go_offline();
+    let (result, error) = heal(&set, "folder/", HealOpts { dry_run: true, ..Default::default() }).await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(states(&result.before), ["ok", "missing", "offline", "ok"]);
+    assert!(!object_dir(&set, 1, "folder").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn data_directories_the_metadata_no_longer_names_are_removed_as_abandoned() {
+    let set = DriveSet::start("heal-abandoned").await;
+    set.put(BUCKET, "obj", &body_of(300_000)).await.unwrap();
+    let abandoned = object_dir(&set, 0, "obj").join("0d5a2d3c-6b5e-4d0e-9a39-0f6e4e0d5a11");
+    std::fs::create_dir_all(&abandoned).unwrap();
+    std::fs::write(abandoned.join("part.1"), b"left behind").unwrap();
+
+    let ctx = Ctx::background();
+    set.set.check_abandoned_parts(&ctx, BUCKET, "obj", &HealOpts { remove: false, ..Default::default() }).await.unwrap();
+    assert!(abandoned.exists(), "nothing is removed unless asked");
+    set.set.check_abandoned_parts(&ctx, BUCKET, "obj", &HealOpts { remove: true, dry_run: true, ..Default::default() }).await.unwrap();
+    assert!(abandoned.exists(), "a dry run removes nothing");
+    set.set.check_abandoned_parts(&ctx, BUCKET, "obj", &HealOpts { remove: true, no_lock: true, ..Default::default() }).await.unwrap();
+    assert!(!abandoned.exists());
+    assert_eq!(set.read(BUCKET, "obj").await.unwrap(), body_of(300_000));
+}

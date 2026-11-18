@@ -11,7 +11,7 @@ impl ErasureObjects {
     // checkAbandonedParts will check if an object has abandoned parts,
     // meaning data-dirs or inlined data that are no longer referenced by the xl.meta
     // Errors are generally ignored by this function.
-    pub(crate) async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, options: &admin_types::HealOpts) -> Result<()> {
+    pub async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, options: &admin_types::HealOpts) -> Result<()> {
         if !options.remove || options.dry_run {
             return Ok(());
         }

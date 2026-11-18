@@ -144,5 +144,6 @@ async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLa
     let _ = tiers.initialize(ctx, objects.clone()).await;
     app.batch.batch_job_pool.store(Some(new_batch_job_pool(GLOBAL_CONTEXT.clone(), objects.clone(), 100, app)));
     init_background_replication(app, GLOBAL_CONTEXT.clone(), objects.clone());
+    init_background_expiry(app, GLOBAL_CONTEXT.clone(), objects.clone());
     let _ = Arc::clone(&app.repl.site_replication_sys).initialize(ctx, objects).await;
 }

@@ -5,6 +5,7 @@ use rand::RngExt;
 use rand::seq::SliceRandom;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
+use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 
 /// The cycle a namespace scan belongs to and how deep it heals.
@@ -111,7 +112,8 @@ struct CacheSaver {
 impl CacheSaver {
     async fn run(self, mut cache: DataUsageCache, mut results: mpsc::Receiver<DataUsageEntryInfo>) {
         // Add jitter to the update time so multiple sets don't sync up.
-        let update_time = Duration::from_secs(30) + Duration::from_secs_f64(10.0 * rand::rng().random::<f64>());
+        let period = Duration::from_nanos(self.set.deps.scanner.cache_save_period.load(Ordering::SeqCst) as u64);
+        let update_time = period + period.mul_f64(rand::rng().random::<f64>() / 3.0);
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + update_time, update_time);
         let mut last_save: Option<Timestamp> = None;
 

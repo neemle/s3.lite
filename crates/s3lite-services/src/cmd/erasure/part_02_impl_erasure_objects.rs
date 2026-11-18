@@ -85,7 +85,7 @@ impl ErasureObjects {
     }
 
     // Clean-up previously deleted objects. from .minio.sys/tmp/.trash/
-    pub(crate) async fn cleanup_deleted_objects(&self, ctx: &Ctx) {
+    pub async fn cleanup_deleted_objects(&self, ctx: &Ctx) {
         let mut handles = vec![];
         for disk in self.get_local_disks() {
             handles.push(tokio::spawn(cleanup_deleted_on_disk(ctx.clone(), self.deps.xl.clone(), self.deps.scanner.delete_cleanup_sleeper.clone(), disk, self.sys().clone())));
@@ -97,7 +97,7 @@ impl ErasureObjects {
 
     // nsScanner will start scanning buckets and send updated totals as they are traversed.
     // Updates are sent on a regular basis and the caller *must* consume them.
-    pub(crate) async fn ns_scanner(&self, ctx: &Ctx, buckets: Vec<BucketInfo>, updates: mpsc::Sender<DataUsageCache>, cycle: ScanCycle) -> Result<()> {
+    pub async fn ns_scanner(&self, ctx: &Ctx, buckets: Vec<BucketInfo>, updates: mpsc::Sender<DataUsageCache>, cycle: ScanCycle) -> Result<()> {
         if buckets.is_empty() {
             return Ok(());
         }

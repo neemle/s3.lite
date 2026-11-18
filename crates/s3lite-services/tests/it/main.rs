@@ -8,3 +8,4 @@ mod console_logger;
 mod healing;
 mod multipart;
 mod support;
+mod scanner;
