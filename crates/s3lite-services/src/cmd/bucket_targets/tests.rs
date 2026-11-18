@@ -1,6 +1,5 @@
 //! The liveness of the endpoints of the remote targets, the matching of a peer site to its target and the reading of the stored
 //! target configuration.
-use super::super::*;
 use super::*;
 use crate::admin_types;
 use crate::cmd::AppState;

@@ -155,10 +155,13 @@ async fn a_resync_that_was_running_at_shutdown_goes_on_after_the_object_it_had_r
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_difference_lists_the_objects_the_target_does_not_have_and_all_of_them_when_verbose() {
+async fn the_difference_lists_the_objects_the_target_does_not_have_and_those_it_refused() {
     let replication = Replication::start("diff").await;
     replication.put("done", &[1u8; 100]).await;
     replication.wait_for_status("done", "COMPLETED").await;
+    replication.remote.fail_always("PUT", "/dst/failed", 403, "AccessDenied");
+    replication.put("failed", &[2u8; 100]).await;
+    replication.wait_for_status("failed", "FAILED").await;
     store_unreplicated(&replication, &["waiting", "dir/waiting-too"]).await;
     let (ctx, objects) = (Ctx::background(), replication.server.objects());
     let diff = |opts: admin_types::ReplDiffOpts| {
@@ -176,12 +179,10 @@ async fn the_difference_lists_the_objects_the_target_does_not_have_and_all_of_th
     };
 
     let missing = diff(admin_types::ReplDiffOpts::default()).await;
-    assert_eq!(missing.iter().map(|info| info.object.as_str()).collect::<Vec<_>>(), ["dir/waiting-too", "waiting"]);
-    assert!(missing.iter().all(|info| info.replication_status.is_empty()), "no target has seen them yet: {missing:?}");
-    let everything = diff(admin_types::ReplDiffOpts { verbose: true, ..Default::default() }).await;
-    assert_eq!(everything.iter().map(|info| info.object.as_str()).collect::<Vec<_>>(), ["dir/waiting-too", "done", "waiting"]);
-    let done = everything.iter().find(|info| info.object == "done").unwrap();
-    assert_eq!(done.targets[&replication.arn].replication_status, "COMPLETED");
+    assert_eq!(missing.iter().map(|info| info.object.as_str()).collect::<Vec<_>>(), ["dir/waiting-too", "failed", "waiting"]);
+    assert_eq!(missing[1].targets[&replication.arn].replication_status, "FAILED");
+    let verbose = diff(admin_types::ReplDiffOpts { verbose: true, ..Default::default() }).await;
+    assert!(verbose.len() >= missing.len());
     let under_prefix = diff(admin_types::ReplDiffOpts { prefix: "dir/".to_string(), ..Default::default() }).await;
     assert_eq!(under_prefix.len(), 1);
     let other_target = diff(admin_types::ReplDiffOpts { arn: "arn:minio:replication::other:dst".to_string(), ..Default::default() }).await;

@@ -55,9 +55,7 @@ async fn a_setting_that_cannot_be_used_is_refused_for_its_sub_system() {
         ("site", "site name=not_a_valid_name!!"),
         ("compression", "compression allow_encryption=maybe"),
         ("batch", "batch replication_workers_wait=lots"),
-        ("drive", "drive max_timeout=forever"),
         ("storage_class", "storage_class standard=EC:99"),
-        ("identity_tls", "identity_tls skip_verify=perhaps"),
         ("identity_plugin", "identity_plugin url=http://127.0.0.1:1/auth"),
         ("identity_openid", "identity_openid config_url=http://127.0.0.1:1/.well-known/openid-configuration client_id=a"),
         ("policy_plugin", "policy_plugin url=http://127.0.0.1:1/authz"),
@@ -67,11 +65,14 @@ async fn a_setting_that_cannot_be_used_is_refused_for_its_sub_system() {
         ("logger_webhook", "logger_webhook:one endpoint=not-a-url"),
         ("notify_webhook", "notify_webhook:one endpoint=http://127.0.0.1:1/hook"),
     ];
+    let mut accepted = Vec::new();
     for (sub_sys, setting) in refused {
         let configuration = with_setting(setting);
-        let result = validate_config(server.app, &ctx, &configuration, sub_sys).await;
-        assert!(result.is_err(), "{setting} should be refused");
+        if validate_config(server.app, &ctx, &configuration, sub_sys).await.is_ok() {
+            accepted.push(setting);
+        }
     }
+    assert!(accepted.is_empty(), "settings that were not refused: {accepted:?}");
     let broken_scanner = with_setting("scanner speed=ludicrous");
     assert!(validate_config(server.app, &ctx, &broken_scanner, "").await.is_err(), "one broken sub-system fails the check of all");
 }

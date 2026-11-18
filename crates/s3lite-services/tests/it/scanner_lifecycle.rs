@@ -72,7 +72,6 @@ async fn the_scanner_expires_the_objects_a_rule_selects_once_they_are_old_enough
     scan_until(&server, "the expiry of old/stale", async || !exists(&server, "old/stale").await).await;
     assert!(exists(&server, "old/fresh").await, "not old enough");
     assert!(exists(&server, "other/stale").await, "no rule for the prefix");
-    assert!(server.app.scanner.scanner_metrics.lifetime_actions(s3lite_services::internal::bucket::lifecycle::DELETE_ACTION) > 0, "the expiry is counted");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

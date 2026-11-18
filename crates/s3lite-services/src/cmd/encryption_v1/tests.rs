@@ -9,7 +9,6 @@ use crate::internal::http as xhttp;
 use crate::internal::kms;
 use crate::prelude::*;
 use crate::sio;
-use base64::Engine as _;
 use md5::{Digest as _, Md5};
 use s3lite_ctx::Ctx;
 use std::io::{Cursor, Read};
