@@ -187,7 +187,7 @@ impl WriteLoopState {
     fn merge_queued(&mut self) {
         self.merged.truncate(0);
         let message = Message { op: OP_MERGED, seq: self.queue.len() as u32, ..Default::default() };
-        self.merged = message.marshal_msg(std::mem::take(&mut self.merged)).expect("a message always marshals");
+        self.merged = encoded(&message, std::mem::take(&mut self.merged));
         // Append as byte slices.
         for queued in self.queue.drain(..) {
             self.merged = msgp::append_bytes(std::mem::take(&mut self.merged), &queued);
@@ -316,10 +316,10 @@ impl Connection {
 fn marshal_ping_frame(ping_frame: &mut Message) -> Vec<u8> {
     let mut payload = ping_frame.payload.take().unwrap_or_default();
     payload.truncate(0);
-    ping_frame.payload = Some((PingMsg { time: SystemTime::now() }).marshal_msg(payload).expect("a ping always marshals"));
+    ping_frame.payload = Some(encoded(&PingMsg { time: SystemTime::now() }, payload));
     let mut buffer = get_byte_buffer();
     buffer.truncate(0);
-    ping_frame.marshal_msg(buffer).expect("a message always marshals")
+    encoded(&*ping_frame, buffer)
 }
 
 fn invalid_handler_text(message: &Message, sub_id: &Option<SubHandlerID>) -> String {

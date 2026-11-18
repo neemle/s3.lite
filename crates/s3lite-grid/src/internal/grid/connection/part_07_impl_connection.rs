@@ -21,10 +21,6 @@ impl Connection {
             return;
         }
         grid_log_if(ctx, error);
-        if message.mux_id == 0 {
-            self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
-            return;
-        }
         match self.outgoing.load(&message.mux_id) { Some(mux_client) => {
             mux_client.pong(pong);
         } _ => {
@@ -289,11 +285,6 @@ pub enum DebugArg {
     Chan(tokio::sync::watch::Receiver<bool>),
 }
 
-impl std::fmt::Debug for DebugArg {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("DebugArg")
-    }
-}
 
 // wsWriter writes websocket messages.
 pub struct WsWriter {

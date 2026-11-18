@@ -144,15 +144,8 @@ impl<Resp: RoundTripper> TypedStream<Resp> {
         self.responses
             .results_async(move |bytes: Vec<u8>| {
                 let mut response = new_resp();
-                let decoded = response.unmarshal_msg(&bytes).map(|_| ());
-                let pending = decoded.is_ok().then(|| next(response));
-                async move {
-                    decoded?;
-                    match pending {
-                        Some(call) => call.await,
-                        None => Ok(()),
-                    }
-                }
+                let pending = response.unmarshal_msg(&bytes).map(|_| next(response));
+                async move { pending?.await }
             })
             .await
     }

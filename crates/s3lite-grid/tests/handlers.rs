@@ -297,6 +297,66 @@ async fn a_typed_stream_whose_responses_cannot_be_written_or_read_still_ends() {
     grid.cleanup();
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn typed_streams_end_for_slow_consumers_and_callers_that_leave_and_cannot_start_without_time() {
+    let (grid, local, remote, connection) = two_nodes().await;
+    let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let handler = new_stream::<NoPayload, Text>(HANDLER_TEST, Arc::new(new_no_payload), Arc::new(Text::default)).with_out_capacity(2);
+    let serve: Arc<dyn Fn(Ctx, NoPayload, mpsc::Sender<Text>) -> futures::future::BoxFuture<'static, Option<RemoteErr>> + Send + Sync> = {
+        let finished = finished.clone();
+        Arc::new(move |_ctx: Ctx, _payload: NoPayload, out: mpsc::Sender<Text>| {
+            let finished = finished.clone();
+            Box::pin(async move {
+                for round in 0..40 {
+                    let _ = out.send(Text(format!("r{round}"))).await;
+                }
+                finished.store(true, std::sync::atomic::Ordering::SeqCst);
+                None
+            })
+        })
+    };
+    handler.register(&remote, serve.clone(), &[]).unwrap();
+    handler.register(&local, serve, &[]).unwrap();
+
+    // a consumer that is slower than the server: the end of the stream is known before the last response is taken
+    let mut stream = handler.call(Ctx::background(), Some(&*connection), NoPayload {}).await.unwrap();
+    let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = count.clone();
+    stream
+        .results_async(move |_reply| {
+            let counter = counter.clone();
+            async move {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            }
+        })
+        .await
+        .unwrap();
+    assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 40);
+
+    // a caller that goes away while the server still has responses: the server is not left blocked on them
+    finished.store(false, std::sync::atomic::Ordering::SeqCst);
+    let leaving = Ctx::background().child();
+    let _stream = handler.call(leaving.clone(), Some(&*connection), NoPayload {}).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!finished.load(std::sync::atomic::Ordering::SeqCst), "the server waits for a caller that does not take responses");
+    leaving.cancel();
+    for _ in 0..200 {
+        if finished.load(std::sync::atomic::Ordering::SeqCst) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(finished.load(std::sync::atomic::Ordering::SeqCst), "the handler finishes once its caller is gone");
+
+    // a call whose time has run out never starts
+    let expired = Ctx::background().with_timeout(Duration::ZERO);
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    assert!(handler.call(expired, Some(&*connection), NoPayload {}).await.err().unwrap().to_string().contains("deadline"));
+    grid.cleanup();
+}
+
 #[test]
 fn remote_errors_compare_convert_and_are_found_in_error_chains() {
     let error = RemoteErr::from("text");
@@ -324,7 +384,6 @@ fn remote_errors_compare_convert_and_are_found_in_error_chains() {
 
 #[test]
 fn handler_ids_are_valid_between_invalid_and_last_and_print_their_names() {
-    init_handlers();
     assert!(!HANDLER_INVALID.valid() && !HANDLER_LAST.valid() && HANDLER_LOCK_LOCK.valid() && HANDLER_RESTORE_CAPABILITY.valid());
     assert!(HANDLER_TEST.is_test_handler() && HANDLER_TEST2.is_test_handler() && !HANDLER_LOCK_LOCK.is_test_handler());
     assert_eq!(HANDLER_LOCK_LOCK.string(), "LockLock");

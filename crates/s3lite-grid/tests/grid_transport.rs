@@ -388,8 +388,8 @@ async fn server_rejects_bad_handshakes() {
 
 // Two managers where the server side validates tokens: a client with the wrong token is refused during connect.
 async fn manager_pair(token_ok: bool) -> (Arc<Manager>, Arc<Manager>, Vec<HttpTestServer>, Vec<String>) {
-    let (hosts, listeners) = get_hosts(2).unwrap();
-    let dialer = NetDialer { timeout: Duration::from_secs(1) };
+    let (hosts, listeners) = get_hosts(2);
+    let dialer = NetDialer;
     let (ready_tx, ready_rx) = tokio::sync::watch::channel(true);
     std::mem::forget(ready_tx);
     let mut managers = vec![];
@@ -457,7 +457,7 @@ fn should_connect(local: &str, remote: &str) -> bool {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn hand_written_client_connects_requests_and_pings() {
-    let (hosts, mut listeners) = get_hosts(1).unwrap();
+    let (hosts, mut listeners) = get_hosts(1);
     let server_host = hosts[0].clone();
     // a peer name for which the server side must not initiate (the peer dials us)
     let peer = (0..1000).map(|i| format!("http://peer-{i}:9000")).find(|p| !should_connect(&server_host, p)).unwrap();
@@ -590,7 +590,7 @@ async fn next_message(s: &mut tokio::net::TcpStream, pred: impl Fn(&Message) -> 
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn rejected_connect_carries_a_reason() {
-    let (hosts, mut listeners) = get_hosts(1).unwrap();
+    let (hosts, mut listeners) = get_hosts(1);
     let server_host = hosts[0].clone();
     let peer = (0..1000).map(|i| format!("http://peer-{i}:9000")).find(|p| !should_connect(&server_host, p)).unwrap();
     let (_tx, receiver) = tokio::sync::watch::channel(true);

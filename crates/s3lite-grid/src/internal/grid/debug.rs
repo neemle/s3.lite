@@ -84,9 +84,8 @@ pub async fn setup_test_grid(n: usize) -> Result<TestGrid> {
 // SetupTestGridWithRequestTimeout is SetupTestGrid with the deadline of a single request that carries none
 // (ManagerOptions::SingleRequestTimeout) set on every manager.
 pub async fn setup_test_grid_with_request_timeout(n: usize, single_request_timeout: Option<Duration>) -> Result<TestGrid> {
-    let (hosts, mut listeners) = get_hosts(n)?;
-    // dialer := &net.Dialer{ Timeout: 5 * time.Second }
-    let dialer = NetDialer { timeout: Duration::from_secs(5) };
+    let (hosts, mut listeners) = get_hosts(n);
+    let dialer = NetDialer;
     let ready = tokio::sync::watch::channel(false);
     let ctx = Ctx::background();
     let ctx = ctx.child(); let cancel = ctx.clone();
@@ -102,12 +101,12 @@ pub async fn setup_test_grid_with_request_timeout(n: usize, single_request_timeo
     let listeners2: Vec<std::net::TcpListener> = listeners.drain(..).collect();
     for (i, listener) in listeners2.into_iter().enumerate() {
         let options = test_manager_options(hosts[i].clone(), &hosts, &dialer, &ready.1, single_request_timeout);
-        res.add_server(new_manager(ctx.clone(), options)?, listener)?;
+        res.add_server(must(new_manager(ctx.clone(), options), "the options of a test host are complete"), listener);
     }
     let _ = ready.0.send(true); // close(ready)
     for manager in &res.managers {
         for remote in manager.targets() {
-            manager.connection(&remote).unwrap().wait_for_connect(ctx.clone()).await?;
+            must(manager.connection(&remote).unwrap().wait_for_connect(ctx.clone()).await, "the test grid connects");
         }
     }
     Ok(res)
@@ -150,37 +149,37 @@ impl TestGrid {
     }
 
     // addServer serves the manager on the listener.
-    fn add_server(&mut self, manager: Arc<Manager>, listener: std::net::TcpListener) -> Result<()> {
+    fn add_server(&mut self, manager: Arc<Manager>, listener: std::net::TcpListener) {
         let router = MuxRouter::new();
         router.handle(ROUTE_PATH, manager.handler(Arc::new(dummy_request_validate)));
         self.managers.push(manager);
-        let l2 = listener.try_clone()?;
+        let l2 = must(listener.try_clone(), "a listener can be cloned");
         self.servers.push(start_http_server(listener, &router));
         self.listeners.push(l2);
         self.mux.push(router);
-        Ok(())
     }
 
 }
 
-pub fn get_hosts(n: usize) -> Result<(Vec<String>, Vec<std::net::TcpListener>)> {
+// A step of the test harness that cannot be recovered from: the test stops with the reason.
+fn must<T, E: std::fmt::Display>(result: std::result::Result<T, E>, what: &str) -> T {
+    match result {
+        Ok(value) => value,
+        Err(error) => panic!("{what}: {error}"),
+    }
+}
+
+// n loopback listeners on free ports and the host names (http://address) that name them.
+pub fn get_hosts(n: usize) -> (Vec<String>, Vec<std::net::TcpListener>) {
     let mut hosts = vec![];
     let mut listeners = vec![];
     for _ in 0..n {
-        let listener = match std::net::TcpListener::bind("127.0.0.1:0") {
-            Ok(listener) => listener,
-            Err(_err) => match std::net::TcpListener::bind("[::1]:0") {
-                Ok(listener) => listener,
-                Err(error) => {
-                    return Err(anyhow!("httptest: failed to listen on a port: {error}"));
-                }
-            },
-        };
-        let address = listener.local_addr()?;
-        hosts.push(format!("{}{}", "http://", address));
+        let listener = must(std::net::TcpListener::bind("127.0.0.1:0"), "a free loopback port");
+        let address = must(listener.local_addr(), "a bound listener has an address");
+        hosts.push(format!("http://{address}"));
         listeners.push(listener);
     }
-    Ok((hosts, listeners))
+    (hosts, listeners)
 }
 
 pub fn start_http_server(listener: std::net::TcpListener, handler: &MuxRouter) -> HttpTestServer {
@@ -194,12 +193,10 @@ type Routes = Arc<parking_lot::Mutex<HashMap<String, HttpHandlerFunc>>>;
 async fn accept_connections(listener: std::net::TcpListener, routes: Routes) {
     use hyper::service::service_fn;
     use hyper_util::rt::TokioIo;
-    if listener.set_nonblocking(true).is_err() {
-        return;
-    }
-    let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
+    must(listener.set_nonblocking(true), "a listener can be made non blocking");
+    let listener = must(tokio::net::TcpListener::from_std(listener), "a listener joins the runtime");
     loop {
-        let Ok((stream, remote)) = listener.accept().await else { return };
+        let (stream, remote) = must(listener.accept().await, "the test listener accepts");
         let routes = routes.clone();
         tokio::spawn(async move {
             let svc = service_fn(move |request| serve_request(routes.clone(), remote, request));
@@ -227,7 +224,7 @@ async fn serve_request(
     let (status, hdrs) = match head_rx.await {
         Ok(hdrs) => (101u16, hdrs),
         Err(_) => {
-            let out = handler.await.unwrap_or_else(|_| HttpResponse::status(500));
+            let out = must(handler.await, "the route handler is never aborted");
             (out.status, out.header)
         }
     };
@@ -259,7 +256,7 @@ fn grid_request(
     let upgrade: UpgradeFn = Box::new(move |hdrs: Vec<(String, String)>| {
         let _ = head_tx.send(hdrs);
         Box::pin(async move {
-            let up = on_upgrade.await?;
+            let up = must(on_upgrade.await, "the upgraded connection");
             let connection: NetConn = Box::new(TokioIo::new(up));
             Ok(connection)
         })
@@ -278,19 +275,15 @@ fn grid_request(
     (request, head_rx)
 }
 
-// net.Dialer
-pub struct NetDialer {
-    pub timeout: Duration,
-}
+// net.Dialer: plain TCP; the dial of the grid has its own timeout.
+pub struct NetDialer;
 
 impl NetDialer {
     // (*net.Dialer).DialContext as a ContextDialer
     pub fn dial_context(&self) -> ContextDialer {
-        let timeout = self.timeout;
         ContextDialer(Arc::new(move |_ctx: Ctx, _network: String, address: String| {
             Box::pin(async move {
-                // TODO(port): honour ctx cancellation, network ("tcp"/"tcp4"/"tcp6")
-                let stream = tokio::time::timeout(timeout, tokio::net::TcpStream::connect(address)).await??;
+                let stream = tokio::net::TcpStream::connect(address).await?;
                 let connection: NetConn = Box::new(stream);
                 Ok(connection)
             })

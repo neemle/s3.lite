@@ -32,9 +32,6 @@ impl Handlers {
     }
 
     pub(crate) fn has_any(&self, id: HandlerID) -> bool {
-        if !id.valid() {
-            return false;
-        }
         self.single[id.0 as usize].is_some() || self.streams[id.0 as usize].is_some()
     }
 

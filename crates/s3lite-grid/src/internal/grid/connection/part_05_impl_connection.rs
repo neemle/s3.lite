@@ -228,9 +228,6 @@ impl Connection {
         let messages = message.seq as i64;
         self.in_messages.fetch_add(messages, Ordering::SeqCst);
         for _ in 0..messages {
-            if self.state.load(Ordering::SeqCst) != STATE_CONNECTED {
-                return false;
-            }
             let read = msgp::read_bytes_zc(remain).inspect_err(|error| log_unless_net_down(ctx, "ws read merged", error));
             let Ok((next, rem)) = read else {
                 return false;

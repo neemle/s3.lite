@@ -67,14 +67,8 @@ impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
     pub fn load(&self, k: &K) -> Option<V> {
         self.entries.read().get(k).cloned()
     }
-    // returns (actual, loaded)
-    pub(crate) fn load_or_store(&self, k: K, value: V) -> (V, bool) {
-        let mut guard = self.entries.write();
-        if let Some(existing) = guard.get(&k) {
-            return (existing.clone(), true);
-        }
-        guard.insert(k, value.clone());
-        (value, false)
+    pub(crate) fn insert(&self, k: K, value: V) {
+        self.entries.write().insert(k, value);
     }
     pub(crate) fn load_or_compute(&self, k: K, f: impl FnOnce() -> V) -> (V, bool) {
         let mut guard = self.entries.write();

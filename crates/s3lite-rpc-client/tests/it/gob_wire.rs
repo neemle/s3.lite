@@ -1,0 +1,171 @@
+//! The gob layer of the peer REST results: the types that Go nodes read and write in the real gob format, the framing
+//! of every other type, and what the decoder does with streams that are cut, damaged or hostile.
+use s3lite_admin_types as admin_types;
+use s3lite_rpc_client::gob::{new_decoder, new_encoder};
+use std::collections::HashMap;
+use std::io::Cursor;
+
+fn encoded<T: serde::Serialize>(values: &[T]) -> Vec<u8> {
+    let mut buffer = Vec::new();
+    {
+        let mut encoder = new_encoder(&mut buffer);
+        for value in values {
+            encoder.encode_value(value).unwrap();
+        }
+    }
+    buffer
+}
+
+fn decode_all<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Vec<T> {
+    let mut decoder = new_decoder(Cursor::new(bytes.to_vec()));
+    let mut out = vec![];
+    while let Ok(value) = decoder.decode_value::<T>() {
+        out.push(value);
+    }
+    out
+}
+
+// The object speedtest result of the perf tests: the gob layer knows it by its name, which the type of the admin crate
+// shares (that one has other fields and does not cross the grid in gob format).
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[allow(non_snake_case)]
+struct SpeedTestResult {
+    Endpoint: String,
+    Uploads: u64,
+    Downloads: u64,
+    UploadTimes: admin_types::TimeDurations,
+    DownloadTimes: admin_types::TimeDurations,
+    DownloadTTFB: admin_types::TimeDurations,
+    Error: String,
+}
+
+fn speed() -> SpeedTestResult {
+    let times = |nanos: &[u64]| admin_types::TimeDurations(nanos.iter().map(|n| std::time::Duration::from_nanos(*n)).collect());
+    SpeedTestResult { Endpoint: "e".into(), Uploads: 1, Downloads: 2, UploadTimes: times(&[5, 6]), DownloadTimes: times(&[7]), DownloadTTFB: times(&[]), Error: "x".into() }
+}
+
+fn drive_speed() -> admin_types::DriveSpeedTestResult {
+    admin_types::DriveSpeedTestResult {
+        version: "v1".into(),
+        endpoint: "node1:9000".into(),
+        drive_perf: vec![
+            admin_types::DrivePerf { path: "/data/1".into(), read_throughput: 300_000_000, write_throughput: 200_000_000, error: String::new() },
+            admin_types::DrivePerf { path: "/data/2".into(), read_throughput: 0, write_throughput: 0, error: "disk gone".into() },
+        ],
+        error: "partial".into(),
+    }
+}
+
+fn netperf() -> admin_types::NetperfNodeResult {
+    admin_types::NetperfNodeResult { endpoint: "node2".into(), tx: 1 << 40, rx: 12, error: String::new() }
+}
+
+fn mrf(object: &str) -> admin_types::ReplicationMRF {
+    admin_types::ReplicationMRF { node_name: "n".into(), bucket: "b".into(), object: object.into(), version_id: "v".into(), retry_count: -3, err: "late".into() }
+}
+
+// The values come back as they went in (compared by their JSON, as the types do not all compare).
+fn round_trips<T: serde::Serialize + serde::de::DeserializeOwned>(values: Vec<T>) {
+    let back = decode_all::<T>(&encoded(&values));
+    assert_eq!(serde_json::to_value(&back).unwrap(), serde_json::to_value(&values).unwrap());
+}
+
+#[test]
+fn the_go_types_round_trip_with_their_values_and_with_zero_values() {
+    round_trips(vec![drive_speed()]);
+    round_trips(vec![admin_types::DriveSpeedTestResult::default()]);
+    round_trips(vec![netperf()]);
+    round_trips(vec![admin_types::NetperfNodeResult::default()]);
+    // several values on one stream: the type definitions are sent once
+    round_trips(vec![mrf("o1"), mrf("o2"), mrf("o3")]);
+    round_trips(vec![admin_types::SiteNetPerfNodeResult { endpoint: "e".into(), tx: 5, tx_total_duration: std::time::Duration::from_nanos(7), rx: 9, rx_total_duration: std::time::Duration::from_nanos(11), total_conn: 3, error: "x".into() }]);
+    round_trips(vec![speed()]);
+    round_trips(vec![HashMap::from([("cpu".to_string(), vec![1u8, 2, 3]), ("mem".to_string(), vec![])])]);
+    round_trips(vec![HashMap::<String, Vec<u8>>::new()]);
+}
+
+#[test]
+fn types_that_only_rust_nodes_exchange_travel_in_a_length_prefixed_frame() {
+    let values = vec![vec!["a".to_string(), "b".to_string()], vec![]];
+    let stream = encoded(&values);
+    let first = u32::from_be_bytes(stream[..4].try_into().unwrap()) as usize;
+    assert_eq!(rmp_serde::from_slice::<Vec<String>>(&stream[4..4 + first]).unwrap(), values[0]);
+    assert_eq!(decode_all::<Vec<String>>(&stream), values);
+}
+
+#[test]
+fn a_frame_that_is_cut_too_large_or_not_msgpack_is_an_error_with_a_reason() {
+    let read = |bytes: Vec<u8>| new_decoder(Cursor::new(bytes)).decode_value::<Vec<String>>().unwrap_err().to_string();
+    assert_eq!(read(vec![]), "EOF");
+    for cut in 1..4 {
+        assert_eq!(read(vec![0, 0, 0, 5][..cut].to_vec()), "unexpected EOF");
+    }
+    assert_eq!(read(vec![0, 0, 0, 5, 1, 2]), "unexpected EOF");
+    assert_eq!(read(u32::MAX.to_be_bytes().to_vec()), "gob: message too large");
+    assert!(read(vec![0, 0, 0, 1, 0xc1]).starts_with("gob: decode:"));
+}
+
+// Every strict prefix of a stream is an error; every single byte replaced by every other value decodes to an error
+// or to some value, and never panics or hangs.
+fn survives_damage<T: serde::de::DeserializeOwned>(stream: &[u8]) {
+    for length in 0..stream.len() {
+        let mut decoder = new_decoder(Cursor::new(stream[..length].to_vec()));
+        let mut values = 0;
+        while decoder.decode_value::<T>().is_ok() {
+            values += 1;
+            assert!(values < 1000);
+        }
+    }
+    for position in 0..stream.len() {
+        for value in 0..=255u8 {
+            let mut damaged = stream.to_vec();
+            damaged[position] = value;
+            let mut decoder = new_decoder(Cursor::new(damaged));
+            let mut values = 0;
+            while decoder.decode_value::<T>().is_ok() {
+                values += 1;
+                assert!(values < 1000);
+            }
+        }
+    }
+}
+
+#[test]
+fn damaged_gob_streams_end_in_errors_never_in_panics() {
+    survives_damage::<admin_types::DriveSpeedTestResult>(&encoded(&[drive_speed(), drive_speed()]));
+    survives_damage::<admin_types::NetperfNodeResult>(&encoded(&[netperf()]));
+    survives_damage::<admin_types::ReplicationMRF>(&encoded(&[mrf("o1"), mrf("o2")]));
+    survives_damage::<HashMap<String, Vec<u8>>>(&encoded(&[HashMap::from([("cpu".to_string(), vec![1u8, 2, 3])])]));
+    survives_damage::<SpeedTestResult>(&encoded(&[speed()]));
+    survives_damage::<Vec<String>>(&encoded(&[vec!["a".to_string()]]));
+}
+
+// gob streams written by hand: the lengths and numbers of the wire format that a Go node could get wrong.
+fn gob_uint(value: u64) -> Vec<u8> {
+    if value < 128 {
+        return vec![value as u8];
+    }
+    let bytes = value.to_be_bytes();
+    let skip = bytes.iter().take_while(|byte| **byte == 0).count();
+    [&[(256 - (8 - skip)) as u8][..], &bytes[skip..]].concat()
+}
+
+fn gob_message(body: &[u8]) -> Vec<u8> {
+    [gob_uint(body.len() as u64), body.to_vec()].concat()
+}
+
+#[test]
+fn hand_written_streams_report_what_is_wrong_with_them() {
+    let read = |bytes: &[u8]| new_decoder(Cursor::new(bytes.to_vec())).decode_value::<admin_types::NetperfNodeResult>().unwrap_err().to_string();
+    // a message length that is no length, or announces more than any message is
+    assert_eq!(read(&[0x80]), "gob: bad message length");
+    assert_eq!(read(&[0xf7, 1, 2]), "gob: bad message length");
+    assert_eq!(read(&[0xf8, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]), "gob: message too large");
+    assert_eq!(read(&[0xfe, 1]), "unexpected EOF");
+    // a value of a type whose definition was never sent (type id 70)
+    assert_eq!(read(&gob_message(&[0xff, 0x8c, 0x00])), "gob: unknown type id 70");
+    // a definition (type id -65) of a kind this port does not know (arrays), an empty one and one that is cut off
+    assert_eq!(read(&gob_message(&[0xff, 0x81, 0x01])), "gob: unsupported type definition");
+    assert_eq!(read(&gob_message(&[0xff, 0x81, 0x00])), "gob: empty type definition");
+    assert_eq!(read(&gob_message(&[0xff, 0x81, 0x03])), "unexpected EOF");
+}

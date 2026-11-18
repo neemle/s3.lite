@@ -107,15 +107,6 @@ mod vm {
     pub fn is_nil(bytes: &[u8]) -> bool {
         !bytes.is_empty() && bytes[0] == 0xc0
     }
-    pub fn read_nil_bytes(bytes: &[u8]) -> Result<&[u8]> {
-        if is_nil(bytes) {
-            Ok(&bytes[1..])
-        } else if bytes.is_empty() {
-            Err(short())
-        } else {
-            Err(anyhow!("msgp: attempted to decode type 0x{:02x} with method for nil", bytes[0]))
-        }
-    }
     // bounded: a count larger than the bytes that can back it is a short read (see msgp_BoundedCount).
     fn bounded(n: u32, min_each: u64, rest: &[u8]) -> Result<u32> {
         if n as u64 * min_each > rest.len() as u64 {
@@ -573,9 +564,8 @@ impl PongMsg {
     // The optional "e" field: nil clears the error.
     fn unmarshal_err<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         if vm::is_nil(bytes) {
-            let rest = vm::read_nil_bytes(bytes)?;
             self.err = None;
-            return Ok(rest);
+            return Ok(&bytes[1..]);
         }
         let (value, rest) = vm::wrap(vm::read_string_bytes(bytes), &["Err"])?;
         self.err = Some(value);

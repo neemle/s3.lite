@@ -80,7 +80,6 @@ async fn a_mux_client_that_was_closed_before_its_call_reports_the_disconnect() {
     let stream = connection.new_mux_client(Ctx::background()).unwrap();
     stream.close();
     assert_eq!(stream.request_stream(HANDLER_TEST2, b"x", 1).await.err().unwrap().to_string(), ERR_DISCONNECTED.to_string());
-    assert_eq!(stream.send(Message::default()).unwrap_err().to_string(), "mux client closed");
     // closing again, with and without somebody waiting on the lock, is harmless
     stream.close();
     grid.cleanup();

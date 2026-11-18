@@ -132,16 +132,11 @@ impl MuxServer {
         if !self.check_seq(seq) {
             return;
         }
-        let ob = self.out_block.lock();
-        match ob.as_ref() {
-            None => {
-                // Closed
-            }
-            Some(sender) => {
-                if sender.try_send(()).is_err() {
-                    grid_log_if(&self.ctx.clone(), anyhow!("output unblocked overflow"));
-                }
-            }
+        // (nothing to release once the mux is closed)
+        if let Some(sender) = self.out_block.lock().as_ref()
+            && sender.try_send(()).is_err()
+        {
+            grid_log_if(&self.ctx.clone(), anyhow!("output unblocked overflow"));
         }
     }
 
@@ -149,11 +144,6 @@ impl MuxServer {
         if !self.check_seq(seq) {
             let message = format!("receive sequence number mismatch. want {}, got {}", *self.recv_seq.lock(), seq);
             return PongMsg { err: Some(message), ..Default::default() };
-        }
-        if self.ctx.is_cancelled() {
-            // TODO(port): context.Cause(m.ctx).Error()
-            let error = "context canceled".to_string();
-            return PongMsg { err: Some(error), ..Default::default() };
         }
         self.last_ping.store(Timestamp::now().timestamp(), Ordering::SeqCst);
         PongMsg::default()

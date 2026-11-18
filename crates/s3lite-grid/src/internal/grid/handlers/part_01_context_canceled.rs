@@ -184,15 +184,6 @@ pub(crate) const PEER_PREFIX: &str = "peer";
 pub(crate) const PEER_PREFIX_S3: &str = "peerS3";
 pub(crate) const HEAL_PREFIX: &str = "heal";
 
-// Go init(): call once at startup (no life-before-main in Rust).
-pub fn init_handlers() {
-    // Static check if we exceed 255 handler ids.
-    // Extend the type to uint16 when hit.
-    if (HANDLER_LAST.0 as u32) > 255 {
-        panic!("out of handler IDs. {} > {}", HANDLER_LAST.0, 255);
-    }
-}
-
 impl HandlerID {
     pub fn valid(&self) -> bool {
         *self != HANDLER_INVALID && *self < HANDLER_LAST

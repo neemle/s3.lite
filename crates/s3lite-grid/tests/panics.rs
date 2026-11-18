@@ -123,7 +123,9 @@ async fn a_stream_handler_panic_ends_the_stream_with_its_message() {
     assert_eq!(error.to_string(), "handler panic: boom: stream message");
 
     let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST, b"alive").await.unwrap();
-    assert_eq!(stream.responses.recv().await.unwrap().msg.unwrap(), b"alive");
+    let mut got = vec![];
+    stream.results(|bytes| { got.push(bytes); Ok(()) }).await.unwrap();
+    assert_eq!(got, vec![b"alive".to_vec()]);
     grid.cleanup();
 }
 
@@ -150,8 +152,8 @@ impl Pair {
 
 /// Two managers over real TCP; `tweak` edits the options of each (called with the node index).
 async fn pair(tweak: impl Fn(usize, &mut ManagerOptions)) -> Pair {
-    let (hosts, listeners) = get_hosts(2).unwrap();
-    let dialer = NetDialer { timeout: Duration::from_secs(1) };
+    let (hosts, listeners) = get_hosts(2);
+    let dialer = NetDialer;
     let (ready_tx, ready_rx) = tokio::sync::watch::channel(true);
     std::mem::forget(ready_tx);
     let mut managers = vec![];

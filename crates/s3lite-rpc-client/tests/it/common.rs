@@ -278,9 +278,7 @@ pub async fn eventually(what: &str, secs: u64, mut f: impl FnMut() -> bool) {
 /// connection object of the endpoint's grid host, not a websocket.
 pub fn manager_for(remote: &str) -> Arc<Manager> {
     let local = "http://127.0.0.1:1".to_string();
-    let dialer = NetDialer {
-        timeout: Duration::from_secs(1),
-    };
+    let dialer = NetDialer;
     let (never, blocked) = tokio::sync::watch::channel(false);
     Box::leak(Box::new(never)); // the sender must outlive the manager, or the block is lifted
     let options = ManagerOptions {

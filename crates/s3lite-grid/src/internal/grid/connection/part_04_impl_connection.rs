@@ -107,7 +107,7 @@ impl Connection {
     pub(crate) async fn send_msg(&self, connection: &mut NetConn, mut msg: Message, payload: Option<&dyn Sender>) -> Result<()> {
         if let Some(payload) = payload {
             let pb = payload_buffer(&mut msg, payload.msgsize());
-            msg.payload = Some(payload.marshal_msg(pb)?);
+            msg.payload = Some(encoded(payload, pb));
         }
         let destination = encode_frame(&msg);
         if let Some(payload) = msg.payload.take() {
@@ -251,7 +251,7 @@ impl Connection {
         let closer = ConnHandle::new();
         self.conn_mu.lock().debug_in_conn = Some(closer.clone());
         wait_until_true(self.block_connect.clone()).await; // Block until we are allowed to connect.
-        self.check_incoming_peer(&request)?;
+        self.check_incoming_peer()?;
         let msg = Message { op: OP_CONNECT_RESPONSE, ..Default::default() };
 
         let response = ConnectResp { id: *self.id.as_bytes(), accepted: true, ..Default::default() };
@@ -265,12 +265,8 @@ impl Connection {
         Ok(())
     }
 
-    // The remote must be the expected host, and the one that is supposed to be the client.
-    fn check_incoming_peer(&self, request: &ConnectReq) -> Result<()> {
-        if request.host != self.remote_host {
-            let error = anyhow!("expected remote '{}', got '{}'", self.remote_host, request.host);
-            return Err(error);
-        }
+    // The remote (looked up by the host it names) must be one that is supposed to be the client.
+    fn check_incoming_peer(&self) -> Result<()> {
         if self.should_connect() {
             return Err(anyhow!("grid: expected to be client side, not server side"));
         }
@@ -293,7 +289,7 @@ fn payload_buffer(msg: &mut Message, size: usize) -> Vec<u8> {
 // Marshals msg, plus the checksum the connection asked for, into a fresh frame buffer.
 fn encode_frame(msg: &Message) -> Vec<u8> {
     let destination = get_byte_buffer_cap(msg.msgsize());
-    let mut destination = msg.marshal_msg(destination).expect("a message always marshals");
+    let mut destination = encoded(msg, destination);
     if msg.flags & FLAG_CR_CXXH3 != Flags(0) {
         let hash = xxhash_rust::xxh3::xxh3_64(&destination);
         destination.extend_from_slice(&(hash as u32).to_le_bytes());

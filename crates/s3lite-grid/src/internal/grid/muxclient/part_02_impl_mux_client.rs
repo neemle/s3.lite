@@ -11,7 +11,6 @@ impl MuxClient {
     pub async fn roundtrip(&self, handler_id: HandlerID, request: Vec<u8>) -> Result<Vec<u8>> {
         self.single_resp.store(true, Ordering::SeqCst);
         let mut message = self.request_msg(handler_id, request);
-        let mut ch_rx = self.register_resp_wait()?;
         let mut ctx = self.ctx.clone();
 
         // Add deadline if none.
@@ -23,7 +22,11 @@ impl MuxClient {
             ctx = c2;
             cancel = Some(f);
         }
-        let res = self.send_and_wait(&ctx, message, &mut ch_rx).await;
+        let (ch_tx, mut ch_rx) = mpsc::channel::<Response>(1);
+        let res = match self.register_and_send(ChanTx::new(ch_tx), message) {
+            Ok(()) => self.wait_for_response(&ctx, &mut ch_rx).await,
+            Err(error) => Err(error),
+        };
         if let Some(f) = cancel {
             f.cancel();
         }
@@ -47,22 +50,20 @@ impl MuxClient {
         msg
     }
 
-    // Routes the (single) response to the returned receiver.
-    fn register_resp_wait(&self) -> Result<mpsc::Receiver<Response>> {
-        let (ch_tx, ch_rx) = mpsc::channel::<Response>(1);
+    // Routes the responses to `responses` and sends the first message, in one step: a client that was closed (the
+    // connection went away) answers "disconnected" and sends nothing.
+    fn register_and_send(&self, responses: ChanTx<Response>, msg: Message) -> Result<()> {
         let mut state = self.resp_mu.lock();
         if state.closed {
             return Err(err_disconnected());
         }
-        state.resp_wait = Some(ChanTx::new(ch_tx));
-        Ok(ch_rx)
+        state.resp_wait = Some(responses);
+        self.send_locked(&mut state, msg);
+        Ok(())
     }
 
-    // Sends the request and waits for the response, or for the context.
-    async fn send_and_wait(&self, ctx: &Ctx, msg: Message, ch_rx: &mut mpsc::Receiver<Response>) -> Result<Vec<u8>> {
-        // Send request
-        self.send(msg)?;
-        // Wait for response or context.
+    // Waits for the response, or for the context.
+    async fn wait_for_response(&self, ctx: &Ctx, ch_rx: &mut mpsc::Receiver<Response>) -> Result<Vec<u8>> {
         tokio::select! {
             received = ch_rx.recv() => self.single_result(received),
             _ = ctx.cancelled() => Err(ended_with(ctx)),
@@ -79,16 +80,6 @@ impl MuxClient {
         }
     }
 
-    // send the message. msg.Seq and msg.MuxID will be set
-    pub fn send(&self, msg: Message) -> Result<()> {
-        let mut state = self.resp_mu.lock();
-        if state.closed {
-            return Err(anyhow!("mux client closed"));
-        }
-        self.send_locked(&mut state, msg);
-        Ok(())
-    }
-
     // sendLocked the message. msg.Seq and msg.MuxID will be set.
     // m.respMu must be held.
     pub(crate) fn send_locked(&self, _st: &mut MuxClientResp, mut msg: Message) {
@@ -98,7 +89,7 @@ impl MuxClient {
         msg.flags |= self.base_flags;
         self.send_seq.fetch_add(1, Ordering::SeqCst);
 
-        let mut destination = msg.marshal_msg(destination).expect("a message always marshals");
+        let mut destination = encoded(&msg, destination);
         if msg.flags & FLAG_SUBROUTE != Flags(0) {
             let sub = self.subroute.lock().expect("a message with the subroute flag has a subroute");
             let hid = sub.with_handler(msg.handler);
@@ -115,12 +106,11 @@ impl MuxClient {
     // The responses are buffered up to `out_capacity` (at least one).
     pub async fn request_stream(self: &Arc<Self>, handler_id: HandlerID, payload: &[u8], out_capacity: i32) -> Result<Stream> {
         let (resp_tx, resp_rx) = mpsc::channel::<Response>(out_capacity.max(1) as usize);
-        self.route_responses(&ChanTx::new(resp_tx))?;
         self.single_resp.store(false, Ordering::SeqCst);
         self.recv_seq.store(self.send_seq.load(Ordering::SeqCst), Ordering::SeqCst); // Sync
 
         // Send...
-        self.send(self.stream_connect_msg(handler_id, payload))?;
+        self.register_and_send(ChanTx::new(resp_tx), self.stream_connect_msg(handler_id, payload))?;
 
         // Space for one message and an error.
         let (response_tx, response_rx) = mpsc::channel::<Response>(1);
@@ -128,16 +118,6 @@ impl MuxClient {
         let client = self.clone();
         tokio::spawn(async move { client.handle_one_way_stream(response_ch, resp_rx).await });
         Ok(self.new_stream(response_rx))
-    }
-
-    // Route directly to output.
-    fn route_responses(&self, resp_tx: &ChanTx<Response>) -> Result<()> {
-        let mut state = self.resp_mu.lock();
-        if state.closed {
-            return Err(err_disconnected());
-        }
-        state.resp_wait = Some(resp_tx.clone());
-        Ok(())
     }
 
     // The message that opens a stream; the caller sends no requests, so it is the end of what the caller sends.
@@ -172,7 +152,7 @@ impl MuxClient {
         }
         let arc = Arc::new(err);
         *self.resp_err.lock() = Some(arc.clone());
-        deliver_error_and_close(resp_handler, Error::new(SharedErr(arc)));
+        deliver_error_and_close(resp_handler, Error::msg(arc.to_string()));
         let msg = Message { op: OP_DISCONNECT_SERVER_MUX, mux_id: self.mux_id.load(Ordering::SeqCst), ..Default::default() };
         self.send_locked(&mut state, msg);
         state.closed = true;

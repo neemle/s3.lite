@@ -28,11 +28,10 @@ impl Connection {
 
 impl Tracer {
     // subroute adds a specific subroute to the request.
-    pub fn subroute(tracer: Option<&Tracer>, subroute: &str) -> Option<Arc<Tracer>> {
-        let tracer = tracer?;
+    pub fn subroute(tracer: &Tracer, subroute: &str) -> Arc<Tracer> {
         let mut c2 = tracer.clone();
         c2.subroute = subroute.to_string();
-        Some(Arc::new(c2))
+        Arc::new(c2)
     }
 }
 

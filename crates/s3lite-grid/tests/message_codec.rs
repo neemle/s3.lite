@@ -175,3 +175,39 @@ fn flags_are_set_and_cleared_as_a_set() {
     flags.clear(FLAG_EOF);
     assert_eq!(flags, FLAG_SUBROUTE);
 }
+
+#[test]
+fn an_unknown_field_that_is_cut_or_not_msgpack_is_an_error_in_every_message() {
+    let wires: Vec<(&str, Vec<u8>, Box<dyn Fn(&[u8]) -> bool>)> = vec![
+        ("ConnectReq", connect_req().marshal_msg(Vec::new()).unwrap(), Box::new(|bytes| ConnectReq::default().unmarshal_msg(bytes).is_err())),
+        ("ConnectResp", connect_resp().marshal_msg(Vec::new()).unwrap(), Box::new(|bytes| ConnectResp::default().unmarshal_msg(bytes).is_err())),
+        ("MuxConnectError", MuxConnectError { error: "e".into() }.marshal_msg(Vec::new()).unwrap(), Box::new(|bytes| MuxConnectError::default().unmarshal_msg(bytes).is_err())),
+        ("PingMsg", PingMsg { time: time() }.marshal_msg(Vec::new()).unwrap(), Box::new(|bytes| PingMsg::default().unmarshal_msg(bytes).is_err())),
+        ("PongMsg", pong().marshal_msg(Vec::new()).unwrap(), Box::new(|bytes| PongMsg::default().unmarshal_msg(bytes).is_err())),
+    ];
+    for (name, wire, fails) in wires {
+        assert!(fails(&with_extra_field(&wire, &[0xa3, b'a'])), "{name}: a string cut short");
+        assert!(fails(&with_extra_field(&wire, &[0xdd, 0xff, 0xff, 0xff, 0xff])), "{name}: an array that is cut short");
+    }
+}
+
+#[test]
+fn times_before_the_epoch_keep_their_nanoseconds_and_flag_codes_are_one_byte() {
+    // Go keeps seconds and positive nanoseconds: 1.5 s before the epoch is -2 s + 0.5 s
+    for before in [Duration::new(1, 500_000_000), Duration::new(2, 0), Duration::new(86_400, 1)] {
+        let ping = PingMsg { time: SystemTime::UNIX_EPOCH - before };
+        let mut back = PingMsg::default();
+        assert!(back.unmarshal_msg(&ping.marshal_msg(Vec::new()).unwrap()).unwrap().is_empty());
+        assert_eq!(back.time, ping.time, "{before:?}");
+    }
+    let flags = Flags(200);
+    let wire = flags.marshal_msg(Vec::new()).unwrap();
+    assert_eq!(wire, vec![0xcc, 200]);
+    let mut back = Flags::default();
+    assert!(back.unmarshal_msg(&wire).unwrap().is_empty());
+    assert_eq!((back, flags.msgsize()), (flags, 2));
+    assert!(HandlerID::default().unmarshal_msg(&[]).is_err());
+    assert!(Op::default().unmarshal_msg(&[0xa0]).is_err());
+    assert_eq!(Op(7).marshal_msg(Vec::new()).unwrap(), vec![7]);
+    assert_eq!(HandlerID(200).msgsize(), 2);
+}

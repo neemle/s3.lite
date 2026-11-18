@@ -82,17 +82,13 @@ impl MuxClient {
         false
     }
 
-    pub fn close(&self) {
-        let mut state = match self.resp_mu.try_lock() {
-            Some(value) => value,
-            None => {
-                // Cancel before locking - will unblock any pending sends.
-                self.cancel_fn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));
-                // Wait for senders to release.
-                self.resp_mu.lock()
-            }
-        };
+    // True once the client was closed (by `close`, an error response or the end of its connection).
+    pub fn is_closed(&self) -> bool {
+        self.resp_mu.lock().closed
+    }
 
+    pub fn close(&self) {
+        let mut state = self.resp_mu.lock();
         self.close_locked(&mut state);
     }
 

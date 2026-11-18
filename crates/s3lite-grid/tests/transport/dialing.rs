@@ -73,7 +73,7 @@ async fn addresses_that_cannot_be_dialled_are_retried() {
     let gone = FakeServer::start().await;
     let host = gone.host.clone();
     drop(gone);
-    let dialer = NetDialer { timeout: Duration::from_millis(500) };
+    let dialer = NetDialer;
     for custom in [true, false] {
         let local = format!("http://refused-{custom}:9000");
         let host = host.clone();
@@ -130,4 +130,30 @@ async fn upgrade_answers_that_are_not_an_upgrade_are_failed_attempts() {
     for attempt in attempts {
         attempt.await.unwrap();
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_host_name_that_cannot_be_verified_is_dialled_but_never_connected_to() {
+    install_crypto_provider();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // a label of 64 characters is no DNS name: the name is refused before the TLS handshake starts
+    let remote = format!("https://{}.test:{port}", "a".repeat(64));
+    let local = (0..10_000).map(|n| format!("https://local-{n}:9000")).find(|candidate| should_connect(candidate, &remote)).unwrap();
+    let dialer = ContextDialer(Arc::new(move |_ctx: Ctx, _network: String, _address: String| {
+        Box::pin(async move {
+            let stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+            let connection: NetConn = Box::new(stream);
+            Ok(connection)
+        })
+    }));
+    let mut manager_options = options(&local, vec![local.clone(), remote.clone()]);
+    manager_options.dialer = Some(connect_ws(Some(dialer), Arc::new(dummy_new_token), Some(FakeServer::trusting_client_config())));
+    let manager = new_manager(Ctx::background(), manager_options).unwrap();
+    let connection = manager.connection(&remote).unwrap();
+    let (tcp, _) = tokio::time::timeout(TIMEOUT, listener.accept()).await.expect("dialled").unwrap();
+    drop(tcp);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_ne!(connection.state(), STATE_CONNECTED);
+    manager.debug_msg(DEBUG_SHUTDOWN, &[]);
 }

@@ -101,23 +101,23 @@ async fn the_information_calls_return_what_the_peer_answers_and_its_errors() {
     assert_eq!(calls.load(Ordering::SeqCst), 22);
 
     // the sys config call stamps the round trip into the time information the peer sent
-    failure.store(false, Ordering::SeqCst);
-    let mut with_time = admin_types::SysConfig::default();
-    with_time.config.insert("time-info".to_string(), serde_json::to_value(admin_types::TimeInfo::default()).unwrap());
-    let pool = ADMIN_TYPES_SYS_CONFIG.clone();
+    let answer = Arc::new(Mutex::new(Some(admin_types::SysConfig::default())));
+    answer.lock().unwrap().as_mut().unwrap().config.insert("time-info".to_string(), serde_json::to_value(admin_types::TimeInfo::default()).unwrap());
+    let current = answer.clone();
     GET_SYS_CONFIG_RPC
-        .register_handler(&grid.managers[1], Arc::new(move |_: &mut grid::MSS| (pool.new_json_with(Box::new(with_time.clone())), None)), &[])
+        .register_handler(
+            &grid.managers[1],
+            Arc::new(move |_: &mut grid::MSS| match current.lock().unwrap().clone() {
+                Some(config) => (ADMIN_TYPES_SYS_CONFIG.new_json_with(Box::new(config)), None),
+                None => (ADMIN_TYPES_SYS_CONFIG.new_json(), Some(RemoteErr("no config".to_string()))),
+            }),
+            &[],
+        )
         .unwrap();
-    let config = client.get_sys_config(&ctx).await.unwrap();
-    assert!(config.config.contains_key("time-info"));
-    let plain_pool = ADMIN_TYPES_SYS_CONFIG.clone();
-    GET_SYS_CONFIG_RPC
-        .register_handler(&grid.managers[1], Arc::new(move |_: &mut grid::MSS| (plain_pool.new_json_with(Box::new(admin_types::SysConfig::default())), None)), &[])
-        .unwrap();
+    assert!(client.get_sys_config(&ctx).await.unwrap().config.contains_key("time-info"));
+    *answer.lock().unwrap() = Some(admin_types::SysConfig::default());
     assert!(client.get_sys_config(&ctx).await.unwrap().config.is_empty());
-    GET_SYS_CONFIG_RPC
-        .register_handler(&grid.managers[1], Arc::new(|_: &mut grid::MSS| (ADMIN_TYPES_SYS_CONFIG.new_json(), Some(RemoteErr("no config".to_string())))), &[])
-        .unwrap();
+    *answer.lock().unwrap() = None;
     assert!(client.get_sys_config(&ctx).await.is_err());
     grid.cleanup();
 }

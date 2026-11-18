@@ -59,7 +59,7 @@ impl ServerUnderTest {
 
     // `peer_is_dialed`: the peer is one this node dials itself (so it may not dial this node).
     pub async fn start_with_peer(peer_is_dialed: bool, tweak: impl FnOnce(&mut ManagerOptions)) -> ServerUnderTest {
-        let (hosts, mut listeners) = get_hosts(1).unwrap();
+        let (hosts, mut listeners) = get_hosts(1);
         let local = hosts[0].clone();
         let peer = peer_name(&local, peer_is_dialed);
         let mut manager_options = options(&local, vec![local.clone(), peer.clone()]);
@@ -414,5 +414,14 @@ pub async fn eventually(what: &str, mut condition: impl FnMut() -> bool) {
     while !condition() {
         assert!(start.elapsed() < TIMEOUT, "timed out waiting for: {what}");
         tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+// `eventually` for conditions that need longer than the usual five seconds (timeouts of the connection itself).
+pub async fn eventually_within(what: &str, seconds: u64, mut condition: impl FnMut() -> bool) {
+    let start = tokio::time::Instant::now();
+    while !condition() {
+        assert!(start.elapsed() < Duration::from_secs(seconds), "timed out waiting for: {what}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }

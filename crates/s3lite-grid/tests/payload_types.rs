@@ -168,6 +168,12 @@ fn recycles_through_the_trait<T: RoundTripper>() {
     let mut value = T::default();
     assert!(value.as_recycler().is_some());
     value.as_recycler().unwrap().recycle();
+    // and the typed handlers write and read it through the trait
+    let mut wire = RoundTripper::marshal_msg(&value, vec![]).unwrap();
+    let _ = RoundTripper::msgsize(&value);
+    wire.extend_from_slice(b"rest");
+    let mut other = T::default();
+    assert_eq!(RoundTripper::unmarshal_msg(&mut other, &wire).unwrap(), b"rest");
 }
 
 fn msgpack_bin(wire: &[u8]) -> &[u8] {

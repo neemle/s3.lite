@@ -55,6 +55,12 @@ pub trait Sender: Send + Sync {
     fn op(&self) -> Op;
 }
 
+// The encoding of one of the messages of the grid itself (the frame header, a ping, the connect messages): these cannot
+// fail to encode, only the payloads of callers can.
+pub(crate) fn encoded<S: Sender + ?Sized>(message: &S, buffer: Vec<u8>) -> Vec<u8> {
+    message.marshal_msg(buffer).expect("the messages of the grid always marshal")
+}
+
 #[derive(Clone, Debug)]
 pub struct ConnectReq {
     pub id: [u8; 16],
@@ -127,6 +133,18 @@ impl PingMsg {
     }
 }
 impl_receiver_sender!(ConnectReq, ConnectResp, MuxConnectError, PongMsg, PingMsg);
+
+impl Sender for Message {
+    fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        Message::marshal_msg(self, bytes)
+    }
+    fn msgsize(&self) -> usize {
+        Message::msgsize(self)
+    }
+    fn op(&self) -> Op {
+        self.op
+    }
+}
 
 // Go zero values: time.Time{} -> the unix epoch stand-in (std SystemTime has no Default).
 impl Default for ConnectReq {

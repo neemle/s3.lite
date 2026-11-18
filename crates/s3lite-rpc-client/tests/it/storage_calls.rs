@@ -397,8 +397,9 @@ async fn the_rest_calls_report_an_error_answer_a_broken_body_and_a_peer_that_is_
         assert!(api.verify_file(&ctx, "vol".into(), "obj".into(), FileInfo::default()).await.is_err(), "{label}");
         assert!(api.read_parts(&ctx, "vol".into(), vec!["p".into()]).await.is_err(), "{label}");
         assert!(api.stat_info_file(&ctx, "vol".into(), "obj".into(), false).await.is_err(), "{label}");
-        assert!(api.delete_bulk(&ctx, "vol".into(), vec!["a".into()]).await.is_err(), "{label}");
-        assert!(api.clean_abandoned_data(&ctx, "vol".into(), "obj".into()).await.is_err(), "{label}");
+        // these two read no payload: garbage behind the filler protocol is fine
+        assert_eq!(api.delete_bulk(&ctx, "vol".into(), vec!["a".into()]).await.is_err(), label != "garbage msgp", "{label}");
+        assert_eq!(api.clean_abandoned_data(&ctx, "vol".into(), "obj".into()).await.is_err(), label != "garbage msgp", "{label}");
         // an append reads no answer body: only the status of the response can fail it
         assert_eq!(api.append_file(&ctx, "vol".into(), "obj".into(), vec![1]).await.is_err(), label == "http 500", "{label}");
         let errors = api.delete_versions(&ctx, "vol".into(), vec![FileInfoVersions::default()], DeleteOptions::default()).await;
@@ -416,4 +417,33 @@ async fn the_rest_calls_report_an_error_answer_a_broken_body_and_a_peer_that_is_
     cancelled.cancel();
     let errors = api.delete_versions(&cancelled, "vol".into(), vec![FileInfoVersions::default()], DeleteOptions::default()).await;
     assert!(errors[0].is_some());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_disk_info_and_the_bulk_file_calls_are_the_same_through_the_trait_object() {
+    let (grid, client) = pair().await;
+    let api: &dyn StorageAPI = &client;
+    STORAGE_DISK_INFO_RPC
+        .register_handler(&grid.managers[1], Arc::new(|_: &mut DiskInfoOptions| (DiskInfo { id: "disk-x".into(), ..Default::default() }, None)), &[DISK])
+        .unwrap();
+    assert_eq!(api.disk_info(&Ctx::background(), DiskInfoOptions::default()).await.unwrap().id, "disk-x");
+    grid.cleanup();
+
+    // the REST calls: the data of a file in and out
+    let server = FakeServer::start(|seen| if seen.path.ends_with(STORAGE_REST_METHOD_CREATE_FILE) { Reply::ok(&[32, 0]) } else { Reply::ok(b"abcdef") }).await;
+    let client = storage_client(&server, DISK, false).await;
+    let api: &dyn StorageAPI = &client;
+    let ctx = Ctx::background();
+    let mut buffer = [0u8; 6];
+    let mut verifier = s3lite_types::reloc::erasure::new_bitrot_verifier(s3lite_types::reloc::erasure::SHA256, vec![1, 2, 3]);
+    assert_eq!(api.read_file(&ctx, StoragePath::new("vol", "obj"), FileSlice { offset: 0, buf: &mut buffer }, Some(&mut verifier)).await.unwrap(), 6);
+    assert_eq!(&buffer, b"abcdef");
+    let mut source = std::io::Cursor::new(b"data".to_vec());
+    api.create_file(&ctx, String::new(), StoragePath::new("vol", "obj"), FileSource { size: 4, reader: &mut source }).await.unwrap();
+    let mut stream = api.read_file_stream(&ctx, StoragePath::new("vol", "obj"), 0, 6).await.unwrap();
+    let mut body = Vec::new();
+    tokio::io::AsyncReadExt::read_to_end(&mut stream, &mut body).await.unwrap();
+    assert_eq!(body, b"abcdef");
+    let seen = server.calls();
+    assert_eq!(seen[0].query.get(STORAGE_REST_BITROT_HASH).map(String::as_str), Some("010203"));
 }

@@ -92,6 +92,17 @@ async fn single_requests_are_published_with_their_outcome_and_parameters() {
     answer_next(&mut fake, &[], false).await;
     call.await.unwrap().unwrap();
     assert_eq!(published.recv().await.unwrap().path, "");
+    // any other type is named, and a handler without a trace prefix is published without one
+    let pool = new_json_pool::<u32>();
+    let by_json = new_single_handler::<JSON<u32>, NoPayload>(HANDLER_TEST, Arc::new({ let pool = pool.clone(); move || pool.new_json() }), Arc::new(new_no_payload));
+    let call = {
+        let (connection, request) = (connection.clone(), pool.new_json_with(Box::new(7)));
+        tokio::spawn(async move { by_json.call(Ctx::background(), Some(&*connection), request).await })
+    };
+    answer_next(&mut fake, &[], false).await;
+    call.await.unwrap().unwrap();
+    let trace = published.recv().await.unwrap();
+    assert!(trace.path.starts_with("?type=") && trace.path.contains("JSON"), "{}", trace.path);
     manager.debug_msg(DEBUG_SHUTDOWN, &[]);
 }
 

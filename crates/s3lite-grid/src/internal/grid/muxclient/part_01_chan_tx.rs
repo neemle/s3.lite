@@ -161,20 +161,3 @@ impl Connection {
     }
 }
 
-// SharedErr lets one error instance be shared (Arc) between the stored respErr and the Response sent to the caller.
-#[derive(Clone)]
-pub(crate) struct SharedErr(pub Arc<Error>);
-
-impl std::fmt::Display for SharedErr {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Display::fmt(&*self.0, f)
-    }
-}
-
-impl std::fmt::Debug for SharedErr {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Debug::fmt(&*self.0, f)
-    }
-}
-
-impl std::error::Error for SharedErr {}

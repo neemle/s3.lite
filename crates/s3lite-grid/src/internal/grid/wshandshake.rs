@@ -74,11 +74,11 @@ pub fn ws_parse_url(raw: &str) -> Result<WsTarget> {
         "wss" => true,
         other => return Err(anyhow!("ws: unsupported scheme {other:?}")),
     };
-    let host = match url.host() {
-        Some(url::Host::Domain(domain)) => domain.to_string(),
-        Some(url::Host::Ipv4(address)) => address.to_string(),
-        Some(url::Host::Ipv6(address)) => address.to_string(),
-        None => return Err(anyhow!("ws: missing host in {raw:?}")),
+    // (the parser refuses a ws or wss url without a host)
+    let host = match url.host().expect("a ws or wss url has a host") {
+        url::Host::Domain(domain) => domain.to_string(),
+        url::Host::Ipv4(address) => address.to_string(),
+        url::Host::Ipv6(address) => address.to_string(),
     };
     let port = url.port_or_known_default().unwrap_or(if secure { 443 } else { 80 });
     let address = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
@@ -88,9 +88,6 @@ pub fn ws_parse_url(raw: &str) -> Result<WsTarget> {
         None => host_bracketed,
     };
     let mut request_uri = url.path().to_string();
-    if request_uri.is_empty() {
-        request_uri = "/".to_string();
-    }
     if let Some(query) = url.query() {
         request_uri.push('?');
         request_uri.push_str(query);
@@ -134,7 +131,7 @@ impl WsResponseHead {
 pub fn ws_parse_response_head(head: &[u8]) -> Result<WsResponseHead> {
     let text = std::str::from_utf8(head).map_err(|_| anyhow!("ws: malformed HTTP response"))?;
     let mut lines = text.split("\r\n");
-    let status_line = lines.next().ok_or_else(|| anyhow!("ws: malformed HTTP response"))?;
+    let status_line = lines.next().unwrap_or_default();
     // HTTP/1.1 101 Switching Protocols
     let mut parts = status_line.splitn(3, ' ');
     let proto = parts.next().unwrap_or("");

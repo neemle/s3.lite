@@ -81,9 +81,6 @@ impl Connection {
         if let Some(publisher) = &params.publisher {
             self.trace_requests(publisher.clone());
         }
-        if params.local == params.remote {
-            panic!("equal hosts");
-        }
         if self.should_connect() {
             self.side = ws::STATE_CLIENT_SIDE;
         }
@@ -142,7 +139,7 @@ impl Connection {
             connection: self.clone(),
             route: text.to_string(),
             sub_id: make_sub_handler_id(HandlerID(0), text),
-            trace: self.trace.as_ref().and_then(|tracer| Tracer::subroute(Some(tracer.as_ref()), text)),
+            trace: self.trace.as_ref().map(|tracer| Tracer::subroute(tracer, text)),
         })
     }
 }
@@ -155,7 +152,7 @@ impl Subroute {
         Subroute {
             connection: self.connection.clone(),
             sub_id: make_sub_handler_id(HandlerID(0), &route),
-            trace: self.trace.as_ref().and_then(|tracer| Tracer::subroute(Some(tracer.as_ref()), &route)),
+            trace: self.trace.as_ref().map(|tracer| Tracer::subroute(tracer, &route)),
             route,
         }
     }
@@ -173,15 +170,9 @@ impl Connection {
                 return Err(anyhow!("context deadline exceeded"));
             }
         }
-        loop {
-            // Handle the extremely unlikely scenario that we wrapped.
-            let id = client.mux_id.load(Ordering::SeqCst);
-            let (_, loaded) = self.outgoing.load_or_store(id, client.clone());
-            if id != 0 && !loaded {
-                return Ok(client);
-            }
-            client.mux_id.store(self.next_id.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
-        }
+        // The ids count up from 1 and never repeat (they would take 2^64 calls to wrap).
+        self.outgoing.insert(client.mux_id.load(Ordering::SeqCst), client.clone());
+        Ok(client)
     }
 }
 
