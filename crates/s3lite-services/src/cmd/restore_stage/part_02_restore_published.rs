@@ -214,7 +214,7 @@ impl ErasureObjects {
             cleanup[s] = targets[s].clone();
         }
         if !old.is_empty() && old != state.data_dir {
-            let _ = er.commit_rename_data_dir(bucket, object, &old, &cleanup, 1).await;
+            let _ = er.commit_rename_data_dir(ObjectRef::new(bucket, object), &old, &cleanup, 1).await;
         }
         if count_errs(&errs, None) < n {
             er.add_partial(bucket, object, &state.version_id);

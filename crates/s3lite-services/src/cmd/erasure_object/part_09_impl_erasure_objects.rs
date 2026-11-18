@@ -7,11 +7,152 @@ use crate::s3_client::pkg::tags;
 use crate::internal::bucket::lifecycle;
 use crate::internal::event;
 use crate::internal::http as xhttp;
-use crate::pkg::sync::errgroup;
+use futures::FutureExt;
 use super::*;
 
-impl ErasureObjects {
+type DiskSet = Vec<Option<Arc<dyn StorageAPI>>>;
 
+// The error of an object that is absent: of a version when one was asked for.
+fn absent_error(version_id: &str) -> Error {
+    if version_id.is_empty() {
+        return anyhow::Error::new(StorageError::FileNotFound);
+    }
+    anyhow::Error::new(StorageError::FileVersionNotFound)
+}
+
+// Moves the data of an object to the remote tier, as read from the drives of the set.
+struct Transition<'a> {
+    erasure_objects: &'a ErasureObjects,
+    bucket: &'a str,
+    object: &'a str,
+    options: &'a ObjectOptions,
+    tier_driver: Arc<dyn WarmBackend>,
+}
+
+impl Transition<'_> {
+    fn object_error(&self, error: Error) -> Error {
+        to_object_err(error, &[self.bucket, self.object])
+    }
+
+    fn object_info(&self, file_info: &FileInfo) -> ObjectInfo {
+        file_info.to_object_info(self.erasure_objects.deps.cfg, self.bucket, self.object, self.options.versioned || self.options.version_suspended)
+    }
+
+    async fn run(&self) -> Result<()> {
+        let Some((mut file_info, meta_arr, online_disks)) = self.load_current().await? else {
+            return Ok(());
+        };
+        let trace_fn = self.erasure_objects.deps.ilm.lifecycle_sys.trace(self.object_info(&file_info));
+        let destination = gen_transition_obj_name(&self.erasure_objects.deps.rt.deployment_id(), self.bucket).inspect_err(|error| trace_fn(ILM_TRANSITION, None, Some(error)))?;
+        let remote_version = self.upload(&file_info, meta_arr, online_disks, &destination).await.inspect_err(|error| trace_fn(ILM_TRANSITION, None, Some(error)))?;
+        file_info.transition_status = lifecycle::TRANSITION_COMPLETE.to_string();
+        file_info.transitioned_obj_name = destination;
+        file_info.transition_tier = self.options.transition.tier.clone();
+        file_info.transition_version_id = remote_version;
+
+        let storage_disks = self.erasure_objects.get_disks();
+        let result = self.erasure_objects.delete_object_version(ObjectRef::new(self.bucket, self.object), &file_info, false, false).await;
+        self.erasure_objects.add_partial_if_offline(self.bucket, self.object, &self.options.version_id, &storage_disks);
+
+        let object_info = self.object_info(&file_info);
+        self.send_event(object_info.clone(), result.is_ok());
+        let lifecycle_tags = self.options.lifecycle_audit_event.tags();
+        audit_log_lifecycle(&self.erasure_objects.deps.rt, &GLOBAL_CONTEXT, object_info, (ILM_TRANSITION, lifecycle_tags), Arc::from(trace_fn));
+        result
+    }
+
+    fn send_event(&self, object_info: ObjectInfo, succeeded: bool) {
+        let deps = &self.erasure_objects.deps;
+        send_event_to(deps.app, EventArgs {
+            event_name: if succeeded { event::OBJECT_TRANSITION_COMPLETE } else { event::OBJECT_TRANSITION_FAILED },
+            bucket_name: self.bucket.to_string(),
+            object: object_info,
+            user_agent: "Internal: [ILM-Transition]".to_string(),
+            host: deps.rt.local_node_name.read().clone(),
+            ..Default::default()
+        });
+    }
+
+    async fn fetch(&self) -> Result<(FileInfo, Vec<FileInfo>, DiskSet)> {
+        self.erasure_objects.get_object_file_info(self.bucket, self.object, self.options, true).await.map_err(|error| self.object_error(error))
+    }
+
+    // The metadata of the object to transition; None when it is transitioned already.
+    async fn load_current(&self) -> Result<Option<(FileInfo, Vec<FileInfo>, DiskSet)>> {
+        let mut current = self.fetch().await?;
+        self.verify_queued(&current.0)?;
+        // if object already transitioned, return
+        if current.0.transition_status == lifecycle::TRANSITION_COMPLETE {
+            return Ok(None);
+        }
+        if current.0.xlv1 {
+            current = self.migrate_format().await?;
+        }
+        Ok(Some(current))
+    }
+
+    // Verify that the object queued for transition is identical to that on disk.
+    fn verify_queued(&self, file_info: &FileInfo) -> Result<()> {
+        let options = self.options;
+        if file_info.deleted {
+            if options.version_id.is_empty() {
+                return Err(self.object_error(anyhow::Error::new(StorageError::FileNotFound)));
+            }
+            // Make sure to return object info to provide extra information.
+            return Err(self.object_error(anyhow::Error::new(RequestError::MethodNotAllowed)));
+        }
+        if options.m_time != file_info.mod_time || !options.transition.e_tag.eq_ignore_ascii_case(&extract_e_tag(&file_info.metadata)) {
+            return Err(self.object_error(anyhow::Error::new(StorageError::FileNotFound)));
+        }
+        Ok(())
+    }
+
+    // HealObject migrates the object to the latest format. Among other things this changes
+    // the data directory and possibly the data itself (if data is inlined), so the metadata is fetched again.
+    async fn migrate_format(&self) -> Result<(FileInfo, Vec<FileInfo>, DiskSet)> {
+        let heal_options = admin_types::HealOpts { no_lock: true, ..Default::default() };
+        let (_, heal_error) = self.erasure_objects.heal_object(&GLOBAL_CONTEXT, self.bucket, self.object, "", heal_options).await;
+        if let Some(error) = heal_error {
+            return Err(error);
+        }
+        self.fetch().await
+    }
+
+    // Streams the object from the drives to the tier; returns the version id on the remote tier.
+    async fn upload(&self, file_info: &FileInfo, meta_arr: Vec<FileInfo>, online_disks: DiskSet, destination: &str) -> Result<String> {
+        // TODO(port): Go uses xioutil.WaitPipe (io.Pipe + WaitGroup); here an async in-memory duplex stream
+        // carries the data and the writer task is joined to emulate the wait group.
+        let (pipe_reader, mut pipe_writer) = tokio::io::duplex(64 * 1024);
+        let reader_task = {
+            let erasure_objects = self.erasure_objects.clone();
+            let (bucket, object, file_info) = (self.bucket.to_string(), self.object.to_string(), file_info.clone());
+            tokio::spawn(async move {
+                let result = erasure_objects.get_object_with_file_info(&bucket, &object, 0, file_info.size, &mut pipe_writer, &file_info, meta_arr, online_disks).await;
+                drop(pipe_writer);
+                result
+            })
+        };
+        // preserve the original name of the object on the remote tier object metadata.
+        // this is just for future reverse lookup() purposes (applies only for new objects)
+        // does not apply retro-actively on already transitioned objects.
+        let metadata = HashMap::from([("name".to_string(), self.object.to_string())]);
+        let uploaded = self.tier_driver.put_with_meta(destination, Box::new(pipe_reader), file_info.size, metadata).await;
+        // The pipe reader is consumed by the upload; once dropped a still running writer fails with a broken pipe.
+        let read_error = match reader_task.await {
+            Ok(Err(error)) => Some(error),
+            Ok(Ok(())) => None,
+            Err(join_error) => Some(anyhow!("{join_error}")),
+        };
+        // Go: pw.CloseWithError(err) hands the read error to the tier PUT; the in-memory stream of the port only
+        // reports EOF, so the writer error (the cause) wins over the resulting short-read error of the PUT.
+        match read_error {
+            Some(error) => Err(error),
+            None => uploaded.map(|version| version.to_string()),
+        }
+    }
+}
+
+impl ErasureObjects {
     // Send the successful but partial upload/delete, however ignore
     // if the channel is blocked by other items.
     pub(crate) fn add_partial(&self, bucket: &str, object: &str, version_id: &str) {
@@ -24,206 +165,114 @@ impl ErasureObjects {
         });
     }
 
+    // Whether a drive is offline or becomes offline during the operation, send it to the MRF list.
+    pub(crate) fn add_partial_if_offline(&self, bucket: &str, object: &str, version_id: &str, disks: &DiskSet) {
+        if count_online_disks(disks) < disks.len() {
+            self.add_partial(bucket, object, version_id);
+        }
+    }
+
+    // Reads the metadata of the object from all drives; returns the latest valid one the quorum agrees on and the drives holding it.
+    async fn read_quorum_file_info(&self, object: ObjectRef<'_>, options: &ObjectOptions) -> Result<(FileInfo, DiskSet)> {
+        let ObjectRef { bucket, object } = object;
+        let disks = self.get_disks();
+        let (meta_arr, mut errs) = if options.version_id.is_empty() {
+            read_all_xl(&disks, bucket, object, false, false).await
+        } else {
+            read_all_file_info(&GLOBAL_CONTEXT, &disks, &VersionSource { origbucket: "", bucket, object, version_id: &options.version_id, read_data: false, healing: false }).await
+        };
+        let read_quorum = match object_quorum_from_meta(&GLOBAL_CONTEXT, &meta_arr, &mut errs, self.default_parity_count as i64) {
+            Ok((read_quorum, _)) => read_quorum,
+            Err(error) => {
+                let dangling = should_check_for_dangling(&error, &errs, bucket, self.sys()) && self.delete_if_dangling(bucket, object, &meta_arr, &errs, None, options).await.is_ok();
+                return Err(to_object_err(if dangling { absent_error(&options.version_id) } else { error }, &[bucket, object]));
+            }
+        };
+        // List all online disks.
+        let (mut online_disks, mod_time, etag) = list_online_disks(&disks, &meta_arr, &errs, read_quorum);
+        // Pick latest valid metadata.
+        let file_info = pick_valid_file_info(&GLOBAL_CONTEXT, &meta_arr, mod_time, &etag, read_quorum).map_err(|error| to_object_err(error, &[bucket, object]))?;
+        filter_online_disks_inplace(&file_info, &meta_arr, &mut online_disks);
+        Ok((file_info, online_disks))
+    }
+
     pub async fn put_object_metadata(&self, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<ObjectInfo> {
-        let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !options.no_lock {
-            // Lock the object before updating metadata.
-            let lk = self.new_ns_lock(bucket, object);
-            let lkctx = lk.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
-            held = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
+        // Lock the object before updating metadata.
+        let no_lock = options.no_lock;
+        self.with_object_write_lock(ObjectRef::new(bucket, object), no_lock, &self.deps.operation_timeout, self.update_metadata_locked(bucket, object, &mut options)).await
+    }
+
+    async fn update_metadata_locked(&self, bucket: &str, object: &str, options: &mut ObjectOptions) -> Result<ObjectInfo> {
+        let (mut file_info, online_disks) = self.read_quorum_file_info(ObjectRef::new(bucket, object), options).await?;
+        if file_info.deleted {
+            return Err(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
         }
-        let res: Result<ObjectInfo> = async {
-            let disks = self.get_disks();
-
-            let meta_arr: Vec<FileInfo>;
-            let mut errs: Vec<Option<Error>>;
-
-            // Read metadata associated with the object from all disks.
-            if !options.version_id.is_empty() {
-                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &disks, &VersionSource { origbucket: "", bucket: bucket, object: object, version_id: &options.version_id, read_data: false, healing: false }).await;
-                meta_arr = m;
-                errs = e;
-            } else {
-                let (m, e) = read_all_xl(&disks, bucket, object, false, false).await;
-                meta_arr = m;
-                errs = e;
-            }
-
-            let (read_quorum, _) = match object_quorum_from_meta(&GLOBAL_CONTEXT, &meta_arr, &mut errs, self.default_parity_count as i64) {
-                Ok(v) => v,
-                Err(mut err) => {
-                    if should_check_for_dangling(&err, &errs, bucket, self.sys()) {
-                        let derr = self.delete_if_dangling(bucket, object, &meta_arr, &errs, None, &options).await;
-                        if derr.is_ok() {
-                            if !options.version_id.is_empty() {
-                                err = anyhow::Error::new(StorageError::FileVersionNotFound);
-                            } else {
-                                err = anyhow::Error::new(StorageError::FileNotFound);
-                            }
-                        }
-                    }
-                    return Err(to_object_err(err, &[bucket, object]));
-                }
-            };
-            let meta_arr = meta_arr;
-
-            // List all online disks.
-            let (mut online_disks, mod_time, etag) = list_online_disks(&disks, &meta_arr, &errs, read_quorum);
-
-            // Pick latest valid metadata.
-            let mut file_info = match pick_valid_file_info(&GLOBAL_CONTEXT, &meta_arr, mod_time, &etag, read_quorum) {
-                Ok(file_info) => file_info,
-                Err(err) => return Err(to_object_err(err, &[bucket, object])),
-            };
-
-            if file_info.deleted {
-                return Err(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
-            }
-
-            filter_online_disks_inplace(&file_info, &meta_arr, &mut online_disks);
-
-            // if version-id is not specified retention is supposed to be set on the latest object.
-            if options.version_id.is_empty() {
-                options.version_id = file_info.version_id.clone();
-            }
-
-            let mut obj_info = file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended);
-            if let Some(f) = &options.eval_metadata_fn {
-                let (updated, _, eval_err) = f(std::mem::take(&mut obj_info), None).await;
-                obj_info = updated;
-                if let Some(e) = eval_err {
-                    return Err(e);
-                }
-            }
-            file_info.metadata.extend(obj_info.user_defined.clone());
-            file_info.mod_time = options.m_time;
-            file_info.version_id = options.version_id.clone();
-
-            if let Err(err) = self.update_object_meta(bucket, object, &file_info, &online_disks).await {
-                return Err(to_object_err(err, &[bucket, object]));
-            }
-
-            Ok(file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended))
-        }.await;
-        if let Some((lk, lkctx)) = held {
-            lk.unlock_exclusive(lkctx);
+        // if version-id is not specified retention is supposed to be set on the latest object.
+        if options.version_id.is_empty() {
+            options.version_id = file_info.version_id.clone();
         }
-        res
+        let versioning = options.versioned || options.version_suspended;
+        let mut object_info = file_info.to_object_info(self.deps.cfg, bucket, object, versioning);
+        if let Some(eval_fn) = &options.eval_metadata_fn {
+            let (updated, _, eval_error) = eval_fn(std::mem::take(&mut object_info), None).await;
+            object_info = updated;
+            if let Some(error) = eval_error {
+                return Err(error);
+            }
+        }
+        file_info.metadata.extend(object_info.user_defined);
+        file_info.mod_time = options.m_time;
+        file_info.version_id = options.version_id.clone();
+        self.update_object_meta(bucket, object, &file_info, &online_disks).await.map_err(|error| to_object_err(error, &[bucket, object]))?;
+        Ok(file_info.to_object_info(self.deps.cfg, bucket, object, versioning))
     }
 
     // PutObjectTags - replace or add tags to an existing object
     pub async fn put_object_tags(&self, bucket: &str, object: &str, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !options.no_lock {
-            // Lock the object before updating tags.
-            let lk = self.new_ns_lock(bucket, object);
-            let lkctx = lk.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
-            held = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
-        }
-        let res: Result<ObjectInfo> = async {
-            let disks = self.get_disks();
-
-            let meta_arr: Vec<FileInfo>;
-            let mut errs: Vec<Option<Error>>;
-
-            // Read metadata associated with the object from all disks.
-            if !options.version_id.is_empty() {
-                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &disks, &VersionSource { origbucket: "", bucket: bucket, object: object, version_id: &options.version_id, read_data: false, healing: false }).await;
-                meta_arr = m;
-                errs = e;
-            } else {
-                let (m, e) = read_all_xl(&disks, bucket, object, false, false).await;
-                meta_arr = m;
-                errs = e;
-            }
-
-            let (read_quorum, _) = match object_quorum_from_meta(&GLOBAL_CONTEXT, &meta_arr, &mut errs, self.default_parity_count as i64) {
-                Ok(v) => v,
-                Err(mut err) => {
-                    if should_check_for_dangling(&err, &errs, bucket, self.sys()) {
-                        let derr = self.delete_if_dangling(bucket, object, &meta_arr, &errs, None, &options).await;
-                        if derr.is_ok() {
-                            if !options.version_id.is_empty() {
-                                err = anyhow::Error::new(StorageError::FileVersionNotFound);
-                            } else {
-                                err = anyhow::Error::new(StorageError::FileNotFound);
-                            }
-                        }
-                    }
-                    return Err(to_object_err(err, &[bucket, object]));
-                }
-            };
-            let meta_arr = meta_arr;
-
-            // List all online disks.
-            let (mut online_disks, mod_time, etag) = list_online_disks(&disks, &meta_arr, &errs, read_quorum);
-
-            // Pick latest valid metadata.
-            let mut file_info = match pick_valid_file_info(&GLOBAL_CONTEXT, &meta_arr, mod_time, &etag, read_quorum) {
-                Ok(file_info) => file_info,
-                Err(err) => return Err(to_object_err(err, &[bucket, object])),
-            };
-            if file_info.deleted {
-                if options.version_id.is_empty() {
-                    return Err(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
-                }
-                return Err(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
-            }
-
-            filter_online_disks_inplace(&file_info, &meta_arr, &mut online_disks);
-
-            file_info.metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), tags.to_string());
-            file_info.replication_state = options.put_replication_state();
-            let ts_key = format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}");
-            let stamp = monotonic_metadata_timestamp(&options.user_defined.get(&ts_key).cloned().unwrap_or_default(), &file_info.metadata.get(&ts_key).cloned().unwrap_or_default());
-            file_info.metadata.extend(options.user_defined.clone());
-            if !stamp.is_empty() {
-                file_info.metadata.insert(ts_key, stamp);
-            }
-
-            if let Err(err) = self.update_object_meta(bucket, object, &file_info, &online_disks).await {
-                return Err(to_object_err(err, &[bucket, object]));
-            }
-
-            Ok(file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended))
-        }.await;
-        if let Some((lk, lkctx)) = held {
-            lk.unlock_exclusive(lkctx);
-        }
-        res
+        // Lock the object before updating tags.
+        self.with_object_write_lock(ObjectRef::new(bucket, object), options.no_lock, &self.deps.operation_timeout, self.update_tags_locked(bucket, object, tags, &options)).await
     }
 
-    pub(crate) async fn update_object_meta_with_opts(&self, bucket: &str, object: &str, file_info: &FileInfo, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>, options: UpdateMetadataOpts) -> Result<()> {
+    async fn update_tags_locked(&self, bucket: &str, object: &str, tags: &str, options: &ObjectOptions) -> Result<ObjectInfo> {
+        let (mut file_info, online_disks) = self.read_quorum_file_info(ObjectRef::new(bucket, object), options).await?;
+        if file_info.deleted {
+            let error = if options.version_id.is_empty() { anyhow::Error::new(StorageError::FileNotFound) } else { anyhow::Error::new(RequestError::MethodNotAllowed) };
+            return Err(to_object_err(error, &[bucket, object]));
+        }
+        file_info.metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), tags.to_string());
+        file_info.replication_state = options.put_replication_state();
+        let timestamp_key = format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}");
+        let incoming = options.user_defined.get(&timestamp_key).cloned().unwrap_or_default();
+        let stored = file_info.metadata.get(&timestamp_key).cloned().unwrap_or_default();
+        let stamp = monotonic_metadata_timestamp(&incoming, &stored);
+        file_info.metadata.extend(options.user_defined.clone());
+        if !stamp.is_empty() {
+            file_info.metadata.insert(timestamp_key, stamp);
+        }
+        self.update_object_meta(bucket, object, &file_info, &online_disks).await.map_err(|error| to_object_err(error, &[bucket, object]))?;
+        Ok(file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended))
+    }
+
+    pub(crate) async fn update_object_meta_with_opts(&self, object: ObjectRef<'_>, file_info: &FileInfo, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>, options: UpdateMetadataOpts) -> Result<()> {
         if file_info.metadata.is_empty() {
             return Ok(());
         }
-
-        let g = errgroup::with_n_errs(online_disks.len());
-
         // Start writing `xl.meta` to all disks in parallel.
-        for index in 0..online_disks.len() {
-            let disk = online_disks[index].clone();
-            let (bucket, object, file_info, options) = (bucket.to_string(), object.to_string(), file_info.clone(), options.clone());
-            g.go(async move {
-                let Some(disk) = disk else {
-                    return Err(anyhow::Error::new(StorageError::DiskNotFound));
-                };
-                disk.update_metadata(&GLOBAL_CONTEXT, StoragePath::new(bucket, object), file_info, options).await
-            }, index);
-        }
-
-        // Wait for all the routines.
-        let mut m_errs = g.wait().await;
-
-        match reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut m_errs, &g14_ignored_targets(), file_info.write_quorum(self.default_w_quorum() as isize) as i64) {
-            Some(e) => Err(e),
-            None => Ok(()),
-        }
+        let write_quorum = file_info.write_quorum(self.default_w_quorum() as isize) as i64;
+        Self::on_all_disks(online_disks, write_quorum, |disk| {
+            let (bucket, object, file_info, options) = (object.bucket.to_string(), object.object.to_string(), file_info.clone(), options.clone());
+            async move {
+                match disk {
+                    Some(disk) => disk.update_metadata(&GLOBAL_CONTEXT, StoragePath::new(bucket, object), file_info, options).await,
+                    None => Err(anyhow::Error::new(StorageError::DiskNotFound)),
+                }
+            }.boxed()
+        }).await
     }
 
     // updateObjectMeta will update the metadata of a file.
     pub(crate) async fn update_object_meta(&self, bucket: &str, object: &str, file_info: &FileInfo, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
-        self.update_object_meta_with_opts(bucket, object, file_info, online_disks, UpdateMetadataOpts::default()).await
+        self.update_object_meta_with_opts(ObjectRef::new(bucket, object), file_info, online_disks, UpdateMetadataOpts::default()).await
     }
 
     // DeleteObjectTags - delete object tags from an existing object
@@ -241,140 +290,9 @@ impl ErasureObjects {
 
     // TransitionObject - transition object content to target tier.
     pub async fn transition_object(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
-        let tgt_client = self.deps.tiers.tier_config_mgr.get_driver(&GLOBAL_CONTEXT, &options.transition.tier).await?;
-
-        let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !options.no_lock {
-            // Acquire write lock before starting to transition the object.
-            let lk = self.new_ns_lock(bucket, object);
-            let lkctx = lk.get_lock(&GLOBAL_CONTEXT, &self.deps.delete_operation_timeout).await?;
-            held = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
-        }
-        let res: Result<()> = async {
-            let (mut file_info, mut meta_arr, mut online_disks) = match self.get_object_file_info(bucket, object, &options, true).await {
-                Ok(v) => v,
-                Err(err) => return Err(to_object_err(err, &[bucket, object])),
-            };
-            if file_info.deleted {
-                if options.version_id.is_empty() {
-                    return Err(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
-                }
-                // Make sure to return object info to provide extra information.
-                return Err(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
-            }
-            // verify that the object queued for transition is identical to that on disk.
-            if options.m_time != file_info.mod_time || !options.transition.e_tag.eq_ignore_ascii_case(&extract_e_tag(&file_info.metadata)) {
-                return Err(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
-            }
-            // if object already transitioned, return
-            if file_info.transition_status == lifecycle::TRANSITION_COMPLETE {
-                return Ok(());
-            }
-
-            if file_info.xlv1 {
-                let (_, heal_err) = self.heal_object(&GLOBAL_CONTEXT, ObjectRef::new(bucket, object), "", admin_types::HealOpts { no_lock: true, ..Default::default() }).await;
-                if let Some(e) = heal_err {
-                    return Err(e);
-                }
-                // Fetch FileInfo again. HealObject migrates object the latest
-                // format. Among other things this changes fi.DataDir and
-                // possibly fi.Data (if data is inlined).
-                match self.get_object_file_info(bucket, object, &options, true).await {
-                    Ok(v) => {
-                        file_info = v.0;
-                        meta_arr = v.1;
-                        online_disks = v.2;
-                    }
-                    Err(err) => return Err(to_object_err(err, &[bucket, object])),
-                }
-            }
-            let trace_fn = self.deps.ilm.lifecycle_sys.trace(file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended));
-
-            let dest_obj = match gen_transition_obj_name(&self.deps.rt.deployment_id(), bucket) {
-                Ok(d) => d,
-                Err(err) => {
-                    trace_fn(ILM_TRANSITION, None, Some(&err));
-                    return Err(err);
-                }
-            };
-
-            // TODO(port): Go uses xioutil.WaitPipe (io.Pipe + WaitGroup); here an async in-memory duplex stream
-            // carries the data and the writer task is joined to emulate the wait group.
-            let (pr, mut pw) = tokio::io::duplex(64 * 1024);
-            let writer = {
-                let er = self.clone();
-                let (bucket, object) = (bucket.to_string(), object.to_string());
-                let (file_info, meta_arr, online_disks) = (file_info.clone(), meta_arr.clone(), online_disks.clone());
-                tokio::spawn(async move {
-                    let err = er.get_object_with_file_info(&bucket, &object, 0, file_info.size, &mut pw, &file_info, meta_arr, online_disks).await;
-                    drop(pw);
-                    err
-                })
-            };
-
-            let rvres = tgt_client.put_with_meta(&dest_obj, Box::new(pr), file_info.size, HashMap::from([
-                ("name".to_string(), object.to_string()), // preserve the original name of the object on the remote tier object metadata.
-                // this is just for future reverse lookup() purposes (applies only for new objects)
-                // does not apply retro-actively on already transitioned objects.
-            ])).await;
-            // pr is consumed by PutWithMeta; once dropped a still running writer fails with a broken pipe.
-            let werr = match writer.await {
-                Ok(Err(e)) => Some(e),
-                Ok(Ok(())) => None,
-                Err(e) => Some(anyhow!("{e}")),
-            };
-            // Go: pw.CloseWithError(err) hands the read error to the tier PUT; the in-memory stream of the port only
-            // reports EOF, so the writer error (the cause) wins over the resulting short-read error of the PUT.
-            let rvres = match (rvres, werr) {
-                (Ok(_), Some(e)) => Err(e),
-                (Err(_), Some(e)) => Err(e),
-                (r, _) => r,
-            };
-            let rv = match rvres {
-                Ok(rv) => rv,
-                Err(err) => {
-                    trace_fn(ILM_TRANSITION, None, Some(&err));
-                    return Err(err);
-                }
-            };
-            file_info.transition_status = lifecycle::TRANSITION_COMPLETE.to_string();
-            file_info.transitioned_obj_name = dest_obj.clone();
-            file_info.transition_tier = options.transition.tier.clone();
-            file_info.transition_version_id = rv.to_string();
-            let mut event_name = event::OBJECT_TRANSITION_COMPLETE;
-
-            let storage_disks = self.get_disks();
-
-            let err = self.delete_object_version(bucket, object, &file_info, false, false).await;
-            if err.is_err() {
-                event_name = event::OBJECT_TRANSITION_FAILED;
-            }
-
-            for disk in storage_disks.iter() {
-                if let Some(d) = disk
-                    && d.is_online() {
-                        continue;
-                    }
-                self.add_partial(bucket, object, &options.version_id);
-                break;
-            }
-
-            let obj_info = file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended);
-            send_event_to(self.deps.app, EventArgs {
-                event_name: event_name,
-                bucket_name: bucket.to_string(),
-                object: obj_info.clone(),
-                user_agent: "Internal: [ILM-Transition]".to_string(),
-                host: self.deps.rt.local_node_name.read().clone(),
-                ..Default::default()
-            });
-            let ltags = options.lifecycle_audit_event.tags();
-            audit_log_lifecycle(&self.deps.rt, &GLOBAL_CONTEXT, obj_info, (ILM_TRANSITION, ltags), Arc::from(trace_fn));
-            err
-        }.await;
-        if let Some((lk, lkctx)) = held {
-            lk.unlock_exclusive(lkctx);
-        }
-        res
+        let tier_driver = self.deps.tiers.tier_config_mgr.get_driver(&GLOBAL_CONTEXT, &options.transition.tier).await?;
+        let transition = Transition { erasure_objects: self, bucket, object, options: &options, tier_driver };
+        // Acquire write lock before starting to transition the object.
+        self.with_object_write_lock(ObjectRef::new(bucket, object), options.no_lock, &self.deps.delete_operation_timeout, transition.run()).await
     }
 }

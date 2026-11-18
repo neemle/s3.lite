@@ -519,7 +519,7 @@ impl<'a> CompleteUpload<'a> {
         let (online_disks, versions, old_data_dir) = renamed.map_err(|err| to_object_err(err, &[bucket, object, upload_id]))?;
         stored.online_disks = online_disks;
 
-        if let Err(err) = self.set.commit_rename_data_dir(bucket, object, &old_data_dir, &stored.online_disks, stored.write_quorum).await {
+        if let Err(err) = self.set.commit_rename_data_dir(ObjectRef::new(bucket, object), &old_data_dir, &stored.online_disks, stored.write_quorum).await {
             return Err(to_object_err(err, &[bucket, object, upload_id]));
         }
         self.queue_partial_heal(&stored, &versions);

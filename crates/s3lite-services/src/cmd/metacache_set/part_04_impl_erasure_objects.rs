@@ -303,7 +303,7 @@ impl BlockSaver {
         let mut retries: i32 = 0;
         loop {
             let file_info = FileInfo { metadata: block.header_kv().unwrap_or_default().into_iter().collect(), ..Default::default() };
-            let updated = set.update_object_meta_with_opts(set.sys().meta(), &self.listing.options.object_path(0), &file_info, &set.get_disks(), UpdateMetadataOpts { no_persistence: true, ..Default::default() }).await;
+            let updated = set.update_object_meta_with_opts(ObjectRef::new(set.sys().meta(), &self.listing.options.object_path(0)), &file_info, &set.get_disks(), UpdateMetadataOpts { no_persistence: true, ..Default::default() }).await;
             let Err(err) = updated else {
                 return Ok(());
             };

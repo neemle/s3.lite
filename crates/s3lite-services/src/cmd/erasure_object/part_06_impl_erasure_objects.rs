@@ -13,456 +13,558 @@ use crate::sio;
 use crate::pkg::mimedb;
 use super::*;
 
-// g14_getObjectInfoFn builds the GetObjectInfoFn bound to this erasure set (Go method value `er.getObjectInfo`).
-pub(crate) fn g14_get_object_info_fn(erasure_objects: &ErasureObjects) -> GetObjectInfoFn {
-    let erasure_objects = erasure_objects.clone();
-    Arc::new(move |_ctx: Ctx, bucket: String, object: String, options: ObjectOptions| {
-        let erasure_objects = erasure_objects.clone();
-        async move { erasure_objects.read_object_info(&bucket, &object, &options).await }.boxed()
-    })
-}
+type DiskSet = Vec<Option<Arc<dyn StorageAPI>>>;
+type InlineBuffers = Vec<Option<Arc<Mutex<Vec<u8>>>>>;
+type PooledBuffer = scopeguard::ScopeGuard<Vec<u8>, Box<dyn FnOnce(Vec<u8>) + Send>>;
+type LockHandle = (Arc<dyn RWLocker>, LockContext);
 
 impl ErasureObjects {
+    // The reader of object info bound to this erasure set.
+    fn local_object_info_fn(&self) -> GetObjectInfoFn {
+        let erasure_objects = self.clone();
+        Arc::new(move |_ctx: Ctx, bucket: String, object: String, options: ObjectOptions| {
+            let erasure_objects = erasure_objects.clone();
+            async move { erasure_objects.read_object_info(&bucket, &object, &options).await }.boxed()
+        })
+    }
+
+    // Runs `body` under the exclusive namespace lock of the object, unless `no_lock` says the caller holds it already.
+    pub(crate) async fn with_object_write_lock<T>(&self, object: ObjectRef<'_>, no_lock: bool, timeout: &DynamicTimeout, body: impl Future<Output = Result<T>>) -> Result<T> {
+        if no_lock {
+            return body.await;
+        }
+        let lock = self.new_ns_lock(object.bucket, object.object);
+        let lock_context = lock.get_lock(&GLOBAL_CONTEXT, timeout).await?;
+        let result = body.await;
+        lock.unlock_exclusive(lock_context);
+        result
+    }
 
     // putObject wrapper for erasureObjects PutObject
-    pub(crate) async fn perform_put_object(&self, bucket: &str, object: &str, r: &mut PutObjReader, mut options: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn perform_put_object(&self, bucket: &str, object: &str, reader: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "PutObject", object, self);
         }
-
-        // `defer ns.Unlock(lkctx)` is emulated by the explicit unlock after the body block.
-        let mut held1: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        // `defer er.deleteAll(context.Background(), sysMetaTmpBucket, tempObj)`
-        let mut defer_delete_tmp: Option<String> = None;
-
-        let res: Result<ObjectInfo> = async {
-            let data = &mut r.reader;
-
-            if options.check_precond_fn.is_some() || options.replica_lock_reconcile {
-                if !options.no_lock {
-                    let ns = self.new_ns_lock(bucket, object);
-                    let lkctx = ns.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
-                    held1 = Some((ns, lkctx));
-                    options.no_lock = true;
-                }
-
-                let mut get_object_info = g14_get_object_info_fn(self);
-                if let Some(f) = &options.replica_object_info {
-                    get_object_info = f.clone();
-                }
-                let objres = get_object_info((*GLOBAL_CONTEXT).clone(), bucket.to_string(), object.to_string(), options.clone()).await;
-                // A destination read that fails for a reason other than not-found must not
-                // be taken as a passed precondition or as absent lock state.
-                let objres = match objres {
-                    Err(err) if !is_err_version_not_found(&err) && !is_err_object_not_found(&err) => return Err(err),
-                    other => other,
-                };
-                if let Some(check) = &options.check_precond_fn {
-                    match &objres {
-                        Ok(obj) => {
-                            if check(obj.clone()).await {
-                                return Err(PreConditionFailed {}.into());
-                            }
-                        }
-                        Err(err) => {
-                            // if object doesn't exist return error for If-Match conditional requests
-                            // If-None-Match should be allowed to proceed for non-existent objects
-                            if options.has_if_match && (is_err_object_not_found(err) || is_err_version_not_found(err)) {
-                                return Err(objres.unwrap_err());
-                            }
-                        }
-                    }
-                }
-
-                // Re-read under the write lock, using the pools-layer resolver when
-                // present. A missing version keeps the incoming accepted state; an
-                // existing version contributes independently ordered lock and tags.
-                if options.replica_lock_reconcile
-                    && let Ok(obj) = &objres {
-                        reconcile_stored_object_lock(&mut options.user_defined, stored_object_lock_state(&obj.user_defined));
-                        reconcile_stored_object_tags(&mut options.user_defined, &obj.user_tags, obj.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default());
-                    }
-            }
-
-            // Validate input data size and it can never be less than -1.
-            if data.size() < -1 {
-                bug_log_if(&GLOBAL_CONTEXT, anyhow::Error::new(RequestError::InvalidArgument), &[]);
-                return Err(to_object_err(anyhow::Error::new(RequestError::InvalidArgument), &[]));
-            }
-
-            let mut user_defined = clone_mss(&options.user_defined);
-
-            let storage_disks = self.get_disks();
-
-            // Get parity and data drive count based on storage class metadata
-            let mut parity_drives = self.deps.cfg.storage_class.read().get_parity_for_sc(&user_defined.get(xhttp::AMZ_STORAGE_CLASS).cloned().unwrap_or_default()) as isize;
-            if parity_drives < 0 {
-                parity_drives = self.default_parity_count as isize;
-            }
-            if options.max_parity {
-                parity_drives = storage_disks.len() as isize / 2;
-            }
-            if !options.max_parity && self.deps.cfg.storage_class.read().availability_optimized() {
-                // If we have offline disks upgrade the number of erasure codes for this object.
-                let parity_orig = parity_drives;
-
-                let mut offline_drives: isize = 0;
-                for disk in storage_disks.iter() {
-                    if disk.is_none() || !disk.as_ref().unwrap().is_online() {
-                        parity_drives += 1;
-                        offline_drives += 1;
-                        continue;
-                    }
-                }
-
-                if offline_drives >= (storage_disks.len() as isize + 1) / 2 {
-                    // if offline drives are more than 50% of the drives
-                    // we have no quorum, we shouldn't proceed just
-                    // fail at that point.
-                    return Err(to_object_err(anyhow::Error::new(ErasureError::WriteQuorum), &[bucket, object]));
-                }
-
-                if parity_drives >= storage_disks.len() as isize / 2 {
-                    parity_drives = storage_disks.len() as isize / 2;
-                }
-
-                if parity_orig != parity_drives {
-                    user_defined.insert(S3LITE_ERASURE_UPGRADED.to_string(), parity_orig.to_string() + "->" + &parity_drives.to_string());
-                }
-            }
-            let data_drives = storage_disks.len() as isize - parity_drives;
-
-            // we now know the number of blocks this object needs for data and parity.
-            // writeQuorum is dataBlocks + 1
-            let mut write_quorum = data_drives;
-            if data_drives == parity_drives {
-                write_quorum += 1;
-            }
-
-            // Initialize parts metadata
-            let mut parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); storage_disks.len()];
-
-            let mut file_info = new_file_info(&path_join(&[bucket, object]), data_drives, parity_drives);
-            file_info.version_id = options.version_id.clone();
-            if options.versioned && file_info.version_id.is_empty() {
-                file_info.version_id = must_get_uuid();
-            }
-
-            file_info.data_dir = must_get_uuid();
-            let ck_sum = user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER).cloned().unwrap_or_default();
-            if !ck_sum.is_empty() {
-                if let Ok(v) = StdEncoding.decode(&ck_sum) {
-                    file_info.checksum = Some(v);
-                }
-                user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER);
-            }
-            let unique_id = must_get_uuid();
-            let temp_obj = unique_id.clone();
-
-            // Initialize erasure metadata.
-            for index in 0..parts_metadata.len() {
-                parts_metadata[index] = file_info.clone();
-            }
-
-            // Order disks according to erasure distribution
-            let (mut online_disks, pm) = shuffle_disks_and_parts_metadata(&storage_disks, &parts_metadata, &file_info);
-            parts_metadata = pm;
-
-            let erasure = match new_erasure(&GLOBAL_CONTEXT, file_info.erasure.data_blocks, file_info.erasure.parity_blocks, file_info.erasure.block_size).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
-                Ok(e) => e,
-                Err(err) => return Err(to_object_err(err, &[bucket, object])),
-            };
-
-            // Fetch buffer for I/O, returns from the pool if not allocates a new one and returns.
-            let pool = self.deps.byte_pool.clone();
-            let size = data.size();
-            let mut buffer: scopeguard::ScopeGuard<Vec<u8>, Box<dyn FnOnce(Vec<u8>) + Send>> = if size == 0 {
-                scopeguard::guard(vec![0u8; 1], Box::new(|_b| {})) // Allocate at least a byte to reach EOF
-            } else if size >= file_info.erasure.block_size || size == -1 {
-                let p = pool.clone();
-                scopeguard::guard(pool.get_value(), Box::new(move |b| p.put(b))) // defer Put(buffer)
-            } else {
-                // No need to allocate fully blockSizeV1 buffer if the incoming data is smaller.
-                scopeguard::guard(vec![0u8; size as usize], Box::new(|_b| {}))
-            };
-
-            if buffer.len() > file_info.erasure.block_size as usize {
-                buffer.truncate(file_info.erasure.block_size as usize);
-            }
-
-            let part_name = "part.1";
-            let temp_erasure_obj = path_join(&[&unique_id, &file_info.data_dir, part_name]);
-
-            defer_delete_tmp = Some(temp_obj.clone());
-
-            let mut inline_buffers: Vec<Option<Arc<Mutex<Vec<u8>>>>> = Vec::new();
-            if self.deps.cfg.storage_class.read().should_inline(erasure.shard_file_size(data.actual_size()), options.versioned) {
-                inline_buffers = (0..online_disks.len()).map(|_| None).collect();
-            }
-
-            let shard_file_size = erasure.shard_file_size(data.size());
-            let mut writers: Vec<Option<ShardWriter>> = (0..online_disks.len()).map(|_| None).collect();
-            for (i, disk) in online_disks.iter().enumerate() {
-                let Some(disk) = disk else {
-                    continue;
-                };
-
-                if !disk.is_online() {
-                    continue;
-                }
-
-                if !inline_buffers.is_empty() {
-                    // TODO(port): grid.GetByteBufferCap / grid.PutByteBuffer pooling is not mirrored
-                    let buf = grid::get_byte_buffer_cap(shard_file_size as usize + 64);
-                    inline_buffers[i] = Some(Arc::new(Mutex::new(Vec::with_capacity(buf.capacity()))));
-                    writers[i] = Some(new_streaming_bitrot_writer_buffer(inline_buffers[i].clone().unwrap(), DEFAULT_BITROT_ALGORITHM, erasure.shard_size()));
-                    continue;
-                }
-
-                writers[i] = Some(new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: bucket, volume: self.sys().tmp(), file_path: &temp_erasure_obj, length: shard_file_size, algo: DEFAULT_BITROT_ALGORITHM, shard_size: erasure.shard_size() }, erasure.shard_io(self.deps.engine.drive_max_timeout())));
-            }
-
-            let mut to_encode: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(data.clone_reader());
-            if data.size() >= BIG_FILE_THRESHOLD {
-                // We use 2 buffers, so we always have a full buffer of input.
-                to_encode = Box::new(s3lite_rt::io::ReadAhead::spawn_async(data.clone_reader(), 2, file_info.erasure.block_size as usize));
-            }
-            let enc = erasure.encode_value(&GLOBAL_CONTEXT, &mut *to_encode, EncodeSink { writers: &mut writers, quorum: write_quorum as i64 }, &mut buffer).await;
-            let mut close_errs = close_bitrot_writers(&mut writers).await;
-            let n = match enc {
-                Ok(n) => n,
-                Err(erasure_err) => return Err(to_object_err(erasure_err, &[bucket, object])),
-            };
-
-            if let Some(close_err) = reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut close_errs, &g14_ignored_targets(), write_quorum as i64) {
-                return Err(to_object_err(close_err, &[bucket, object]));
-            }
-
-            // Should return IncompleteBody{} error when reader has fewer bytes
-            // than specified in request header.
-            if n < data.size() {
-                return Err(IncompleteBody { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into());
-            }
-
-            let mut comp_index: Vec<u8> = Vec::new();
-            if let Some(cb) = &options.index_cb {
-                comp_index = cb();
-            }
-
-            let mut mod_time = options.m_time;
-            if timestamp_is_zero(&options.m_time) {
-                mod_time = utc_now();
-            }
-
-            let (kind, encrypted) = crypto::is_encrypted(&user_defined);
-            let mut actual_size = data.actual_size();
-            if actual_size < 0 {
-                let compressed = file_info.is_compressed();
-                if compressed {
-                    // ... nothing changes for compressed stream.
-                    // if actualSize is -1 we have no known way to
-                    // determine what is the actualSize.
-                } else if encrypted {
-                    if let Ok(dec_size) = sio::decrypted_size(n as u64) {
-                        actual_size = dec_size as i64;
-                    }
-                } else {
-                    actual_size = n;
-                }
-            }
-            // If ServerSideChecksum is wanted for this object, it takes precedence
-            // over opts.WantChecksum.
-            if options.want_server_side_checksum_type.is_set() {
-                let server_side_checksum = r.raw_server_side_checksum_result();
-                let bad = match &server_side_checksum {
-                    None => true,
-                    Some(c) => !c.valid() || c.type_.base() != options.want_server_side_checksum_type.base(),
-                };
-                if bad {
-                    let err = anyhow!("internal error: server-side checksum missing, invalid, or mismatched after reading object, want {:?}", options.want_server_side_checksum_type.string());
-                    bug_log_if(&GLOBAL_CONTEXT, &err, &[]);
-                    return Err(to_object_err(err, &[bucket, object]));
-                }
-                file_info.checksum = Some(server_side_checksum.unwrap().append_to(Vec::new(), None));
-                if let Some(encrypt_fn) = &options.encrypt_fn {
-                    file_info.checksum = Some(encrypt_fn("object-checksum", file_info.checksum.as_deref().unwrap_or(&[])));
-                }
-            } else if file_info.checksum.as_ref().is_none_or(std::vec::Vec::is_empty) && options.want_checksum.is_some() {
-                // Trailing headers checksums should now be filled. Go shares the *Checksum with the reader, which
-                // fills the value from the trailer at EOF; here the reader's current value is read back.
-                let mut want = options.want_checksum.clone().unwrap();
-                if want.type_.trailing()
-                    && let Some(c) = r.checksum_reader.as_ref().and_then(|c| c.checksum()) {
-                        want = c;
-                    }
-                file_info.checksum = Some(want.append_to(Vec::new(), None));
-                if let Some(encrypt_fn) = &options.encrypt_fn {
-                    file_info.checksum = Some(encrypt_fn("object-checksum", file_info.checksum.as_deref().unwrap_or(&[])));
-                }
-            }
-            for (i, w) in writers.iter().enumerate() {
-                if w.is_none() {
-                    online_disks[i] = None;
-                    continue;
-                }
-                if !inline_buffers.is_empty() && inline_buffers[i].is_some() {
-                    parts_metadata[i].data = Some(inline_buffers[i].as_ref().unwrap().lock().unwrap().clone());
-                } else {
-                    parts_metadata[i].data = None;
-                }
-                // No need to add checksum to part. We already have it on the object.
-                parts_metadata[i].add_object_part_info(ObjectPartInfo { number: 1, size: n, actual_size, mod_time, index: comp_index.clone(), ..Default::default() });
-                parts_metadata[i].versioned = options.versioned || options.version_suspended;
-                parts_metadata[i].checksum = file_info.checksum.clone();
-            }
-
-            user_defined.insert("etag".to_string(), r.md5_current_hex_string());
-            if !options.preserve_e_tag.is_empty() {
-                if !options.replication_request {
-                    user_defined.insert("etag".to_string(), options.preserve_e_tag.clone());
-                } else if kind != crypto::S3 {
-                    // if we have a replication request
-                    // and SSE-S3 is specified do not preserve
-                    // the incoming etag.
-                    user_defined.insert("etag".to_string(), options.preserve_e_tag.clone());
-                }
-            }
-
-            // Guess content-type from the extension if possible.
-            if user_defined.get("content-type").cloned().unwrap_or_default() == "" {
-                user_defined.insert("content-type".to_string(), mimedb::type_by_extension(crate::domain::kernel::pathx::ext(object)));
-            }
-
-            // if storageClass is standard no need to save it as part of metadata.
-            if user_defined.get(xhttp::AMZ_STORAGE_CLASS).cloned().unwrap_or_default() == storageclass::STANDARD {
-                user_defined.remove(xhttp::AMZ_STORAGE_CLASS);
-            }
-
-            // Fill all the necessary metadata.
-            // Update `xl.meta` content on each disks.
-            for index in 0..parts_metadata.len() {
-                parts_metadata[index].metadata = user_defined.clone();
-                parts_metadata[index].size = n;
-                parts_metadata[index].mod_time = mod_time;
-                if !inline_buffers.is_empty() {
-                    parts_metadata[index].set_inline_data();
-                }
-                if options.data_movement {
-                    parts_metadata[index].set_data_mov();
-                }
-            }
-
-            // `defer lk.Unlock(lkctx)` is emulated by the explicit unlock after the inner block.
-            let mut held2: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-            if !options.no_lock {
-                let lk = self.new_ns_lock(bucket, object);
-                let lkctx = lk.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
-                held2 = Some((lk, lkctx));
-            }
-
-            let res2: Result<ObjectInfo> = async {
-                if !options.replication_request && !options.replica_lock_reconcile && !options.data_movement &&
-                    (file_info.version_id.is_empty() || file_info.version_id == NULL_VERSION_ID) {
-                    let mut get_object_info = g14_get_object_info_fn(self);
-                    if let Some(f) = &options.replica_object_info {
-                        get_object_info = f.clone();
-                    }
-                    if let Err(err) = check_object_locked_for_overwrite(self.deps.buckets, &GLOBAL_CONTEXT, (self.sys(), bucket, object), &get_object_info).await {
-                        return Err(to_object_err(err, &[bucket, object]));
-                    }
-                }
-                if options.refuse_locked_overwrite {
-                    let mut get_object_info = g14_get_object_info_fn(self);
-                    if let Some(f) = &options.replica_object_info {
-                        get_object_info = f.clone();
-                    }
-                    if let Err(err) = check_version_locked_for_overwrite(&GLOBAL_CONTEXT, self.sys(), (bucket, object, &file_info.version_id), &get_object_info, options.transition.clone()).await {
-                        return Err(to_object_err(err, &[bucket, object]));
-                    }
-                }
-
-                // Rename the successfully written temporary object to final location.
-                if let Err(err) = self.check_replica_content(bucket, object, self.sys().tmp(), &temp_obj, &parts_metadata, &online_disks, &options).await {
-                    return Err(to_object_err(err, &[bucket, object]));
-                }
-                let (od, versions, old_data_dir) = match rename_data(&online_disks, self.sys().tmp(), &temp_obj, &parts_metadata, bucket, object, write_quorum).await {
-                    Ok(v) => v,
-                    Err(err) => {
-                        if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                            // An in-quorum StorageError::FileNotFound means that client stream
-                            // prematurely closed and we do not find any xl.meta or
-                            // part.1's - in such a scenario we must return as if client
-                            // disconnected. This means that erasure.Encode() CreateFile()
-                            // did not do anything.
-                            return Err(IncompleteBody { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into());
-                        }
-                        return Err(to_object_err(err, &[bucket, object]));
-                    }
-                };
-                online_disks = od;
-
-                if let Err(err) = self.commit_rename_data_dir(bucket, object, &old_data_dir, &online_disks, write_quorum).await {
-                    return Err(to_object_err(err, &[bucket, object]));
-                }
-
-                for i in 0..online_disks.len() {
-                    if let Some(d) = &online_disks[i]
-                        && d.is_online() {
-                            // Object info is the same in all disks, so we can pick
-                            // the first meta from online disk
-                            file_info = parts_metadata[i].clone();
-                            break;
-                        }
-                }
-
-                // For speedtest objects do not attempt to heal them.
-                if !options.speedtest {
-                    // When there is versions disparity we are healing
-                    // the content implicitly for all versions, we can
-                    // avoid triggering another MRF heal for offline drives.
-                    if versions.is_empty() {
-                        // Whether a disk was initially or becomes offline
-                        // during this upload, send it to the MRF list.
-                        for i in 0..online_disks.len() {
-                            if let Some(d) = &online_disks[i]
-                                && d.is_online() {
-                                    continue;
-                                }
-
-                            self.add_partial(bucket, object, &file_info.version_id);
-                            break;
-                        }
-                    } else {
-                        self.deps.heal.add_partial_op(PartialOperation {
-                            bucket: bucket.to_string(),
-                            object: object.to_string(),
-                            queued: Timestamp::now(),
-                            versions: versions.clone(),
-                            set_index: self.set_index as isize,
-                            pool_index: self.pool_index as isize,
-                            ..Default::default()
-                        });
-                    }
-                }
-
-                file_info.replication_state = options.put_replication_state();
-
-                // we are adding a new version to this object under the namespace lock, so this is the latest version.
-                file_info.is_latest = true;
-
-                Ok(file_info.to_object_info(self.deps.cfg, bucket, object, options.versioned || options.version_suspended))
-            }.await;
-            if let Some((lk, lkctx)) = held2 {
-                lk.unlock_exclusive(lkctx);
-            }
-            res2
-        }.await;
-        if let Some(temp_obj) = defer_delete_tmp {
-            self.delete_all(self.sys().tmp(), &temp_obj).await;
-        }
-        if let Some((ns, lkctx)) = held1 {
-            ns.unlock_exclusive(lkctx);
-        }
-        res
+        let mut put = PutObject { erasure_objects: self, bucket, object, options, precondition_lock: None, temp_object: None };
+        let result = put.run(reader).await;
+        put.clean_up().await;
+        result
     }
+}
+
+// How many data and parity drives an object is spread over and how many writes must succeed.
+struct DriveLayout {
+    data_drives: isize,
+    parity_drives: isize,
+    write_quorum: isize,
+}
+
+// An object whose data sits in the temporary bucket and whose metadata is prepared for the commit.
+struct StagedObject {
+    user_defined: HashMap<String, String>,
+    file_info: FileInfo,
+    parts_metadata: Vec<FileInfo>,
+    online_disks: DiskSet,
+    inline_buffers: InlineBuffers,
+    write_quorum: isize,
+    temp_object: String,
+    size: i64,
+}
+
+// The erasure coder of an upload together with the writers of its shards.
+struct ShardWriters {
+    erasure: Erasure,
+    writers: Vec<Option<ShardWriter>>,
+    inline_buffers: InlineBuffers,
+}
+
+impl ShardWriters {
+    fn new(erasure: Erasure, disk_count: usize, inline: bool) -> Self {
+        let inline_buffers = if inline { vec![None; disk_count] } else { Vec::new() };
+        ShardWriters { erasure, writers: (0..disk_count).map(|_| None).collect(), inline_buffers }
+    }
+
+    // Shards of small objects stay in memory and travel inside the metadata.
+    fn open_inline(&mut self, index: usize, shard_file_size: i64) {
+        // TODO(port): grid.GetByteBufferCap / grid.PutByteBuffer pooling is not mirrored
+        let pooled = grid::get_byte_buffer_cap(shard_file_size as usize + 64);
+        let buffer = Arc::new(Mutex::new(Vec::with_capacity(pooled.capacity())));
+        self.writers[index] = Some(new_streaming_bitrot_writer_buffer(buffer.clone(), DEFAULT_BITROT_ALGORITHM, self.erasure.shard_size()));
+        self.inline_buffers[index] = Some(buffer);
+    }
+
+    // Encodes the source into the shards, closes the writers and reduces the write errors to the quorum verdict.
+    async fn encode(&mut self, source: &mut (dyn tokio::io::AsyncRead + Send + Unpin), buffer: &mut [u8], write_quorum: i64) -> Result<i64> {
+        let encoded = self.erasure.encode_value(&GLOBAL_CONTEXT, source, EncodeSink { writers: &mut self.writers, quorum: write_quorum }, buffer).await;
+        let mut close_errors = close_bitrot_writers(&mut self.writers).await;
+        let written = encoded?;
+        match reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut close_errors, &g14_ignored_targets(), write_quorum) {
+            Some(close_error) => Err(close_error),
+            None => Ok(written),
+        }
+    }
+
+    // A drive whose shard could not be written does not take part in the commit.
+    fn retain_online(&self, online_disks: &mut DiskSet) {
+        for (disk, writer) in online_disks.iter_mut().zip(&self.writers) {
+            if writer.is_none() {
+                *disk = None;
+            }
+        }
+    }
+}
+
+// One put of an object into an erasure set: the preconditions, the erasure coded write into the temporary bucket and the commit under the namespace lock.
+struct PutObject<'a> {
+    erasure_objects: &'a ErasureObjects,
+    bucket: &'a str,
+    object: &'a str,
+    options: ObjectOptions,
+    precondition_lock: Option<LockHandle>,
+    temp_object: Option<String>,
+}
+
+impl PutObject<'_> {
+    async fn run(&mut self, reader: &mut PutObjReader) -> Result<ObjectInfo> {
+        self.check_preconditions().await?;
+        Self::check_size(reader.size())?;
+        let mut staged = self.stage(reader).await?;
+        self.fill_metadata(&mut staged, reader)?;
+        self.commit(staged).await
+    }
+
+    // Removes the temporary object and releases the lock taken for the preconditions.
+    async fn clean_up(self) {
+        if let Some(temp_object) = &self.temp_object {
+            self.erasure_objects.delete_all(self.erasure_objects.sys().tmp(), temp_object).await;
+        }
+        if let Some((lock, lock_context)) = self.precondition_lock {
+            lock.unlock_exclusive(lock_context);
+        }
+    }
+
+    fn object_error(&self, error: Error) -> Error {
+        to_object_err(error, &[self.bucket, self.object])
+    }
+
+    fn incomplete_body(&self) -> Error {
+        IncompleteBody { bucket: self.bucket.to_string(), object: self.object.to_string(), ..Default::default() }.into()
+    }
+
+    // The reader of the stored object: the replica override when the request carries one.
+    fn object_info_fn(&self) -> GetObjectInfoFn {
+        self.options.replica_object_info.clone().unwrap_or_else(|| self.erasure_objects.local_object_info_fn())
+    }
+
+    // Validate input data size and it can never be less than -1.
+    fn check_size(size: i64) -> Result<()> {
+        if size >= -1 {
+            return Ok(());
+        }
+        bug_log_if(&GLOBAL_CONTEXT, anyhow::Error::new(RequestError::InvalidArgument), &[]);
+        Err(to_object_err(anyhow::Error::new(RequestError::InvalidArgument), &[]))
+    }
+
+    async fn check_preconditions(&mut self) -> Result<()> {
+        if self.options.check_precond_fn.is_none() && !self.options.replica_lock_reconcile {
+            return Ok(());
+        }
+        self.lock_for_preconditions().await?;
+        // A destination read that fails for a reason other than not-found must not
+        // be taken as a passed precondition or as absent lock state.
+        let destination = match self.read_destination().await {
+            Err(error) if !is_err_version_not_found(&error) && !is_err_object_not_found(&error) => return Err(error),
+            destination => destination,
+        };
+        if let Some(existing) = self.evaluate_precondition(destination).await? {
+            self.reconcile_replica_state(&existing);
+        }
+        Ok(())
+    }
+
+    async fn lock_for_preconditions(&mut self) -> Result<()> {
+        if self.options.no_lock {
+            return Ok(());
+        }
+        let lock = self.erasure_objects.new_ns_lock(self.bucket, self.object);
+        let lock_context = lock.get_lock(&GLOBAL_CONTEXT, &self.erasure_objects.deps.operation_timeout).await?;
+        self.precondition_lock = Some((lock, lock_context));
+        self.options.no_lock = true;
+        Ok(())
+    }
+
+    async fn read_destination(&self) -> Result<ObjectInfo> {
+        let get_object_info = self.object_info_fn();
+        get_object_info((*GLOBAL_CONTEXT).clone(), self.bucket.to_string(), self.object.to_string(), self.options.clone()).await
+    }
+
+    // The stored object when there is one; an error when the request has to be refused.
+    async fn evaluate_precondition(&self, destination: Result<ObjectInfo>) -> Result<Option<ObjectInfo>> {
+        let existing = match destination {
+            Ok(existing) => existing,
+            // if object doesn't exist return error for If-Match conditional requests
+            // If-None-Match should be allowed to proceed for non-existent objects
+            Err(error) if self.options.check_precond_fn.is_some() && self.options.has_if_match => return Err(error),
+            Err(_) => return Ok(None),
+        };
+        if let Some(check) = &self.options.check_precond_fn
+            && check(existing.clone()).await
+        {
+            return Err(PreConditionFailed {}.into());
+        }
+        Ok(Some(existing))
+    }
+
+    // Re-read under the write lock, using the pools-layer resolver when
+    // present. A missing version keeps the incoming accepted state; an
+    // existing version contributes independently ordered lock and tags.
+    fn reconcile_replica_state(&mut self, existing: &ObjectInfo) {
+        if !self.options.replica_lock_reconcile {
+            return;
+        }
+        let user_defined = &mut self.options.user_defined;
+        reconcile_stored_object_lock(user_defined, stored_object_lock_state(&existing.user_defined));
+        let tagging_timestamp = existing.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default();
+        reconcile_stored_object_tags(user_defined, &existing.user_tags, tagging_timestamp);
+    }
+
+    // Writes the data into the temporary bucket and prepares the metadata of every drive.
+    async fn stage(&mut self, reader: &PutObjReader) -> Result<StagedObject> {
+        let storage_disks = self.erasure_objects.get_disks();
+        let mut user_defined = clone_mss(&self.options.user_defined);
+        let layout = self.drive_layout(&storage_disks, &mut user_defined)?;
+        let file_info = self.new_object_file_info(&layout, &mut user_defined);
+        let parts_metadata = vec![file_info.clone(); storage_disks.len()];
+        // Order disks according to erasure distribution
+        let (online_disks, parts_metadata) = shuffle_disks_and_parts_metadata(&storage_disks, &parts_metadata, &file_info);
+        let mut staged = StagedObject {
+            user_defined,
+            file_info,
+            parts_metadata,
+            online_disks,
+            inline_buffers: Vec::new(),
+            write_quorum: layout.write_quorum,
+            temp_object: String::new(),
+            size: 0,
+        };
+        self.write_shards(reader, &mut staged).await?;
+        Ok(staged)
+    }
+
+    // The number of blocks this object needs for data and parity; the write quorum is dataBlocks + 1 when both are equal.
+    fn drive_layout(&self, storage_disks: &[Option<Arc<dyn StorageAPI>>], user_defined: &mut HashMap<String, String>) -> Result<DriveLayout> {
+        let parity_drives = self.parity_drives(storage_disks, user_defined)?;
+        let data_drives = storage_disks.len() as isize - parity_drives;
+        let write_quorum = if data_drives == parity_drives { data_drives + 1 } else { data_drives };
+        Ok(DriveLayout { data_drives, parity_drives, write_quorum })
+    }
+
+    // Get parity drive count based on storage class metadata
+    fn parity_drives(&self, storage_disks: &[Option<Arc<dyn StorageAPI>>], user_defined: &mut HashMap<String, String>) -> Result<isize> {
+        let deps = &self.erasure_objects.deps;
+        let max_parity = storage_disks.len() as isize / 2;
+        if self.options.max_parity {
+            return Ok(max_parity);
+        }
+        let storage_class = user_defined.get(xhttp::AMZ_STORAGE_CLASS).cloned().unwrap_or_default();
+        let configured = deps.cfg.storage_class.read().get_parity_for_sc(&storage_class) as isize;
+        let parity_drives = if configured < 0 { self.erasure_objects.default_parity_count as isize } else { configured };
+        if !deps.cfg.storage_class.read().availability_optimized() {
+            return Ok(parity_drives);
+        }
+        // If we have offline disks upgrade the number of erasure codes for this object.
+        let offline_drives = storage_disks.iter().filter(|disk| !disk.as_ref().is_some_and(|disk| disk.is_online())).count() as isize;
+        if offline_drives >= (storage_disks.len() as isize + 1) / 2 {
+            // if offline drives are more than 50% of the drives
+            // we have no quorum, we shouldn't proceed just
+            // fail at that point.
+            return Err(to_object_err(anyhow::Error::new(ErasureError::WriteQuorum), &[self.bucket, self.object]));
+        }
+        let upgraded = (parity_drives + offline_drives).min(max_parity);
+        if upgraded != parity_drives {
+            user_defined.insert(S3LITE_ERASURE_UPGRADED.to_string(), format!("{parity_drives}->{upgraded}"));
+        }
+        Ok(upgraded)
+    }
+
+    fn new_object_file_info(&self, layout: &DriveLayout, user_defined: &mut HashMap<String, String>) -> FileInfo {
+        let mut file_info = new_file_info(&path_join(&[self.bucket, self.object]), layout.data_drives, layout.parity_drives);
+        file_info.version_id = self.options.version_id.clone();
+        if self.options.versioned && file_info.version_id.is_empty() {
+            file_info.version_id = must_get_uuid();
+        }
+        file_info.data_dir = must_get_uuid();
+        let encoded_checksum = user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER).cloned().unwrap_or_default();
+        if !encoded_checksum.is_empty() {
+            if let Ok(checksum) = StdEncoding.decode(&encoded_checksum) {
+                file_info.checksum = Some(checksum);
+            }
+            user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER);
+        }
+        file_info
+    }
+
+    fn erasure_coder(&self, file_info: &FileInfo) -> Result<Erasure> {
+        let erasure = &file_info.erasure;
+        new_erasure(&GLOBAL_CONTEXT, erasure.data_blocks, erasure.parity_blocks, erasure.block_size)
+            .map(|coder| coder.with_pool(self.erasure_objects.deps.byte_pool.clone()))
+            .map_err(|error| self.object_error(error))
+    }
+
+    // Fetch buffer for I/O, returns from the pool if not allocates a new one and returns.
+    fn encoding_buffer(&self, size: i64, block_size: i64) -> PooledBuffer {
+        let pool = self.erasure_objects.deps.byte_pool.clone();
+        let mut buffer: PooledBuffer = if size == 0 {
+            scopeguard::guard(vec![0u8; 1], Box::new(|_buffer| {})) // Allocate at least a byte to reach EOF
+        } else if size >= block_size || size == -1 {
+            let returning_pool = pool.clone();
+            scopeguard::guard(pool.get_value(), Box::new(move |buffer| returning_pool.put(buffer)))
+        } else {
+            // No need to allocate fully blockSizeV1 buffer if the incoming data is smaller.
+            scopeguard::guard(vec![0u8; size as usize], Box::new(|_buffer| {}))
+        };
+        buffer.truncate(block_size as usize);
+        buffer
+    }
+
+    fn open_writers(&self, erasure: Erasure, staged: &StagedObject, size: i64, inline: bool) -> ShardWriters {
+        let temp_path = path_join(&[&staged.temp_object, &staged.file_info.data_dir, "part.1"]);
+        let shard_file_size = erasure.shard_file_size(size);
+        let mut shard_writers = ShardWriters::new(erasure, staged.online_disks.len(), inline);
+        for (index, disk) in staged.online_disks.iter().enumerate() {
+            let Some(disk) = disk.as_ref().filter(|disk| disk.is_online()) else {
+                continue;
+            };
+            if inline {
+                shard_writers.open_inline(index, shard_file_size);
+                continue;
+            }
+            let erasure = &shard_writers.erasure;
+            let shard_io = erasure.shard_io(self.erasure_objects.deps.engine.drive_max_timeout());
+            shard_writers.writers[index] = Some(new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: self.bucket, volume: self.erasure_objects.sys().tmp(), file_path: &temp_path, length: shard_file_size, algo: DEFAULT_BITROT_ALGORITHM, shard_size: erasure.shard_size() }, shard_io));
+        }
+        shard_writers
+    }
+
+    async fn write_shards(&mut self, reader: &PutObjReader, staged: &mut StagedObject) -> Result<()> {
+        let erasure = self.erasure_coder(&staged.file_info)?;
+        staged.temp_object = must_get_uuid();
+        self.temp_object = Some(staged.temp_object.clone());
+        let size = reader.size();
+        let block_size = staged.file_info.erasure.block_size;
+        let mut buffer = self.encoding_buffer(size, block_size);
+        let inline = self.erasure_objects.deps.cfg.storage_class.read().should_inline(erasure.shard_file_size(reader.reader.actual_size()), self.options.versioned);
+        let mut shard_writers = self.open_writers(erasure, staged, size, inline);
+        let mut source = Self::encoding_source(reader, size, block_size);
+        let written = shard_writers.encode(&mut *source, &mut buffer, staged.write_quorum as i64).await.map_err(|error| self.object_error(error))?;
+        // Should return IncompleteBody{} error when reader has fewer bytes
+        // than specified in request header.
+        if written < size {
+            return Err(self.incomplete_body());
+        }
+        shard_writers.retain_online(&mut staged.online_disks);
+        staged.inline_buffers = shard_writers.inline_buffers;
+        staged.size = written;
+        Ok(())
+    }
+
+    fn encoding_source(reader: &PutObjReader, size: i64, block_size: i64) -> Box<dyn tokio::io::AsyncRead + Send + Unpin> {
+        if size >= BIG_FILE_THRESHOLD {
+            // We use 2 buffers, so we always have a full buffer of input.
+            return Box::new(s3lite_rt::io::ReadAhead::spawn_async(reader.reader.clone_reader(), 2, block_size as usize));
+        }
+        Box::new(reader.reader.clone_reader())
+    }
+
+    // Checksum, ETag, content type and the per drive metadata of the staged object.
+    fn fill_metadata(&self, staged: &mut StagedObject, reader: &PutObjReader) -> Result<()> {
+        let (kind, encrypted) = crypto::is_encrypted(&staged.user_defined);
+        let actual_size = logical_size(reader.reader.actual_size(), staged.size, &staged.file_info, encrypted);
+        self.set_checksum(staged, reader)?;
+        self.finalize_user_defined(staged, reader, kind == crypto::S3);
+        self.fill_parts_metadata(staged, actual_size);
+        Ok(())
+    }
+
+    fn set_checksum(&self, staged: &mut StagedObject, reader: &PutObjReader) -> Result<()> {
+        let Some(mut checksum) = self.object_checksum(reader, staged.file_info.checksum.as_deref())? else {
+            return Ok(());
+        };
+        if let Some(encrypt_fn) = &self.options.encrypt_fn {
+            checksum = encrypt_fn("object-checksum", checksum.as_slice());
+        }
+        staged.file_info.checksum = Some(checksum);
+        Ok(())
+    }
+
+    // The checksum to store with the object, when this request determines one.
+    fn object_checksum(&self, reader: &PutObjReader, stored: Option<&[u8]>) -> Result<Option<Vec<u8>>> {
+        // If ServerSideChecksum is wanted for this object, it takes precedence
+        // over opts.WantChecksum.
+        if self.options.want_server_side_checksum_type.is_set() {
+            return self.server_side_checksum(reader).map(Some);
+        }
+        let Some(want) = self.options.want_checksum.as_ref().filter(|_| stored.is_none_or(<[u8]>::is_empty)) else {
+            return Ok(None);
+        };
+        // Trailing headers checksums should now be filled. Go shares the *Checksum with the reader, which
+        // fills the value from the trailer at EOF; here the reader's current value is read back.
+        let mut want = want.clone();
+        if want.type_.trailing()
+            && let Some(trailer) = reader.checksum_reader.as_ref().and_then(|checksum_reader| checksum_reader.checksum())
+        {
+            want = trailer;
+        }
+        Ok(Some(want.append_to(Vec::new(), None)))
+    }
+
+    fn server_side_checksum(&self, reader: &PutObjReader) -> Result<Vec<u8>> {
+        let wanted = self.options.want_server_side_checksum_type.base();
+        let computed = reader.raw_server_side_checksum_result();
+        match computed.filter(|checksum| checksum.valid() && checksum.type_.base() == wanted) {
+            Some(mut checksum) => Ok(checksum.append_to(Vec::new(), None)),
+            None => {
+                let error = anyhow!("internal error: server-side checksum missing, invalid, or mismatched after reading object, want {:?}", self.options.want_server_side_checksum_type.string());
+                bug_log_if(&GLOBAL_CONTEXT, &error, &[]);
+                Err(self.object_error(error))
+            }
+        }
+    }
+
+    fn finalize_user_defined(&self, staged: &mut StagedObject, reader: &PutObjReader, sse_s3: bool) {
+        let options = &self.options;
+        let user_defined = &mut staged.user_defined;
+        let md5_etag = reader.md5_current_hex_string();
+        // A replicated SSE-S3 object does not preserve the incoming etag.
+        let preserve = !options.preserve_e_tag.is_empty() && (!options.replication_request || !sse_s3);
+        user_defined.insert("etag".to_string(), if preserve { options.preserve_e_tag.clone() } else { md5_etag });
+        // Guess content-type from the extension if possible.
+        if user_defined.get("content-type").is_none_or(String::is_empty) {
+            user_defined.insert("content-type".to_string(), mimedb::type_by_extension(crate::domain::kernel::pathx::ext(self.object)));
+        }
+        // if storageClass is standard no need to save it as part of metadata.
+        if user_defined.get(xhttp::AMZ_STORAGE_CLASS).is_some_and(|class| class == storageclass::STANDARD) {
+            user_defined.remove(xhttp::AMZ_STORAGE_CLASS);
+        }
+    }
+
+    // Update `xl.meta` content of each disk: the part and checksum only where the shard was written.
+    fn fill_parts_metadata(&self, staged: &mut StagedObject, actual_size: i64) {
+        let options = &self.options;
+        let index_data = options.index_cb.as_ref().map(|callback| callback()).unwrap_or_default();
+        let mod_time = if timestamp_is_zero(&options.m_time) { utc_now() } else { options.m_time };
+        let inline = !staged.inline_buffers.is_empty();
+        for (index, metadata) in staged.parts_metadata.iter_mut().enumerate() {
+            if staged.online_disks[index].is_some() {
+                metadata.data = staged.inline_buffers.get(index).and_then(Option::as_ref).map(|buffer| buffer.lock().unwrap().clone());
+                // No need to add checksum to part. We already have it on the object.
+                metadata.add_object_part_info(ObjectPartInfo { number: 1, size: staged.size, actual_size, mod_time, index: index_data.clone(), ..Default::default() });
+                metadata.versioned = options.versioned || options.version_suspended;
+                metadata.checksum = staged.file_info.checksum.clone();
+            }
+            metadata.metadata = staged.user_defined.clone();
+            metadata.size = staged.size;
+            metadata.mod_time = mod_time;
+            if inline {
+                metadata.set_inline_data();
+            }
+            if options.data_movement {
+                metadata.set_data_mov();
+            }
+        }
+    }
+
+    async fn commit(&self, staged: StagedObject) -> Result<ObjectInfo> {
+        let erasure_objects = self.erasure_objects;
+        let object = ObjectRef::new(self.bucket, self.object);
+        erasure_objects.with_object_write_lock(object, self.options.no_lock, &erasure_objects.deps.operation_timeout, self.commit_locked(staged)).await
+    }
+
+    async fn commit_locked(&self, mut staged: StagedObject) -> Result<ObjectInfo> {
+        self.check_overwrite_allowed(&staged.file_info.version_id).await?;
+        let versions = self.rename_into_place(&mut staged).await?;
+        // Object info is the same in all disks, so we can pick
+        // the first meta from online disk
+        if let Some(index) = staged.online_disks.iter().position(|disk| disk.as_ref().is_some_and(|disk| disk.is_online())) {
+            staged.file_info = staged.parts_metadata[index].clone();
+        }
+        self.queue_heal(versions, &staged);
+        let mut file_info = staged.file_info;
+        file_info.replication_state = self.options.put_replication_state();
+        // we are adding a new version to this object under the namespace lock, so this is the latest version.
+        file_info.is_latest = true;
+        Ok(file_info.to_object_info(self.erasure_objects.deps.cfg, self.bucket, self.object, self.options.versioned || self.options.version_suspended))
+    }
+
+    // A locked object or version is not overwritten.
+    async fn check_overwrite_allowed(&self, version_id: &str) -> Result<()> {
+        let options = &self.options;
+        let erasure_objects = self.erasure_objects;
+        if !options.replication_request && !options.replica_lock_reconcile && !options.data_movement && (version_id.is_empty() || version_id == NULL_VERSION_ID) {
+            check_object_locked_for_overwrite(erasure_objects.deps.buckets, &GLOBAL_CONTEXT, (erasure_objects.sys(), self.bucket, self.object), &self.object_info_fn()).await.map_err(|error| self.object_error(error))?;
+        }
+        if options.refuse_locked_overwrite {
+            check_version_locked_for_overwrite(&GLOBAL_CONTEXT, erasure_objects.sys(), (self.bucket, self.object, version_id), &self.object_info_fn(), options.transition.clone()).await.map_err(|error| self.object_error(error))?;
+        }
+        Ok(())
+    }
+
+    // Renames the successfully written temporary object to the final location; returns the versions disparity.
+    async fn rename_into_place(&self, staged: &mut StagedObject) -> Result<Vec<u8>> {
+        let erasure_objects = self.erasure_objects;
+        let temp_bucket = erasure_objects.sys().tmp();
+        erasure_objects.check_replica_content(self.bucket, self.object, temp_bucket, &staged.temp_object, &staged.parts_metadata, &staged.online_disks, &self.options).await.map_err(|error| self.object_error(error))?;
+        let renamed = rename_data(&staged.online_disks, temp_bucket, &staged.temp_object, &staged.parts_metadata, self.bucket, self.object, staged.write_quorum).await;
+        let (online_disks, versions, old_data_dir) = renamed.map_err(|error| self.rename_error(error))?;
+        staged.online_disks = online_disks;
+        erasure_objects.commit_rename_data_dir(ObjectRef::new(self.bucket, self.object), &old_data_dir, &staged.online_disks, staged.write_quorum).await.map_err(|error| self.object_error(error))?;
+        Ok(versions)
+    }
+
+    fn rename_error(&self, error: Error) -> Error {
+        // An in-quorum StorageError::FileNotFound means that client stream
+        // prematurely closed and we do not find any xl.meta or
+        // part.1's - in such a scenario we must return as if client
+        // disconnected. This means that erasure.Encode() CreateFile()
+        // did not do anything.
+        if s3lite_errkit::has(&error, &StorageError::FileNotFound) {
+            return self.incomplete_body();
+        }
+        self.object_error(error)
+    }
+
+    // For speedtest objects do not attempt to heal them. When there is versions disparity we are healing
+    // the content implicitly for all versions, we can avoid triggering another MRF heal for offline drives.
+    fn queue_heal(&self, versions: Vec<u8>, staged: &StagedObject) {
+        let erasure_objects = self.erasure_objects;
+        if self.options.speedtest {
+            return;
+        }
+        if versions.is_empty() {
+            // Whether a disk was initially or becomes offline
+            // during this upload, send it to the MRF list.
+            erasure_objects.add_partial_if_offline(self.bucket, self.object, &staged.file_info.version_id, &staged.online_disks);
+            return;
+        }
+        erasure_objects.deps.heal.add_partial_op(PartialOperation {
+            bucket: self.bucket.to_string(),
+            object: self.object.to_string(),
+            queued: Timestamp::now(),
+            versions,
+            set_index: erasure_objects.set_index as isize,
+            pool_index: erasure_objects.pool_index as isize,
+            ..Default::default()
+        });
+    }
+}
+
+// The size of the object as the client sees it. For a compressed stream it stays unknown, otherwise it follows from the bytes written.
+fn logical_size(declared: i64, written: i64, file_info: &FileInfo, encrypted: bool) -> i64 {
+    if declared >= 0 || file_info.is_compressed() {
+        return declared;
+    }
+    if encrypted {
+        return sio::decrypted_size(written as u64).map_or(declared, |size| size as i64);
+    }
+    written
 }
