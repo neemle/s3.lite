@@ -40,10 +40,6 @@ impl XlMetaV2 {
         }
         let mut destination = XlMetaV2Version::default();
         destination.unmarshal_v(x.meta_v, &x.versions[index as usize].meta)?;
-        if false
-            && x.versions[index as usize].header.version_id != destination.get_version_id() {
-                panic!("header: {:x?} != object id: {:x?}", x.versions[index as usize].header.version_id, destination.get_version_id());
-            }
         Ok(destination)
     }
 

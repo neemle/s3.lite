@@ -239,35 +239,6 @@ impl std::ops::BitOrAssign for XlFlags {
     }
 }
 
-impl XlFlags {
-    pub fn string(&self) -> String {
-        let x = *self;
-        let mut text = String::new();
-        if x & XL_FLAG_FREE_VERSION != XlFlags(0) {
-            text.push_str("FreeVersion");
-        }
-        if x & XL_FLAG_USES_DATA_DIR != XlFlags(0) {
-            if text.len() > 0 {
-                text.push(',');
-            }
-            text.push_str("UsesDD");
-        }
-        if x & XL_FLAG_INLINE_DATA != XlFlags(0) {
-            if text.len() > 0 {
-                text.push(',');
-            }
-            text.push_str("Inline");
-        }
-        text
-    }
-}
-
-impl std::fmt::Display for XlFlags {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.string())
-    }
-}
-
 /// checkXL2V1 will check if the metadata has correct header and is a known major version.
 /// The remaining payload and versions are returned.
 pub fn check_xl2_v1(buffer: &[u8]) -> Result<(&[u8], u16, u16)> {

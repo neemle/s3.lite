@@ -8,18 +8,6 @@ use crate::internal::bucket::lifecycle;
 use super::*;
 
 impl XlMetaV2VersionHeader {
-    pub fn string(&self) -> String {
-        let x = self;
-        format!("Type: {}, VersionID: {}, Signature: {}, ModTime: {}, Flags: {}, N: {}, M: {}",
-            x.type_.string(),
-            hex::encode(&x.version_id[..]),
-            hex::encode(&x.signature[..]),
-            time_unix_nano(x.mod_time),
-            x.flags.string(),
-            x.ec_n, x.ec_m,
-        )
-    }
-
     /// matchesNotStrict returns whether x and o have both have non-zero version,
     /// their versions match and their type match.
     /// If they have zero version, modtime must match.
@@ -93,12 +81,6 @@ impl XlMetaV2VersionHeader {
         x.flags & XL_FLAG_USES_DATA_DIR != XlFlags(0)
     }
 
-}
-
-impl std::fmt::Display for XlMetaV2VersionHeader {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.string())
-    }
 }
 
 impl XlMetaV2Version {

@@ -63,3 +63,13 @@ mod usage_tests;
 mod datatype_tests;
 #[cfg(test)]
 mod replication_tests;
+#[cfg(test)]
+mod xl_meta_fixtures_tests;
+#[cfg(test)]
+mod xl_meta_header_tests;
+#[cfg(test)]
+mod xl_meta_version_tests;
+#[cfg(test)]
+mod xl_meta_v2_tests;
+#[cfg(test)]
+mod xl_meta_edit_tests;

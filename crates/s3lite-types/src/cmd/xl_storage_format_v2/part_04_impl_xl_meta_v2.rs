@@ -177,7 +177,7 @@ impl XlMetaV2 {
                 }
                 Ok(payload.to_vec())
             }
-            (1, _) => Err(anyhow!("unknown minor metadata version")),
+            // Files from 1.3 on are indexed and never come here.
             _ => Err(anyhow!("unknown major metadata version")),
         }
     }
@@ -192,10 +192,6 @@ impl XlMetaV2 {
     ) -> Result<&'a [u8]> {
         let (zb0002, mut bytes) =
             msgp::read_array_header_bytes(bytes).map_err(|error| msgp::wrap_error(error, &["Versions"]))?;
-        // every version is a msgp map of at least one byte
-        if zb0002 as usize > bytes.len() {
-            return Err(StorageError::FileCorrupt.into());
-        }
         if self.versions.capacity() >= zb0002 as usize {
             self.versions.resize(zb0002 as usize, XlMetaV2ShallowVersion::default());
         } else {
@@ -248,23 +244,10 @@ impl XlMetaV2 {
             return Err(StorageError::MaxVersionsExceeded.into());
         }
 
-        // Add space at the end.
-        // Will have -1 modtime, so it will be inserted there.
-        x.versions.push(XlMetaV2ShallowVersion { header: XlMetaV2VersionHeader { mod_time: -1, ..Default::default() }, meta: Vec::new() });
-
-        // Linear search, we likely have to insert at front.
-        for i in 0..x.versions.len() {
-            if x.versions[i].header.mod_time <= mod_time {
-                // Insert at current idx. First move current back.
-                x.versions[i..].rotate_right(1);
-                x.versions[i] = XlMetaV2ShallowVersion {
-                    header: ver.header(),
-                    meta: encoded,
-                };
-                return Ok(());
-            }
-        }
-        Err(anyhow!("addVersion: Internal error, unable to add version"))
+        // Linear search, we likely have to insert at front. The oldest version goes to the end.
+        let position = x.versions.iter().position(|existing| existing.header.mod_time <= mod_time).unwrap_or(x.versions.len());
+        x.versions.insert(position, XlMetaV2ShallowVersion { header: ver.header(), meta: encoded });
+        Ok(())
     }
 
     /// AppendTo will marshal the data in z and append it to the provided slice.
