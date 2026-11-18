@@ -1,175 +1,157 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-crypto",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 2095,
-  "total": 2616,
-  "percent": 80.0841,
-  "uncovered": 521
+  "covered": 1544,
+  "total": 1544,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "functions": {
-  "covered": 221,
-  "total": 310,
-  "percent": 71.2903,
-  "uncovered": 89
+  "covered": 288,
+  "total": 288,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "regions": {
-  "covered": 1156,
-  "total": 1538,
-  "percent": 75.1625,
-  "uncovered": 382
+  "covered": 2098,
+  "total": 2098,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
-  "total": 0,
-  "percent": null,
+  "covered": 290,
+  "total": 290,
+  "percent": 100.0,
   "uncovered": 0
  },
  "files": {
   "crates/s3lite-crypto/src/internal/crypto/auto_encryption.rs": {
-   "lines": [4, 4],
-   "functions": [1, 1],
-   "regions": [1, 1],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-crypto/src/internal/crypto/crypto.rs": {
    "lines": [3, 3],
    "functions": [1, 1],
-   "regions": [1, 1],
+   "regions": [5, 5],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/crypto/error.rs": {
-   "lines": [26, 36],
-   "functions": [5, 8],
-   "regions": [10, 14],
+   "lines": [13, 13],
+   "functions": [5, 5],
+   "regions": [14, 14],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/crypto/header.rs": {
-   "lines": [33, 45],
-   "functions": [4, 4],
-   "regions": [22, 31],
-   "branches": [0, 0]
+   "lines": [43, 43],
+   "functions": [9, 9],
+   "regions": [49, 49],
+   "branches": [8, 8]
   },
   "crates/s3lite-crypto/src/internal/crypto/key.rs": {
-   "lines": [150, 154],
-   "functions": [11, 11],
-   "regions": [79, 83],
+   "lines": [126, 126],
+   "functions": [14, 14],
+   "regions": [159, 159],
+   "branches": [24, 24]
+  },
+  "crates/s3lite-crypto/src/internal/crypto/legacy_payload.rs": {
+   "lines": [66, 66],
+   "functions": [12, 12],
+   "regions": [84, 84],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/crypto/metadata.rs": {
-   "lines": [85, 86],
-   "functions": [8, 8],
-   "regions": [37, 38],
-   "branches": [0, 0]
+   "lines": [76, 76],
+   "functions": [7, 7],
+   "regions": [76, 76],
+   "branches": [24, 24]
   },
   "crates/s3lite-crypto/src/internal/crypto/sse.rs": {
-   "lines": [58, 82],
-   "functions": [9, 13],
-   "regions": [43, 57],
-   "branches": [0, 0]
+   "lines": [88, 88],
+   "functions": [14, 14],
+   "regions": [137, 137],
+   "branches": [42, 42]
   },
   "crates/s3lite-crypto/src/internal/crypto/sse_c.rs": {
-   "lines": [80, 86],
-   "functions": [7, 7],
-   "regions": [72, 79],
-   "branches": [0, 0]
+   "lines": [36, 36],
+   "functions": [8, 8],
+   "regions": [55, 55],
+   "branches": [8, 8]
   },
   "crates/s3lite-crypto/src/internal/crypto/sse_kms.rs": {
-   "lines": [152, 169],
-   "functions": [9, 9],
-   "regions": [125, 143],
-   "branches": [0, 0]
+   "lines": [98, 98],
+   "functions": [15, 15],
+   "regions": [126, 126],
+   "branches": [32, 32]
   },
   "crates/s3lite-crypto/src/internal/crypto/sse_s3.rs": {
-   "lines": [125, 127],
+   "lines": [66, 66],
    "functions": [12, 12],
-   "regions": [111, 115],
-   "branches": [0, 0]
+   "regions": [100, 100],
+   "branches": [18, 18]
   },
   "crates/s3lite-crypto/src/internal/kms/config/part_01_tls.rs": {
-   "lines": [128, 201],
-   "functions": [10, 17],
-   "regions": [75, 166],
-   "branches": [0, 0]
+   "lines": [124, 124],
+   "functions": [27, 27],
+   "regions": [178, 178],
+   "branches": [18, 18]
   },
   "crates/s3lite-crypto/src/internal/kms/config/part_02_is_present.rs": {
-   "lines": [126, 130],
-   "functions": [3, 3],
-   "regions": [78, 83],
-   "branches": [0, 0]
+   "lines": [104, 104],
+   "functions": [10, 10],
+   "regions": [118, 118],
+   "branches": [40, 40]
   },
   "crates/s3lite-crypto/src/internal/kms/conn.rs": {
-   "lines": [35, 46],
-   "functions": [6, 10],
-   "regions": [23, 30],
+   "lines": [35, 35],
+   "functions": [6, 6],
+   "regions": [33, 33],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/kms/context.rs": {
-   "lines": [112, 128],
-   "functions": [5, 6],
-   "regions": [45, 55],
-   "branches": [0, 0]
+   "lines": [70, 70],
+   "functions": [9, 9],
+   "regions": [91, 91],
+   "branches": [10, 10]
   },
   "crates/s3lite-crypto/src/internal/kms/errors.rs": {
-   "lines": [29, 53],
-   "functions": [6, 9],
-   "regions": [10, 13],
+   "lines": [38, 38],
+   "functions": [9, 9],
+   "regions": [33, 33],
    "branches": [0, 0]
   },
   "crates/s3lite-crypto/src/internal/kms/kes.rs": {
-   "lines": [185, 234],
-   "functions": [9, 16],
-   "regions": [12, 34],
-   "branches": [0, 0]
+   "lines": [39, 39],
+   "functions": [16, 16],
+   "regions": [49, 49],
+   "branches": [4, 4]
   },
   "crates/s3lite-crypto/src/internal/kms/kms/part_01_list_request.rs": {
-   "lines": [123, 125],
+   "lines": [110, 110],
    "functions": [21, 21],
-   "regions": [70, 74],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-crypto/src/internal/kms/kms/part_02_impl_conn_kms_conn.rs": {
-   "lines": [40, 139],
-   "functions": [1, 9],
-   "regions": [1, 9],
-   "branches": [0, 0]
+   "regions": [128, 128],
+   "branches": [12, 12]
   },
   "crates/s3lite-crypto/src/internal/kms/secret_key.rs": {
-   "lines": [198, 204],
-   "functions": [15, 17],
-   "regions": [57, 63],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-crypto/src/internal/kms/stub.rs": {
-   "lines": [76, 81],
-   "functions": [12, 13],
-   "regions": [14, 15],
-   "branches": [0, 0]
+   "lines": [108, 108],
+   "functions": [24, 24],
+   "regions": [130, 130],
+   "branches": [22, 22]
   },
   "crates/s3lite-crypto/src/kms_go/kes_impl.rs": {
-   "lines": [197, 217],
-   "functions": [29, 34],
-   "regions": [141, 172],
-   "branches": [0, 0]
+   "lines": [181, 181],
+   "functions": [33, 33],
+   "regions": [327, 327],
+   "branches": [20, 20]
   },
   "crates/s3lite-crypto/src/kms_go/part_01_api_error.rs": {
-   "lines": [112, 190],
-   "functions": [32, 57],
-   "regions": [119, 218],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-crypto/src/kms_go/part_02_kms.rs": {
-   "lines": [18, 76],
-   "functions": [5, 24],
-   "regions": [10, 44],
-   "branches": [0, 0]
+   "lines": [120, 120],
+   "functions": [36, 36],
+   "regions": [206, 206],
+   "branches": [8, 8]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 11,
- "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "unwrap_expect": 10,
+ "tool": "cargo-llvm-cov 0.9.1 (rustc 1.100, --branch)",
  "mode": "pkg",
- "measured": "2026-11-15"
+ "measured": "2026-11-18"
 }
