@@ -26,8 +26,8 @@ use std::sync::atomic::AtomicU64;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
-use hmac::{Hmac, Mac};
-use sha2::Sha256; // TODO(port): Go uses internal/hash/sha256 (SIMD wrapper); plain sha2 here
+use hmac::Mac;
+use crate::internal::crypto::hmac_sha256;
 use super::conn::Conn;
 use crate::internal::admin_types;
 
@@ -39,9 +39,9 @@ pub(crate) enum SecretKeyType {
     ChaCha20,
 }
 
-// sioutil.Random(n)
-fn sioutil_random(n: usize) -> Vec<u8> {
-    let mut buffer = vec![0u8; n];
+// sioutil.Random(N)
+fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut buffer = [0u8; N];
     rand::rngs::SysRng.try_fill_bytes(&mut buffer).expect("operating system randomness");
     buffer
 }
@@ -141,25 +141,22 @@ impl Conn for SecretKey {
         }
         let associated_data = request.associated_data.marshal_text()?;
 
-        const RAND_SIZE: usize = 28;
-        let random = sioutil_random(RAND_SIZE);
-        let (iv, nonce) = (&random[..16], &random[16..]);
+        let random: [u8; RAND_SIZE] = random_bytes();
+        let (iv, nonce) = split_trailer(&random);
 
-        let mut prf = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&self.key)?;
-        prf.update(iv);
-        let key = prf.finalize().into_bytes().to_vec();
+        let mut prf = hmac_sha256(&self.key);
+        prf.update(&iv);
+        let aead = Aes256Gcm::new(&prf.finalize().into_bytes());
 
-        let aead = Aes256Gcm::new_from_slice(&key).map_err(anyhow::Error::new)?;
-
-        let plaintext = sioutil_random(32);
+        let plaintext: [u8; 32] = random_bytes();
         let mut ciphertext = aead
-            .encrypt(&Nonce::try_from(nonce).map_err(anyhow::Error::new)?, Payload { msg: &plaintext, aad: &associated_data })
-            .map_err(|error| anyhow!("{}", error))?; // aes_gcm::Error does not implement std::error::Error
+            .encrypt(&Nonce::from(nonce), Payload { msg: &plaintext, aad: &associated_data })
+            .expect("encrypting a 32 byte data key"); // aes_gcm::Error does not implement std::error::Error
         ciphertext.extend_from_slice(&random);
         Ok(DEK {
             key_id: request.name.clone(),
             version: 0,
-            plaintext: plaintext,
+            plaintext: plaintext.to_vec(),
             ciphertext: ciphertext,
         })
     }
@@ -174,7 +171,6 @@ impl Conn for SecretKey {
             return Err(ERR_KEY_NOT_FOUND.into());
         }
 
-        const RAND_SIZE: usize = 28;
         let (ciphertext, key_type) = parse_ciphertext(&request.ciphertext);
         if ciphertext.len() < RAND_SIZE {
             // A stored data key without its IV/nonce trailer cannot be authentic (the slicing below would panic).
@@ -184,7 +180,7 @@ impl Conn for SecretKey {
             &ciphertext[..ciphertext.len() - RAND_SIZE],
             &ciphertext[ciphertext.len() - RAND_SIZE..],
         );
-        let (iv, nonce) = (&random[..16], &random[16..]);
+        let (iv, nonce) = split_trailer(random);
 
         let associated_data = request.associated_data.marshal_text().unwrap_or_default();
 
@@ -197,41 +193,44 @@ impl Conn for SecretKey {
 
     // MAC generate hmac for the request
     async fn mac(&self, request: &MACRequest) -> Result<Vec<u8>> {
-        let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&self.key)?;
+        let mut mac = hmac_sha256(&self.key);
         mac.update(&request.message);
         Ok(mac.finalize().into_bytes().to_vec())
     }
 }
 
+// The IV and nonce a data key ciphertext ends with: 16 + 12 random bytes.
+const RAND_SIZE: usize = 28;
+
+// Splits the IV (16 bytes) and the nonce (12 bytes) off the trailer of a data key ciphertext.
+fn split_trailer(random: &[u8]) -> ([u8; 16], [u8; 12]) {
+    (std::array::from_fn(|index| random[index]), std::array::from_fn(|index| random[16 + index]))
+}
+
 // SealedParts are the pieces of a stored data key needed to open it.
 struct SealedParts<'a> {
-    iv: &'a [u8],
-    nonce: &'a [u8],
+    iv: [u8; 16],
+    nonce: [u8; 12],
     ciphertext: &'a [u8],
     aad: &'a [u8],
 }
 
 // decryptAes256Gcm opens the data key sealed with AES-256-GCM under an HMAC-SHA-256 derived key.
 fn decrypt_aes256_gcm(key: &[u8], parts: &SealedParts) -> Result<Vec<u8>> {
-    let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key)?;
-    mac.update(parts.iv);
-    let sealing_key = mac.finalize().into_bytes().to_vec();
-
-    let aead = Aes256Gcm::new_from_slice(&sealing_key).map_err(anyhow::Error::new)?;
-    aead.decrypt(&Nonce::try_from(parts.nonce).map_err(anyhow::Error::new)?, Payload { msg: parts.ciphertext, aad: parts.aad })
-        .map_err(|_| ERR_DECRYPT.into())
+    let mut mac = hmac_sha256(key);
+    mac.update(&parts.iv);
+    let aead = Aes256Gcm::new(&mac.finalize().into_bytes());
+    aead.decrypt(&Nonce::from(parts.nonce), Payload { msg: parts.ciphertext, aad: parts.aad }).map_err(|_| ERR_DECRYPT.into())
 }
 
 // decryptChaCha20Poly1305 opens the data key sealed with ChaCha20-Poly1305 under an HChaCha20 derived key.
 fn decrypt_cha_cha20_poly1305(key: &[u8], parts: &SealedParts) -> Result<Vec<u8>> {
+    use chacha20poly1305::aead::array::Array;
     use chacha20poly1305::{ChaCha20Poly1305, KeyInit as _};
     // chacha20.HChaCha20(s.key, iv)
-    let h_key = chacha20poly1305::aead::array::Array::try_from(key).map_err(anyhow::Error::new)?;
-    let h_iv = chacha20poly1305::aead::array::Array::try_from(parts.iv).map_err(anyhow::Error::new)?;
-    let sealing_key = chacha20::hchacha::<chacha20::R20>(&h_key, &h_iv);
-    let aead = ChaCha20Poly1305::new_from_slice(sealing_key.as_slice()).map_err(anyhow::Error::new)?;
-    aead.decrypt(&chacha20poly1305::Nonce::try_from(parts.nonce).map_err(anyhow::Error::new)?, Payload { msg: parts.ciphertext, aad: parts.aad })
-        .map_err(|_| ERR_DECRYPT.into())
+    let sealing_key = chacha20::hchacha::<chacha20::R20>(&Array::from_fn(|index| key[index]), &Array::from(parts.iv));
+    let aead = ChaCha20Poly1305::new(&Array::from_fn(|index| sealing_key[index]));
+    aead.decrypt(&chacha20poly1305::Nonce::from(parts.nonce), Payload { msg: parts.ciphertext, aad: parts.aad }).map_err(|_| ERR_DECRYPT.into())
 }
 
 // parseCiphertext parses and converts a ciphertext into

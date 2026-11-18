@@ -137,29 +137,20 @@ fn special_rune_escape(character: char) -> Option<&'static [u8]> {
 
 // escapeStringJSON will escape a string for JSON and write it to dst.
 pub(crate) fn escape_string_json(destination: &mut Vec<u8>, text: &str) {
-    let sb = text.as_bytes();
     let mut start = 0usize;
-    let mut i = 0usize;
-    while i < text.len() {
-        let byte = sb[i];
-        if byte < 0x80 {
+    for (index, character) in text.char_indices() {
+        if character.is_ascii() {
+            let byte = character as u8;
             if !HTML_SAFE_SET[byte as usize] {
-                flush_pending(destination, text, start, i);
+                flush_pending(destination, text, start, index);
                 push_ascii_escape(destination, byte);
-                start = i + 1;
+                start = index + 1;
             }
-            i += 1;
-            continue;
-        }
-        // utf8.DecodeRuneInString(s[i:])
-        let character = text[i..].chars().next().unwrap();
-        let size = character.len_utf8();
-        if let Some(esc) = special_rune_escape(character) {
-            flush_pending(destination, text, start, i);
+        } else if let Some(esc) = special_rune_escape(character) {
+            flush_pending(destination, text, start, index);
             destination.extend_from_slice(esc);
-            start = i + size;
+            start = index + character.len_utf8();
         }
-        i += size;
     }
     flush_pending(destination, text, start, text.len());
 }

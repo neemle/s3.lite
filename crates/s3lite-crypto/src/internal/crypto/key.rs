@@ -13,7 +13,7 @@ use sha2::Sha256; // Go: internal/hash/sha256 (drop-in sha256)
 type HmacSha256 = Hmac<Sha256>;
 
 // HMAC-SHA256 under `key`; HMAC accepts a key of any length.
-fn hmac_sha256(key: &[u8]) -> HmacSha256 {
+pub(crate) fn hmac_sha256(key: &[u8]) -> HmacSha256 {
     HmacSha256::new_from_slice(key).expect("HMAC accepts keys of any length")
 }
 

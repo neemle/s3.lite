@@ -182,8 +182,8 @@ impl KesHttp {
             .into_iter()
             .find_map(|label| {
                 let pem_text = format!("{}{}", pem_chain, pem::encode(&pem::Pem::new(label, certificate.private_key.clone())));
-                let identity = reqwest::Identity::from_pem(pem_text.as_bytes()).ok()?;
-                self.builder().identity(identity).build().ok()
+                let identity = reqwest::Identity::from_pem(pem_text.as_bytes()).ok();
+                identity.and_then(|identity| self.builder().identity(identity).build().ok())
             })
             .ok_or_else(|| anyhow!("kes: unable to use the client certificate / private key"))
     }

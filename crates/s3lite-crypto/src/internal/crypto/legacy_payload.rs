@@ -2,7 +2,6 @@
 //! Reader of the legacy password protected payload format (salt | algorithm id | nonce | DARE stream, key derived
 //! with argon2id or PBKDF2). The server only reads it: legacy at-rest IAM and config objects were written in this
 //! format (`services::iam_object_store::decryptDataWith` tries it with the root credential before the KMS).
-use hmac::KeyInit as _;
 use anyhow::{anyhow, Error, Result};
 use std::io::Read;
 
@@ -31,20 +30,20 @@ impl PayloadCipher {
         }
     }
 
-    fn derive_key(self, password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
+    fn derive_key(self, password: &[u8], salt: &[u8]) -> [u8; 32] {
         match self {
-            PayloadCipher::Pbkdf2AesGcm => Ok(pbkdf2_id_key(password, salt)),
+            PayloadCipher::Pbkdf2AesGcm => pbkdf2_id_key(password, salt),
             PayloadCipher::Argon2AesGcm | PayloadCipher::Argon2ChaCha20Poly1305 => argon2_id_key(password, salt),
         }
     }
 
     /// The DARE stream (AEAD) for this cipher: the single seam to the sio implementation.
-    fn stream(self, key: &[u8; 32]) -> Result<s3lite_sio::Stream> {
+    fn stream(self, key: &[u8; 32]) -> s3lite_sio::Stream {
         let algorithm = match self {
             PayloadCipher::Argon2AesGcm | PayloadCipher::Pbkdf2AesGcm => s3lite_sio::AES_256_GCM,
             PayloadCipher::Argon2ChaCha20Poly1305 => s3lite_sio::CHA_CHA20_POLY1305,
         };
-        algorithm.stream(key)
+        algorithm.stream(key).expect("the sio algorithms accept a 32 byte key")
     }
 }
 
@@ -56,10 +55,9 @@ pub fn is_encrypted(data: &[u8]) -> bool {
 
 /// pbkdf2.Key(password, salt, 8192, 32, sha256.New)
 fn pbkdf2_id_key(password: &[u8], salt: &[u8]) -> [u8; 32] {
-    use hmac::{Hmac, Mac};
-    type HmacSha256 = Hmac<sha2::Sha256>;
+    use hmac::Mac as _;
     // one output block (32 bytes == hash size): U1 = PRF(P, S || INT(1)), Ui = PRF(P, Ui-1), T = U1 ^ ... ^ Uc
-    let prf = HmacSha256::new_from_slice(password).expect("hmac accepts any key length");
+    let prf = super::hmac_sha256(password);
     let mut block = {
         let mut mac = prf.clone();
         mac.update(salt);
@@ -81,18 +79,14 @@ fn pbkdf2_id_key(password: &[u8], salt: &[u8]) -> [u8; 32] {
 }
 
 /// Derives a 32 byte key from the password and salt: argon2.IDKey(password, salt, 1, 64*1024, 4, 32).
-fn argon2_id_key(password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
+fn argon2_id_key(password: &[u8], salt: &[u8]) -> [u8; 32] {
     // argon2.IDKey(password, salt, time=1, memory=64*1024 KiB, threads=4, keyLen=32)
-    let parameters = argon2::Params::new(64 * 1024, 1, 4, Some(32)).map_err(argon_err)?;
+    let parameters = argon2::Params::new(64 * 1024, 1, 4, Some(32)).expect("the argon2 parameters are valid");
     let argon2 = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, parameters);
     let mut key = [0u8; 32];
-    argon2.hash_password_into(password, salt, &mut key).map_err(argon_err)?;
-    Ok(key)
-}
-
-/// argonErr reports a failure of the key derivation (invalid parameters, salt too short).
-fn argon_err(error: argon2::Error) -> Error {
-    anyhow!("payload: argon2: {error}")
+    // The salt is 32 bytes (argon2 wants at least 8) and the password is not limited.
+    argon2.hash_password_into(password, salt, &mut key).expect("argon2 accepts a 32 byte salt");
+    key
 }
 
 /// ErrMaliciousData indicates that the stream cannot be decrypted by provided credentials.
@@ -115,8 +109,8 @@ pub fn decrypt_data(password: &str, mut data: impl Read) -> Result<Vec<u8>> {
     let cipher = PayloadCipher::from_id(id)?;
 
     // Derive the encryption key and initialize a decryption reader
-    let key = cipher.derive_key(password.as_bytes(), salt)?;
-    let mut dec_reader = cipher.stream(&key)?.decrypt_reader(data, nonce, None);
+    let key = cipher.derive_key(password.as_bytes(), salt);
+    let mut dec_reader = cipher.stream(&key).decrypt_reader(data, nonce, None);
     let mut out = Vec::new();
     // The stream reader reports every failure, a source that fails included, as data that is not authentic.
     dec_reader.read_to_end(&mut out).map_err(|_| err_malicious_data())?;
