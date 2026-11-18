@@ -11,16 +11,11 @@ impl<T> AtomicPointer<T> {
         AtomicPointer(ArcSwapOption::const_empty())
     }
 
-    /// The current value, or the typed error while the pointer is empty.
-    pub fn try_load(&self) -> Result<Arc<T>, NotInitialized> {
-        self.0.load_full().ok_or_else(NotInitialized::of::<T>)
-    }
-
     /// The current value; an empty pointer raises [`NotInitialized`].
     pub fn load(&self) -> Arc<T> {
-        match self.try_load() {
-            Ok(value) => value,
-            Err(error) => error.raise(),
+        match self.0.load_full() {
+            Some(value) => value,
+            None => NotInitialized::of::<T>().raise(),
         }
     }
 

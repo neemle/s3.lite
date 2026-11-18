@@ -1,5 +1,7 @@
-use s3lite_ctx::{CancellationToken, Ctx, CtxError};
+use crate::{Ctx, CtxError};
+use std::sync::Arc;
 use std::time::Duration;
+use tokio_util::sync::CancellationToken;
 
 #[test]
 fn background_is_live() {
@@ -74,6 +76,28 @@ fn token_bridge_both_ways() {
     token.cancel();
     assert!(ctx.is_cancelled());
     assert!(back.is_cancelled());
+    assert_eq!(ctx.err(), Some(CtxError::Canceled));
+    let owned = Ctx::from(CancellationToken::new());
+    assert!(!owned.is_cancelled());
+}
+
+#[test]
+fn default_is_a_live_background_and_debug_names_the_state() {
+    let ctx = Ctx::default();
+    assert_eq!(ctx.err(), None);
+    assert_eq!(format!("{ctx:?}"), "Ctx { err: None, deadline: None }");
+    ctx.cancel();
+    assert_eq!(format!("{ctx:?}"), "Ctx { err: Some(Canceled), deadline: None }");
+}
+
+#[test]
+fn a_shared_cause_prints_and_chains_like_the_original() {
+    let shared = super::super::SharedCause(Arc::new(anyhow::anyhow!("disk gone").context("heal stopped")));
+    assert_eq!(shared.to_string(), "heal stopped");
+    let debug = format!("{shared:?}");
+    assert!(debug.contains("heal stopped") && debug.contains("disk gone"), "{debug}");
+    let source = std::error::Error::source(&shared).expect("the wrapped error is the source");
+    assert_eq!(source.to_string(), "heal stopped");
 }
 
 #[tokio::test]

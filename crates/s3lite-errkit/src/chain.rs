@@ -20,31 +20,13 @@ impl ErrSource for std::io::Error {
     }
 }
 
-impl ErrSource for crate::Shared {
-    fn root(&self) -> Option<DynErr<'_>> {
-        Some(self)
-    }
-}
-
 impl ErrSource for dyn StdError + Send + Sync + 'static {
     fn root(&self) -> Option<DynErr<'_>> {
         Some(self)
     }
 }
 
-impl ErrSource for dyn StdError + 'static {
-    fn root(&self) -> Option<DynErr<'_>> {
-        Some(self)
-    }
-}
-
 impl<T: ErrSource + ?Sized> ErrSource for &T {
-    fn root(&self) -> Option<DynErr<'_>> {
-        (**self).root()
-    }
-}
-
-impl<T: ErrSource + ?Sized> ErrSource for Box<T> {
     fn root(&self) -> Option<DynErr<'_>> {
         (**self).root()
     }
@@ -106,16 +88,6 @@ pub fn has_io_kind<E: ErrSource + ?Sized>(err: &E, kind: std::io::ErrorKind) -> 
 /// Does any element of the chain of `err` (sources, set members, `io::Error` payloads) satisfy `pred`?
 pub fn has_where<E: ErrSource + ?Sized>(error: &E, pred: impl Fn(&(dyn StdError + 'static)) -> bool) -> bool {
     error.root().is_some_and(|root| each(root, &mut |cause| pred(cause)))
-}
-
-/// Does the chain of `err` hold an OS error with this raw code (`ENOENT`, `ENOTDIR`, ...)?
-pub fn has_os_error<E: ErrSource + ?Sized>(error: &E, code: i32) -> bool {
-    has_io_where(error, |io_error| io_error.raw_os_error() == Some(code))
-}
-
-/// Does the chain of `err` hold an `io::Error` for which `pred` is true?
-pub fn has_io_where<E: ErrSource + ?Sized>(err: &E, pred: impl Fn(&std::io::Error) -> bool) -> bool {
-    err.root().is_some_and(|root| each(root, &mut |cause| cause.downcast_ref::<std::io::Error>().is_some_and(&pred)))
 }
 
 /// Object-safe form of [`has`] for lists of ignorable errors (`&[&dyn ErrMatch]`).

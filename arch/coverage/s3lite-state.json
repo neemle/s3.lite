@@ -1,0 +1,61 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-state",
+ "gate": 100,
+ "lines": {
+  "covered": 110,
+  "total": 110,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 31,
+  "total": 31,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 118,
+  "total": 118,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "branches": {
+  "covered": 4,
+  "total": 4,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-state/src/error.rs": {
+   "lines": [11, 11],
+   "functions": [4, 4],
+   "regions": [13, 13],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-state/src/macros.rs": {
+   "lines": [6, 6],
+   "functions": [2, 2],
+   "regions": [6, 6],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-state/src/pointer.rs": {
+   "lines": [17, 17],
+   "functions": [5, 5],
+   "regions": [17, 17],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-state/src/svc.rs": {
+   "lines": [76, 76],
+   "functions": [20, 20],
+   "regions": [82, 82],
+   "branches": [4, 4]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 (--branch, RUSTC_BOOTSTRAP)",
+ "mode": "pkg",
+ "measured": "2026-11-18"
+}

@@ -35,7 +35,7 @@ impl From<CancellationToken> for Ctx {
     fn from(token: CancellationToken) -> Ctx {
         Ctx {
             token,
-            node: Arc::new(Node::new(None, true)),
+            node: Arc::new(Node::new(true)),
         }
     }
 }
@@ -43,18 +43,6 @@ impl From<CancellationToken> for Ctx {
 impl From<&CancellationToken> for Ctx {
     fn from(token: &CancellationToken) -> Ctx {
         Ctx::from(token.clone())
-    }
-}
-
-impl From<&Ctx> for CancellationToken {
-    fn from(ctx: &Ctx) -> CancellationToken {
-        ctx.to_token()
-    }
-}
-
-impl From<Ctx> for CancellationToken {
-    fn from(ctx: Ctx) -> CancellationToken {
-        ctx.to_token()
     }
 }
 
@@ -74,7 +62,7 @@ impl Ctx {
 
     /// A context cancelled when `self` is cancelled or when the child itself is cancelled.
     pub fn child(&self) -> Ctx {
-        self.derive(Node::new(None, true), self.token.child_token())
+        self.derive(Node::new(true), self.token.child_token())
     }
 
     /// A child that also ends once `timeout` has elapsed.
@@ -85,7 +73,7 @@ impl Ctx {
     /// A child that also ends at `at` (never later than the parent's own deadline).
     pub fn with_deadline(&self, at: Instant) -> Ctx {
         let at = self.deadline().map_or(at, |parent| parent.min(at));
-        let mut node = Node::new(None, true);
+        let mut node = Node::new(true);
         node.deadline = Some(at);
         let ctx = self.derive(node, self.token.child_token());
         if Instant::now() >= at {
@@ -98,12 +86,12 @@ impl Ctx {
 
     /// A context that keeps the values of `self` but ignores its cancellation and deadline.
     pub fn without_cancel(&self) -> Ctx {
-        self.derive(Node::new(None, false), CancellationToken::new())
+        self.derive(Node::new(false), CancellationToken::new())
     }
 
     /// A child carrying `value`, found again by [`Ctx::value`] with the same type.
     pub fn with_value<V: Send + Sync + 'static>(&self, value: V) -> Ctx {
-        let mut node = Node::new(None, true);
+        let mut node = Node::new(true);
         node.slot = Some(Slot {
             key: TypeId::of::<V>(),
             val: Arc::new(value),
@@ -229,3 +217,6 @@ impl std::error::Error for SharedCause {
         Some(inner)
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,61 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-ctx",
+ "gate": 100,
+ "lines": {
+  "covered": 193,
+  "total": 193,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 46,
+  "total": 46,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 213,
+  "total": 213,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "branches": {
+  "covered": 24,
+  "total": 24,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-ctx/src/ctx.rs": {
+   "lines": [141, 141],
+   "functions": [34, 34],
+   "regions": [153, 153],
+   "branches": [18, 18]
+  },
+  "crates/s3lite-ctx/src/error.rs": {
+   "lines": [10, 10],
+   "functions": [4, 4],
+   "regions": [13, 13],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ctx/src/node.rs": {
+   "lines": [14, 14],
+   "functions": [3, 3],
+   "regions": [11, 11],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-ctx/src/timer.rs": {
+   "lines": [28, 28],
+   "functions": [5, 5],
+   "regions": [36, 36],
+   "branches": [6, 6]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 (--branch, RUSTC_BOOTSTRAP)",
+ "mode": "pkg",
+ "measured": "2026-11-18"
+}

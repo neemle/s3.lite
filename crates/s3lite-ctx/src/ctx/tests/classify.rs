@@ -1,5 +1,5 @@
 use anyhow::anyhow;
-use s3lite_ctx::{is_canceled, is_deadline_exceeded, Ctx, CtxError};
+use crate::{is_canceled, is_deadline_exceeded, Ctx, CtxError};
 
 #[test]
 fn typed_errors_are_classified() {

@@ -1,4 +1,4 @@
-use s3lite_ctx::Ctx;
+use crate::Ctx;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Tenant(String);
@@ -12,6 +12,16 @@ fn values_are_found_by_type() {
     assert_eq!(ctx.value::<Tenant>(), Some(Tenant("a".into())));
     assert_eq!(ctx.value::<Attempt>(), Some(Attempt(2)));
     assert_eq!(ctx.value::<bool>(), None);
+}
+
+#[test]
+fn one_type_is_found_missed_and_skipped_past_other_values() {
+    let base = Ctx::background().with_value(Attempt(1));
+    assert_eq!(base.value::<Attempt>(), Some(Attempt(1)));
+    let above_other_values = base.with_value(Tenant("t".into())).with_value(true);
+    assert_eq!(above_other_values.value::<Attempt>(), Some(Attempt(1)));
+    assert_eq!(Ctx::background().value::<Attempt>(), None);
+    assert_eq!(Ctx::background().with_value(Tenant("t".into())).value::<Attempt>(), None);
 }
 
 #[test]

@@ -58,6 +58,22 @@ fn install_replace_and_clear() {
 }
 
 #[test]
+fn defaults_are_empty() {
+    assert!(Svc::<String>::default().is_none());
+    assert!(AtomicPointer::<String>::default().is_nil());
+}
+
+#[test]
+fn clearing_an_empty_slot_changes_nothing() {
+    let slot: Svc<String> = Svc::new();
+    slot.svc_set(None);
+    assert!(slot.is_none());
+    slot.svc_set(Some(Arc::new("a".to_string())));
+    slot.svc_set(Some(Arc::new("a".to_string())));
+    assert_eq!(&*slot, "a");
+}
+
+#[test]
 fn a_borrow_taken_before_a_replacement_stays_valid() {
     let slot = Svc::with(Arc::new("old".to_string()));
     let old: &String = &slot;
@@ -119,7 +135,6 @@ fn readers_see_whole_values_while_a_writer_replaces() {
 fn atomic_pointer_loads_what_was_stored() {
     let p: AtomicPointer<String> = AtomicPointer::new();
     assert!(p.is_nil());
-    assert!(p.try_load().unwrap_err().service.contains("String"));
     let payload = catch_unwind(AssertUnwindSafe(|| p.load())).unwrap_err();
     assert!(NotInitialized::from_payload(payload.as_ref()).is_some());
     p.store("x".to_string());

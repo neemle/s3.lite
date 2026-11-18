@@ -9,7 +9,7 @@ mod shared;
 mod stream;
 mod wire;
 
-pub use chain::{as_matchers, find, has, has_io_kind, has_io_where, has_os_error, has_where, ErrMatch, ErrSource, ErrText};
+pub use chain::{as_matchers, find, has, has_io_kind, has_where, ErrMatch, ErrSource, ErrText};
 pub use set::ErrorSet;
 pub use shared::{dup_io, share_slot, share_slots, Shared};
 pub use stream::{

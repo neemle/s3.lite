@@ -48,3 +48,22 @@ fn text_matchers_and_lists_work_for_ignore_lists() {
     let ms = as_matchers(&list);
     assert!(ms[0].matches(&anyhow::Error::new(StreamEnd)) && !ms[0].matches(&closed));
 }
+
+#[test]
+fn every_wire_form_of_an_end_is_recognised() {
+    use s3lite_errkit::Truncated;
+    assert!(is_unexpected_eof(&anyhow::Error::new(Truncated)));
+    assert!(!is_stream_end(&anyhow::Error::new(Truncated)));
+    assert!(is_unexpected_eof(&anyhow::anyhow!("unexpected EOF")));
+    assert!(is_stream_end(&anyhow::anyhow!("EOF")));
+    assert!(!is_unexpected_eof(&anyhow::anyhow!("something else")));
+    assert!(!is_stream_end(&anyhow::anyhow!("something else")));
+    assert!(!is_end_or_truncated(&anyhow::anyhow!("something else")));
+}
+
+#[test]
+fn a_short_write_is_a_write_zero_error_with_its_wire_text() {
+    let error = short_write();
+    assert_eq!(error.kind(), ErrorKind::WriteZero);
+    assert_eq!(error.to_string(), "short write");
+}

@@ -1,0 +1,67 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-errkit",
+ "gate": 100,
+ "lines": {
+  "covered": 177,
+  "total": 177,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 57,
+  "total": 57,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 208,
+  "total": 208,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "branches": {
+  "covered": 32,
+  "total": 32,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-errkit/src/chain.rs": {
+   "lines": [78, 78],
+   "functions": [27, 27],
+   "regions": [93, 93],
+   "branches": [16, 16]
+  },
+  "crates/s3lite-errkit/src/set.rs": {
+   "lines": [16, 16],
+   "functions": [3, 3],
+   "regions": [14, 14],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-errkit/src/shared.rs": {
+   "lines": [51, 51],
+   "functions": [15, 15],
+   "regions": [57, 57],
+   "branches": [2, 2]
+  },
+  "crates/s3lite-errkit/src/stream.rs": {
+   "lines": [28, 28],
+   "functions": [10, 10],
+   "regions": [39, 39],
+   "branches": [12, 12]
+  },
+  "crates/s3lite-errkit/src/wire.rs": {
+   "lines": [4, 4],
+   "functions": [2, 2],
+   "regions": [5, 5],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 (--branch, RUSTC_BOOTSTRAP)",
+ "mode": "pkg",
+ "measured": "2026-11-18"
+}

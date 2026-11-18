@@ -20,5 +20,3 @@ mod timer;
 
 pub use ctx::Ctx;
 pub use error::{is_canceled, is_deadline_exceeded, CtxError};
-pub use tokio::time::Instant;
-pub use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};

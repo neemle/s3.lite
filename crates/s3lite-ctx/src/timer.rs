@@ -29,7 +29,7 @@ fn spawn_thread(ctx: Ctx, at: Instant) {
         .spawn(move || poll_until(&ctx, at));
 }
 
-fn poll_until(ctx: &Ctx, at: Instant) {
+pub(crate) fn poll_until(ctx: &Ctx, at: Instant) {
     loop {
         if ctx.token().is_cancelled() {
             return;

@@ -22,9 +22,9 @@ pub(crate) struct Node {
 }
 
 impl Node {
-    pub(crate) fn new(parent: Option<Ctx>, inherit: bool) -> Node {
+    pub(crate) fn new(inherit: bool) -> Node {
         Node {
-            parent,
+            parent: None,
             inherit,
             reason: OnceLock::new(),
             cause: OnceLock::new(),
