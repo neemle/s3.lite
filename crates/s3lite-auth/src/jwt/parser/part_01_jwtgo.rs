@@ -223,7 +223,7 @@ pub mod jsonparser {
 
 // TODO(port): crypto.Hash stand-in
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CryptoHash {
+pub(crate) enum CryptoHash {
     SHA256,
     SHA384,
     SHA512,
@@ -233,7 +233,7 @@ pub enum CryptoHash {
 // Expects key type of []byte for both signing and validation
 pub struct SigningMethodHMAC {
     pub Name: String,
-    pub Hash: CryptoHash,
+    pub(crate) Hash: CryptoHash,
 }
 
 // Specific instances for HS256, HS384, HS512
