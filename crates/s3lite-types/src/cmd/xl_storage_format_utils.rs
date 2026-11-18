@@ -76,17 +76,17 @@ pub fn get_all_file_info_versions(xl_meta_buf_: &[u8], volume: &str, path_: &str
 }
 
 fn get_all_file_info_versions_unguarded(xl_meta_buf_: &[u8], volume: &str, path_: &str, all_parts: bool) -> Result<FileInfoVersions> {
-    let r: Result<Vec<FileInfo>>;
+    let result: Result<Vec<FileInfo>>;
 
     let (buffer, _) = is_indexed_meta_v2(xl_meta_buf_)?;
     if let Some(buffer) = buffer {
-        r = buffer.list_versions(volume, path_, all_parts);
+        result = buffer.list_versions(volume, path_, all_parts);
     } else {
         let mut xl_meta = XlMetaV2::default();
         xl_meta.load_or_convert(xl_meta_buf_)?;
-        r = xl_meta.list_versions(volume, path_, all_parts);
+        result = xl_meta.list_versions(volume, path_, all_parts);
     }
-    let mut versions = r?;
+    let mut versions = result?;
     if versions.len() == 0 {
         // This special case is needed to handle len(xlMeta.versions) == 0
         versions = vec![
@@ -180,24 +180,24 @@ fn file_info_from_indexed(buffer: &XlMetaBuf, volume: &str, path_: &str, version
 
 /// hashDeterministicString will return a deterministic hash for the map values.
 /// Trivial collisions are avoided, but this is by no means a strong hash.
-pub(crate) fn hash_deterministic_string<'a>(m: impl IntoIterator<Item = (&'a String, &'a String)>) -> u64 {
+pub(crate) fn hash_deterministic_string<'a>(map: impl IntoIterator<Item = (&'a String, &'a String)>) -> u64 {
     // Seed (random)
     let mut crc: u64 = 0xc2b40bbac11a7295;
     // Xor each value to make order independent
-    for (k, v) in m {
+    for (k, value) in map {
         // Separate key and value with an individual xor with a random number.
         // Add values of each, so they cannot be trivially collided.
-        crc ^= (xxh3::xxh3_64(&msgp::go_string_to_bytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(&msgp::go_string_to_bytes(v)) ^ 0x8da4c8da66194257);
+        crc ^= (xxh3::xxh3_64(&msgp::go_string_to_bytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(&msgp::go_string_to_bytes(value)) ^ 0x8da4c8da66194257);
     }
     crc
 }
 
 /// hashDeterministicBytes will return a deterministic (weak) hash for the map values.
 /// Trivial collisions are avoided, but this is by no means a strong hash.
-pub fn hash_deterministic_bytes<'a>(m: impl IntoIterator<Item = (&'a String, &'a Vec<u8>)>) -> u64 {
+pub fn hash_deterministic_bytes<'a>(map: impl IntoIterator<Item = (&'a String, &'a Vec<u8>)>) -> u64 {
     let mut crc: u64 = 0x1bbc7e1dde654743;
-    for (k, v) in m {
-        crc ^= (xxh3::xxh3_64(&msgp::go_string_to_bytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(v) ^ 0x8da4c8da66194257);
+    for (k, value) in map {
+        crc ^= (xxh3::xxh3_64(&msgp::go_string_to_bytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(value) ^ 0x8da4c8da66194257);
     }
     crc
 }

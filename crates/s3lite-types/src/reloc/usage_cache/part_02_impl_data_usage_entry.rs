@@ -5,24 +5,24 @@ impl DataUsageEntry {
     // addChild will add a child based on its hash.
     // If it already exists it will not be added again.
     pub fn add_child(&mut self, hash: &DataUsageHash) {
-        let e = self;
-        if e.children.contains(&hash.key()) {
+        let data_usage_entry = self;
+        if data_usage_entry.children.contains(&hash.key()) {
             return;
         }
-        e.children.insert(hash.key());
+        data_usage_entry.children.insert(hash.key());
     }
 
     // Create a clone of the entry.
     pub fn clone_(&self) -> DataUsageEntry {
-        let mut e = self.clone();
+        let mut data_usage_entry = self.clone();
         // We operate on a copy from the receiver.
         let ch: DataUsageHashMap = self.children.iter().cloned().collect();
-        e.children = ch;
+        data_usage_entry.children = ch;
 
         if let Some(ats) = &self.all_tier_stats {
-            e.all_tier_stats = Some(ats.clone_());
+            data_usage_entry.all_tier_stats = Some(ats.clone_());
         }
-        e
+        data_usage_entry
     }
 }
 
@@ -36,13 +36,13 @@ impl DataUsageCache {
 
     // isCompacted returns whether an entry is compacted.
     // Returns false if not found.
-    pub fn is_compacted(&self, h: &DataUsageHash) -> bool {
-        self.cache.get(&h.key()).is_some_and(|due| due.compacted)
+    pub fn is_compacted(&self, hash: &DataUsageHash) -> bool {
+        self.cache.get(&hash.key()).is_some_and(|due| due.compacted)
     }
 
     // findChildrenCopy returns a copy of the children of the supplied hash.
-    pub fn find_children_copy(&self, h: &DataUsageHash) -> DataUsageHashMap {
-        let ch = self.cache.get(&h.string()).map(|e| e.children.clone()).unwrap_or_default();
+    pub fn find_children_copy(&self, hash: &DataUsageHash) -> DataUsageHashMap {
+        let ch = self.cache.get(&hash.string()).map(|element| element.children.clone()).unwrap_or_default();
         let mut res: DataUsageHashMap = DataUsageHashMap::with_capacity(ch.len());
         for k in ch.iter() {
             res.insert(k.clone());
@@ -52,18 +52,18 @@ impl DataUsageCache {
 
     // searchParent will search for the parent of h.
     // This is an O(N*N) operation if there is no parent or it cannot be guessed.
-    pub fn search_parent(&self, h: &DataUsageHash) -> Option<DataUsageHash> {
-        let want = h.key();
+    pub fn search_parent(&self, hash: &DataUsageHash) -> Option<DataUsageHash> {
+        let want = hash.key();
         if let Some(index) = want.rfind('/')
-            && let Some(v) = self.find(&want[..index]) {
-                let ok = v.children.contains(&want);
+            && let Some(entry) = self.find(&want[..index]) {
+                let ok = entry.children.contains(&want);
                 if ok {
                     let found = hash_path(&want[..index]);
                     return Some(found);
                 }
             }
-        for (k, v) in self.cache.iter() {
-            let ok = v.children.contains(&want);
+        for (k, value) in self.cache.iter() {
+            let ok = value.children.contains(&want);
             if ok {
                 let found = DataUsageHash(k.clone());
                 return Some(found);
@@ -73,10 +73,10 @@ impl DataUsageCache {
     }
 
     // deleteRecursive will delete an entry recursively, but not change its parent.
-    pub fn delete_recursive(&mut self, h: &DataUsageHash) {
-        if let Some(existing) = self.cache.get(&h.string()).cloned() {
+    pub fn delete_recursive(&mut self, hash: &DataUsageHash) {
+        if let Some(existing) = self.cache.get(&hash.string()).cloned() {
             // Delete first if there should be a loop.
-            self.cache.remove(&h.key());
+            self.cache.remove(&hash.key());
             for child in existing.children.iter() {
                 self.delete_recursive(&DataUsageHash(child.clone()));
             }
@@ -86,32 +86,32 @@ impl DataUsageCache {
     // replace will add or replace an entry in the cache.
     // If a parent is specified it will be added to that if not already there.
     // If the parent does not exist, it will be added.
-    pub fn replace(&mut self, path: &str, parent: &str, e: DataUsageEntry) {
+    pub fn replace(&mut self, path: &str, parent: &str, entry: DataUsageEntry) {
         let hash = hash_path(path);
         if self.cache.is_empty() {
             self.cache = HashMap::with_capacity(100);
         }
-        self.cache.insert(hash.key(), e);
+        self.cache.insert(hash.key(), entry);
         if parent != "" {
             let phash = hash_path(parent);
-            let mut p = self.cache.get(&phash.key()).cloned().unwrap_or_default();
-            p.add_child(&hash);
-            self.cache.insert(phash.key(), p);
+            let mut parent_entry = self.cache.get(&phash.key()).cloned().unwrap_or_default();
+            parent_entry.add_child(&hash);
+            self.cache.insert(phash.key(), parent_entry);
         }
     }
 
     // replaceHashed add or replaces an entry to the cache based on its hash.
     // If a parent is specified it will be added to that if not already there.
     // If the parent does not exist, it will be added.
-    pub fn replace_hashed(&mut self, hash: &DataUsageHash, parent: Option<&DataUsageHash>, e: DataUsageEntry) {
+    pub fn replace_hashed(&mut self, hash: &DataUsageHash, parent: Option<&DataUsageHash>, entry: DataUsageEntry) {
         if self.cache.is_empty() {
             self.cache = HashMap::with_capacity(100);
         }
-        self.cache.insert(hash.key(), e);
+        self.cache.insert(hash.key(), entry);
         if let Some(parent) = parent {
-            let mut p = self.cache.get(&parent.key()).cloned().unwrap_or_default();
-            p.add_child(hash);
-            self.cache.insert(parent.key(), p);
+            let mut parent_entry = self.cache.get(&parent.key()).cloned().unwrap_or_default();
+            parent_entry.add_child(hash);
+            self.cache.insert(parent.key(), parent_entry);
         }
     }
 
@@ -122,12 +122,12 @@ impl DataUsageCache {
         if self.cache.is_empty() {
             self.cache = HashMap::with_capacity(100);
         }
-        let e = match source.cache.get(&hash.string()) {
-            Some(e) => e.clone(),
+        let entry = match source.cache.get(&hash.string()) {
+            Some(entry) => entry.clone(),
             None => return,
         };
-        self.cache.insert(hash.key(), e.clone());
-        for ch in e.children.iter() {
+        self.cache.insert(hash.key(), entry.clone());
+        for ch in entry.children.iter() {
             if *ch == hash.key() {
                 scanner_log_if(&GLOBAL_CONTEXT, anyhow!("dataUsageCache.copyWithChildren: Circular reference"), &[]);
                 return;
@@ -135,31 +135,31 @@ impl DataUsageCache {
             self.copy_with_children(source, &DataUsageHash(ch.clone()), Some(hash));
         }
         if let Some(parent) = parent {
-            let mut p = self.cache.get(&parent.key()).cloned().unwrap_or_default();
-            p.add_child(hash);
-            self.cache.insert(parent.key(), p);
+            let mut parent_entry = self.cache.get(&parent.key()).cloned().unwrap_or_default();
+            parent_entry.add_child(hash);
+            self.cache.insert(parent.key(), parent_entry);
         }
     }
 
     // reduceChildrenOf will reduce the recursive number of children to the limit
     // by compacting the children with the least number of objects.
     pub fn reduce_children_of(&mut self, path: &DataUsageHash, limit: usize, compact_self: bool) {
-        let d = self;
-        let Some(e) = d.cache.get(&path.key()).cloned() else {
+        let data_usage_cache = self;
+        let Some(entry) = data_usage_cache.cache.get(&path.key()).cloned() else {
             return;
         };
-        if e.compacted {
+        if entry.compacted {
             return;
         }
         // If direct children have more, compact all.
-        if e.children.len() > limit && compact_self {
-            let mut flat = d.size_recursive(&path.key()).unwrap();
+        if entry.children.len() > limit && compact_self {
+            let mut flat = data_usage_cache.size_recursive(&path.key()).unwrap();
             flat.compacted = true;
-            d.delete_recursive(path);
-            d.replace_hashed(path, None, flat);
+            data_usage_cache.delete_recursive(path);
+            data_usage_cache.replace_hashed(path, None, flat);
             return;
         }
-        let total_ = d.total_children_rec(&path.key());
+        let total_ = data_usage_cache.total_children_rec(&path.key());
         if total_ < limit {
             return;
         }
@@ -169,14 +169,14 @@ impl DataUsageCache {
 
         let mut leaves: Vec<CompactLeaf> = Vec::with_capacity(total_);
         // Collect current leaves that have children, adding path recursively.
-        collect_compact_leaves(d, &mut leaves, path.clone());
-        leaves.sort_by(|a, b| a.objects.cmp(&b.objects));
-        d.compact_leaves(leaves, path, total_ as i64 - limit as i64, compact_self);
+        collect_compact_leaves(data_usage_cache, &mut leaves, path.clone());
+        leaves.sort_by(|left, right| left.objects.cmp(&right.objects));
+        data_usage_cache.compact_leaves(leaves, path, total_ as i64 - limit as i64, compact_self);
     }
 
     // compactLeaves compacts the leaves with the fewest objects first until `remove` children are gone.
     fn compact_leaves(&mut self, mut leaves: Vec<CompactLeaf>, path: &DataUsageHash, mut remove: i64, compact_self: bool) {
-        let d = self;
+        let data_usage_cache = self;
         while remove > 0 && leaves.len() > 0 {
             // Remove top entry.
             let candidate = leaves[0].path.clone();
@@ -185,8 +185,8 @@ impl DataUsageCache {
                 // if we cannot compact ourself, we are done.
                 break;
             }
-            let removing = d.total_children_rec(&candidate.key());
-            let Some(mut flat) = d.size_recursive(&candidate.key()) else {
+            let removing = data_usage_cache.total_children_rec(&candidate.key());
+            let Some(mut flat) = data_usage_cache.size_recursive(&candidate.key()) else {
                 leaves.remove(0);
                 continue;
             };
@@ -194,8 +194,8 @@ impl DataUsageCache {
             // console.Debugf("compacting %v, removing %d children\n", candidate, removing)
 
             flat.compacted = true;
-            d.delete_recursive(&candidate);
-            d.replace_hashed(&candidate, None, flat);
+            data_usage_cache.delete_recursive(&candidate);
+            data_usage_cache.replace_hashed(&candidate, None, flat);
 
             // Remove top entry and subtract removed children.
             remove -= removing as i64;
@@ -207,12 +207,12 @@ impl DataUsageCache {
     // If the number of children is more than limit*100, it will compact self.
     // When above the limit a cleanup will also be performed to remove any possible abandoned entries.
     pub fn force_compact(&mut self, limit: usize) {
-        let d = self;
-        if d.cache.len() <= limit {
+        let data_usage_cache = self;
+        if data_usage_cache.cache.len() <= limit {
             return;
         }
-        let top = hash_path(&d.info.name).key();
-        let Some(top_e) = d.find(&top) else {
+        let top = hash_path(&data_usage_cache.info.name).key();
+        let Some(top_e) = data_usage_cache.find(&top) else {
             scanner_log_if(&GLOBAL_CONTEXT, anyhow!("forceCompact: root not found"), &[]);
             return;
         };
@@ -221,30 +221,30 @@ impl DataUsageCache {
             // If we still have too many children, compact self.
             scanner_log_once_if(
                 &GLOBAL_CONTEXT,
-                anyhow!("forceCompact: {:?} has {} children. Force compacting. Expect reduced scanner performance", d.info.name, top_e.children.len()),
-                &d.info.name, &[],
+                anyhow!("forceCompact: {:?} has {} children. Force compacting. Expect reduced scanner performance", data_usage_cache.info.name, top_e.children.len()),
+                &data_usage_cache.info.name, &[],
             );
-            let nm = hash_path(&d.info.name);
-            d.reduce_children_of(&nm, limit, true);
+            let nm = hash_path(&data_usage_cache.info.name);
+            data_usage_cache.reduce_children_of(&nm, limit, true);
         }
-        if d.cache.len() <= limit {
+        if data_usage_cache.cache.len() <= limit {
             return;
         }
-        d.remove_abandoned(top, &top_e);
+        data_usage_cache.remove_abandoned(top, &top_e);
     }
 
     // removeAbandoned deletes every entry that cannot be reached from the top entry.
     fn remove_abandoned(&mut self, top: String, top_e: &DataUsageEntry) {
-        let d = self;
+        let data_usage_cache = self;
         // Check for abandoned entries.
-        let mut found: HashSet<String> = HashSet::with_capacity(d.cache.len());
+        let mut found: HashSet<String> = HashSet::with_capacity(data_usage_cache.cache.len());
 
         // Mark all children recursively
         found.insert(top);
-        mark_reachable(&d.cache, &mut found, top_e);
+        mark_reachable(&data_usage_cache.cache, &mut found, top_e);
 
         // Delete all entries not found.
-        d.cache.retain(|k, _| found.contains(k));
+        data_usage_cache.cache.retain(|k, _| found.contains(k));
     }
 
 }
@@ -263,15 +263,15 @@ impl DataUsageHash {
 
 impl DataUsageCache {
     pub fn flatten_childrens(&self, root: &DataUsageEntry) -> HashMap<String, DataUsageEntry> {
-        let mut m: HashMap<String, DataUsageEntry> = HashMap::new();
+        let mut entries: HashMap<String, DataUsageEntry> = HashMap::new();
         for id in root.children.iter() {
-            let mut e = self.cache.get(id).cloned().unwrap_or_default();
-            if e.children.len() > 0 {
-                e = self.flatten(e);
+            let mut entry = self.cache.get(id).cloned().unwrap_or_default();
+            if entry.children.len() > 0 {
+                entry = self.flatten(entry);
             }
-            m.insert(id.clone(), e);
+            entries.insert(id.clone(), entry);
         }
-        m
+        entries
     }
 
     // flatten all children of the root into the root element and return it.
@@ -279,11 +279,11 @@ impl DataUsageCache {
         let mut root = root;
         let children: Vec<String> = root.children.iter().cloned().collect();
         for id in children.iter() {
-            let mut e = self.cache.get(id).cloned().unwrap_or_default();
-            if e.children.len() > 0 {
-                e = self.flatten(e);
+            let mut entry = self.cache.get(id).cloned().unwrap_or_default();
+            if entry.children.len() > 0 {
+                entry = self.flatten(entry);
             }
-            root.merge(e);
+            root.merge(entry);
         }
         root.children = DataUsageHashMap::default(); // nil
         root
@@ -297,17 +297,17 @@ struct CompactLeaf {
 }
 
 // collectCompactLeaves adds `path` and, recursively, all of its descendants that have children.
-fn collect_compact_leaves(d: &DataUsageCache, leaves: &mut Vec<CompactLeaf>, path: DataUsageHash) {
-    let Some(e) = d.cache.get(&path.key()) else {
+fn collect_compact_leaves(cache: &DataUsageCache, leaves: &mut Vec<CompactLeaf>, path: DataUsageHash) {
+    let Some(entry) = cache.cache.get(&path.key()) else {
         return;
     };
-    if e.children.len() == 0 {
+    if entry.children.len() == 0 {
         return;
     }
-    let size = d.size_recursive(&path.key()).unwrap();
+    let size = cache.size_recursive(&path.key()).unwrap();
     leaves.push(CompactLeaf { objects: size.objects, path: path });
-    for ch in e.children.iter() {
-        collect_compact_leaves(d, leaves, DataUsageHash(ch.clone()));
+    for ch in entry.children.iter() {
+        collect_compact_leaves(cache, leaves, DataUsageHash(ch.clone()));
     }
 }
 

@@ -152,11 +152,11 @@ fn aligned_pool_hands_out_blocks_of_its_size_and_ignores_foreign_ones() {
     p.put(b);
     assert_eq!(p.get_value().as_ptr(), ptr, "the put block is reused");
     // a block of another size is not accepted
-    assert!(p.p.p.lock().is_empty());
+    assert!(p.pool.items.lock().is_empty());
     p.put(Box::new(s3lite_sysio::disk::aligned_block(8192)));
-    assert!(p.p.p.lock().is_empty(), "a foreign block is dropped, not pooled");
+    assert!(p.pool.items.lock().is_empty(), "a foreign block is dropped, not pooled");
     p.put(Box::new(s3lite_sysio::disk::aligned_block(4096)));
-    assert_eq!(p.p.p.lock().len(), 1);
+    assert_eq!(p.pool.items.lock().len(), 1);
     assert_eq!((SMALL_BLOCK, MEDIUM_BLOCK, LARGE_BLOCK), (32 * 1024, 128 * 1024, 1024 * 1024));
     assert_eq!(O_DIRECT_POOL_SMALL.get_value().len(), SMALL_BLOCK);
     assert_eq!(O_DIRECT_POOL_MEDIUM.get_value().len(), MEDIUM_BLOCK);

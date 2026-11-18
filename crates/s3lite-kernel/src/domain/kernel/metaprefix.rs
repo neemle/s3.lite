@@ -83,11 +83,11 @@ pub fn to_logical(key: &str) -> Cow<'_, str> {
 impl MetaPrefix {
     /// Parses a value of [`ENV_INTERNAL_META_PREFIX`]: the full prefix, or the short names `s3lite` and `upstream`.
     pub fn parse(value: &str) -> Result<Self, MetaPrefixError> {
-        let v = value.trim().to_ascii_lowercase();
-        let v = v.trim_end_matches('-');
-        for (p, short) in [(Self::S3lite, "s3lite"), (Self::Upstream, "upstream")] {
-            if v == short || v == p.lower().trim_end_matches('-') {
-                return Ok(p);
+        let normalized = value.trim().to_ascii_lowercase();
+        let normalized = normalized.trim_end_matches('-');
+        for (prefix, short) in [(Self::S3lite, "s3lite"), (Self::Upstream, "upstream")] {
+            if normalized == short || normalized == prefix.lower().trim_end_matches('-') {
+                return Ok(prefix);
             }
         }
         Err(MetaPrefixError::Unknown(value.to_string()))
@@ -96,9 +96,9 @@ impl MetaPrefix {
     /// Reads the setting from `lookup` (the process environment at boot; a blank value means "not set").
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, MetaPrefixError> {
         lookup(ENV_INTERNAL_META_PREFIX)
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty())
-            .map_or_else(|| Ok(Self::default()), |v| Self::parse(&v))
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .map_or_else(|| Ok(Self::default()), |value| Self::parse(&value))
     }
 
     /// The prefix in lower-case spelling.
@@ -148,11 +148,11 @@ mod tests {
 
     #[test]
     fn parse_accepts_the_two_spellings_and_short_names() {
-        for v in ["x-s3lite-internal-", "X-S3LITE-INTERNAL-", " s3lite ", "x-s3lite-internal"] {
-            assert_eq!(MetaPrefix::parse(v), Ok(MetaPrefix::S3lite), "{v:?}");
+        for value in ["x-s3lite-internal-", "X-S3LITE-INTERNAL-", " s3lite ", "x-s3lite-internal"] {
+            assert_eq!(MetaPrefix::parse(value), Ok(MetaPrefix::S3lite), "{value:?}");
         }
-        for v in ["x-minio-internal-", "X-Minio-Internal-", "upstream", "x-minio-internal"] {
-            assert_eq!(MetaPrefix::parse(v), Ok(MetaPrefix::Upstream), "{v:?}");
+        for value in ["x-minio-internal-", "X-Minio-Internal-", "upstream", "x-minio-internal"] {
+            assert_eq!(MetaPrefix::parse(value), Ok(MetaPrefix::Upstream), "{value:?}");
         }
         for bad in ["", "x-other-internal-", "internal", "x-minio-", "x-s3lite-internal-x"] {
             assert!(MetaPrefix::parse(bad).is_err(), "{bad:?}");

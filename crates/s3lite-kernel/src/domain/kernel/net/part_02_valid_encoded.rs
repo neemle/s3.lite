@@ -6,13 +6,13 @@ use std::fmt;
 
 pub(super) fn valid_encoded(text: &str) -> bool {
     // allowed chars in an already encoded path
-    for &b in text.as_bytes() {
-        match b {
+    for &byte in text.as_bytes() {
+        match byte {
             b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*' | b'+' | b',' | b';' | b'=' | b':' | b'@' => {}
             b'[' | b']' => {}
             b'%' => {}
             _ => {
-                if should_escape_path(b) {
+                if should_escape_path(byte) {
                     return false;
                 }
             }
@@ -28,7 +28,7 @@ pub(super) fn valid_optional_port(port: &str) -> bool {
     if !port.starts_with(':') {
         return false;
     }
-    port[1..].bytes().all(|c| c.is_ascii_digit())
+    port[1..].bytes().all(|byte| byte.is_ascii_digit())
 }
 
 pub(super) fn split_host_port_loose(host_port: &str) -> (String, String) {
@@ -71,7 +71,7 @@ impl URL {
         !self.raw_path.is_empty()
             && valid_encoded(&self.raw_path)
             && super::super::url::path_unescape(&self.raw_path)
-                .map(|p| p == self.path)
+                .map(|path| path == self.path)
                 .unwrap_or(false)
     }
 
@@ -161,8 +161,8 @@ impl URL {
         if !self.host.is_empty() || !self.path.is_empty() || self.user.is_some() {
             buffer.push_str("//");
         }
-        if let Some(u) = &self.user {
-            buffer.push_str(&u.string());
+        if let Some(user) = &self.user {
+            buffer.push_str(&user.string());
             buffer.push('@');
         }
         if !self.host.is_empty() {
@@ -186,11 +186,11 @@ impl URL {
     /// String - returns string representation of URL. Default ports (80 for http,
     /// 443 for https) are removed.
     pub fn string(&self) -> String {
-        let mut u = self.clone();
+        let mut url = self.clone();
         if let Some(host) = self.host_without_default_port() {
-            u.host = host;
+            url.host = host;
         }
-        u.go_string()
+        url.go_string()
     }
 
     /// hostWithoutDefaultPort - the host with the default port (80 for http, 443 for https) removed;
@@ -216,13 +216,13 @@ impl URL {
 
     /// UnmarshalJSON - parses given data into URL.
     pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let s: String = serde_json::from_slice(data)?;
+        let text: String = serde_json::from_slice(data)?;
         // Allow empty string
-        if s.is_empty() {
+        if text.is_empty() {
             *self = URL::default();
             return Ok(());
         }
-        *self = parse_url(&s)?;
+        *self = parse_url(&text)?;
         Ok(())
     }
 
@@ -235,18 +235,18 @@ impl fmt::Display for URL {
 }
 
 impl serde::Serialize for URL {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(&self.string())
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.string())
     }
 }
 
 impl<'de> serde::Deserialize<'de> for URL {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        if s.is_empty() {
+        let text = String::deserialize(deserializer)?;
+        if text.is_empty() {
             return Ok(URL::default());
         }
-        parse_url(&s).map_err(serde::de::Error::custom)
+        parse_url(&text).map_err(serde::de::Error::custom)
     }
 }
 
@@ -259,30 +259,30 @@ impl std::str::FromStr for URL {
 
 /// ParseQuery parses a URL query string into values (Go url.ParseQuery).
 pub fn parse_query(query: &str) -> HashMap<String, Vec<String>> {
-    let mut m: HashMap<String, Vec<String>> = HashMap::new();
+    let mut parsed: HashMap<String, Vec<String>> = HashMap::new();
     for kv in query.split('&') {
         if kv.is_empty() || kv.contains(';') {
             continue;
         }
-        let (k, v) = match kv.split_once('=') {
-            Some((k, v)) => (k, v),
+        let (k, value) = match kv.split_once('=') {
+            Some((k, value)) => (k, value),
             None => (kv, ""),
         };
         let Ok(k) = super::super::url::query_unescape(k) else {
             continue;
         };
-        let Ok(v) = super::super::url::query_unescape(v) else {
+        let Ok(value) = super::super::url::query_unescape(value) else {
             continue;
         };
-        m.entry(k).or_default().push(v);
+        parsed.entry(k).or_default().push(value);
     }
-    m
+    parsed
 }
 
 pub(super) fn get_scheme(raw_url: &str) -> Result<(String, String)> {
-    let b = raw_url.as_bytes();
-    for (i, &c) in b.iter().enumerate() {
-        match c {
+    let bytes = raw_url.as_bytes();
+    for (i, &byte) in bytes.iter().enumerate() {
+        match byte {
             b'a'..=b'z' | b'A'..=b'Z' => {}
             b'0'..=b'9' | b'+' | b'-' | b'.' => {
                 if i == 0 {
@@ -324,10 +324,10 @@ pub(super) fn parse_authority(authority: &str) -> Result<(Option<Userinfo>, Stri
 }
 
 pub(super) fn valid_userinfo(text: &str) -> bool {
-    text.bytes().all(|r| {
-        r.is_ascii_alphanumeric()
+    text.bytes().all(|byte| {
+        byte.is_ascii_alphanumeric()
             || matches!(
-                r,
+                byte,
                 b'-' | b'.'
                     | b'_'
                     | b':'
@@ -377,5 +377,5 @@ pub(super) fn parse_host_part(host: &str) -> Result<String> {
 }
 
 pub(super) fn has_ctl_byte(text: &str) -> bool {
-    text.bytes().any(|b| b < b' ' || b == 0x7f)
+    text.bytes().any(|byte| byte < b' ' || byte == 0x7f)
 }

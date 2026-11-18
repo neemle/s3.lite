@@ -164,8 +164,8 @@ pub struct RStat {
 
 impl RStat {
     // Add two RStat
-    pub fn add_entry(&self, r: RStat) -> RStat {
-        RStat { count: self.count + r.count, bytes: self.bytes + r.bytes }
+    pub fn add_entry(&self, stat: RStat) -> RStat {
+        RStat { count: self.count + stat.count, bytes: self.bytes + stat.bytes }
     }
 }
 
@@ -186,30 +186,30 @@ pub struct TimedErrStats {
 }
 
 /// Go marshals an integral float64 as `12`, not `12.0`.
-pub(crate) fn ser_go_float<S: serde::Serializer>(v: &f64, s: S) -> std::result::Result<S::Ok, S::Error> {
-    if v.fract() == 0.0 && v.abs() < 1e15 { s.serialize_i64(*v as i64) } else { s.serialize_f64(*v) }
+pub(crate) fn ser_go_float<S: serde::Serializer>(value: &f64, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    if value.fract() == 0.0 && value.abs() < 1e15 { serializer.serialize_i64(*value as i64) } else { serializer.serialize_f64(*value) }
 }
 
 /// Go marshals an integral float32 as `12` too (and the shortest float32 text otherwise).
-pub(crate) fn ser_go_float32<S: serde::Serializer>(v: &f32, s: S) -> std::result::Result<S::Ok, S::Error> {
-    if v.fract() == 0.0 && v.abs() < 1e7 { s.serialize_i64(*v as i64) } else { s.serialize_f32(*v) }
+pub(crate) fn ser_go_float32<S: serde::Serializer>(value: &f32, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    if value.fract() == 0.0 && value.abs() < 1e7 { serializer.serialize_i64(*value as i64) } else { serializer.serialize_f32(*value) }
 }
 
 impl TimedErrStats {
     // Add returns a new TimedErrStats with the sum of both.
-    pub fn add_entry(&self, o: TimedErrStats) -> TimedErrStats {
-        let mut m: HashMap<String, i32> = HashMap::new();
-        for (k, v) in self.err_counts.iter() {
-            m.insert(k.clone(), *v);
+    pub fn add_entry(&self, other: TimedErrStats) -> TimedErrStats {
+        let mut merged: HashMap<String, i32> = HashMap::new();
+        for (k, value) in self.err_counts.iter() {
+            merged.insert(k.clone(), *value);
         }
-        for (k, v) in o.err_counts.iter() {
-            *m.entry(k.clone()).or_insert(0) += *v;
+        for (k, value) in other.err_counts.iter() {
+            *merged.entry(k.clone()).or_insert(0) += *value;
         }
         TimedErrStats {
-            last_minute: self.last_minute.add_entry(o.last_minute.clone()),
-            last_hour: self.last_hour.add_entry(o.last_hour.clone()),
-            totals: self.totals.add_entry(o.totals),
-            err_counts: m,
+            last_minute: self.last_minute.add_entry(other.last_minute.clone()),
+            last_hour: self.last_hour.add_entry(other.last_hour.clone()),
+            totals: self.totals.add_entry(other.totals),
+            err_counts: merged,
         }
     }
 }
@@ -301,17 +301,17 @@ pub struct ReplProxyMetric {
 impl ReplProxyMetric {
     // Add updates proxy metrics
     pub fn add_entry(&mut self, p2: ReplProxyMetric) {
-        let p = self;
-        p.get_total += p2.get_total;
-        p.head_total += p2.head_total;
-        p.get_tag_total += p2.get_tag_total;
-        p.put_tag_total += p2.put_tag_total;
-        p.rmv_tag_total += p2.rmv_tag_total;
-        p.get_failed_total += p2.get_failed_total;
-        p.head_failed_total += p2.head_failed_total;
-        p.get_tag_failed_total += p2.get_tag_failed_total;
-        p.put_tag_failed_total += p2.put_tag_failed_total;
-        p.rmv_tag_failed_total += p2.rmv_tag_failed_total;
+        let summary = self;
+        summary.get_total += p2.get_total;
+        summary.head_total += p2.head_total;
+        summary.get_tag_total += p2.get_tag_total;
+        summary.put_tag_total += p2.put_tag_total;
+        summary.rmv_tag_total += p2.rmv_tag_total;
+        summary.get_failed_total += p2.get_failed_total;
+        summary.head_failed_total += p2.head_failed_total;
+        summary.get_tag_failed_total += p2.get_tag_failed_total;
+        summary.put_tag_failed_total += p2.put_tag_failed_total;
+        summary.rmv_tag_failed_total += p2.rmv_tag_failed_total;
     }
 }
 

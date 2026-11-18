@@ -116,9 +116,9 @@ impl PutObjReader {
 impl PutObjReader {
     // setChecksumReader sets the logical plaintext reader used for S3 checksums.
     // It can differ from rawReader when the storage stream is compressed.
-    pub fn set_checksum_reader(&mut self, r: Option<Arc<hash::Reader>>) {
-        if r.is_some() {
-            self.checksum_reader = r;
+    pub fn set_checksum_reader(&mut self, reader: Option<Arc<hash::Reader>>) {
+        if reader.is_some() {
+            self.checksum_reader = reader;
         }
     }
 
@@ -128,9 +128,9 @@ impl PutObjReader {
         let Some(checksum_reader) = self.checksum_reader.as_ref() else {
             return hash::CHECKSUM_NONE;
         };
-        let t = checksum_reader.content_crc_type();
-        if t.is_set() {
-            return t;
+        let crc_type = checksum_reader.content_crc_type();
+        if crc_type.is_set() {
+            return crc_type;
         }
         checksum_reader.server_side_checksum_type()
     }
@@ -145,9 +145,9 @@ impl PutObjReader {
         }
         if let Some(checksum) = checksum_reader.server_side_checksum_result()
             && checksum.valid() {
-                let mut m = HashMap::new();
-                m.insert(checksum.type_.string(), checksum.encoded);
-                return Some(m);
+                let mut hash_map = HashMap::new();
+                hash_map.insert(checksum.type_.string(), checksum.encoded);
+                return Some(hash_map);
             }
         None
     }

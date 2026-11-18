@@ -42,8 +42,8 @@ impl Pattern {
     /// Expand expands a ellipses pattern.
     pub fn expand(&self) -> Vec<String> {
         let mut labels: Vec<String> = Vec::new();
-        for v in self.seq.iter() {
-            labels.push(format!("{}{}{}", self.prefix, v, self.suffix));
+        for pattern in self.seq.iter() {
+            labels.push(format!("{}{}{}", self.prefix, pattern, self.suffix));
         }
         labels
     }
@@ -70,8 +70,8 @@ impl DerefMut for ArgPattern {
     }
 }
 impl From<Vec<Pattern>> for ArgPattern {
-    fn from(v: Vec<Pattern>) -> Self {
-        ArgPattern(v)
+    fn from(value: Vec<Pattern>) -> Self {
+        ArgPattern(value)
     }
 }
 
@@ -85,11 +85,11 @@ impl ArgPattern {
 
     /// Total number of combinations.
     pub fn total(&self) -> u64 {
-        let mut t: u64 = 1;
-        for p in self.0.iter() {
-            t *= p.seq.len() as u64;
+        let mut total: u64 = 1;
+        for pattern in self.0.iter() {
+            total *= pattern.seq.len() as u64;
         }
-        t
+        total
     }
 }
 
@@ -99,16 +99,16 @@ pub fn arg_expander(lbls: &[Vec<String>]) -> Vec<Vec<String>> {
         return Vec::new();
     }
     if lbls.len() == 1 {
-        return lbls[0].iter().map(|v| vec![v.clone()]).collect();
+        return lbls[0].iter().map(|label| vec![label.clone()]).collect();
     }
     let mut out: Vec<Vec<String>> = Vec::new();
     // Go: for each label of the first list, expand the rest and append the label AFTER the rest's labels.
     for lbl in lbls[0].iter() {
         let rest = arg_expander(&lbls[1..]);
-        for r in rest {
-            let mut v = r;
-            v.push(lbl.clone());
-            out.push(v);
+        for rest_labels in rest {
+            let mut combined = rest_labels;
+            combined.push(lbl.clone());
+            out.push(combined);
         }
     }
     out
@@ -150,7 +150,7 @@ fn parse_ellipses_range(pattern: &str) -> Result<Vec<String>> {
 /// Parses a range bound as decimal first, then as hexadecimal; the flag tells that hexadecimal was needed.
 fn parse_decimal_or_hex(text: &str) -> Result<(u64, bool)> {
     match parse_uint_go(text, 10) {
-        Ok(v) => Ok((v, false)),
+        Ok(value) => Ok((value, false)),
         // Look for hexadecimal conversions if any.
         Err(_) => Ok((parse_uint_go(text, 16)?, true)),
     }
@@ -172,8 +172,8 @@ pub fn find_ellipses_patterns(arg: &str) -> Result<ArgPattern> {
 }
 
 /// captureParts - the (prefix, mid, suffix) capture groups of a pattern match.
-fn capture_parts(c: &regex::Captures) -> [String; 3] {
-    let group = |i: usize| c.get(i).map(|m| m.as_str()).unwrap_or("").to_string();
+fn capture_parts(captures: &regex::Captures) -> [String; 3] {
+    let group = |i: usize| captures.get(i).map(|group_match| group_match.as_str()).unwrap_or("").to_string();
     [group(1), group(2), group(3)]
 }
 
@@ -194,7 +194,7 @@ fn find_patterns(
         let seq = pattern_parser(&parts[1])?;
         patterns.push(Pattern { prefix: String::new(), suffix: parts[2].clone(), seq: seq });
         // the prefix matched, so it has a capture of its own
-        parts = re.captures(&parts[0]).map(|c| capture_parts(&c)).unwrap_or_default();
+        parts = re.captures(&parts[0]).map(|captures| capture_parts(&captures)).unwrap_or_default();
     }
     let seq = pattern_parser(&parts[1])?;
     patterns.push(Pattern { prefix: parts[0].clone(), suffix: parts[2].clone(), seq: seq });
@@ -215,8 +215,8 @@ fn find_patterns(
 // Parses a list pattern of following style `{1,3,4}`
 fn parse_list_range(pattern: &str) -> Result<Vec<String>> {
     // `pattern` is the `{a,b,..}` capture of regexpList, braces included
-    let p = &pattern[1..pattern.len() - 1];
-    let seq: Vec<String> = p.split(',').map(std::string::ToString::to_string).collect();
+    let inner = &pattern[1..pattern.len() - 1];
+    let seq: Vec<String> = inner.split(',').map(std::string::ToString::to_string).collect();
     if seq.len() < 2 {
         return Err(anyhow!("invalid argument"));
     }
@@ -234,7 +234,7 @@ pub fn find_list_patterns(arg: &str) -> Result<ArgPattern> {
 // strconv.ParseUint(s, base, 64): digits of the base only (no sign, no underscores).
 fn parse_uint_go(text: &str, base: u32) -> Result<u64> {
     let fail = |why: &str| anyhow!("strconv.ParseUint: parsing {:?}: {}", text, why);
-    if text.is_empty() || !text.chars().all(|c| c.is_digit(base)) {
+    if text.is_empty() || !text.chars().all(|character| character.is_digit(base)) {
         return Err(fail("invalid syntax"));
     }
     u64::from_str_radix(text, base).map_err(|_| fail("value out of range"))

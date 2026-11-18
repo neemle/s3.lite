@@ -37,20 +37,20 @@ impl LogMask {
     }
 
     pub fn string(&self) -> String {
-        let mut v: Vec<&str> = Vec::new();
+        let mut names: Vec<&str> = Vec::new();
         if self.0 & LOG_MASK_SRV.0 != 0 {
-            v.push("minio");
+            names.push("minio");
         }
         if self.0 & LOG_MASK_APPLICATION.0 != 0 {
-            v.push("application");
+            names.push("application");
         }
         let levels = [(LOG_MASK_FATAL, "fatal"), (LOG_MASK_WARNING, "warning"), (LOG_MASK_ERROR, "error")];
-        for (m, n) in levels.into_iter().chain([(LOG_MASK_EVENT, "event"), (LOG_MASK_INFO, "info")]) {
-            if self.0 & m.0 != 0 {
-                v.push(n);
+        for (mask, n) in levels.into_iter().chain([(LOG_MASK_EVENT, "event"), (LOG_MASK_INFO, "info")]) {
+            if self.0 & mask.0 != 0 {
+                names.push(n);
             }
         }
-        v.join(",")
+        names.join(",")
     }
 }
 
@@ -326,11 +326,11 @@ pub mod audit {
         pub time_to_response_in_ns: String,
     }
 
-    fn is_zero_i32(v: &i32) -> bool {
-        *v == 0
+    fn is_zero_i32(value: &i32) -> bool {
+        *value == 0
     }
-    fn is_zero_i64(v: &i64) -> bool {
-        *v == 0
+    fn is_zero_i64(value: &i64) -> bool {
+        *value == 0
     }
 
     /// Entry - audit entry logs.

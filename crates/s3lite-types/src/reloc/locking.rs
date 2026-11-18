@@ -20,17 +20,17 @@ impl NsObjects for String {
 }
 impl<T: AsRef<str>> NsObjects for [T] {
     fn ns_objects(&self) -> Vec<String> {
-        self.iter().map(|s| s.as_ref().to_string()).collect()
+        self.iter().map(|item| item.as_ref().to_string()).collect()
     }
 }
 impl<T: AsRef<str>> NsObjects for Vec<T> {
     fn ns_objects(&self) -> Vec<String> {
-        self.iter().map(|s| s.as_ref().to_string()).collect()
+        self.iter().map(|item| item.as_ref().to_string()).collect()
     }
 }
 impl<T: AsRef<str>, const N: usize> NsObjects for [T; N] {
     fn ns_objects(&self) -> Vec<String> {
-        self.iter().map(|s| s.as_ref().to_string()).collect()
+        self.iter().map(|item| item.as_ref().to_string()).collect()
     }
 }
 impl<T: NsObjects + ?Sized> NsObjects for &T {

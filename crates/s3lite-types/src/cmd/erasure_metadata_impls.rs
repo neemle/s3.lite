@@ -4,7 +4,6 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
-use crate::prelude::*;
 use chrono::Utc;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
@@ -24,24 +23,10 @@ pub struct ObjectInfoTarget<'a> {
 }
 
 impl FileInfo {
-    // AddObjectPart - add a new object part in order.
-    pub fn add_object_part(&mut self, part_number: i64, part_e_tag: &str, part_size: i64, actual_size: i64, mod_time: Timestamp, idx: Vec<u8>, checksums: HashMap<String, String>) {
-        self.add_object_part_info(ObjectPartInfo {
-            number: part_number as usize,
-            e_tag: part_e_tag.to_string(),
-            size: part_size,
-            actual_size: actual_size,
-            mod_time: mod_time,
-            index: idx,
-            checksums: if checksums.is_empty() { None } else { Some(checksums) },
-            ..Default::default()
-        });
-    }
-
     // AddObjectPartInfo - add a new object part in order, a part with the same number is replaced.
-    pub(crate) fn add_object_part_info(&mut self, part_info: ObjectPartInfo) {
+    pub fn add_object_part_info(&mut self, part_info: ObjectPartInfo) {
         // Update part info if it already exists.
-        if let Some(existing) = self.parts.iter_mut().find(|p| p.number == part_info.number) {
+        if let Some(existing) = self.parts.iter_mut().find(|part| part.number == part_info.number) {
             *existing = part_info;
             return;
         }
@@ -50,7 +35,7 @@ impl FileInfo {
         self.parts.push(part_info);
 
         // Parts in FileInfo should be in sorted order by part number.
-        self.parts.sort_by(|a, b| a.number.cmp(&b.number));
+        self.parts.sort_by(|left, right| left.number.cmp(&right.number));
     }
 
     // ObjectToPartOffset - translate offset of an object to offset of its individual part.
@@ -88,8 +73,8 @@ impl FileInfo {
     // Note this holds even when the erasure parameters are entirely valid, so
     // FileInfo.IsValid() - the check healing itself trusts - does not catch it.
     pub fn has_negative_part_size(&self) -> bool {
-        for p in self.parts.iter() {
-            if p.size < 0 {
+        for part in self.parts.iter() {
+            if part.size < 0 {
                 return true;
             }
         }
@@ -128,8 +113,8 @@ impl FileInfo {
         let mut obj_info = file_info.base_object_info(target.bucket, &object, target.versioned);
 
         if let Some(exp) = file_info.metadata.get("expires")
-            && let Ok(t) = amztime::parse_header(exp) {
-                obj_info.expires = Timestamp(t.with_timezone(&Utc));
+            && let Ok(expiry) = amztime::parse_header(exp) {
+                obj_info.expires = Timestamp(expiry.with_timezone(&Utc));
             }
 
         // Extract etag from metadata.

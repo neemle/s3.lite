@@ -120,7 +120,7 @@ pub(crate) static BUF_POOL: LazyLock<bpool::Pool<BytesBuffer>> = LazyLock::new(|
         // make a buffer with a reasonable capacity.
         BytesBuffer::with_capacity(MAX_RECORD_SIZE)
     })),
-    p: parking_lot::Mutex::new(Vec::new()),
+    items: parking_lot::Mutex::new(Vec::new()),
 });
 
 /// bufio.Writer stand-in: buffers writes; Reset() drops pending data, Flush(dst) moves them to dst.
@@ -158,7 +158,7 @@ pub(crate) static BUFIO_WRITER_POOL: LazyLock<bpool::Pool<BufioWriter>> = LazyLo
         // writer is set later by Reset() before using it.
         BufioWriter::default()
     })),
-    p: parking_lot::Mutex::new(Vec::new()),
+    items: parking_lot::Mutex::new(Vec::new()),
 });
 
 thread_local! {

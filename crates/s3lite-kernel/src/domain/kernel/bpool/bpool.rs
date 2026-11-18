@@ -12,9 +12,9 @@ use crate::prelude::*;
 fn alloc_aligned(n: usize, each: usize) -> Vec<Vec<u8>> {
     let mut out = Vec::with_capacity(n);
     for _ in 0..n {
-        let mut v: Vec<u8> = Vec::with_capacity(each);
-        v.resize(each, 0);
-        out.push(v);
+        let mut buffer: Vec<u8> = Vec::with_capacity(each);
+        buffer.resize(each, 0);
+        out.push(buffer);
     }
     out
 }
@@ -22,7 +22,7 @@ fn alloc_aligned(n: usize, each: usize) -> Vec<Vec<u8>> {
 /// BytePoolCap implements a leaky pool of []byte in the form of a bounded channel.
 pub struct BytePoolCap {
     // c: chan []byte (bounded channel, capacity == maxSize)
-    pub c: parking_lot::Mutex<VecDeque<Vec<u8>>>,
+    pub chunks: parking_lot::Mutex<VecDeque<Vec<u8>>>,
     pub c_cap: usize,
     pub w: usize,
     pub wcap: usize,
@@ -41,7 +41,7 @@ pub fn new_byte_pool_cap(max_size: u64, width: isize, capwidth: isize) -> BytePo
         panic!("minimum buffer length cannot be > capacity of the buffer");
     }
     BytePoolCap {
-        c: parking_lot::Mutex::new(VecDeque::new()),
+        chunks: parking_lot::Mutex::new(VecDeque::new()),
         c_cap: max_size as usize,
         w: width as usize,
         wcap: capwidth as usize,
@@ -61,12 +61,12 @@ impl BytePoolCap {
     /// available in the pool.
     pub fn get_value(&self) -> Vec<u8> {
         // (Go: `if bp == nil { return nil }` - no nil receivers in Rust)
-        let popped = self.c.lock().pop_front();
+        let popped = self.chunks.lock().pop_front();
         popped.unwrap_or_else(|| {
             // create new aligned buffer
-            let mut b = alloc_aligned(1, self.wcap).remove(0);
-            b.truncate(self.w);
-            b
+            let mut block = alloc_aligned(1, self.wcap).remove(0);
+            block.truncate(self.w);
+            block
         })
     }
 
@@ -82,11 +82,11 @@ impl BytePoolCap {
             return;
         }
 
-        let mut c = self.c.lock();
-        if c.len() < self.c_cap {
+        let mut chunks = self.chunks.lock();
+        if chunks.len() < self.c_cap {
             // buffer went back into pool
             bytes.truncate(self.w);
-            c.push_back(bytes);
+            chunks.push_back(bytes);
         } else {
             // buffer didn't go back into pool, just discard
         }
@@ -104,6 +104,6 @@ impl BytePoolCap {
 
     /// CurrentSize returns current size of buffer pool
     pub fn current_size(&self) -> usize {
-        self.c.lock().len() * self.w
+        self.chunks.lock().len() * self.w
     }
 }

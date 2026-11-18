@@ -219,10 +219,10 @@ pub fn retain_slash(text: &str) -> String {
 pub fn path2_bucket_object_with_base_path(base_path: &str, path: &str) -> (String, String) {
     let path = path.strip_prefix(base_path).unwrap_or(path);
     let path = path.strip_prefix(SLASH_SEPARATOR).unwrap_or(path);
-    let m = path.find(SLASH_SEPARATOR);
-    match m {
+    let separator_position = path.find(SLASH_SEPARATOR);
+    match separator_position {
         None => (path.to_string(), String::new()),
-        Some(m) => (path[..m].to_string(), path[m + SLASH_SEPARATOR.len()..].to_string()),
+        Some(separator_position) => (path[..separator_position].to_string(), path[separator_position + SLASH_SEPARATOR.len()..].to_string()),
     }
 }
 

@@ -9,11 +9,11 @@ use crate::pkg::ellipses;
 // `s3lite server` command line arguments.
 
 // helpers for Go's fmt %s / %d on slices ("[a b c]")
-pub(super) fn fmt_slice_s(v: &[String]) -> String {
-    format!("[{}]", v.join(" "))
+pub(super) fn fmt_slice_s(values: &[String]) -> String {
+    format!("[{}]", values.join(" "))
 }
-pub(super) fn fmt_slice_d(v: &[u64]) -> String {
-    format!("[{}]", v.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))
+pub(super) fn fmt_slice_d(values: &[u64]) -> String {
+    format!("[{}]", values.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))
 }
 
 // Endpoint set represents parsed ellipses values, also provides
@@ -34,9 +34,9 @@ pub(crate) static SET_SIZES: [u64; 15] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13
 pub fn get_divisible_size(total_sizes: &[u64]) -> u64 {
     let gcd = |mut x: u64, mut y: u64| -> u64 {
         while y != 0 {
-            let t = x % y;
+            let remainder = x % y;
             x = y;
-            y = t;
+            y = remainder;
         }
         x
     };
@@ -64,9 +64,9 @@ pub(crate) fn common_set_drive_count(divisible_size: u64, set_counts: &[u64]) ->
     let mut prev_d = divisible_size / set_counts[0];
     for count in set_counts.iter().copied() {
         if divisible_size.is_multiple_of(count) {
-            let d = divisible_size / count;
-            if d <= prev_d {
-                prev_d = d;
+            let quotient = divisible_size / count;
+            if quotient <= prev_d {
+                prev_d = quotient;
                 set_size = count;
             }
         }
@@ -93,7 +93,7 @@ pub(crate) fn possible_set_counts_with_symmetry(set_counts: &[u64], arg_patterns
         let symmetry = arg_patterns
             .iter()
             .flat_map(|arg_pattern| arg_pattern.iter())
-            .fold(false, |_, p| is_symmetric_seq_len(ss, p.seq.len() as u64));
+            .fold(false, |_, pattern| is_symmetric_seq_len(ss, pattern.seq.len() as u64));
         // With no arg patterns, it is expected that user knows
         // the right symmetry, so either ellipses patterns are
         // provided (recommended) or no ellipses patterns.
@@ -131,7 +131,7 @@ fn not_divisible_by_set_sizes(args: &[String], common_size: u64) -> Error {
 
 // possibleSetCounts - the supported set sizes which divide setSize.
 fn possible_set_counts(set_size: u64) -> Vec<u64> {
-    SET_SIZES.iter().copied().filter(|&s| set_size.is_multiple_of(s)).collect()
+    SET_SIZES.iter().copied().filter(|&size| set_size.is_multiple_of(size)).collect()
 }
 
 // customSetSize - custom set drive count allows to override automatic distribution.
@@ -230,14 +230,14 @@ impl EndpointSet {
     // be the right set size etc.
     pub fn get_value(&self) -> Vec<Vec<String>> {
         // Go: value receiver, so getEndpoints() caches into a copy only.
-        let mut s = self.clone();
+        let mut endpoint_set = self.clone();
         let mut sets: Vec<Vec<String>> = Vec::new();
         let mut k: u64 = 0;
-        let endpoints = s.get_endpoints();
-        for i in 0..s.set_indexes.len() {
-            for j in 0..s.set_indexes[i].len() {
-                sets.push(endpoints[k as usize..(s.set_indexes[i][j] + k) as usize].to_vec());
-                k = s.set_indexes[i][j] + k;
+        let endpoints = endpoint_set.get_endpoints();
+        for i in 0..endpoint_set.set_indexes.len() {
+            for j in 0..endpoint_set.set_indexes[i].len() {
+                sets.push(endpoints[k as usize..(endpoint_set.set_indexes[i][j] + k) as usize].to_vec());
+                k = endpoint_set.set_indexes[i][j] + k;
             }
         }
 
@@ -250,8 +250,8 @@ pub(crate) fn get_total_sizes(arg_patterns: &[ellipses::ArgPattern]) -> Vec<u64>
     let mut total_sizes: Vec<u64> = Vec::new();
     for arg_pattern in arg_patterns.iter() {
         let mut total_size: u64 = 1;
-        for p in arg_pattern.iter() {
-            total_size *= p.seq.len() as u64;
+        for pattern in arg_pattern.iter() {
+            total_size *= pattern.seq.len() as u64;
         }
         total_sizes.push(total_size);
     }
@@ -266,7 +266,7 @@ pub(crate) fn parse_endpoint_set(set_drive_count: u64, args: &[String]) -> Resul
     let mut arg_patterns: Vec<ellipses::ArgPattern> = Vec::with_capacity(args.len());
     for arg in args.iter() {
         let patterns = match ellipses::find_ellipses_patterns(arg) {
-            Ok(p) => p,
+            Ok(parsed) => parsed,
             Err(perr) => {
                 return Err(config::err_invalid_erasure_endpoints(None).msg(&perr.to_string()).into());
             }
@@ -275,7 +275,7 @@ pub(crate) fn parse_endpoint_set(set_drive_count: u64, args: &[String]) -> Resul
     }
 
     endpoint.set_indexes = match get_set_indexes(args, &get_total_sizes(&arg_patterns), set_drive_count, &arg_patterns) {
-        Ok(v) => v,
+        Ok(value) => value,
         Err(error) => {
             return Err(config::err_invalid_erasure_endpoints(None).msg(&error.to_string()).into());
         }
@@ -301,15 +301,15 @@ pub(crate) fn get_all_sets(set_drive_count: u64, args: &[String]) -> Result<Vec<
             // We are in FS setup, proceed forward.
             vec![vec![args.len() as u64]]
         };
-        let s = EndpointSet {
+        let set = EndpointSet {
             endpoints: args.to_vec(),
             set_indexes: set_indexes,
             ..Default::default()
         };
-        s.get_value()
+        set.get_value()
     } else {
-        let s = parse_endpoint_set(set_drive_count, args)?;
-        s.get_value()
+        let set = parse_endpoint_set(set_drive_count, args)?;
+        set.get_value()
     };
 
     let mut unique_args = set::new_string_set();
@@ -344,18 +344,18 @@ pub trait EndpointsListExt {
 
 impl EndpointsListExt for EndpointsList {
     fn add(&mut self, arg: &str) -> Result<()> {
-        let u = url::parse_text(arg)?;
+        let url = url::parse_text(arg)?;
         let mut found = false;
         let list = self;
         for i in 0..list.len() {
-            if list[i].node_name == u.host {
-                list[i].disks.push(u.string());
+            if list[i].node_name == url.host {
+                list[i].disks.push(url.string());
                 found = true;
                 break;
             }
         }
         if !found {
-            list.push(EllipsesNode { node_name: u.host.clone(), disks: vec![u.string()] });
+            list.push(EllipsesNode { node_name: url.host.clone(), disks: vec![url.string()] });
         }
         Ok(())
     }

@@ -392,7 +392,7 @@ impl ErasureObjects {
                             }
 
                             parts_metadata[i].data_dir = dst_data_dir.clone();
-                            parts_metadata[i].add_object_part(part_number as i64, "", part_size, part_actual_size, part_mod_time.clone(), part_idx.clone(), part_checksums.clone().unwrap_or_default());
+                            parts_metadata[i].add_object_part_info(ObjectPartInfo { number: part_number as usize, size: part_size, actual_size: part_actual_size, mod_time: part_mod_time.clone(), index: part_idx.clone(), checksums: part_checksums.clone().filter(|checksums| !checksums.is_empty()), ..Default::default() });
                             if !inline_buffers.is_empty() && inline_buffers[i].is_some() {
                                 parts_metadata[i].data = Some(inline_buffers[i].as_ref().unwrap().lock().unwrap().clone());
                                 parts_metadata[i].set_inline_data();

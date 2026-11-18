@@ -66,15 +66,15 @@ impl std::fmt::Display for TierType {
 }
 
 impl Serialize for TierType {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(&self.string())
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.string())
     }
 }
 
 impl<'de> Deserialize<'de> for TierType {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        Ok(TierType::from_name(&s))
+        let text = String::deserialize(deserializer)?;
+        Ok(TierType::from_name(&text))
     }
 }
 
@@ -96,15 +96,15 @@ pub struct ServicePrincipalAuth {
 
 mod b64bytes {
     use base64::Engine as _;
-    pub fn serialize<S: serde::Serializer>(v: &Vec<u8>, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(v))
+    pub fn serialize<S: serde::Serializer>(value: &Vec<u8>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&base64::engine::general_purpose::STANDARD.encode(value))
     }
     pub fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<u8>, D::Error> {
         use serde::Deserialize;
-        let s: Option<String> = Option::deserialize(deserializer)?;
-        match s {
+        let text: Option<String> = Option::deserialize(deserializer)?;
+        match text {
             None => Ok(Vec::new()),
-            Some(s) => base64::engine::general_purpose::STANDARD.decode(s.as_bytes()).map_err(serde::de::Error::custom),
+            Some(text) => base64::engine::general_purpose::STANDARD.decode(text.as_bytes()).map_err(serde::de::Error::custom),
         }
     }
 }
@@ -247,8 +247,8 @@ pub struct TierS3 {
     pub aws_role_duration_seconds: i64,
 }
 
-fn is_zero_i64(v: &i64) -> bool {
-    *v == 0
+fn is_zero_i64(value: &i64) -> bool {
+    *value == 0
 }
 
 // ---------------------------------------------------------------------------
@@ -285,7 +285,7 @@ impl TierConfig {
         let mut s3 = TierS3::default();
         let mut az = TierAzure::default();
         let mut gcs = TierGCS::default();
-        let mut m = TierSrv::default();
+        let mut tier = TierSrv::default();
         match self.type_ {
             S3 => {
                 s3 = self.s3.clone().unwrap_or_default();
@@ -300,12 +300,12 @@ impl TierConfig {
                 gcs.creds = "REDACTED".to_string();
             }
             SRV => {
-                m = self.srv.clone().unwrap_or_default();
-                m.secret_key = "REDACTED".to_string();
+                tier = self.srv.clone().unwrap_or_default();
+                tier.secret_key = "REDACTED".to_string();
             }
             _ => {}
         }
-        TierConfig { version: self.version.clone(), type_: self.type_.clone(), name: self.name.clone(), s3: Some(s3), azure: Some(az), gcs: Some(gcs), srv: Some(m) }
+        TierConfig { version: self.version.clone(), type_: self.type_.clone(), name: self.name.clone(), s3: Some(s3), azure: Some(az), gcs: Some(gcs), srv: Some(tier) }
     }
 
     /// UnmarshalJSON validates the unmarshalled tier config (Go: custom UnmarshalJSON). Use after serde.
@@ -329,10 +329,10 @@ impl TierConfig {
     /// Endpoint returns the remote tier backend endpoint.
     pub fn endpoint(&self) -> String {
         match self.type_ {
-            S3 => self.s3.as_ref().map(|c| c.endpoint.clone()).unwrap_or_default(),
-            AZURE => self.azure.as_ref().map(|c| c.endpoint.clone()).unwrap_or_default(),
-            GCS => self.gcs.as_ref().map(|c| c.endpoint.clone()).unwrap_or_default(),
-            SRV => self.srv.as_ref().map(|c| c.endpoint.clone()).unwrap_or_default(),
+            S3 => self.s3.as_ref().map(|config| config.endpoint.clone()).unwrap_or_default(),
+            AZURE => self.azure.as_ref().map(|config| config.endpoint.clone()).unwrap_or_default(),
+            GCS => self.gcs.as_ref().map(|config| config.endpoint.clone()).unwrap_or_default(),
+            SRV => self.srv.as_ref().map(|config| config.endpoint.clone()).unwrap_or_default(),
             _ => {
                 // TODO(port): Go logs "Unexpected tier type" here
                 String::new()
@@ -343,10 +343,10 @@ impl TierConfig {
     /// Bucket returns the remote tier backend bucket.
     pub fn bucket(&self) -> String {
         match self.type_ {
-            S3 => self.s3.as_ref().map(|c| c.bucket.clone()).unwrap_or_default(),
-            AZURE => self.azure.as_ref().map(|c| c.bucket.clone()).unwrap_or_default(),
-            GCS => self.gcs.as_ref().map(|c| c.bucket.clone()).unwrap_or_default(),
-            SRV => self.srv.as_ref().map(|c| c.bucket.clone()).unwrap_or_default(),
+            S3 => self.s3.as_ref().map(|config| config.bucket.clone()).unwrap_or_default(),
+            AZURE => self.azure.as_ref().map(|config| config.bucket.clone()).unwrap_or_default(),
+            GCS => self.gcs.as_ref().map(|config| config.bucket.clone()).unwrap_or_default(),
+            SRV => self.srv.as_ref().map(|config| config.bucket.clone()).unwrap_or_default(),
             _ => String::new(),
         }
     }
@@ -354,10 +354,10 @@ impl TierConfig {
     /// Prefix returns the remote tier backend prefix.
     pub fn prefix(&self) -> String {
         match self.type_ {
-            S3 => self.s3.as_ref().map(|c| c.prefix.clone()).unwrap_or_default(),
-            AZURE => self.azure.as_ref().map(|c| c.prefix.clone()).unwrap_or_default(),
-            GCS => self.gcs.as_ref().map(|c| c.prefix.clone()).unwrap_or_default(),
-            SRV => self.srv.as_ref().map(|c| c.prefix.clone()).unwrap_or_default(),
+            S3 => self.s3.as_ref().map(|config| config.prefix.clone()).unwrap_or_default(),
+            AZURE => self.azure.as_ref().map(|config| config.prefix.clone()).unwrap_or_default(),
+            GCS => self.gcs.as_ref().map(|config| config.prefix.clone()).unwrap_or_default(),
+            SRV => self.srv.as_ref().map(|config| config.prefix.clone()).unwrap_or_default(),
             _ => String::new(),
         }
     }
@@ -365,10 +365,10 @@ impl TierConfig {
     /// Region returns the remote tier backend region.
     pub fn region(&self) -> String {
         match self.type_ {
-            S3 => self.s3.as_ref().map(|c| c.region.clone()).unwrap_or_default(),
-            AZURE => self.azure.as_ref().map(|c| c.region.clone()).unwrap_or_default(),
-            GCS => self.gcs.as_ref().map(|c| c.region.clone()).unwrap_or_default(),
-            SRV => self.srv.as_ref().map(|c| c.region.clone()).unwrap_or_default(),
+            S3 => self.s3.as_ref().map(|config| config.region.clone()).unwrap_or_default(),
+            AZURE => self.azure.as_ref().map(|config| config.region.clone()).unwrap_or_default(),
+            GCS => self.gcs.as_ref().map(|config| config.region.clone()).unwrap_or_default(),
+            SRV => self.srv.as_ref().map(|config| config.region.clone()).unwrap_or_default(),
             _ => String::new(),
         }
     }

@@ -19,15 +19,15 @@ impl BucketOptions {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 3);
-        o = msgp::append_string(o, "Deleted");
-        o = msgp::append_bool(o, *(&z.deleted));
-        o = msgp::append_string(o, "Cached");
-        o = msgp::append_bool(o, *(&z.cached));
-        o = msgp::append_string(o, "NoMetadata");
-        o = msgp::append_bool(o, *(&z.no_metadata));
-        Ok(o)
+        let mut remaining = bytes;
+        remaining = msgp::append_map_header(remaining, 3);
+        remaining = msgp::append_string(remaining, "Deleted");
+        remaining = msgp::append_bool(remaining, *(&z.deleted));
+        remaining = msgp::append_string(remaining, "Cached");
+        remaining = msgp::append_bool(remaining, *(&z.cached));
+        remaining = msgp::append_string(remaining, "NoMetadata");
+        remaining = msgp::append_bool(remaining, *(&z.no_metadata));
+        Ok(remaining)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -40,19 +40,19 @@ impl BucketOptions {
             bytes = rest;
             match msgp::unsafe_string(field) {
                 "Deleted" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Deleted"])?;
-                    z.deleted = v;
-                    bytes = r;
+                    let (value, rest) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Deleted"])?;
+                    z.deleted = value;
+                    bytes = rest;
                 }
                 "Cached" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Cached"])?;
-                    z.cached = v;
-                    bytes = r;
+                    let (value, rest) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Cached"])?;
+                    z.cached = value;
+                    bytes = rest;
                 }
                 "NoMetadata" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["NoMetadata"])?;
-                    z.no_metadata = v;
-                    bytes = r;
+                    let (value, rest) = msgp::wrap(msgp::read_bool_bytes(bytes), &["NoMetadata"])?;
+                    z.no_metadata = value;
+                    bytes = rest;
                 }
                 _ => {
                     bytes = msgp::wrap(msgp::skip(bytes), &[])?;

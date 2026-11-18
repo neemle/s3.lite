@@ -46,8 +46,8 @@ pub fn is_link_error(err: &anyhow::Error) -> bool {
 // GetInternalReplicationState is a wrapper method to fetch internal replication state from the map m
 pub fn get_internal_replication_state(map: &HashMap<String, Vec<u8>>) -> ReplicationState {
     let mut m1: HashMap<String, String> = HashMap::with_capacity(map.len());
-    for (k, v) in map.iter() {
-        m1.insert(k.clone(), String::from_utf8_lossy(v).to_string());
+    for (k, value) in map.iter() {
+        m1.insert(k.clone(), String::from_utf8_lossy(value).to_string());
     }
     parse_internal_replication_state(&m1)
 }
@@ -84,11 +84,11 @@ pub fn extract_e_tag(metadata: &HashMap<String, String>) -> String {
 // and returns a new map with all the entries with keyNames removed.
 pub fn clean_metadata_keys(metadata: HashMap<String, String>, key_names: &[&str]) -> HashMap<String, String> {
     let mut new_meta: HashMap<String, String> = HashMap::with_capacity(metadata.len());
-    for (k, v) in metadata.into_iter() {
+    for (k, value) in metadata.into_iter() {
         if key_names.contains(&k.as_str()) {
             continue;
         }
-        new_meta.insert(k, v);
+        new_meta.insert(k, value);
     }
     new_meta
 }
@@ -123,16 +123,16 @@ pub const GLOBAL_SRV_DEFAULT_STORAGE_CLASS: &str = "STANDARD";
 
 // mustGetUUIDBytes - get a random UUID as 16 bytes unencoded.
 pub fn must_get_uuid_bytes() -> Vec<u8> {
-    let u = uuid::Uuid::new_v4();
-    u.as_bytes().to_vec()
+    let uuid = uuid::Uuid::new_v4();
+    uuid.as_bytes().to_vec()
 }
 
 // mustGetUUID - get a random UUID.
 pub fn must_get_uuid() -> String {
     // uuid.NewRandom() cannot fail here; logger.CriticalIf(GlobalContext, err) not needed.
-    let u = uuid::Uuid::new_v4();
+    let uuid = uuid::Uuid::new_v4();
 
-    u.to_string()
+    uuid.to_string()
 }
 
 // Buckets meta prefix.

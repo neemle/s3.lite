@@ -25,18 +25,18 @@ impl fmt::Display for Port {
     }
 }
 impl From<u16> for Port {
-    fn from(p: u16) -> Self {
-        Port(p)
+    fn from(port: u16) -> Self {
+        Port(port)
     }
 }
 impl From<Port> for u16 {
-    fn from(p: Port) -> Self {
-        p.0
+    fn from(port: Port) -> Self {
+        port.0
     }
 }
 impl PartialEq<u16> for Port {
-    fn eq(&self, o: &u16) -> bool {
-        self.0 == *o
+    fn eq(&self, other: &u16) -> bool {
+        self.0 == *other
     }
 }
 
@@ -64,8 +64,8 @@ pub fn get_free_port() -> Result<Port> {
 
 // freePortOn binds `addr` and reports the port the OS picked.
 pub(super) fn free_port_on(address: &str) -> Result<Port> {
-    let bound = std::net::TcpListener::bind(address).and_then(|l| l.local_addr());
-    bound.map(|a| Port(a.port())).map_err(anyhow::Error::from)
+    let bound = std::net::TcpListener::bind(address).and_then(|listener| listener.local_addr());
+    bound.map(|address| Port(address.port())).map_err(anyhow::Error::from)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -122,12 +122,12 @@ impl Host {
 
     /// UnmarshalJSON - parses data into Host.
     pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let s: String = serde_json::from_slice(data)?;
-        if s.is_empty() {
+        let text: String = serde_json::from_slice(data)?;
+        if text.is_empty() {
             *self = Host::default();
             return Ok(());
         }
-        *self = parse_host(&s)?;
+        *self = parse_host(&text)?;
         Ok(())
     }
 }
@@ -139,18 +139,18 @@ impl fmt::Display for Host {
 }
 
 impl serde::Serialize for Host {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(&self.string())
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.string())
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Host {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        if s.is_empty() {
+        let text = String::deserialize(deserializer)?;
+        if text.is_empty() {
             return Ok(Host::default());
         }
-        parse_host(&s).map_err(serde::de::Error::custom)
+        parse_host(&text).map_err(serde::de::Error::custom)
     }
 }
 
@@ -206,7 +206,7 @@ pub fn parse_host(text: &str) -> Result<Host> {
     let (mut host, port) = match split_host_and_port(text) {
         Err(error) if error.to_string().contains("missing port in address") => (text.to_string(), None),
         Err(error) => return Err(error),
-        Ok((h, port_str)) => (h, Some(parse_port(&port_str)?)),
+        Ok((host, port_str)) => (host, Some(parse_port(&port_str)?)),
     };
     if !host.is_empty() {
         host = trim_i_pv6(&host)?;
@@ -230,7 +230,7 @@ pub fn parse_host(text: &str) -> Result<Host> {
 
 /// MustParseHost - parses given string to Host, panics on error.
 pub fn must_parse_host(text: &str) -> Host {
-    parse_host(text).unwrap_or_else(|e| panic!("{}", e))
+    parse_host(text).unwrap_or_else(|element| panic!("{}", element))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -251,15 +251,15 @@ impl Userinfo {
     pub fn password(&self) -> (String, bool) {
         self.password
             .as_ref()
-            .map_or_else(|| (String::new(), false), |p| (p.clone(), true))
+            .map_or_else(|| (String::new(), false), |password| (password.clone(), true))
     }
     pub fn string(&self) -> String {
-        let mut s = escape_user(&self.username);
-        if let Some(p) = &self.password {
-            s.push(':');
-            s.push_str(&escape_user(p));
+        let mut encoded = escape_user(&self.username);
+        if let Some(password) = &self.password {
+            encoded.push(':');
+            encoded.push_str(&escape_user(password));
         }
-        s
+        encoded
     }
 }
 
@@ -279,42 +279,42 @@ pub struct URL {
     pub raw_fragment: String,    // encoded fragment hint (see EscapedFragment method)
 }
 
-pub(super) fn should_escape_path(c: u8) -> bool {
-    if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') {
+pub(super) fn should_escape_path(byte: u8) -> bool {
+    if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
         return false;
     }
-    !matches!(c, b'$' | b'&' | b'+' | b',' | b'/' | b':' | b';' | b'=' | b'@')
+    !matches!(byte, b'$' | b'&' | b'+' | b',' | b'/' | b':' | b';' | b'=' | b'@')
 }
 
 pub(super) fn escape_bytes(text: &str, should: impl Fn(u8) -> bool) -> String {
     let mut out = String::with_capacity(text.len());
-    for &c in text.as_bytes() {
-        if should(c) {
-            out.push_str(&format!("%{:02X}", c));
+    for &byte in text.as_bytes() {
+        if should(byte) {
+            out.push_str(&format!("%{:02X}", byte));
         } else {
-            out.push(c as char);
+            out.push(byte as char);
         }
     }
     out
 }
 
 pub(super) fn escape_user(text: &str) -> String {
-    escape_bytes(text, |c| {
-        if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') {
+    escape_bytes(text, |byte| {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
             return false;
         }
-        !matches!(c, b'$' | b'&' | b'+' | b',' | b';' | b'=')
+        !matches!(byte, b'$' | b'&' | b'+' | b',' | b';' | b'=')
     })
 }
 
 pub(super) fn escape_host(text: &str) -> String {
-    escape_bytes(text, |c| {
-        if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') {
+    escape_bytes(text, |byte| {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
             return false;
         }
         // host chars allowed unescaped: sub-delims, ':', '[', ']', '<', '>', '"'
         !matches!(
-            c,
+            byte,
             b'!' | b'$'
                 | b'&'
                 | b'\''
@@ -336,12 +336,12 @@ pub(super) fn escape_host(text: &str) -> String {
 }
 
 pub(super) fn escape_fragment(text: &str) -> String {
-    escape_bytes(text, |c| {
-        if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') {
+    escape_bytes(text, |byte| {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
             return false;
         }
         !matches!(
-            c,
+            byte,
             b'$' | b'&' | b'+' | b',' | b'/' | b':' | b';' | b'=' | b'?' | b'@' | b'!' | b'(' | b')' | b'*'
         )
     })

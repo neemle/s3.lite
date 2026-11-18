@@ -218,7 +218,7 @@ impl ErasureObjects {
                 continue;
             }
             parts_metadata[i].data = Some(inline_buffers[i].as_ref().unwrap().lock().unwrap().clone());
-            parts_metadata[i].add_object_part(1, "", n, data.actual_size(), mod_time, index.clone(), HashMap::new());
+            parts_metadata[i].add_object_part_info(ObjectPartInfo { number: 1, size: n, actual_size: data.actual_size(), mod_time, index: index.clone(), ..Default::default() });
         }
 
         // Fill all the necessary metadata.

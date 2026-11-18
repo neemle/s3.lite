@@ -14,14 +14,14 @@ pub static DISCARD: Discard = Discard;
 pub struct Discard;
 
 impl Discard {
-    pub fn write_from(&self, p: &[u8]) -> std::io::Result<usize> {
-        Ok(p.len())
+    pub fn write_from(&self, buffer: &[u8]) -> std::io::Result<usize> {
+        Ok(buffer.len())
     }
 }
 
 impl Write for Discard {
-    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        Ok(p.len())
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        Ok(buffer.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
@@ -31,7 +31,7 @@ impl Write for Discard {
 impl IoWriter for Discard {}
 
 // DiscardReader discarded reader
-pub fn discard_reader(r: &mut dyn Read) {
-    let mut d = DISCARD;
-    let _ = copy(&mut d, r);
+pub fn discard_reader(reader: &mut dyn Read) {
+    let mut discard = DISCARD;
+    let _ = copy(&mut discard, reader);
 }

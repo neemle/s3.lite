@@ -4,13 +4,13 @@ use std::io::Cursor;
 
 #[test]
 fn read_open_reads_the_announced_size_or_everything() {
-    let mut r = Cursor::new(b"hello world".to_vec());
-    assert_eq!(read_open(&mut r, Some(5)).unwrap(), b"hello");
-    let mut r = Cursor::new(b"hello world".to_vec());
-    assert_eq!(read_open(&mut r, None).unwrap(), b"hello world");
+    let mut reader = Cursor::new(b"hello world".to_vec());
+    assert_eq!(read_open(&mut reader, Some(5)).unwrap(), b"hello");
+    let mut reader = Cursor::new(b"hello world".to_vec());
+    assert_eq!(read_open(&mut reader, None).unwrap(), b"hello world");
     // a file that is shorter than its announced size is an error
-    let mut r = Cursor::new(b"abc".to_vec());
-    assert!(read_open(&mut r, Some(10)).is_err());
+    let mut reader = Cursor::new(b"abc".to_vec());
+    assert!(read_open(&mut reader, Some(10)).is_err());
     assert!(read_open(&mut Cursor::new(Vec::new()), Some(0)).unwrap().is_empty());
     assert!(read_open(&mut Cursor::new(Vec::new()), None).unwrap().is_empty());
 }
@@ -46,8 +46,8 @@ fn read_open_reports_read_errors_in_both_modes() {
 #[test]
 fn copy_aligned_reports_a_failing_direct_io_switch_and_skips_it_for_aligned_data() {
     let mut buffer = vec![0u8; 4096];
-    let e = copy_with_alignment(&mut Vec::new(), &mut Cursor::new(vec![1u8; 100]), &mut buffer, 100, &mut || Err(anyhow!("fcntl failed"))).unwrap_err();
-    assert_eq!(e.to_string(), "fcntl failed");
+    let error = copy_with_alignment(&mut Vec::new(), &mut Cursor::new(vec![1u8; 100]), &mut buffer, 100, &mut || Err(anyhow!("fcntl failed"))).unwrap_err();
+    assert_eq!(error.to_string(), "fcntl failed");
     let mut calls = 0;
     let n = copy_with_alignment(&mut Vec::new(), &mut Cursor::new(vec![1u8; 4096]), &mut buffer, 4096, &mut || {
         calls += 1;

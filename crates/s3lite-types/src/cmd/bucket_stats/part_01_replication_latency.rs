@@ -30,9 +30,9 @@ impl ReplicationLatency {
         let mut ret: HashMap<String, u64> = HashMap::new();
         let mut hist = self.upload_histogram; // value receiver in Go: work on a copy
         let avg = hist.get_avg_data();
-        for (k, v) in avg.iter().enumerate() {
+        for (k, value) in avg.iter().enumerate() {
             // Convert nanoseconds to milliseconds
-            ret.insert(size_tag_to_string(k), v.avg().as_millis() as u64);
+            ret.insert(size_tag_to_string(k), value.avg().as_millis() as u64);
         }
         ret
     }
@@ -124,7 +124,7 @@ impl BucketReplicationStats {
         // This is called only by replicationStats cache and already holds a
         // read lock before calling Clone()
 
-        let mut c = BucketReplicationStats {
+        let mut stats = BucketReplicationStats {
             stats: HashMap::new(),
             replicated_size: self.replicated_size,
             replica_size: self.replica_size,
@@ -138,8 +138,8 @@ impl BucketReplicationStats {
             failed_count: self.failed_count,
         };
         // We need to copy the map, so we do not reference the one in `brs`.
-        c.stats = self.stats.iter().map(|(arn, state)| (arn.clone(), state.copy_stat())).collect();
-        c
+        stats.stats = self.stats.iter().map(|(arn, state)| (arn.clone(), state.copy_stat())).collect();
+        stats
     }
 }
 
@@ -263,9 +263,9 @@ pub struct ReplQNodeStats {
 
 impl BucketReplicationStats {
     pub fn has_replication_usage(&self) -> bool {
-        let b = self;
-        for (_, s) in b.stats.iter() {
-            if s.has_replication_usage() {
+        let bucket_replication_stats = self;
+        for (_, stat) in bucket_replication_stats.stats.iter() {
+            if stat.has_replication_usage() {
                 return true;
             }
         }

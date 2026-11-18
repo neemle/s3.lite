@@ -36,8 +36,8 @@ pub mod errgroup {
         fn run(self) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'static>> {
             Box::pin(async move {
                 match tokio::task::spawn_blocking(self).await {
-                    Ok(r) => r,
-                    Err(e) => Err(anyhow!("errgroup: task panicked: {}", e)),
+                    Ok(result) => result,
+                    Err(error) => Err(anyhow!("errgroup: task panicked: {}", error)),
                 }
             })
         }
@@ -70,12 +70,12 @@ pub mod errgroup {
     /// WithNErrs returns a new Group with length of errs slice upto nerrs,
     /// upon Wait() errors are returned collected from all tasks.
     pub fn with_n_errs(nerrs: usize) -> Group {
-        let mut v: Vec<Option<Error>> = Vec::with_capacity(nerrs);
+        let mut errors: Vec<Option<Error>> = Vec::with_capacity(nerrs);
         for _ in 0..nerrs {
-            v.push(None);
+            errors.push(None);
         }
         Group {
-            errs: std::sync::Arc::new(parking_lot::Mutex::new(v)),
+            errs: std::sync::Arc::new(parking_lot::Mutex::new(errors)),
             tasks: parking_lot::Mutex::new(Vec::new()),
             limiter: None,
         }
@@ -94,16 +94,16 @@ pub mod errgroup {
         /// returns the errors collected, one slot per index.
         pub async fn wait(&self) -> Vec<Option<Error>> {
             let handles: Vec<tokio::task::JoinHandle<()>> = std::mem::take(&mut *self.tasks.lock());
-            for h in handles {
-                let _ = h.await;
+            for handle in handles {
+                let _ = handle.await;
             }
-            let mut g = self.errs.lock();
-            let n = g.len();
+            let mut guard = self.errs.lock();
+            let n = guard.len();
             let mut fresh: Vec<Option<Error>> = Vec::with_capacity(n);
             for _ in 0..n {
                 fresh.push(None);
             }
-            std::mem::replace(&mut *g, fresh)
+            std::mem::replace(&mut *guard, fresh)
         }
 
         /// Go calls the given function in a new tokio task. The error (if any) is stored
@@ -112,8 +112,8 @@ pub mod errgroup {
             let errs = self.errs.clone();
             let limiter = self.limiter.clone();
             let fut = f.run();
-            let h = tokio::spawn(run_group_task(fut, limiter, errs, index));
-            self.tasks.lock().push(h);
+            let handle = tokio::spawn(run_group_task(fut, limiter, errs, index));
+            self.tasks.lock().push(handle);
         }
     }
 
@@ -126,17 +126,17 @@ pub mod errgroup {
     ) {
         use futures::FutureExt;
         let _permit = match &limiter {
-            Some(l) => Some(l.clone().acquire_owned().await),
+            Some(limiter) => Some(limiter.clone().acquire_owned().await),
             None => None,
         };
         let res = std::panic::AssertUnwindSafe(fut)
             .catch_unwind()
             .await
             .unwrap_or_else(|_| Err(anyhow!("errgroup: task panicked")));
-        if let Err(e) = res
+        if let Err(error) = res
             && let Some(slot) = errs.lock().get_mut(index)
         {
-            *slot = Some(e);
+            *slot = Some(error);
         }
     }
 }

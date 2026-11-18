@@ -46,40 +46,40 @@ pub fn is_set(key: &str) -> bool {
 /// returned.
 pub fn get_value(key: &str, default_value: &str) -> String {
     if !ENV_OFF.load(Ordering::SeqCst)
-        && let Ok((v, _, _)) = lookup_env(key)
-            && !v.is_empty() {
-                return go_trim_space(&v).to_string();
+        && let Ok((value, _, _)) = lookup_env(key)
+            && !value.is_empty() {
+                return go_trim_space(&value).to_string();
             }
     go_trim_space(default_value).to_string()
 }
 
 // strings.TrimSpace (unicode.IsSpace set).
 fn go_trim_space(text: &str) -> &str {
-    text.trim_matches(|c: char| matches!(c, '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{85}' | '\u{a0}') || (c as u32 > 0xff && c.is_whitespace()))
+    text.trim_matches(|character: char| matches!(character, '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{85}' | '\u{a0}') || (character as u32 > 0xff && character.is_whitespace()))
 }
 
 /// GetInt returns an integer if found in the environment
 /// and returns the default value otherwise.
 pub fn get_int(key: &str, default_value: i64) -> Result<i64> {
-    let v = get_value(key, "");
-    if v.is_empty() {
+    let value = get_value(key, "");
+    if value.is_empty() {
         return Ok(default_value);
     }
-    go_atoi(&v)
+    go_atoi(&value)
 }
 
 /// GetDuration returns a parsed time.Duration if found in
 /// the environment value, returns the default value duration
 /// otherwise.
 pub fn get_duration(key: &str, default_value: Duration) -> Result<Duration> {
-    let v = get_value(key, "");
-    if v.is_empty() {
+    let value = get_value(key, "");
+    if value.is_empty() {
         return Ok(default_value);
     }
     use s3lite_time::go_syntax::{parse_duration_go, LIMIT_STD};
-    let ns = parse_duration_go(&v, LIMIT_STD, false, "time: ").map_err(|e| anyhow!("{}", e))?;
+    let ns = parse_duration_go(&value, LIMIT_STD, false, "time: ").map_err(|error| anyhow!("{}", error))?;
     if ns < 0 {
-        return Err(anyhow!("time: negative duration {:?} is not representable", v));
+        return Err(anyhow!("time: negative duration {:?} is not representable", value));
     }
     Ok(Duration::new((ns / 1_000_000_000) as u64, (ns % 1_000_000_000) as u32))
 }
@@ -89,10 +89,10 @@ pub fn get_duration(key: &str, default_value: Duration) -> Result<Duration> {
 pub fn list_all(prefix: &str) -> Vec<String> {
     let prefix = envname::canonical(prefix);
     let mut envs: Vec<String> = Vec::new();
-    for (k, v) in environ_pairs() {
+    for (k, value) in environ_pairs() {
         let name = envname::canonical(&k).into_owned();
         // env entries are "key=value"; strings.SplitN(env, "=", 2) must give two parts.
-        if format!("{}={}", name, v).starts_with(prefix.as_ref()) && !envs.contains(&name) {
+        if format!("{}={}", name, value).starts_with(prefix.as_ref()) && !envs.contains(&name) {
             envs.push(name);
         }
     }
@@ -101,12 +101,12 @@ pub fn list_all(prefix: &str) -> Vec<String> {
 
 // os.Environ as (key, value) pairs.
 fn environ_pairs() -> Vec<(String, String)> {
-    std::env::vars_os().map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned())).collect()
+    std::env::vars_os().map(|(k, value)| (k.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())).collect()
 }
 
 /// Environ returns a copy of strings representing the environment, in the form "key=value".
 pub fn environ() -> Vec<String> {
-    environ_pairs().into_iter().map(|(k, v)| format!("{}={}", k, v)).collect()
+    environ_pairs().into_iter().map(|(k, value)| format!("{}={}", k, value)).collect()
 }
 
 /// RegisterGlobalCAs register the global root CAs (DER certificates) used by `env+tls://` lookups.
@@ -114,8 +114,8 @@ pub fn register_global_c_as(c_as: &[Vec<u8>]) {
     *GLOBAL_ROOT_C_AS.write() = Some(c_as.to_vec());
 }
 
-fn fetch_http_constituent_parts(u: &url::Url) -> (String, String, String) {
-    let mut env_url = u.to_string();
+fn fetch_http_constituent_parts(url: &url::Url) -> (String, String, String) {
+    let mut env_url = url.to_string();
     let mut username = String::new();
     let mut password = String::new();
     static HOST_KEYS: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("^(https?://)(.*?):(.*?)@(.*?)$").unwrap());
@@ -124,9 +124,9 @@ fn fetch_http_constituent_parts(u: &url::Url) -> (String, String, String) {
         password = parts[3].to_string();
         env_url = format!("{}{}", &parts[1], &parts[4]);
     }
-    if username.is_empty() && password.is_empty() && !u.username().is_empty() {
-        username = u.username().to_string();
-        password = u.password().unwrap_or("").to_string();
+    if username.is_empty() && password.is_empty() && !url.username().is_empty() {
+        username = url.username().to_string();
+        password = url.password().unwrap_or("").to_string();
     }
     (username, password, env_url)
 }
@@ -139,7 +139,7 @@ fn b64url(bytes: &[u8]) -> String {
 // HS512 compact JWT with the same header and claims as jwx (alg, kid, typ + iss, sub, exp).
 fn sign_env_token(username: &str, env_key: &str, password: &str) -> String {
     use hmac::{Hmac, Mac};
-    let exp = (std::time::SystemTime::now() + Duration::from_secs(15 * 60)).duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default();
+    let exp = (std::time::SystemTime::now() + Duration::from_secs(15 * 60)).duration_since(std::time::UNIX_EPOCH).map(|duration| duration.as_secs()).unwrap_or_default();
     let header = serde_json::json!({"alg": "HS512", "kid": "minio", "typ": "JWT"});
     let claims = serde_json::json!({"iss": username, "sub": env_key, "exp": exp});
     let signing = format!("{}.{}", b64url(header.to_string().as_bytes()), b64url(claims.to_string().as_bytes()));
@@ -152,20 +152,20 @@ fn sign_env_token(username: &str, env_key: &str, password: &str) -> String {
 async fn fetch_remote(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>) -> Result<String> {
     // Adding a timeout of 6.5 seconds to deal with k3s slow dns resolution caused in turn by
     // CoreDNS 6 second default timeout.
-    let mut b = reqwest::Client::builder().timeout(Duration::from_millis(6500)).connect_timeout(Duration::from_secs(3)).tcp_keepalive(Duration::from_secs(5));
+    let mut builder = reqwest::Client::builder().timeout(Duration::from_millis(6500)).connect_timeout(Duration::from_secs(3)).tcp_keepalive(Duration::from_secs(5));
     for der in cas.unwrap_or_default() {
-        if let Ok(c) = reqwest::Certificate::from_der(&der) {
-            b = b.add_root_certificate(c);
+        if let Ok(certificate) = reqwest::Certificate::from_der(&der) {
+            builder = builder.add_root_certificate(certificate);
         }
     }
-    let client = b.build().expect("an HTTP client with the bundled TLS backend");
+    let client = builder.build().expect("an HTTP client with the bundled TLS backend");
     let response = client.get(&req_url).header("Authorization", format!("Bearer {}", token)).send().await?;
     Ok(String::from_utf8_lossy(&response.bytes().await?).into_owned())
 }
 
 // joinLookup turns a panic of the lookup thread into an error.
-fn join_lookup(r: std::thread::Result<Result<String>>) -> Result<String> {
-    r.unwrap_or_else(|_| Err(anyhow!("remote environment lookup panicked")))
+fn join_lookup(result: std::thread::Result<Result<String>>) -> Result<String> {
+    result.unwrap_or_else(|_| Err(anyhow!("remote environment lookup panicked")))
 }
 
 /// getEnvValueFromHTTP fetches the value of envKey from the `env://[user:pass@]host/path` (http) or
@@ -177,11 +177,11 @@ pub fn get_env_value_from_http(url_str: &str, env_key: &str) -> Result<(String, 
         format!("https://{}", rest)
     } else {
         // url.Parse accepts other schemes, but the scheme switch rejects them.
-        url::Url::parse(url_str).map_err(|e| anyhow!("parse {:?}: {}", url_str, e))?;
+        url::Url::parse(url_str).map_err(|error| anyhow!("parse {:?}: {}", url_str, error))?;
         return Err(anyhow!("invalid arguments"));
     };
-    let u = url::Url::parse(&http_url).map_err(|e| anyhow!("parse {:?}: {}", url_str, e))?;
-    let (username, password, env_url) = fetch_http_constituent_parts(&u);
+    let url = url::Url::parse(&http_url).map_err(|error| anyhow!("parse {:?}: {}", url_str, error))?;
+    let (username, password, env_url) = fetch_http_constituent_parts(&url);
     let token = sign_env_token(&username, env_key, &password);
     let req_url = format!("{}?key={}", env_url, env_key);
     let cas = GLOBAL_ROOT_C_AS.read().clone();
@@ -190,8 +190,8 @@ pub fn get_env_value_from_http(url_str: &str, env_key: &str) -> Result<(String, 
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(anyhow::Error::from);
         rt.and_then(|rt| rt.block_on(fetch_remote(req_url, token, cas)))
     });
-    let v = join_lookup(handle.join())?;
-    Ok((v, username, password))
+    let value = join_lookup(handle.join())?;
+    Ok((value, username, password))
 }
 
 /// LookupEnv retrieves the value of the environment variable named by `key`.
@@ -206,13 +206,13 @@ pub fn get_env_value_from_http(url_str: &str, env_key: &str) -> Result<(String, 
 /// credentials. An unset variable gives an empty value.
 pub fn lookup_env(key: &str) -> Result<(String, String, String)> {
     // `key` is quoted to the remote server and cached under the spelling that carries the value.
-    let (key, v) = match envname::resolve(key) {
+    let (key, resolved_value) = match envname::resolve(key) {
         None => return Ok((String::new(), String::new(), String::new())),
-        Some((name, v)) => (name, v.to_string_lossy().into_owned()),
+        Some((name, raw_value)) => (name, raw_value.to_string_lossy().into_owned()),
     };
-    if v.starts_with(&format!("{}://", WEB_ENV_SCHEME)) || v.starts_with(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
+    if resolved_value.starts_with(&format!("{}://", WEB_ENV_SCHEME)) || resolved_value.starts_with(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
         // If env value starts with `env*://` continue to parse and fetch from remote
-        return match get_env_value_from_http(go_trim_space(&v), &key) {
+        return match get_env_value_from_http(go_trim_space(&resolved_value), &key) {
             Err(error) => match std::env::var_os(format!("_{}", key)) {
                 // fallback to cached value if-any.
                 Some(cached) => Ok((cached.to_string_lossy().into_owned(), String::new(), String::new())),
@@ -227,7 +227,7 @@ pub fn lookup_env(key: &str) -> Result<(String, String, String)> {
             }
         };
     }
-    Ok((v, String::new(), String::new()))
+    Ok((resolved_value, String::new(), String::new()))
 }
 
 // strconv.Atoi (base 10, int64): optional sign, digits only, "invalid syntax" / "value out of range" errors.
@@ -238,23 +238,23 @@ fn go_atoi(text: &str) -> Result<i64> {
         Some(b'-') => (true, &text[1..]),
         _ => (false, text),
     };
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(fail("invalid syntax"));
     }
-    let v: u128 = match digits.parse::<u128>() {
-        Ok(v) => v,
+    let value: u128 = match digits.parse::<u128>() {
+        Ok(value) => value,
         Err(_) => return Err(fail("value out of range")),
     };
     if neg {
-        if v > (i64::MAX as u128) + 1 {
+        if value > (i64::MAX as u128) + 1 {
             return Err(fail("value out of range"));
         }
-        Ok((v as i128).wrapping_neg() as i64)
+        Ok((value as i128).wrapping_neg() as i64)
     } else {
-        if v > i64::MAX as u128 {
+        if value > i64::MAX as u128 {
             return Err(fail("value out of range"));
         }
-        Ok(v as i64)
+        Ok(value as i64)
     }
 }
 #[cfg(test)]

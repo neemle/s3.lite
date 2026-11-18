@@ -10,9 +10,9 @@ pub fn canonical_mime_key(key: &str) -> String {
     }
     let mut upper = true;
     key.chars()
-        .map(|c| {
-            let out = if upper { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() };
-            upper = c == '-';
+        .map(|count| {
+            let out = if upper { count.to_ascii_uppercase() } else { count.to_ascii_lowercase() };
+            upper = count == '-';
             out
         })
         .collect()

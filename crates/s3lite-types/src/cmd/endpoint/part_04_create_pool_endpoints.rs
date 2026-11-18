@@ -80,7 +80,7 @@ fn local_endpoint_stats(endpoints: &Endpoints, server_addr_port: &str) -> LocalE
         host_set: set::new_string_set(),
         port_set: set::new_string_set(),
     };
-    for endpoint in endpoints.iter().filter(|e| e.is_local && e.url.host != "") {
+    for endpoint in endpoints.iter().filter(|endpoint| endpoint.is_local && endpoint.url.host != "") {
         stats.host_set.add_entry(endpoint.url.hostname());
 
         let port = match net::split_host_port(&endpoint.url.host) {
@@ -99,8 +99,8 @@ fn host_i_ps_cached(host_ip_cache: &mut HashMap<String, set::StringSet>, host: &
     if host == "" {
         return Ok(set::StringSet::default());
     }
-    if let Some(s) = host_ip_cache.get(host) {
-        return Ok(s.clone());
+    if let Some(addresses) = host_ip_cache.get(host) {
+        return Ok(addresses.clone());
     }
     let host_ip_set = get_host_ip(host)
         .map_err(|error| invalid_erasure_endpoints(&format!("host '{}' cannot resolve: {}", host, error)))?;
@@ -144,7 +144,7 @@ fn check_paths_not_shared_across_ports(endpoints: &Endpoints) -> Result<()> {
 // checkLocalPathsUnique - checks whether same path is used for more than 1 local endpoints.
 fn check_local_paths_unique(endpoints: &Endpoints) -> Result<()> {
     let mut local_path_set = set::create_string_set(Vec::<String>::new());
-    for endpoint in endpoints.iter().filter(|e| e.is_local) {
+    for endpoint in endpoints.iter().filter(|endpoint| endpoint.is_local) {
         if local_path_set.includes(&endpoint.url.path) {
             return Err(invalid_erasure_endpoints(&format!(
                 "path '{}' cannot be served by different address on same server",
@@ -195,7 +195,7 @@ fn validate_pool_endpoints(
     check_local_paths_unique(endpoints)?;
 
     // Add missing port in all endpoints.
-    for endpoint in endpoints.iter_mut().filter(|e| e.url.host != "") {
+    for endpoint in endpoints.iter_mut().filter(|endpoint| endpoint.url.host != "") {
         add_missing_port(endpoint, server_addr_port);
     }
 
@@ -346,20 +346,20 @@ pub fn get_proxy_endpoints(endpoint_server_pools: &EndpointServerPools, transpor
 
 // splitEndpointHostPort - splits an endpoint host into host and port, a missing port defaults to
 // `defaultPort`. None when the endpoint host is malformed.
-fn split_endpoint_host_port(e: &str, default_port: &str) -> Option<(String, String)> {
-    match net::split_host_port(e) {
+fn split_endpoint_host_port(endpoint: &str, default_port: &str) -> Option<(String, String)> {
+    match net::split_host_port(endpoint) {
         Err(error) if error.to_string().contains("missing port in address") => {
-            Some((e.to_string(), default_port.to_string()))
+            Some((endpoint.to_string(), default_port.to_string()))
         }
         Err(_) => None,
-        Ok((h, p)) => Some((h.to_string(), p.to_string())),
+        Ok((host, port)) => Some((host.to_string(), port.to_string())),
     }
 }
 
 // isPublicDomainIP - an address which is neither loopback nor localhost.
 fn is_public_domain_ip(ip: &str) -> bool {
     let host = match net::split_host_port(ip) {
-        Ok((h, _)) => h.to_string(),
+        Ok((host, _)) => host.to_string(),
         Err(_) => ip.to_string(),
     };
     !host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()) && host != "localhost"
@@ -367,8 +367,8 @@ fn is_public_domain_ip(ip: &str) -> bool {
 
 pub fn update_domain_i_ps(end_points: set::StringSet, server: &EndpointCtx) {
     let mut ip_list = set::new_string_set();
-    for e in end_points.to_slice() {
-        let Some((host, port)) = split_endpoint_host_port(&e, &server.srv_port) else {
+    for endpoint in end_points.to_slice() {
+        let Some((host, port)) = split_endpoint_host_port(&endpoint, &server.srv_port) else {
             continue;
         };
 

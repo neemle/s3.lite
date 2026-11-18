@@ -311,7 +311,7 @@ impl ErasureObjects {
                     parts_metadata[i].data = None;
                 }
                 // No need to add checksum to part. We already have it on the object.
-                parts_metadata[i].add_object_part(1, "", n, actual_size, mod_time, comp_index.clone(), HashMap::new());
+                parts_metadata[i].add_object_part_info(ObjectPartInfo { number: 1, size: n, actual_size, mod_time, index: comp_index.clone(), ..Default::default() });
                 parts_metadata[i].versioned = options.versioned || options.version_suspended;
                 parts_metadata[i].checksum = file_info.checksum.clone();
             }

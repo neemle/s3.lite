@@ -104,14 +104,14 @@ const BLOCK_SIZE: usize = 8 << 10; // 8192
 pub(crate) static DIRENT_POOL: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
     bpool::Pool {
         new: Some(Box::new(|| vec![0u8; BLOCK_SIZE * 128])),
-        p: Default::default(),
+        items: Default::default(),
     }
 });
 
 pub(crate) static DIRENT_NAME_POOL: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
     bpool::Pool {
         new: Some(Box::new(|| vec![0u8; BLOCK_SIZE])),
-        p: Default::default(),
+        items: Default::default(),
     }
 });
 

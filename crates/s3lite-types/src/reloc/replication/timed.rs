@@ -17,16 +17,16 @@ impl ReplicationLastMinute {
     }
 
     pub fn addsize(&mut self, n: i64) {
-        let t = std::time::SystemTime::now()
+        let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_secs() as i64;
-        self.last_minute.add_all(t - 1, AccElem { total: t - 1, size: n, n: 1 });
+        self.last_minute.add_all(now - 1, AccElem { total: now - 1, size: n, n: 1 });
     }
 
     pub fn string(&self) -> String {
-        let t = self.get_total();
-        format!("ReplicationLastMinute sz= {}, n={} , dur={}", t.size, t.n, t.total)
+        let total = self.get_total();
+        format!("ReplicationLastMinute sz= {}, n={} , dur={}", total.size, total.n, total.total)
     }
 
     pub fn get_total(&self) -> AccElem {
@@ -56,24 +56,24 @@ impl Default for ReplicationLastHour {
 
 impl ReplicationLastHour {
     /// Merge data of two ReplicationLastHour structure
-    pub fn merge(&self, o: &ReplicationLastHour) -> ReplicationLastHour {
+    pub fn merge(&self, other: &ReplicationLastHour) -> ReplicationLastHour {
         // value receivers in Go: work on copies
-        let mut l = self.clone();
-        let mut o = o.clone();
+        let mut replication_last_hour = self.clone();
+        let mut other = other.clone();
         let mut merged = ReplicationLastHour::default();
-        if l.last_min > o.last_min {
-            o.forward_to(l.last_min);
-            merged.last_min = l.last_min;
+        if replication_last_hour.last_min > other.last_min {
+            other.forward_to(replication_last_hour.last_min);
+            merged.last_min = replication_last_hour.last_min;
         } else {
-            l.forward_to(o.last_min);
-            merged.last_min = o.last_min;
+            replication_last_hour.forward_to(other.last_min);
+            merged.last_min = other.last_min;
         }
 
         for i in 0..merged.totals.len() {
             merged.totals[i] = AccElem {
-                total: l.totals[i].total + o.totals[i].total,
-                n: l.totals[i].n + o.totals[i].n,
-                size: l.totals[i].size + o.totals[i].size,
+                total: replication_last_hour.totals[i].total + other.totals[i].total,
+                n: replication_last_hour.totals[i].n + other.totals[i].n,
+                size: replication_last_hour.totals[i].size + other.totals[i].size,
             };
         }
         merged
@@ -94,30 +94,30 @@ impl ReplicationLastHour {
 
     /// Merge all recorded counts of last hour into one
     pub fn get_total(&self) -> AccElem {
-        let mut l = self.clone();
+        let mut replication_last_hour = self.clone();
         let mut res = AccElem::default();
         let minutes = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_secs() as i64
             / 60;
-        l.forward_to(minutes);
-        for element in l.totals[..].iter() {
+        replication_last_hour.forward_to(minutes);
+        for element in replication_last_hour.totals[..].iter() {
             res.merge(element.clone());
         }
         res
     }
 
     /// forwardTo time t, clearing any entries in between.
-    pub fn forward_to(&mut self, t: i64) {
-        if self.last_min >= t {
+    pub fn forward_to(&mut self, timestamp: i64) {
+        if self.last_min >= timestamp {
             return;
         }
-        if t - self.last_min >= 60 {
+        if timestamp - self.last_min >= 60 {
             self.totals = std::array::from_fn(|_| AccElem::default());
             return;
         }
-        while self.last_min != t {
+        while self.last_min != timestamp {
             // Clear next element.
             let index = (self.last_min + 1) % 60;
             self.totals[index as usize] = AccElem::default();
@@ -152,15 +152,15 @@ pub struct RTimedMetrics {
 impl RTimedMetrics {
     pub fn string(&self) -> String {
         let runtime = self;
-        let s = runtime.to_metric();
-        format!("Errors in LastMinute: {}, LastHour: {}, SinceUptime: {}", s.last_minute.count, s.last_hour.count, s.totals.count)
+        let metric = runtime.to_metric();
+        format!("Errors in LastMinute: {}, LastHour: {}, SinceUptime: {}", metric.last_minute.count, metric.last_hour.count, metric.totals.count)
     }
 
     pub fn to_metric(&self) -> admin_types::TimedErrStats {
         let runtime = self;
         // (rt == nil is not representable)
         let mut err_counts: HashMap<String, i32> = HashMap::new();
-        err_counts.extend(runtime.err_counts.iter().map(|(k, v)| (k.clone(), *v)));
+        err_counts.extend(runtime.err_counts.iter().map(|(k, value)| (k.clone(), *value)));
         let minute_totals = runtime.last_minute.get_total();
         let hour_totals = runtime.last_hour.get_total();
         admin_types::TimedErrStats {
@@ -193,20 +193,20 @@ impl RTimedMetrics {
             }
     }
 
-    pub fn merge(&self, o: &RTimedMetrics) -> RTimedMetrics {
+    pub fn merge(&self, other: &RTimedMetrics) -> RTimedMetrics {
         let runtime = self;
         let mut n = RTimedMetrics::default();
-        n.since_uptime.bytes = runtime.since_uptime.bytes + o.since_uptime.bytes;
-        n.since_uptime.count = runtime.since_uptime.count + o.since_uptime.count;
+        n.since_uptime.bytes = runtime.since_uptime.bytes + other.since_uptime.bytes;
+        n.since_uptime.count = runtime.since_uptime.count + other.since_uptime.count;
 
         n.last_minute = n.last_minute.merge(&runtime.last_minute);
-        n.last_minute = n.last_minute.merge(&o.last_minute);
+        n.last_minute = n.last_minute.merge(&other.last_minute);
         n.last_hour = n.last_hour.merge(&runtime.last_hour);
-        n.last_hour = n.last_hour.merge(&o.last_hour);
+        n.last_hour = n.last_hour.merge(&other.last_hour);
         n.err_counts = HashMap::new();
-        n.err_counts.extend(runtime.err_counts.iter().map(|(k, v)| (k.clone(), *v)));
-        for (k, v) in o.err_counts.iter() {
-            *n.err_counts.entry(k.clone()).or_insert(0) += *v;
+        n.err_counts.extend(runtime.err_counts.iter().map(|(k, value)| (k.clone(), *value)));
+        for (k, value) in other.err_counts.iter() {
+            *n.err_counts.entry(k.clone()).or_insert(0) += *value;
         }
         n
     }

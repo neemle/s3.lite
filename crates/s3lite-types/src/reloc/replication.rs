@@ -102,8 +102,8 @@ pub struct ReplicateDecision {
 impl ReplicateDecision {
     /// ReplicateAny returns true if at least one target qualifies for replication
     pub fn replicate_any(&self) -> bool {
-        for t in self.targets_map.values() {
-            if t.replicate {
+        for target in self.targets_map.values() {
+            if target.replicate {
                 return true;
             }
         }
@@ -112,8 +112,8 @@ impl ReplicateDecision {
 
     /// Synchronous returns true if at least one target qualifies for synchronous replication
     pub fn synchronous(&self) -> bool {
-        for t in self.targets_map.values() {
-            if t.synchronous {
+        for target in self.targets_map.values() {
+            if target.synchronous {
                 return true;
             }
         }
@@ -121,31 +121,31 @@ impl ReplicateDecision {
     }
 
     pub fn string(&self) -> String {
-        let mut b = String::new();
+        let mut buffer = String::new();
         for (key, value) in self.targets_map.iter() {
-            b.push_str(&format!("{}={},", key, value.string()));
+            buffer.push_str(&format!("{}={},", key, value.string()));
         }
-        match b.strip_suffix(',') {
-            Some(s) => s.to_string(),
-            None => b,
+        match buffer.strip_suffix(',') {
+            Some(text) => text.to_string(),
+            None => buffer,
         }
     }
 
     /// Set updates ReplicateDecision with target's replication decision
-    pub fn set(&mut self, t: ReplicateTargetDecision) {
+    pub fn set(&mut self, target: ReplicateTargetDecision) {
         // (Go: nil map check; HashMap is always initialised)
-        self.targets_map.insert(t.arn.clone(), t);
+        self.targets_map.insert(target.arn.clone(), target);
     }
 
     /// PendingStatus returns a stringified representation of internal replication status with all targets marked as `PENDING`
     pub fn pending_status(&self) -> String {
-        let mut b = String::new();
+        let mut buffer = String::new();
         for k in self.targets_map.values() {
             if k.replicate {
-                b.push_str(&format!("{}={};", k.arn, replication::PENDING.string()));
+                buffer.push_str(&format!("{}={};", k.arn, replication::PENDING.string()));
             }
         }
-        b
+        buffer
     }
 }
 
@@ -162,15 +162,15 @@ impl ResyncDecision {
     }
 
     pub fn must_resync(&self) -> bool {
-        self.targets.as_ref().is_some_and(|targets| targets.values().any(|v| v.replicate))
+        self.targets.as_ref().is_some_and(|targets| targets.values().any(|target| target.replicate))
     }
 
     pub fn must_resync_target(&self, tgt_arn: &str) -> bool {
         let Some(targets) = &self.targets else {
             return false;
         };
-        let v = targets.get(tgt_arn);
-        v.is_some_and(|v| v.replicate)
+        let target = targets.get(tgt_arn);
+        target.is_some_and(|target| target.replicate)
     }
 }
 
@@ -213,10 +213,10 @@ pub struct ReplicationState {
 
 impl ReplicationState {
     /// Equal returns true if replication state is identical for version purge statuses and (replica)tion statuses.
-    pub fn equal(&self, o: &ReplicationState) -> bool {
-        self.replica_status == o.replica_status &&
-            self.replication_status_internal == o.replication_status_internal &&
-            self.version_purge_status_internal == o.version_purge_status_internal
+    pub fn equal(&self, other: &ReplicationState) -> bool {
+        self.replica_status == other.replica_status &&
+            self.replication_status_internal == other.replication_status_internal &&
+            self.version_purge_status_internal == other.version_purge_status_internal
     }
 
     /// CompositeReplicationStatus returns overall replication status for the object version being replicated.
@@ -293,10 +293,10 @@ pub fn get_composite_replication_status(map: &HashMap<String, replication::Statu
         return replication::StatusType(String::new());
     }
     let mut completed = 0;
-    for v in map.values() {
-        if *v == *replication::FAILED {
+    for value in map.values() {
+        if *value == *replication::FAILED {
             return replication::FAILED.clone();
-        } else if *v == *replication::COMPLETED {
+        } else if *value == *replication::COMPLETED {
             completed += 1;
         }
     }
@@ -312,10 +312,10 @@ pub fn get_composite_version_purge_status(map: &HashMap<String, VersionPurgeStat
         return replication::VersionPurgeStatusType(String::new());
     }
     let mut completed = 0;
-    for v in map.values() {
-        if *v == *replication::VERSION_PURGE_FAILED {
+    for value in map.values() {
+        if *value == *replication::VERSION_PURGE_FAILED {
             return replication::VERSION_PURGE_FAILED.clone();
-        } else if *v == *replication::VERSION_PURGE_COMPLETE {
+        } else if *value == *replication::VERSION_PURGE_COMPLETE {
             completed += 1;
         }
     }
@@ -360,38 +360,38 @@ impl RateMeasurement {
     // updateExponentialMovingAverage processes the measurements captured so far.
     pub fn update_exponential_moving_average(&self, end_time: Timestamp) {
         // Calculate aggregate avg bandwidth and exp window avg
-        let mut m = self.lock.lock();
+        let mut state = self.lock.lock();
         // defer: m.startTime = endTime; m.lock.Unlock()
         let _r: () = (|| {
-            if m.start_time.is_zero() {
+            if state.start_time.is_zero() {
                 return;
             }
 
-            if end_time < m.start_time {
+            if end_time < state.start_time {
                 return;
             }
 
-            let d = end_time - m.start_time;
-            let duration = d.num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9;
+            let elapsed = end_time - state.start_time;
+            let duration = elapsed.num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9;
 
             let bytes_since_last_window = self.bytes_since_last_window.swap(0, Ordering::SeqCst);
 
-            if m.exp_moving_avg == 0.0 {
+            if state.exp_moving_avg == 0.0 {
                 // Should address initial calculation and should be fine for resuming from 0
-                m.exp_moving_avg = bytes_since_last_window as f64 / duration;
+                state.exp_moving_avg = bytes_since_last_window as f64 / duration;
                 return;
             }
 
             let increment = bytes_since_last_window as f64 / duration;
-            m.exp_moving_avg = exponential_moving_average(BETA, m.exp_moving_avg, increment);
+            state.exp_moving_avg = exponential_moving_average(BETA, state.exp_moving_avg, increment);
         })();
-        m.start_time = end_time;
+        state.start_time = end_time;
     }
 
     // getExpMovingAvgBytesPerSecond returns the exponential moving average for the bucket/target in bytes
     pub fn get_exp_moving_avg_bytes_per_second(&self) -> f64 {
-        let m = self.lock.lock();
-        m.exp_moving_avg
+        let state = self.lock.lock();
+        state.exp_moving_avg
     }
 }
 
@@ -413,11 +413,11 @@ struct RunningStatInner {
 }
 
 impl RunningStat {
-    pub fn update(&self, v: f64) {
-        let mut s = self.0.lock();
-        s.count += 1;
-        s.mean += (v - s.mean) / s.count as f64;
-        s.max = if s.count == 1 { v } else { s.max.max(v) };
+    pub fn update(&self, value: f64) {
+        let mut state = self.0.lock();
+        state.count += 1;
+        state.mean += (value - state.mean) / state.count as f64;
+        state.max = if state.count == 1 { value } else { state.max.max(value) };
     }
 
     pub fn mean(&self) -> f64 {
@@ -451,20 +451,20 @@ pub struct ActiveWorkerStat {
 impl ActiveWorkerStat {
     // update curr and max workers; `curr` is the number of active workers of the replication pool (0 when there is no pool yet).
     pub fn update_from(&mut self, curr: i32) {
-        let a = self;
-        a.curr = curr;
-        a.hist.update(a.curr as f64);
-        a.avg = a.hist.mean() as f32;
-        a.max = a.hist.max() as i32;
+        let active_worker_stat = self;
+        active_worker_stat.curr = curr;
+        active_worker_stat.hist.update(active_worker_stat.curr as f64);
+        active_worker_stat.avg = active_worker_stat.hist.mean() as f32;
+        active_worker_stat.max = active_worker_stat.hist.max() as i32;
     }
 
     pub fn get(&self) -> ActiveWorkerStat {
-        let a = self;
+        let active_worker_stat = self;
         
         ActiveWorkerStat {
-            curr: a.curr,
-            avg: a.avg,
-            max: a.max,
+            curr: active_worker_stat.curr,
+            avg: active_worker_stat.avg,
+            max: active_worker_stat.max,
             ..Default::default()
         }
     }
@@ -480,13 +480,13 @@ pub struct QStat {
 }
 
 /// Go marshals an integral float64 as `12`, not `12.0`.
-fn ser_go_float<S: serde::Serializer>(v: &f64, s: S) -> std::result::Result<S::Ok, S::Error> {
-    if v.fract() == 0.0 && v.abs() < 1e15 { s.serialize_i64(*v as i64) } else { s.serialize_f64(*v) }
+fn ser_go_float<S: serde::Serializer>(value: &f64, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    if value.fract() == 0.0 && value.abs() < 1e15 { serializer.serialize_i64(*value as i64) } else { serializer.serialize_f64(*value) }
 }
 
 impl QStat {
-    pub fn add(&self, o: QStat) -> QStat {
-        QStat { bytes: self.bytes + o.bytes, count: self.count + o.count }
+    pub fn add(&self, other: QStat) -> QStat {
+        QStat { bytes: self.bytes + other.bytes, count: self.count + other.count }
     }
 }
 
@@ -503,12 +503,12 @@ pub struct InQueueMetric {
 }
 
 impl InQueueMetric {
-    pub fn merge(&self, o: InQueueMetric) -> InQueueMetric {
+    pub fn merge(&self, other: InQueueMetric) -> InQueueMetric {
         let qm = self;
         InQueueMetric {
-            curr: qm.curr.add(o.curr),
-            avg: qm.avg.add(o.avg),
-            max: qm.max.add(o.max),
+            curr: qm.curr.add(other.curr),
+            avg: qm.avg.add(other.avg),
+            max: qm.max.add(other.max),
         }
     }
 }
@@ -578,22 +578,22 @@ impl XferStats {
         receiver.measure.as_ref().unwrap().get_exp_moving_avg_bytes_per_second()
     }
 
-    pub fn merge(&self, o: &XferStats) -> XferStats {
+    pub fn merge(&self, other: &XferStats) -> XferStats {
         let receiver = self;
-        let curr = calc_avg(receiver.curr(), o.curr(), receiver.n, o.n);
+        let curr = calc_avg(receiver.curr(), other.curr(), receiver.n, other.n);
         let mut peak = receiver.peak;
-        if o.peak > peak {
-            peak = o.peak;
+        if other.peak > peak {
+            peak = other.peak;
         }
         if curr > peak {
             peak = curr;
         }
         XferStats {
-            avg: calc_avg(receiver.avg, o.avg, receiver.n, o.n),
+            avg: calc_avg(receiver.avg, other.avg, receiver.n, other.n),
             peak: peak,
             curr: curr,
             measure: receiver.measure.clone(),
-            n: receiver.n + o.n,
+            n: receiver.n + other.n,
             sma: None,
         }
     }
@@ -674,33 +674,33 @@ pub fn new_sma(ln: i64) -> SMA {
 
 impl SMA {
     pub(crate) fn add_sample(&mut self, next: f64) {
-        let s = self;
-        let previous = s.buf[s.idx];
-        s.buf[s.idx] = next;
+        let sma = self;
+        let previous = sma.buf[sma.idx];
+        sma.buf[sma.idx] = next;
 
-        if s.filled_buf {
-            s.prev_sma += (next - previous) / s.window as f64;
-            s.c_avg += (next - s.c_avg) / s.window as f64;
+        if sma.filled_buf {
+            sma.prev_sma += (next - previous) / sma.window as f64;
+            sma.c_avg += (next - sma.c_avg) / sma.window as f64;
         } else {
-            s.c_avg = s.simple_moving_avg();
-            s.prev_sma = s.c_avg;
+            sma.c_avg = sma.simple_moving_avg();
+            sma.prev_sma = sma.c_avg;
         }
-        if s.idx == s.window - 1 {
-            s.filled_buf = true;
+        if sma.idx == sma.window - 1 {
+            sma.filled_buf = true;
         }
-        s.idx = (s.idx + 1) % s.window;
+        sma.idx = (sma.idx + 1) % sma.window;
     }
 
     pub(crate) fn simple_moving_avg(&self) -> f64 {
-        let s = self;
-        if s.filled_buf {
-            return s.prev_sma;
+        let sma = self;
+        if sma.filled_buf {
+            return sma.prev_sma;
         }
         let mut tot: f64 = 0.0;
-        for r in s.buf.iter() {
-            tot += *r;
+        for value in sma.buf.iter() {
+            tot += *value;
         }
-        tot / (s.idx + 1) as f64
+        tot / (sma.idx + 1) as f64
     }
 }
 

@@ -58,8 +58,8 @@ impl Workers {
     /// Try to take a ticket without blocking.
     pub fn try_take(&self) -> bool {
         match self.sem.try_acquire() {
-            Ok(p) => {
-                p.forget();
+            Ok(permit) => {
+                permit.forget();
                 true
             }
             Err(_) => false,

@@ -48,7 +48,7 @@ struct Names {
 pub struct SysDirs(Arc<Names>);
 
 fn plain_component(name: &str) -> bool {
-    let chars_ok = name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    let chars_ok = name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'));
     chars_ok && name != "." && name != ".." && !name.ends_with('.')
 }
 
@@ -86,9 +86,9 @@ impl SysDirs {
     /// Reads the override from `lookup` (the process environment at boot; a blank value means "not set").
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, SysDirError> {
         lookup(ENV_SYS_DIR)
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty())
-            .map_or_else(|| Ok(Self::standard()), |v| Self::new(&v))
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .map_or_else(|| Ok(Self::standard()), |value| Self::new(&value))
     }
 
     /// The system directory (volume) name, e.g. `.s3lite.sys`.
@@ -157,22 +157,22 @@ mod tests {
 
     #[test]
     fn default_and_derived_names() {
-        let s = SysDirs::standard();
-        assert_eq!(s.meta(), ".s3lite.sys");
-        assert_eq!(s.multipart(), ".s3lite.sys/multipart");
-        assert_eq!(s.tmp(), ".s3lite.sys/tmp");
-        assert_eq!(s.trash(), ".s3lite.sys/tmp/.trash");
-        assert_eq!(s.config(), ".s3lite.sys/config");
-        assert_eq!(s.buckets(), ".s3lite.sys/buckets");
-        assert!(s.is_meta_bucket(".s3lite.sys") && s.is_meta_bucket(".s3lite.sys/tmp"));
-        assert!(!s.is_meta_bucket("photos") && !s.is_meta_bucket(".minio.sys"));
+        let dirs = SysDirs::standard();
+        assert_eq!(dirs.meta(), ".s3lite.sys");
+        assert_eq!(dirs.multipart(), ".s3lite.sys/multipart");
+        assert_eq!(dirs.tmp(), ".s3lite.sys/tmp");
+        assert_eq!(dirs.trash(), ".s3lite.sys/tmp/.trash");
+        assert_eq!(dirs.config(), ".s3lite.sys/config");
+        assert_eq!(dirs.buckets(), ".s3lite.sys/buckets");
+        assert!(dirs.is_meta_bucket(".s3lite.sys") && dirs.is_meta_bucket(".s3lite.sys/tmp"));
+        assert!(!dirs.is_meta_bucket("photos") && !dirs.is_meta_bucket(".minio.sys"));
     }
 
     #[test]
     fn legacy_name_derives_the_legacy_layout() {
-        let s = SysDirs::new(LEGACY_SYS_DIR).unwrap();
-        assert_eq!(s.trash(), ".minio.sys/tmp/.trash");
-        assert_eq!(s.buckets(), ".minio.sys/buckets");
+        let dirs = SysDirs::new(LEGACY_SYS_DIR).unwrap();
+        assert_eq!(dirs.trash(), ".minio.sys/tmp/.trash");
+        assert_eq!(dirs.buckets(), ".minio.sys/buckets");
     }
 
     #[test]

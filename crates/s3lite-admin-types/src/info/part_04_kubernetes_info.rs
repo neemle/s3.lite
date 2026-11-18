@@ -126,8 +126,8 @@ pub struct ServerInfo {
 }
 
 // encoding/json writes map keys sorted.
-fn sorted_string_map<S: serde::Serializer>(map: &HashMap<String, String>, s: S) -> std::result::Result<S::Ok, S::Error> {
-    s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
+fn sorted_string_map<S: serde::Serializer>(map: &HashMap<String, String>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    serializer.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
 /// SrvInfo contains s3.lite server and object storage information.
@@ -285,7 +285,7 @@ impl std::ops::DerefMut for LockEntries {
 impl LockEntries {
     /// sort.Sort(lockEntries): by timestamp, oldest first.
     pub fn sort(&mut self) {
-        self.0.sort_by_key(|a| a.timestamp);
+        self.0.sort_by_key(|item| item.timestamp);
     }
 }
 

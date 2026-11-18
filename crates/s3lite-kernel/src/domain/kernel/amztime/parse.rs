@@ -37,26 +37,26 @@ fn strip_weekday(text: &str) -> Option<&str> {
 
 fn parse_layout(layout: &str, text: &str) -> Option<Timestamp> {
     let (layout, text) = match layout.strip_prefix("%a, ") {
-        Some(l) => (l, strip_weekday(text)?),
+        Some(stripped) => (stripped, strip_weekday(text)?),
         None => (layout, text),
     };
     // "%Z" names a zone abbreviation (GMT, UTC, PST); chrono would skip a numeric offset like "+0200" there and
     // read the wall clock as UTC, so numeric zones are left to the "%z" layout.
-    if layout.contains("%Z") && !text.rsplit(' ').next().is_some_and(|z| !z.is_empty() && z.chars().all(|c| c.is_ascii_alphabetic())) {
+    if layout.contains("%Z") && !text.rsplit(' ').next().is_some_and(|z| !z.is_empty() && z.chars().all(|character| character.is_ascii_alphabetic())) {
         return None;
     }
     // a naive parse reads (and then drops) a "%z" offset, which would keep the wall clock of a non-UTC time
     if !layout.contains("%z")
-        && let Ok(t) = NaiveDateTime::parse_from_str(text, layout) {
-            return Some(Timestamp(Utc.from_utc_datetime(&t)));
+        && let Ok(parsed) = NaiveDateTime::parse_from_str(text, layout) {
+            return Some(Timestamp(Utc.from_utc_datetime(&parsed)));
         }
-    if let Ok(t) = DateTime::parse_from_str(text, layout) {
-        return Some(Timestamp(t.with_timezone(&Utc)));
+    if let Ok(parsed) = DateTime::parse_from_str(text, layout) {
+        return Some(Timestamp(parsed.with_timezone(&Utc)));
     }
     // chrono does not parse "%Z" names; fall back to RFC2822 for textual zones
     if layout.contains("%Z")
-        && let Ok(t) = DateTime::parse_from_rfc2822(text) {
-            return Some(Timestamp(t.with_timezone(&Utc)));
+        && let Ok(parsed) = DateTime::parse_from_rfc2822(text) {
+            return Some(Timestamp(parsed.with_timezone(&Utc)));
         }
     None
 }
@@ -91,8 +91,8 @@ pub fn parse_header(time_str: &str) -> Result<Timestamp> {
     if let Some(rest) = strip_weekday(time_str) {
         for date_format in HTTP_TIME_FORMATS {
             let layout = date_format.strip_prefix("%a, ").unwrap_or(date_format);
-            if let Ok(t) = NaiveDateTime::parse_from_str(rest, layout) {
-                return Ok(Timestamp(Utc.from_utc_datetime(&t)));
+            if let Ok(parsed) = NaiveDateTime::parse_from_str(rest, layout) {
+                return Ok(Timestamp(Utc.from_utc_datetime(&parsed)));
             }
         }
     }

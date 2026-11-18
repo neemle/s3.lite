@@ -21,8 +21,8 @@ impl std::ops::DerefMut for XlMetaInlineData {
 }
 
 impl From<Vec<u8>> for XlMetaInlineData {
-    fn from(v: Vec<u8>) -> Self {
-        XlMetaInlineData(v)
+    fn from(value: Vec<u8>) -> Self {
+        XlMetaInlineData(value)
     }
 }
 
@@ -144,7 +144,7 @@ impl XlMetaInlineData {
         }
 
         let (size, buffer) = match msgp::read_map_header_bytes(x.after_version()) {
-            Ok(v) => v,
+            Ok(value) => value,
             Err(error) => return (Vec::new(), Err(error.into())),
         };
         let mut keys: Vec<String> = Vec::with_capacity(size as usize);

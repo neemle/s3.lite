@@ -242,17 +242,17 @@ pub(crate) fn single_null_version_streams(versions: &[Vec<XlMetaV2ShallowVersion
         if stream.len() != 1 {
             return false;
         }
-        let h = stream[0].header;
-        if h.version_id != [0u8; 16] || h.type_ != OBJECT_TYPE || h.free_version() {
+        let header = stream[0].header;
+        if header.version_id != [0u8; 16] || header.type_ != OBJECT_TYPE || header.free_version() {
             return false;
         }
-        if allow_mixed_ec && !h.has_ec() {
+        if allow_mixed_ec && !header.has_ec() {
             return false;
         }
-        if !allow_mixed_ec && have_ec && (h.ec_n != ec.ec_n || h.ec_m != ec.ec_m) {
+        if !allow_mixed_ec && have_ec && (header.ec_n != ec.ec_n || header.ec_m != ec.ec_m) {
             return false;
         }
-        ec = h;
+        ec = header;
         have_ec = true;
     }
     have_ec
@@ -265,22 +265,22 @@ pub(crate) fn count_xlv2_versions(tops: &[XlMetaV2ShallowVersion], reference: Xl
     let mut latest = latest;
     let x = count_header_votes(tops, reference, strict, allow_mixed_ec);
     let mut latest_count: usize = 0;
-    for (k, v) in x.iter() {
-        let (k, v) = (*k, *v);
-        if v < latest_count || v == latest_count && keeps_latest_on_tie(latest.header, k, allow_mixed_ec) {
+    for (k, value) in x.iter() {
+        let (k, value) = (*k, *value);
+        if value < latest_count || value == latest_count && keeps_latest_on_tie(latest.header, k, allow_mixed_ec) {
             continue;
         }
-        let matching = tops.iter().rfind(|a| {
-            let mut hdr = a.header;
+        let matching = tops.iter().rfind(|top| {
+            let mut hdr = top.header;
             if !strict {
                 hdr.signature = [0u8; 4];
             }
             hdr == k
         });
-        if let Some(a) = matching {
-            latest = a.clone();
+        if let Some(top) = matching {
+            latest = top.clone();
         }
-        latest_count = v;
+        latest_count = value;
     }
     (latest, latest_count)
 }
@@ -293,20 +293,20 @@ fn count_header_votes(
     allow_mixed_ec: bool,
 ) -> HashMap<XlMetaV2VersionHeader, usize> {
     let mut x: HashMap<XlMetaV2VersionHeader, usize> = HashMap::with_capacity(tops.len());
-    for a in tops.iter() {
-        let mut a = a.clone();
-        if a.header.version_id != reference.version_id {
+    for top in tops.iter() {
+        let mut top = top.clone();
+        if top.header.version_id != reference.version_id {
             continue;
         }
         if !strict {
             // The narrow null-version recount can consider other EC groups,
             // but EcN/EcM stay in the map key: their votes never combine.
-            if !allow_mixed_ec && !a.header.matches_ec(reference) {
+            if !allow_mixed_ec && !top.header.matches_ec(reference) {
                 continue;
             }
-            a.header.signature = [0u8; 4];
+            top.header.signature = [0u8; 4];
         }
-        *x.entry(a.header).or_insert(0) += 1;
+        *x.entry(top.header).or_insert(0) += 1;
     }
     x
 }

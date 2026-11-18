@@ -9,8 +9,8 @@ pub mod go_duration {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
     use std::time::Duration;
 
-    pub fn serialize<S: Serializer>(d: &Duration, s: S) -> Result<S::Ok, S::Error> {
-        (d.as_nanos() as i64).serialize(s)
+    pub fn serialize<S: Serializer>(duration: &Duration, serializer: S) -> Result<S::Ok, S::Error> {
+        (duration.as_nanos() as i64).serialize(serializer)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Duration, D::Error> {
@@ -24,14 +24,14 @@ pub(crate) mod go_bytes {
     use base64::Engine as _;
     use serde::{Deserialize, Deserializer, Serializer};
 
-    pub fn serialize<S: Serializer>(v: &Vec<u8>, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(v))
+    pub fn serialize<S: Serializer>(value: &Vec<u8>, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&base64::engine::general_purpose::STANDARD.encode(value))
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
         match Option::<String>::deserialize(deserializer)? {
             None => Ok(Vec::new()),
-            Some(s) => base64::engine::general_purpose::STANDARD.decode(s.as_bytes()).map_err(serde::de::Error::custom),
+            Some(text) => base64::engine::general_purpose::STANDARD.decode(text.as_bytes()).map_err(serde::de::Error::custom),
         }
     }
 }
@@ -43,25 +43,25 @@ pub(crate) mod go_headers {
     use serde::{Deserialize, Deserializer, Serializer};
     use std::collections::{BTreeMap, HashMap};
 
-    pub fn serialize<S: Serializer>(headers: &HeaderMap, s: S) -> Result<S::Ok, S::Error> {
-        let mut m: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    pub fn serialize<S: Serializer>(headers: &HeaderMap, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut grouped: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for name in headers.keys() {
-            let values = headers.get_all(name).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned());
-            m.entry(canonical_mime_key(name.as_str())).or_default().extend(values);
+            let values = headers.get_all(name).iter().map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned());
+            grouped.entry(canonical_mime_key(name.as_str())).or_default().extend(values);
         }
-        s.collect_map(m)
+        serializer.collect_map(grouped)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<HeaderMap, D::Error> {
-        let m = Option::<HashMap<String, Option<Vec<String>>>>::deserialize(deserializer)?.unwrap_or_default();
-        let mut h = HeaderMap::new();
-        for (name, values) in m {
+        let raw = Option::<HashMap<String, Option<Vec<String>>>>::deserialize(deserializer)?.unwrap_or_default();
+        let mut headers = HeaderMap::new();
+        for (name, values) in raw {
             let name = HeaderName::from_bytes(name.as_bytes()).map_err(serde::de::Error::custom)?;
-            for v in values.unwrap_or_default() {
-                h.append(name.clone(), HeaderValue::from_bytes(v.as_bytes()).map_err(serde::de::Error::custom)?);
+            for value in values.unwrap_or_default() {
+                headers.append(name.clone(), HeaderValue::from_bytes(value.as_bytes()).map_err(serde::de::Error::custom)?);
             }
         }
-        Ok(h)
+        Ok(headers)
     }
 }
 
@@ -70,8 +70,8 @@ pub mod sorted_map {
     use serde::{Deserialize, Deserializer, Serializer};
     use std::collections::HashMap;
 
-    pub fn serialize<S: Serializer>(map: &HashMap<String, String>, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
+    pub fn serialize<S: Serializer>(map: &HashMap<String, String>, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<HashMap<String, String>, D::Error> {
@@ -176,8 +176,8 @@ impl TraceType {
     }
 
     // FromUint64 will set a mask to the uint64 value.
-    pub fn from_uint64(&mut self, m: u64) {
-        self.0 = m;
+    pub fn from_uint64(&mut self, bits: u64) {
+        self.0 = bits;
     }
 
     // Merge will merge other into t.
@@ -186,8 +186,8 @@ impl TraceType {
     }
 
     // SetIf will add other if b is true.
-    pub fn set_if(&mut self, b: bool, other: TraceType) {
-        if b {
+    pub fn set_if(&mut self, condition: bool, other: TraceType) {
+        if condition {
             self.0 |= other.0;
         }
     }
@@ -260,8 +260,8 @@ pub struct TraceInfo {
     pub heal_result: Option<super::HealResultItem>,
 }
 
-fn is_zero_i64(v: &i64) -> bool {
-    *v == 0
+fn is_zero_i64(value: &i64) -> bool {
+    *value == 0
 }
 
 impl Maskable for TraceInfo {
@@ -336,8 +336,8 @@ pub struct TraceResponseInfo {
     pub status_code: i32,
 }
 
-fn is_zero_i32(v: &i32) -> bool {
-    *v == 0
+fn is_zero_i32(value: &i32) -> bool {
+    *value == 0
 }
 
 // ServiceTraceOpts holds tracing options
@@ -386,45 +386,45 @@ pub struct ServiceTraceOpts {
 impl ServiceTraceOpts {
     // TraceTypes returns the trace types.
     pub fn trace_types(&self) -> TraceType {
-        let mut t = TraceType::default();
-        t.set_if(self.s3, TRACE_S3);
-        t.set_if(self.internal, TRACE_INTERNAL);
-        t.set_if(self.storage, TRACE_STORAGE);
-        t.set_if(self.os, TRACE_OS);
-        t.set_if(self.scanner, TRACE_SCANNER);
-        t.set_if(self.decommission, TRACE_DECOMMISSION);
-        t.set_if(self.healing, TRACE_HEALING);
-        t.set_if(self.batch_replication, TRACE_BATCH_REPLICATION);
-        t.set_if(self.batch_key_rotation, TRACE_BATCH_KEY_ROTATION);
-        t.set_if(self.batch_expire, TRACE_BATCH_EXPIRE);
-        t.set_if(self.rebalance, TRACE_REBALANCE);
-        t.set_if(self.replication_resync, TRACE_REPLICATION_RESYNC);
-        t.set_if(self.bootstrap, TRACE_BOOTSTRAP);
-        t.set_if(self.ilm, TRACE_ILM);
-        t.set_if(self.kms, TRACE_KMS);
-        t
+        let mut trace_type = TraceType::default();
+        trace_type.set_if(self.s3, TRACE_S3);
+        trace_type.set_if(self.internal, TRACE_INTERNAL);
+        trace_type.set_if(self.storage, TRACE_STORAGE);
+        trace_type.set_if(self.os, TRACE_OS);
+        trace_type.set_if(self.scanner, TRACE_SCANNER);
+        trace_type.set_if(self.decommission, TRACE_DECOMMISSION);
+        trace_type.set_if(self.healing, TRACE_HEALING);
+        trace_type.set_if(self.batch_replication, TRACE_BATCH_REPLICATION);
+        trace_type.set_if(self.batch_key_rotation, TRACE_BATCH_KEY_ROTATION);
+        trace_type.set_if(self.batch_expire, TRACE_BATCH_EXPIRE);
+        trace_type.set_if(self.rebalance, TRACE_REBALANCE);
+        trace_type.set_if(self.replication_resync, TRACE_REPLICATION_RESYNC);
+        trace_type.set_if(self.bootstrap, TRACE_BOOTSTRAP);
+        trace_type.set_if(self.ilm, TRACE_ILM);
+        trace_type.set_if(self.kms, TRACE_KMS);
+        trace_type
     }
 
     // AddParams will add parameters to a URL.
-    pub fn add_params(&self, u: &mut s3lite_urlkit::Values) {
-        u.set("err", &self.only_errors.to_string());
-        u.set("s3", &self.s3.to_string());
-        u.set("internal", &self.internal.to_string());
-        u.set("storage", &self.storage.to_string());
-        u.set("os", &self.os.to_string());
-        u.set("scanner", &self.scanner.to_string());
-        u.set("decom", &self.decommission.to_string());
-        u.set("healing", &self.healing.to_string());
-        u.set("batch-replication", &self.batch_replication.to_string());
-        u.set("batch-keyrotation", &self.batch_key_rotation.to_string());
-        u.set("batch-expire", &self.batch_expire.to_string());
-        u.set("rebalance", &self.rebalance.to_string());
-        u.set("replication-resync", &self.replication_resync.to_string());
-        u.set("bootstrap", &self.bootstrap.to_string());
-        u.set("ilm", &self.ilm.to_string());
-        u.set("kms", &self.kms.to_string());
+    pub fn add_params(&self, values: &mut s3lite_urlkit::Values) {
+        values.set("err", &self.only_errors.to_string());
+        values.set("s3", &self.s3.to_string());
+        values.set("internal", &self.internal.to_string());
+        values.set("storage", &self.storage.to_string());
+        values.set("os", &self.os.to_string());
+        values.set("scanner", &self.scanner.to_string());
+        values.set("decom", &self.decommission.to_string());
+        values.set("healing", &self.healing.to_string());
+        values.set("batch-replication", &self.batch_replication.to_string());
+        values.set("batch-keyrotation", &self.batch_key_rotation.to_string());
+        values.set("batch-expire", &self.batch_expire.to_string());
+        values.set("rebalance", &self.rebalance.to_string());
+        values.set("replication-resync", &self.replication_resync.to_string());
+        values.set("bootstrap", &self.bootstrap.to_string());
+        values.set("ilm", &self.ilm.to_string());
+        values.set("kms", &self.kms.to_string());
         if self.threshold > std::time::Duration::ZERO {
-            u.set("threshold", &format!("{}ns", self.threshold.as_nanos()));
+            values.set("threshold", &format!("{}ns", self.threshold.as_nanos()));
         }
     }
 

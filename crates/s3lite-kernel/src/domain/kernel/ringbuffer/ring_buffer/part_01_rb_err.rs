@@ -38,7 +38,7 @@ impl std::fmt::Display for RbErr {
             RbErr::AcquireLock => write!(f, "unable to acquire lock"),
             RbErr::WriteOnClosed => write!(f, "write on closed ringbuffer"),
             RbErr::EOF => write!(f, "EOF"),
-            RbErr::Other(s) => write!(f, "{}", s),
+            RbErr::Other(message) => write!(f, "{}", message),
         }
     }
 }
@@ -77,8 +77,8 @@ pub(super) fn copy(destination: &mut [u8], source: &[u8]) -> usize {
 pub(crate) struct RbInner {
     pub(super) buf: Vec<u8>,
     pub(super) size: usize,
-    pub(super) r: usize, // next position to read
-    pub(super) w: usize, // next position to write
+    pub(super) read_index: usize, // next position to read
+    pub(super) write_index: usize, // next position to write
     pub(super) is_full: bool,
     pub(super) err: Option<RbErr>,
     pub(super) block: bool,
@@ -103,8 +103,8 @@ pub fn new(size: usize) -> Arc<RingBuffer> {
         mu: Mutex::new(RbInner {
             buf: vec![0u8; size],
             size,
-            r: 0,
-            w: 0,
+            read_index: 0,
+            write_index: 0,
             is_full: false,
             err: None,
             block: false,
@@ -124,8 +124,8 @@ pub fn new_buffer(bytes: Vec<u8>) -> Arc<RingBuffer> {
         mu: Mutex::new(RbInner {
             buf: bytes,
             size,
-            r: 0,
-            w: 0,
+            read_index: 0,
+            write_index: 0,
             is_full: false,
             err: None,
             block: false,
@@ -144,65 +144,65 @@ impl RbInner {
         if *error != RbErr::EOF {
             return Some(error.clone());
         }
-        if self.w == self.r && !self.is_full {
+        if self.write_index == self.read_index && !self.is_full {
             return Some(RbErr::EOF);
         }
         None
     }
 
-    pub(super) fn read(&mut self, p: &mut [u8]) -> (usize, Option<RbErr>) {
-        if self.w == self.r && !self.is_full {
+    pub(super) fn read(&mut self, buffer: &mut [u8]) -> (usize, Option<RbErr>) {
+        if self.write_index == self.read_index && !self.is_full {
             return (0, Some(ERR_IS_EMPTY));
         }
 
-        if self.w > self.r {
-            let n = std::cmp::min(self.w - self.r, p.len());
-            copy(p, &self.buf[self.r..self.r + n]);
-            self.r = (self.r + n) % self.size;
+        if self.write_index > self.read_index {
+            let n = std::cmp::min(self.write_index - self.read_index, buffer.len());
+            copy(buffer, &self.buf[self.read_index..self.read_index + n]);
+            self.read_index = (self.read_index + n) % self.size;
             return (n, None);
         }
 
-        let n = std::cmp::min(self.size - self.r + self.w, p.len());
+        let n = std::cmp::min(self.size - self.read_index + self.write_index, buffer.len());
 
-        if self.r + n <= self.size {
-            copy(p, &self.buf[self.r..self.r + n]);
+        if self.read_index + n <= self.size {
+            copy(buffer, &self.buf[self.read_index..self.read_index + n]);
         } else {
-            let c1 = self.size - self.r;
-            copy(p, &self.buf[self.r..self.size]);
+            let c1 = self.size - self.read_index;
+            copy(buffer, &self.buf[self.read_index..self.size]);
             let c2 = n - c1;
-            copy(&mut p[c1..], &self.buf[0..c2]);
+            copy(&mut buffer[c1..], &self.buf[0..c2]);
         }
-        self.r = (self.r + n) % self.size;
+        self.read_index = (self.read_index + n) % self.size;
 
         self.is_full = false;
 
         (n, self.read_err())
     }
 
-    pub(super) fn write(&mut self, p: &[u8]) -> (usize, Option<RbErr>) {
+    pub(super) fn write(&mut self, buffer: &[u8]) -> (usize, Option<RbErr>) {
         if self.is_full {
             return (0, Some(ERR_IS_FULL));
         }
 
-        let avail = if self.w >= self.r {
-            self.size - self.w + self.r
+        let avail = if self.write_index >= self.read_index {
+            self.size - self.write_index + self.read_index
         } else {
-            self.r - self.w
+            self.read_index - self.write_index
         };
 
         let mut error = None;
-        let mut p = p;
-        if p.len() > avail {
+        let mut buffer = buffer;
+        if buffer.len() > avail {
             error = Some(ERR_TOO_MUCH_DATA_TO_WRITE);
-            p = &p[..avail];
+            buffer = &buffer[..avail];
         }
-        let n = p.len();
-        self.copy_in(p);
+        let n = buffer.len();
+        self.copy_in(buffer);
 
-        if self.w == self.size {
-            self.w = 0;
+        if self.write_index == self.size {
+            self.write_index = 0;
         }
-        if self.w == self.r {
+        if self.write_index == self.read_index {
             self.is_full = true;
         }
 
@@ -210,21 +210,21 @@ impl RbInner {
     }
 
     /// copyIn - copies `p` (which must fit into the free space) at the write position, wrapping around the end.
-    fn copy_in(&mut self, p: &[u8]) {
-        let n = p.len();
-        if self.w >= self.r {
-            let c1 = self.size - self.w;
+    fn copy_in(&mut self, buffer: &[u8]) {
+        let n = buffer.len();
+        if self.write_index >= self.read_index {
+            let c1 = self.size - self.write_index;
             if c1 < n {
-                let w = self.w;
-                copy(&mut self.buf[w..], &p[..c1]);
-                copy(&mut self.buf[0..], &p[c1..]);
-                self.w = n - c1;
+                let w = self.write_index;
+                copy(&mut self.buf[w..], &buffer[..c1]);
+                copy(&mut self.buf[0..], &buffer[c1..]);
+                self.write_index = n - c1;
                 return;
             }
         }
-        let w = self.w;
-        copy(&mut self.buf[w..], p);
-        self.w += n;
+        let w = self.write_index;
+        copy(&mut self.buf[w..], buffer);
+        self.write_index += n;
     }
 
     /// writeClosedErr - the error a write has to fail with once the buffer was closed (EOF reads as "closed").
@@ -235,39 +235,39 @@ impl RbInner {
 
     /// readableLen - number of bytes available to read.
     pub(super) fn readable_len(&self) -> usize {
-        if self.w > self.r {
-            self.w - self.r
-        } else if self.w == self.r && !self.is_full {
+        if self.write_index > self.read_index {
+            self.write_index - self.read_index
+        } else if self.write_index == self.read_index && !self.is_full {
             0
         } else {
-            self.size - self.r + self.w
+            self.size - self.read_index + self.write_index
         }
     }
 
     /// copyReadable - copies all readable bytes (`buf.len()` == readableLen()) without moving the read pointer.
     pub(super) fn copy_readable(&self, buffer: &mut [u8]) {
-        if self.w > self.r {
-            copy(buffer, &self.buf[self.r..self.w]);
+        if self.write_index > self.read_index {
+            copy(buffer, &self.buf[self.read_index..self.write_index]);
             return;
         }
-        let c1 = self.size - self.r;
-        copy(buffer, &self.buf[self.r..self.size]);
+        let c1 = self.size - self.read_index;
+        copy(buffer, &self.buf[self.read_index..self.size]);
         let c2 = buffer.len() - c1;
         copy(&mut buffer[c1..], &self.buf[0..c2]);
     }
 
-    pub(super) fn write_byte(&mut self, c: u8) -> Option<RbErr> {
-        if self.w == self.r && self.is_full {
+    pub(super) fn write_byte(&mut self, byte: u8) -> Option<RbErr> {
+        if self.write_index == self.read_index && self.is_full {
             return Some(ERR_IS_FULL);
         }
-        let w = self.w;
-        self.buf[w] = c;
-        self.w += 1;
+        let w = self.write_index;
+        self.buf[w] = byte;
+        self.write_index += 1;
 
-        if self.w == self.size {
-            self.w = 0;
+        if self.write_index == self.size {
+            self.write_index = 0;
         }
-        if self.w == self.r {
+        if self.write_index == self.read_index {
             self.is_full = true;
         }
 

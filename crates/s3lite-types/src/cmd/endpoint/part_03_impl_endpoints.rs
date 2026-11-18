@@ -140,7 +140,7 @@ pub(crate) fn new_endpoints(args: &[String]) -> Result<Endpoints> {
     // Loop through args and adds to endpoint list.
     for (i, arg) in args.iter().enumerate() {
         let endpoint = match new_endpoint(arg) {
-            Ok(e) => e,
+            Ok(endpoint) => endpoint,
             Err(error) => return Err(anyhow!("'{}': {}", arg, error.to_string())),
         };
 

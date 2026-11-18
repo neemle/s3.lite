@@ -52,21 +52,21 @@ macro_rules! static_str_newtype {
         }
 
         impl Serialize for $name {
-            fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-                s.serialize_str(self.0)
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+                serializer.serialize_str(self.0)
             }
         }
 
         impl<'de> Deserialize<'de> for $name {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-                let s = String::deserialize(deserializer)?;
+                let text = String::deserialize(deserializer)?;
                 $(
-                    if s == $known {
+                    if text == $known {
                         return Ok($name($known));
                     }
                 )*
                 // unknown value: leak (dirty; the set of values is tiny in practice)
-                Ok($name(Box::leak(s.into_boxed_str())))
+                Ok($name(Box::leak(text.into_boxed_str())))
             }
         }
     };
@@ -91,8 +91,8 @@ macro_rules! impl_node_info {
 /// Go time.Duration as integer nanoseconds.
 pub(super) mod dur_ns {
     use super::*;
-    pub fn serialize<S: serde::Serializer>(v: &StdDuration, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_i64(v.as_nanos() as i64)
+    pub fn serialize<S: serde::Serializer>(value: &StdDuration, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_i64(value.as_nanos() as i64)
     }
     pub fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<StdDuration, D::Error> {
         let n = i64::deserialize(deserializer)?;
@@ -103,37 +103,37 @@ pub(super) mod dur_ns {
 /// Go []time.Duration as integer nanoseconds.
 pub(super) mod dur_ns_vec {
     use super::*;
-    pub fn serialize<S: serde::Serializer>(v: &Vec<StdDuration>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    pub fn serialize<S: serde::Serializer>(value: &Vec<StdDuration>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeSeq;
-        let mut seq = s.serialize_seq(Some(v.len()))?;
-        for d in v {
-            seq.serialize_element(&(d.as_nanos() as i64))?;
+        let mut seq = serializer.serialize_seq(Some(value.len()))?;
+        for duration in value {
+            seq.serialize_element(&(duration.as_nanos() as i64))?;
         }
         seq.end()
     }
     pub fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<StdDuration>, D::Error> {
-        let v: Vec<i64> = Vec::deserialize(deserializer)?;
-        Ok(v.into_iter().map(|n| StdDuration::from_nanos(n.max(0) as u64)).collect())
+        let value: Vec<i64> = Vec::deserialize(deserializer)?;
+        Ok(value.into_iter().map(|n| StdDuration::from_nanos(n.max(0) as u64)).collect())
     }
 }
 
-pub(super) fn is_zero_i64(v: &i64) -> bool {
-    *v == 0
+pub(super) fn is_zero_i64(value: &i64) -> bool {
+    *value == 0
 }
-pub(super) fn is_zero_i32(v: &i32) -> bool {
-    *v == 0
+pub(super) fn is_zero_i32(value: &i32) -> bool {
+    *value == 0
 }
-pub(super) fn is_zero_u64(v: &u64) -> bool {
-    *v == 0
+pub(super) fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
 }
-pub(super) fn is_zero_u32(v: &u32) -> bool {
-    *v == 0
+pub(super) fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
 }
-pub(super) fn is_zero_f64(v: &f64) -> bool {
-    *v == 0.0
+pub(super) fn is_zero_f64(value: &f64) -> bool {
+    *value == 0.0
 }
-pub(super) fn is_false(v: &bool) -> bool {
-    !*v
+pub(super) fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 // ---------------------------------------------------------------------------
@@ -286,11 +286,11 @@ impl BackendDisks {
     /// Merge - Reduce two endpoint-disk maps into a single one (values of equal keys are summed).
     pub fn merge(&self, d2: &BackendDisks) -> BackendDisks {
         let mut merged: HashMap<String, i32> = HashMap::new();
-        for (k, v) in self.0.iter() {
-            merged.insert(k.clone(), *v);
+        for (k, value) in self.0.iter() {
+            merged.insert(k.clone(), *value);
         }
-        for (k, v) in d2.0.iter() {
-            *merged.entry(k.clone()).or_insert(0) += *v;
+        for (k, value) in d2.0.iter() {
+            *merged.entry(k.clone()).or_insert(0) += *value;
         }
         BackendDisks(merged)
     }
@@ -298,8 +298,8 @@ impl BackendDisks {
     /// Sum - Return the sum of the disks in the endpoint-disk map.
     pub fn sum(&self) -> i32 {
         let mut total_disks = 0;
-        for (_, v) in self.0.iter() {
-            total_disks += *v;
+        for (_, value) in self.0.iter() {
+            total_disks += *value;
         }
         total_disks
     }
@@ -372,8 +372,8 @@ pub struct BackendInfo {
 
 // Go nil slices / maps marshal as `null`, empty-but-allocated ones as `[]` / `{}`; the Rust values cannot tell them
 // apart, so these fields (nil in practice whenever they are empty) serialize as null.
-fn vec_null_if_empty<S: serde::Serializer>(v: &Vec<i32>, s: S) -> std::result::Result<S::Ok, S::Error> {
-    if v.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
+fn vec_null_if_empty<S: serde::Serializer>(value: &Vec<i32>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    if value.is_empty() { serializer.serialize_none() } else { serde::Serialize::serialize(value, serializer) }
 }
 
 fn vec_null_ok<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<i32>, D::Error> {
@@ -384,8 +384,8 @@ fn map_null_ok<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result
     Ok(<Option<BackendDisks> as serde::Deserialize>::deserialize(deserializer)?.unwrap_or_default())
 }
 
-fn map_null_if_empty<S: serde::Serializer>(v: &BackendDisks, s: S) -> std::result::Result<S::Ok, S::Error> {
-    if v.0.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
+fn map_null_if_empty<S: serde::Serializer>(value: &BackendDisks, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    if value.0.is_empty() { serializer.serialize_none() } else { serde::Serialize::serialize(value, serializer) }
 }
 
 /// StorageInfo - represents total capacity of underlying storage.

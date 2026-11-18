@@ -3,38 +3,38 @@
 // JSON shape.
 use s3lite_time::Timestamp;
 use super::*;
-use super::sysroot::p;
+use super::sysroot::sys_path;
 
 type Res<T> = std::result::Result<T, String>;
 use std::io;
 use std::path::Path;
 
 /// Error text as Go prints a failed os call: `<op> <path>: <errno text>` with the errno text in lower case.
-pub fn go_io_err(op: &str, path: &str, e: &io::Error) -> String {
-    format!("{} {}: {}", op, path, go_errno_text(e))
+pub fn go_io_err(op: &str, path: &str, error: &io::Error) -> String {
+    format!("{} {}: {}", op, path, go_errno_text(error))
 }
 
 /// The errno text of a syscall error as Go prints it (`no such file or directory`).
-pub fn go_errno_text(e: &io::Error) -> String {
-    let s = e.to_string();
-    let s = s.split(" (os error").next().unwrap_or("").to_string();
-    let mut c = s.chars();
-    match c.next() {
-        Some(f) => f.to_lowercase().collect::<String>() + c.as_str(),
-        None => s,
+pub fn go_errno_text(error: &io::Error) -> String {
+    let text = error.to_string();
+    let text = text.split(" (os error").next().unwrap_or("").to_string();
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(f) => f.to_lowercase().collect::<String>() + chars.as_str(),
+        None => text,
     }
 }
 
 fn read_text(path: &str) -> Res<String> {
-    std::fs::read_to_string(p(path)).map_err(|e| go_io_err("open", path, &e))
+    std::fs::read_to_string(sys_path(path)).map_err(|error| go_io_err("open", path, &error))
 }
 
 fn read_trim(path: &str) -> Option<String> {
-    std::fs::read_to_string(p(path)).ok().map(|s| s.trim().to_string())
+    std::fs::read_to_string(sys_path(path)).ok().map(|text| text.trim().to_string())
 }
 
-fn skip_missing(e: &io::Error) -> bool {
-    matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied)
+fn skip_missing(error: &io::Error) -> bool {
+    matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied)
 }
 
 // ---- cpufreq (procfs sysfs.SystemCpufreq) --------------------------------------------------------------------------
@@ -43,7 +43,7 @@ const SYS_CPU: &str = "/sys/devices/system/cpu";
 
 fn parse_cpu_range(line: &str) -> Res<Vec<u32>> {
     let mut out = Vec::new();
-    for part in line.trim().split(',').filter(|p| !p.is_empty()) {
+    for part in line.trim().split(',').filter(|part| !part.is_empty()) {
         let (lo, hi) = part.split_once('-').unwrap_or((part, part));
         let (lo, hi) = (lo.parse::<u32>(), hi.parse::<u32>());
         match (lo, hi) {
@@ -56,43 +56,43 @@ fn parse_cpu_range(line: &str) -> Res<Vec<u32>> {
 
 /// filepath.Glob("devices/system/cpu/cpu[0-9]*"): lexical order.
 fn glob_cpus() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir(p(SYS_CPU))
-        .map(|d| d.filter_map(std::result::Result::ok).map(|e| e.file_name().to_string_lossy().to_string()).collect())
+    let mut names: Vec<String> = std::fs::read_dir(sys_path(SYS_CPU))
+        .map(|directory| directory.filter_map(std::result::Result::ok).map(|entry| entry.file_name().to_string_lossy().to_string()).collect())
         .unwrap_or_default();
-    v.retain(|n| n.strip_prefix("cpu").is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit())));
-    v.sort();
-    v
+    names.retain(|n| n.strip_prefix("cpu").is_some_and(|rest| rest.starts_with(|character: char| character.is_ascii_digit())));
+    names.sort();
+    names
 }
 
 fn read_uint_opt(path: &str) -> Res<Option<u64>> {
-    match std::fs::read_to_string(p(path)) {
-        Ok(t) => t.trim().parse::<u64>().map(Some).map_err(|e| format!("strconv.ParseUint: {e}")),
-        Err(e) if skip_missing(&e) => Ok(None),
-        Err(e) => Err(go_io_err("open", path, &e)),
+    match std::fs::read_to_string(sys_path(path)) {
+        Ok(text) => text.trim().parse::<u64>().map(Some).map_err(|error| format!("strconv.ParseUint: {error}")),
+        Err(error) if skip_missing(&error) => Ok(None),
+        Err(error) => Err(go_io_err("open", path, &error)),
     }
 }
 
 /// util.SysReadFile: any error (also a missing file) is an error.
 fn sys_read(path: &str) -> Res<String> {
-    std::fs::read_to_string(p(path)).map(|s| s.trim().to_string()).map_err(|e| go_io_err("open", path, &e))
+    std::fs::read_to_string(sys_path(path)).map(|text| text.trim().to_string()).map_err(|error| go_io_err("open", path, &error))
 }
 
 fn parse_cpufreq(directory: &str) -> Res<CPUFreqStats> {
-    let u = |f: &str| read_uint_opt(&format!("{directory}/{f}"));
-    let s = |f: &str| sys_read(&format!("{directory}/{f}"));
+    let read_uint = |f: &str| read_uint_opt(&format!("{directory}/{f}"));
+    let read_string = |f: &str| sys_read(&format!("{directory}/{f}"));
     Ok(CPUFreqStats {
-        cpuinfo_current_frequency: u("cpuinfo_cur_freq")?,
-        cpuinfo_maximum_frequency: u("cpuinfo_max_freq")?,
-        cpuinfo_minimum_frequency: u("cpuinfo_min_freq")?,
-        cpuinfo_transition_latency: u("cpuinfo_transition_latency")?,
-        scaling_current_frequency: u("scaling_cur_freq")?,
-        scaling_maximum_frequency: u("scaling_max_freq")?,
-        scaling_minimum_frequency: u("scaling_min_freq")?,
-        available_governors: s("scaling_available_governors")?,
-        driver: s("scaling_driver")?,
-        governor: s("scaling_governor")?,
-        related_cpus: s("related_cpus")?,
-        set_speed: s("scaling_setspeed")?,
+        cpuinfo_current_frequency: read_uint("cpuinfo_cur_freq")?,
+        cpuinfo_maximum_frequency: read_uint("cpuinfo_max_freq")?,
+        cpuinfo_minimum_frequency: read_uint("cpuinfo_min_freq")?,
+        cpuinfo_transition_latency: read_uint("cpuinfo_transition_latency")?,
+        scaling_current_frequency: read_uint("scaling_cur_freq")?,
+        scaling_maximum_frequency: read_uint("scaling_max_freq")?,
+        scaling_minimum_frequency: read_uint("scaling_min_freq")?,
+        available_governors: read_string("scaling_available_governors")?,
+        driver: read_string("scaling_driver")?,
+        governor: read_string("scaling_governor")?,
+        related_cpus: read_string("related_cpus")?,
+        set_speed: read_string("scaling_setspeed")?,
         ..Default::default()
     })
 }
@@ -103,12 +103,12 @@ pub fn get_cpu_freq_stats() -> Res<Vec<CPUFreqStats>> {
     let offline = if offline.trim().is_empty() { Vec::new() } else { parse_cpu_range(&offline)? };
     let cpus: Vec<String> = glob_cpus()
         .into_iter()
-        .filter(|c| c[3..].parse::<u32>().map_or(true, |n| !offline.contains(&n)))
+        .filter(|cpu_name| cpu_name[3..].parse::<u32>().map_or(true, |n| !offline.contains(&n)))
         .collect();
     let mut out = vec![CPUFreqStats::default(); cpus.len()];
     for (i, cpu) in cpus.iter().enumerate() {
         let directory = format!("{SYS_CPU}/{cpu}/cpufreq");
-        if !Path::new(&p(&directory)).exists() {
+        if !Path::new(&sys_path(&directory)).exists() {
             continue;
         }
         out[i] = parse_cpufreq(&directory)?;
@@ -129,33 +129,33 @@ pub(crate) const SRV_NOT_INSTALLED: &str = "not-installed";
 
 fn open_files_soft_limit() -> Res<u64> {
     let text = read_text("/proc/self/limits")?;
-    let line = text.lines().find(|l| l.starts_with("Max open files")).ok_or("couldn't parse limits")?;
+    let line = text.lines().find(|line| line.starts_with("Max open files")).ok_or("couldn't parse limits")?;
     let soft = line["Max open files".len()..].split_whitespace().next().unwrap_or("");
     if soft == "unlimited" {
         return Ok(u64::MAX);
     }
-    soft.parse::<u64>().map_err(|e| format!("strconv.ParseUint: {e}"))
+    soft.parse::<u64>().map_err(|error| format!("strconv.ParseUint: {error}"))
 }
 
 fn capture_thp(configs: &mut serde_json::Map<String, serde_json::Value>, path: &str, name: &str) {
-    match std::fs::read_to_string(p(path)) {
-        Ok(t) => configs.insert(name.to_string(), t.trim().into()),
-        Err(e) => configs.insert(format!("{name}_error"), go_io_err("open", path, &e).into()),
+    match std::fs::read_to_string(sys_path(path)) {
+        Ok(text) => configs.insert(name.to_string(), text.trim().into()),
+        Err(error) => configs.insert(format!("{name}_error"), go_io_err("open", path, &error).into()),
     };
 }
 
 fn thp_configs() -> serde_json::Value {
-    let mut m = serde_json::Map::new();
-    capture_thp(&mut m, "/sys/kernel/mm/transparent_hugepage/enabled", "enabled");
-    capture_thp(&mut m, "/sys/kernel/mm/transparent_hugepage/defrag", "defrag");
-    capture_thp(&mut m, "/sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none", "max_ptes_none");
-    m.into()
+    let mut map = serde_json::Map::new();
+    capture_thp(&mut map, "/sys/kernel/mm/transparent_hugepage/enabled", "enabled");
+    capture_thp(&mut map, "/sys/kernel/mm/transparent_hugepage/defrag", "defrag");
+    capture_thp(&mut map, "/sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none", "max_ptes_none");
+    map.into()
 }
 
 /// filepath.Glob("/sys/fs/xfs/*/error/metadata/*/max_retries")
 fn xfs_max_retries_files() -> Vec<String> {
     let mut files: Vec<String> = Vec::new();
-    for fs in std::fs::read_dir(p("/sys/fs/xfs")).into_iter().flatten().flatten() {
+    for fs in std::fs::read_dir(sys_path("/sys/fs/xfs")).into_iter().flatten().flatten() {
         let metadata = fs.path().join("error/metadata");
         for kind in std::fs::read_dir(metadata).into_iter().flatten().flatten() {
             files.push(kind.path().join("max_retries").to_string_lossy().to_string());
@@ -170,10 +170,10 @@ fn xfs_error_configs() -> Option<serde_json::Value> {
     let mut configs = Vec::new();
     let mut error = String::new();
     for f in files.into_iter().filter(|f| Path::new(f).exists()) {
-        match read_text(&f).and_then(|t| t.trim().parse::<i64>().map_err(|e| format!("strconv.Atoi: {e}"))) {
+        match read_text(&f).and_then(|text| text.trim().parse::<i64>().map_err(|error| format!("strconv.Atoi: {error}"))) {
             Ok(n) => configs.push(serde_json::json!({"config_file": f, "max_retries": n})),
-            Err(e) => {
-                error = e;
+            Err(read_error) => {
+                error = read_error;
                 break;
             }
         }
@@ -181,14 +181,14 @@ fn xfs_error_configs() -> Option<serde_json::Value> {
     if configs.is_empty() && error.is_empty() {
         return None;
     }
-    let mut o = serde_json::Map::new();
+    let mut object = serde_json::Map::new();
     if !configs.is_empty() {
-        o.insert("configs".into(), configs.into());
+        object.insert("configs".into(), configs.into());
     }
     if !error.is_empty() {
-        o.insert("error".into(), error.into());
+        object.insert("error".into(), error.into());
     }
-    Some(o.into())
+    Some(object.into())
 }
 
 /// The time zone name: `$TZ`, UTC when unset or empty.
@@ -219,7 +219,7 @@ fn sys_config(address: &str) -> SysConfig {
     sc.node_common.addr = address.to_string();
     match open_files_soft_limit() {
         Ok(n) => drop(sc.config.insert("rlimit-max".into(), n.into())),
-        Err(e) => sc.node_common.error = format!("rlimit: {e}"),
+        Err(error) => sc.node_common.error = format!("rlimit: {error}"),
     }
     sc.config.insert("time-info".into(), time_info());
     if let Some(x) = xfs_error_configs() {
@@ -227,25 +227,25 @@ fn sys_config(address: &str) -> SysConfig {
     }
     sc.config.insert("thp-config".into(), thp_configs());
     match read_text("/proc/cmdline") {
-        Ok(t) => drop(sc.config.insert("proc-cmdline".into(), t.split_whitespace().collect::<Vec<_>>().into())),
-        Err(e) => append_err(&mut sc.node_common.error, format!("proc-cmdline: {e}")),
+        Ok(text) => drop(sc.config.insert("proc-cmdline".into(), text.split_whitespace().collect::<Vec<_>>().into())),
+        Err(error) => append_err(&mut sc.node_common.error, format!("proc-cmdline: {error}")),
     }
     sc
 }
 
 fn selinux_service() -> Res<SysService> {
     let mut ss = SysService { name: SRV_SE_LINUX.to_string(), ..Default::default() };
-    let text = match std::fs::read_to_string(p("/etc/selinux/config")) {
-        Ok(t) => t,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+    let text = match std::fs::read_to_string(sys_path("/etc/selinux/config")) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
             ss.status = SRV_NOT_INSTALLED.to_string();
             return Ok(ss);
         }
-        Err(e) => return Err(go_io_err("open", "/etc/selinux/config", &e)),
+        Err(error) => return Err(go_io_err("open", "/etc/selinux/config", &error)),
     };
     for line in text.lines() {
-        if let Some(("SELINUX", v)) = line.trim().split_once('=') {
-            ss.status = v.to_string();
+        if let Some(("SELINUX", value)) = line.trim().split_once('=') {
+            ss.status = value.to_string();
             return Ok(ss);
         }
     }
@@ -261,18 +261,18 @@ fn sys_services(address: &str) -> SysServices {
     let mut ss = SysServices::default();
     ss.node_common.addr = address.to_string();
     match selinux_service() {
-        Ok(s) => ss.services.push(s),
-        Err(e) => ss.node_common.error = e,
+        Ok(service) => ss.services.push(service),
+        Err(error) => ss.node_common.error = error,
     }
     ss
 }
 
 fn kauditd_running() -> Res<bool> {
-    let directory = std::fs::read_dir(p("/proc")).map_err(|e| go_io_err("open", "/proc", &e))?;
-    for e in directory.flatten() {
-        let name = e.file_name().to_string_lossy().to_string();
+    let directory = std::fs::read_dir(sys_path("/proc")).map_err(|error| go_io_err("open", "/proc", &error))?;
+    for element in directory.flatten() {
+        let name = element.file_name().to_string_lossy().to_string();
         let comm = read_trim(&format!("/proc/{name}/comm"));
-        if name.bytes().all(|b| b.is_ascii_digit()) && comm.as_deref() == Some("kauditd") {
+        if name.bytes().all(|byte| byte.is_ascii_digit()) && comm.as_deref() == Some("kauditd") {
             return Ok(true);
         }
     }
@@ -289,7 +289,7 @@ fn audit_enabled() -> Res<bool> {
 
 /// Whether `bin` is a file in one of the `:` separated directories.
 fn in_dirs(dirs: &str, bin: &str) -> bool {
-    dirs.split(':').any(|d| Path::new(d).join(bin).is_file())
+    dirs.split(':').any(|directory| Path::new(directory).join(bin).is_file())
 }
 
 /// GetSysErrors returns issues in system setup/config
@@ -302,7 +302,7 @@ fn sys_errors(address: &str, path_dirs: &str) -> SysErrors {
     let mut se = SysErrors::default();
     se.node_common.addr = address.to_string();
     match audit_enabled() {
-        Err(e) => se.node_common.error = format!("audit: {e}"),
+        Err(error) => se.node_common.error = format!("audit: {error}"),
         Ok(true) => se.errors.push(SYS_ERR_AUDIT_ENABLED.to_string()),
         Ok(false) => {}
     }
@@ -317,7 +317,7 @@ fn sys_errors(address: &str, path_dirs: &str) -> SysErrors {
 use super::part_07_fs_types::FS_TYPE_MAP;
 
 fn fs_type_name(f_type: i64) -> String {
-    FS_TYPE_MAP.iter().find(|(m, _)| *m == f_type).map(|(_, n)| n.to_string()).unwrap_or_default()
+    FS_TYPE_MAP.iter().find(|(magic, _)| *magic == f_type).map(|(_, n)| n.to_string()).unwrap_or_default()
 }
 
 fn unescape_fstab(text: &str) -> String {
@@ -334,16 +334,16 @@ struct MountEntry {
 /// One line of /proc/1/mountinfo, the way gopsutil reads it.
 fn parse_mountinfo(line: &str) -> Option<MountEntry> {
     let (left, right) = line.split_once(" - ")?;
-    let l: Vec<&str> = left.split_whitespace().collect();
-    let r: Vec<&str> = right.split_whitespace().collect();
-    if l.len() < 6 || r.len() < 2 {
+    let left_fields: Vec<&str> = left.split_whitespace().collect();
+    let right_fields: Vec<&str> = right.split_whitespace().collect();
+    if left_fields.len() < 6 || right_fields.len() < 2 {
         return None;
     }
-    let mut options: Vec<String> = l[5].split(',').map(std::string::ToString::to_string).collect();
-    if !l[3].is_empty() && l[3] != "/" {
+    let mut options: Vec<String> = left_fields[5].split(',').map(std::string::ToString::to_string).collect();
+    if !left_fields[3].is_empty() && left_fields[3] != "/" {
         options.push("bind".to_string());
     }
-    Some(MountEntry { device: r[1].to_string(), mountpoint: unescape_fstab(l[4]), fstype: r[0].to_string(), opts: options })
+    Some(MountEntry { device: right_fields[1].to_string(), mountpoint: unescape_fstab(left_fields[4]), fstype: right_fields[0].to_string(), opts: options })
 }
 
 fn read_mounts() -> Res<Vec<MountEntry>> {
@@ -353,8 +353,8 @@ fn read_mounts() -> Res<Vec<MountEntry>> {
 
 /// Entries of /proc/filesystems without `nodev`: the physical file systems.
 fn physical_filesystems() -> Res<Vec<String>> {
-    let t = read_text("/proc/filesystems")?;
-    Ok(t.lines().filter(|l| !l.starts_with("nodev")).map(|l| l.trim().to_string()).collect())
+    let text = read_text("/proc/filesystems")?;
+    Ok(text.lines().filter(|line| !line.starts_with("nodev")).map(|line| line.trim().to_string()).collect())
 }
 
 struct Usage {
@@ -366,9 +366,9 @@ struct Usage {
 }
 
 fn disk_usage(path: &str) -> Res<Usage> {
-    let c = std::ffi::CString::new(path).map_err(|e| e.to_string())?;
+    let c_path = std::ffi::CString::new(path).map_err(|error| error.to_string())?;
     let mut state: libc::statfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statfs(c.as_ptr(), &mut state) } != 0 {
+    if unsafe { libc::statfs(c_path.as_ptr(), &mut state) } != 0 {
         return Err(go_errno_text(&io::Error::last_os_error()));
     }
     let bs = state.f_bsize as u64;
@@ -396,11 +396,11 @@ fn drive_hw_info(device: &str) -> DriveHw {
     let (maj, min) = mm.split_once(':').unwrap_or((&mm, ""));
     hw.major = maj.parse().unwrap_or(0);
     hw.minor = min.parse().unwrap_or(0);
-    let data = std::fs::read_to_string(p(&format!("/run/udev/data/b{mm}"))).unwrap_or_default();
-    for l in data.lines() {
-        match l.split_once('=') {
-            Some(("E:ID_MODEL", v)) => hw.model = v.to_string(),
-            Some(("E:ID_REVISION", v)) => hw.revision = v.to_string(),
+    let data = std::fs::read_to_string(sys_path(&format!("/run/udev/data/b{mm}"))).unwrap_or_default();
+    for line in data.lines() {
+        match line.split_once('=') {
+            Some(("E:ID_MODEL", value)) => hw.model = value.to_string(),
+            Some(("E:ID_REVISION", value)) => hw.revision = value.to_string(),
             _ => {}
         }
         if !hw.model.is_empty() && !hw.revision.is_empty() {
@@ -410,25 +410,25 @@ fn drive_hw_info(device: &str) -> DriveHw {
     hw
 }
 
-fn partition_of(m: &MountEntry) -> Partition {
-    let usage = match disk_usage(&m.mountpoint) {
-        Ok(u) => u,
-        Err(e) => return Partition { device: m.device.clone(), error: e, ..Default::default() },
+fn partition_of(mount: &MountEntry) -> Partition {
+    let usage = match disk_usage(&mount.mountpoint) {
+        Ok(usage) => usage,
+        Err(error) => return Partition { device: mount.device.clone(), error: error, ..Default::default() },
     };
-    let hw = if m.device.starts_with("/dev/") && !m.device.starts_with("/dev/loop") {
-        drive_hw_info(&m.device)
+    let hw = if mount.device.starts_with("/dev/") && !mount.device.starts_with("/dev/loop") {
+        drive_hw_info(&mount.device)
     } else {
         DriveHw { model: String::new(), revision: String::new(), major: 0, minor: 0 }
     };
     Partition {
-        device: m.device.clone(),
+        device: mount.device.clone(),
         major: hw.major,
         minor: hw.minor,
         model: hw.model,
         revision: hw.revision,
-        mountpoint: m.mountpoint.clone(),
-        fs_type: m.fstype.clone(),
-        mount_options: m.opts.join(","),
+        mountpoint: mount.mountpoint.clone(),
+        fs_type: mount.fstype.clone(),
+        mount_options: mount.opts.join(","),
         mount_fs_type: usage.fstype,
         space_total: usage.total,
         space_free: usage.free,
@@ -444,18 +444,18 @@ pub async fn get_partitions<C: ?Sized>(_ctx: &C, address: &str) -> Partitions {
 }
 
 fn partitions(address: &str) -> Partitions {
-    let mut p = Partitions::default();
-    p.node_common.addr = address.to_string();
-    let parts = read_mounts().and_then(|m| physical_filesystems().map(|fs| (m, fs)));
+    let mut partitions = Partitions::default();
+    partitions.node_common.addr = address.to_string();
+    let parts = read_mounts().and_then(|mounts| physical_filesystems().map(|fs| (mounts, fs)));
     match parts {
-        Err(e) => p.node_common.error = e,
+        Err(error) => partitions.node_common.error = error,
         Ok((mounts, fs)) => {
-            for m in mounts.iter().filter(|m| m.device != "none" && fs.contains(&m.fstype)) {
-                p.partitions.push(partition_of(m));
+            for mount in mounts.iter().filter(|mount| mount.device != "none" && fs.contains(&mount.fstype)) {
+                partitions.partitions.push(partition_of(mount));
             }
         }
     }
-    p
+    partitions
 }
 
 // ---- network interface (safchain/ethtool) ---------------------------------------------------------------------------
@@ -529,7 +529,7 @@ fn ethtool_ioctl<T>(fd: i32, iface: &str, request: &mut T) -> Res<()> {
 }
 
 fn cstr(bytes: &[u8]) -> String {
-    let end = bytes.iter().position(|c| *c == 0).unwrap_or(bytes.len());
+    let end = bytes.iter().position(|byte| *byte == 0).unwrap_or(bytes.len());
     String::from_utf8_lossy(&bytes[..end]).to_string()
 }
 
@@ -585,8 +585,8 @@ fn net_info(address: &str, iface: &str, open_socket: impl FnOnce() -> i32) -> Ne
 fn fill_net_info(et: &dyn Ethtool, iface: &str, ni: &mut NetInfo) {
     let di = match et.drvinfo(iface) {
         Ok(di) => di,
-        Err(e) => {
-            ni.node_common.error = format!("Error getting driver info for {iface}: {e}");
+        Err(error) => {
+            ni.node_common.error = format!("Error getting driver info for {iface}: {error}");
             return;
         }
     };
@@ -594,25 +594,25 @@ fn fill_net_info(et: &dyn Ethtool, iface: &str, ni: &mut NetInfo) {
     ni.firmware_version = cstr(&di.fw_version);
     let ring = match et.ring(iface) {
         Ok(ring) => ring,
-        Err(e) => {
-            ni.node_common.error = format!("Error getting ring parameters for {iface}: {e}");
+        Err(error) => {
+            ni.node_common.error = format!("Error getting ring parameters for {iface}: {error}");
             return;
         }
     };
-    let mut s = NetSettings {
+    let mut settings = NetSettings {
         rx_max_pending: ring.rx_max_pending,
         tx_max_pending: ring.tx_max_pending,
         rx_pending: ring.rx_pending,
         tx_pending: ring.tx_pending,
         ..Default::default()
     };
-    let ch = et.channels(iface).unwrap_or_else(|e| {
-        ni.node_common.error = format!("Error getting channels for {iface}: {e}");
+    let ch = et.channels(iface).unwrap_or_else(|error| {
+        ni.node_common.error = format!("Error getting channels for {iface}: {error}");
         EthtoolChannels::default()
     });
-    s.combined_count = ch.combined_count;
-    s.max_combined = ch.max_combined;
-    ni.settings = Some(s);
+    settings.combined_count = ch.combined_count;
+    settings.max_combined = ch.max_combined;
+    ni.settings = Some(settings);
 }
 
 #[cfg(test)]

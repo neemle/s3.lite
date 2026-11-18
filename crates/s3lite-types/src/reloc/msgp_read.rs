@@ -23,7 +23,7 @@ pub(crate) fn read_field<'a, T>(
     read: impl FnOnce(&'a [u8]) -> Result<(T, &'a [u8])>,
     set: impl FnOnce(T),
 ) -> Result<&'a [u8]> {
-    let (v, rest) = msgp::wrap(read(bytes), path)?;
-    set(v);
+    let (value, rest) = msgp::wrap(read(bytes), path)?;
+    set(value);
     Ok(rest)
 }

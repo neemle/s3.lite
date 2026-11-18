@@ -42,14 +42,14 @@ pub fn body_reader(body: ReqBody) -> std::pin::Pin<Box<dyn tokio::io::AsyncRead 
 /// Collects a streamed response into memory.
 pub async fn collect_response(resp: http::Response<ReqBody>) -> Result<HttpResponse> {
     let (parts, body) = resp.into_parts();
-    let data = body.collect().await.map_err(|e| anyhow::Error::new(e).context("net/http: read response body"))?;
+    let data = body.collect().await.map_err(|error| anyhow::Error::new(error).context("net/http: read response body"))?;
     Ok(http::Response::from_parts(parts, data.to_bytes()))
 }
 
 /// Sends a buffered request until `ctx` ends (Go: a request built with `NewRequestWithContext`).
 pub async fn round_trip_ctx(tr: &dyn RoundTripper, ctx: &s3lite_ctx::Ctx, request: HttpRequest) -> Result<HttpResponse> {
     tokio::select! {
-        r = tr.round_trip(request) => r,
+        response = tr.round_trip(request) => response,
         _ = ctx.cancelled() => Err(ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))),
     }
 }
@@ -108,6 +108,6 @@ impl RoundTripper for reqwest::Client {
         };
         let req = reqwest::Request::try_from(http::Request::from_parts(parts, body))?;
         let resp: http::Response<reqwest::Body> = self.execute(req).await?.into();
-        Ok(resp.map(|b| b.map_err(std::io::Error::other).boxed_unsync()))
+        Ok(resp.map(|body| body.map_err(std::io::Error::other).boxed_unsync()))
     }
 }

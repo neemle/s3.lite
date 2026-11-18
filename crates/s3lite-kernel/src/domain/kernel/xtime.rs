@@ -21,19 +21,19 @@ impl fmt::Display for Duration {
 }
 
 impl From<std::time::Duration> for Duration {
-    fn from(d: std::time::Duration) -> Self {
-        Duration(d)
+    fn from(duration: std::time::Duration) -> Self {
+        Duration(duration)
     }
 }
 impl From<Duration> for std::time::Duration {
-    fn from(d: Duration) -> Self {
-        d.0
+    fn from(duration: Duration) -> Self {
+        duration.0
     }
 }
 
 impl Duration {
-    /// D returns the std Duration value.
-    pub fn d(&self) -> std::time::Duration {
+    /// Returns the std Duration value.
+    pub fn std_duration(&self) -> std::time::Duration {
         self.0
     }
 
@@ -50,10 +50,10 @@ impl Duration {
     }
 
     pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let v: serde_json::Value = serde_json::from_slice(data)?;
-        *self = match v {
-            serde_json::Value::String(s) if s.is_empty() => *self,
-            serde_json::Value::String(s) => parse_duration(&s)?,
+        let value: serde_json::Value = serde_json::from_slice(data)?;
+        *self = match value {
+            serde_json::Value::String(text) if text.is_empty() => *self,
+            serde_json::Value::String(text) => parse_duration(&text)?,
             serde_json::Value::Number(n) => Duration(std::time::Duration::from_nanos(n.as_u64().unwrap_or(0))),
             _ => return Err(anyhow!("invalid duration")),
         };
@@ -68,7 +68,7 @@ pub fn parse_duration(text: &str) -> Result<Duration> {
     use s3lite_time::go_syntax::{parse_duration_go, LIMIT_INT64, LIMIT_STD};
     let ns = match parse_duration_go(text, LIMIT_STD, false, "time: ") {
         Ok(ns) => ns,
-        Err(_) => parse_duration_go(text, LIMIT_INT64, true, "").map_err(|e| anyhow!("{}", e))?,
+        Err(_) => parse_duration_go(text, LIMIT_INT64, true, "").map_err(|error| anyhow!("{}", error))?,
     };
     if ns < 0 {
         return Err(anyhow!("negative duration {} is not representable", format!("{:?}", text)));
@@ -77,8 +77,8 @@ pub fn parse_duration(text: &str) -> Result<Duration> {
 }
 
 impl serde::Serialize for Duration {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(&self.string())
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.string())
     }
 }
 
@@ -87,12 +87,12 @@ impl<'de> serde::Deserialize<'de> for Duration {
         #[derive(Deserialize)]
         #[serde(untagged)]
         enum Raw {
-            S(String),
-            N(u64),
+            Text(String),
+            Nanoseconds(u64),
         }
         match Raw::deserialize(deserializer)? {
-            Raw::S(s) => parse_duration(&s).map_err(serde::de::Error::custom),
-            Raw::N(n) => Ok(Duration(std::time::Duration::from_nanos(n))),
+            Raw::Text(text) => parse_duration(&text).map_err(serde::de::Error::custom),
+            Raw::Nanoseconds(nanoseconds) => Ok(Duration(std::time::Duration::from_nanos(nanoseconds))),
         }
     }
 }

@@ -22,7 +22,7 @@ impl XlMetaV2Object {
             return (XlMetaV2Version::default(), false);
         }
         let v_id = match Uuid::parse_str(&file_info.tier_free_version_id()) {
-            Ok(v) => v,
+            Ok(value) => value,
             Err(error) => panic!("Invalid Tier Object delete marker versionId {} {}", file_info.tier_free_version_id(), error),
         };
         let mut free_entry = XlMetaV2Version { type_: DELETE_TYPE, written_by_version: version_unix, ..Default::default() };
@@ -43,9 +43,9 @@ impl XlMetaV2Object {
         let tier_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITION_TIER);
         let tier_obj_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITIONED_OBJECT_NAME);
         let tier_obj_vid_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITIONED_VERSION_ID);
-        for (k, v) in self.meta_sys.iter() {
+        for (k, value) in self.meta_sys.iter() {
             if *k == tier_key || *k == tier_obj_key || *k == tier_obj_vid_key {
-                marker_sys.insert(k.clone(), v.clone());
+                marker_sys.insert(k.clone(), value.clone());
             }
         }
     }

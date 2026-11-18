@@ -20,16 +20,16 @@ pub const ISO8601_TIME_FORMAT_LONG: &str = "%Y-%m-%dT%H:%M:%S%.6fZ";
 ///
 /// This function is needed to avoid a Go's float64 precision bug, where Go avoids
 /// padding the extra '0' before the timezone.
-pub fn iso8601_format(t: Timestamp) -> String {
+pub fn iso8601_format(timestamp: Timestamp) -> String {
     // chrono pads the fraction to three digits, so the result always has the full layout width
-    t.format(ISO8601_TIME_FORMAT).to_string()
+    timestamp.format(ISO8601_TIME_FORMAT).to_string()
 }
 
 /// ISO8601Parse parses ISO8601 date string
 pub fn iso8601_parse(iso8601: &str) -> Result<Timestamp> {
     for layout in [ISO8601_TIME_FORMAT, ISO8601_TIME_FORMAT_LONG] {
-        if let Ok(t) = NaiveDateTime::parse_from_str(iso8601, layout) {
-            return Ok(Timestamp(Utc.from_utc_datetime(&t)));
+        if let Ok(parsed) = NaiveDateTime::parse_from_str(iso8601, layout) {
+            return Ok(Timestamp(Utc.from_utc_datetime(&parsed)));
         }
     }
     // time.RFC3339

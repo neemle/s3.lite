@@ -11,10 +11,10 @@ pub(crate) static XL_HEADER: [u8; 4] = [b'X', b'L', b'2', b' '];
 // Current version being written.
 pub static XL_VERSION_CURRENT: LazyLock<[u8; 4]> = LazyLock::new(|| {
     // func init() { binary.LittleEndian.PutUint16(xlVersionCurrent[0:2], xlVersionMajor) ... }
-    let mut v = [0u8; 4];
-    v[0..2].copy_from_slice(&XL_VERSION_MAJOR.to_le_bytes());
-    v[2..4].copy_from_slice(&XL_VERSION_MINOR.to_le_bytes());
-    v
+    let mut buffer = [0u8; 4];
+    buffer[0..2].copy_from_slice(&XL_VERSION_MAJOR.to_le_bytes());
+    buffer[2..4].copy_from_slice(&XL_VERSION_MINOR.to_le_bytes());
+    buffer
 });
 
 //msgp:clearomitted
@@ -41,37 +41,37 @@ pub(super) fn time_unix_nano(ns: i64) -> Timestamp {
 }
 
 // t.UTC().Format(time.RFC3339Nano)
-pub(super) fn rfc3339_nano(t: &Timestamp) -> String {
+pub(super) fn rfc3339_nano(time: &Timestamp) -> String {
     // Go's time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
-    let s = t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
-    match s.find('.') {
+    let text = time.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+    match text.find('.') {
         Some(dot) => {
-            let frac = s[dot + 1..s.len() - 1].trim_end_matches('0');
-            if frac.is_empty() { format!("{}Z", &s[..dot]) } else { format!("{}.{}Z", &s[..dot], frac) }
+            let frac = text[dot + 1..text.len() - 1].trim_end_matches('0');
+            if frac.is_empty() { format!("{}Z", &text[..dot]) } else { format!("{}.{}Z", &text[..dot], frac) }
         }
-        None => s,
+        None => text,
     }
 }
 
 // uuid.UUID(b).String()
-pub(super) fn uuid_string(b: [u8; 16]) -> String {
-    uuid::Uuid::from_bytes(b).to_string()
+pub(super) fn uuid_string(bytes: [u8; 16]) -> String {
+    uuid::Uuid::from_bytes(bytes).to_string()
 }
 
 // string(m[k])
 // The internal keys the code looks up are spelled with the logical prefix. A version that went through `unmarshalV` has
 // them in that spelling; one decoded by the plain msgp codec still has what is stored, which may be the upstream
 // spelling, so the lookups try both.
-pub(crate) fn sys_get<'a>(m: &'a IndexMap<String, Vec<u8>>, key: &str) -> Option<&'a Vec<u8>> {
-    m.get(key).or_else(|| m.get(&*MetaPrefix::Upstream.to_stored(key)))
+pub(crate) fn sys_get<'a>(map: &'a IndexMap<String, Vec<u8>>, key: &str) -> Option<&'a Vec<u8>> {
+    map.get(key).or_else(|| map.get(&*MetaPrefix::Upstream.to_stored(key)))
 }
 
-pub(crate) fn sys_has(m: &IndexMap<String, Vec<u8>>, key: &str) -> bool {
-    sys_get(m, key).is_some()
+pub(crate) fn sys_has(map: &IndexMap<String, Vec<u8>>, key: &str) -> bool {
+    sys_get(map, key).is_some()
 }
 
-pub(super) fn bstr(m: &IndexMap<String, Vec<u8>>, key: &str) -> String {
-    sys_get(m, key).map_or_else(String::new, |v| String::from_utf8_lossy(v).to_string())
+pub(super) fn bstr(map: &IndexMap<String, Vec<u8>>, key: &str) -> String {
+    sys_get(map, key).map_or_else(String::new, |value| String::from_utf8_lossy(value).to_string())
 }
 
 // len(k) > len(ReservedMetadataPrefixLower) && strings.EqualFold(k[:len(ReservedMetadataPrefixLower)], ReservedMetadataPrefixLower),
@@ -124,8 +124,8 @@ pub(crate) const LAST_VERSION_TYPE: VersionType = VersionType(4);
 
 impl VersionType {
     pub fn valid(&self) -> bool {
-        let e = *self;
-        e > INVALID_VERSION_TYPE && e < LAST_VERSION_TYPE
+        let version_type = *self;
+        version_type > INVALID_VERSION_TYPE && version_type < LAST_VERSION_TYPE
     }
 }
 
@@ -140,8 +140,8 @@ pub const LAST_ERASURE_ALGO: ErasureAlgo = ErasureAlgo(2);
 
 impl ErasureAlgo {
     pub fn valid(&self) -> bool {
-        let e = *self;
-        e > INVALID_ERASURE_ALGO && e < LAST_ERASURE_ALGO
+        let erasure_algo = *self;
+        erasure_algo > INVALID_ERASURE_ALGO && erasure_algo < LAST_ERASURE_ALGO
     }
 }
 
@@ -156,8 +156,8 @@ pub(crate) const LAST_CHECKSUM_ALGO: ChecksumAlgo = ChecksumAlgo(2);
 
 impl ChecksumAlgo {
     pub fn valid(&self) -> bool {
-        let e = *self;
-        e > INVALID_CHECKSUM_ALGO && e < LAST_CHECKSUM_ALGO
+        let checksum_algo = *self;
+        checksum_algo > INVALID_CHECKSUM_ALGO && checksum_algo < LAST_CHECKSUM_ALGO
     }
 }
 
@@ -242,23 +242,23 @@ impl std::ops::BitOrAssign for XlFlags {
 impl XlFlags {
     pub fn string(&self) -> String {
         let x = *self;
-        let mut s = String::new();
+        let mut text = String::new();
         if x & XL_FLAG_FREE_VERSION != XlFlags(0) {
-            s.push_str("FreeVersion");
+            text.push_str("FreeVersion");
         }
         if x & XL_FLAG_USES_DATA_DIR != XlFlags(0) {
-            if s.len() > 0 {
-                s.push(',');
+            if text.len() > 0 {
+                text.push(',');
             }
-            s.push_str("UsesDD");
+            text.push_str("UsesDD");
         }
         if x & XL_FLAG_INLINE_DATA != XlFlags(0) {
-            if s.len() > 0 {
-                s.push(',');
+            if text.len() > 0 {
+                text.push(',');
             }
-            s.push_str("Inline");
+            text.push_str("Inline");
         }
-        s
+        text
     }
 }
 

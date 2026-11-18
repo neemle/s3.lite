@@ -12,20 +12,20 @@ use std::ops::{Deref, DerefMut};
 
 #[derive(Clone, Debug)]
 pub struct GoMap<K, V> {
-    m: HashMap<K, V>,
+    map: HashMap<K, V>,
     nil: bool,
 }
 
 impl<K, V> Default for GoMap<K, V> {
     fn default() -> Self {
-        GoMap { m: HashMap::new(), nil: true }
+        GoMap { map: HashMap::new(), nil: true }
     }
 }
 
 impl<K, V> GoMap<K, V> {
     /// make - `make(map[K]V)`: empty and not nil.
     pub fn make() -> Self {
-        GoMap { m: HashMap::new(), nil: false }
+        GoMap { map: HashMap::new(), nil: false }
     }
 
     /// nil - the nil map (`null`).
@@ -42,32 +42,32 @@ impl<K, V> GoMap<K, V> {
 impl<K, V> Deref for GoMap<K, V> {
     type Target = HashMap<K, V>;
     fn deref(&self) -> &HashMap<K, V> {
-        &self.m
+        &self.map
     }
 }
 
 impl<K, V> DerefMut for GoMap<K, V> {
     fn deref_mut(&mut self) -> &mut HashMap<K, V> {
         self.nil = false;
-        &mut self.m
+        &mut self.map
     }
 }
 
 impl<K, V> From<HashMap<K, V>> for GoMap<K, V> {
     fn from(map: HashMap<K, V>) -> Self {
-        GoMap { m: map, nil: false }
+        GoMap { map, nil: false }
     }
 }
 
 impl<K: Eq + Hash, V: PartialEq> PartialEq for GoMap<K, V> {
-    fn eq(&self, o: &Self) -> bool {
-        self.m == o.m
+    fn eq(&self, other: &Self) -> bool {
+        self.map == other.map
     }
 }
 
 impl<K: Eq + Hash, V> FromIterator<(K, V)> for GoMap<K, V> {
     fn from_iter<I: IntoIterator<Item = (K, V)>>(it: I) -> Self {
-        GoMap { m: it.into_iter().collect(), nil: false }
+        GoMap { map: it.into_iter().collect(), nil: false }
     }
 }
 
@@ -75,7 +75,7 @@ impl<K, V> IntoIterator for GoMap<K, V> {
     type Item = (K, V);
     type IntoIter = std::collections::hash_map::IntoIter<K, V>;
     fn into_iter(self) -> Self::IntoIter {
-        self.m.into_iter()
+        self.map.into_iter()
     }
 }
 
@@ -83,20 +83,20 @@ impl<'a, K, V> IntoIterator for &'a GoMap<K, V> {
     type Item = (&'a K, &'a V);
     type IntoIter = std::collections::hash_map::Iter<'a, K, V>;
     fn into_iter(self) -> Self::IntoIter {
-        self.m.iter()
+        self.map.iter()
     }
 }
 
 impl<K: Serialize + Ord + Eq + Hash, V: Serialize> Serialize for GoMap<K, V> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if self.nil {
-            return s.serialize_none();
+            return serializer.serialize_none();
         }
-        let mut keys: Vec<&K> = self.m.keys().collect();
+        let mut keys: Vec<&K> = self.map.keys().collect();
         keys.sort();
-        let mut map = s.serialize_map(Some(keys.len()))?;
+        let mut map = serializer.serialize_map(Some(keys.len()))?;
         for k in keys {
-            map.serialize_entry(k, &self.m[k])?;
+            map.serialize_entry(k, &self.map[k])?;
         }
         map.end()
     }
@@ -105,7 +105,7 @@ impl<K: Serialize + Ord + Eq + Hash, V: Serialize> Serialize for GoMap<K, V> {
 impl<'de, K: Deserialize<'de> + Eq + Hash, V: Deserialize<'de>> Deserialize<'de> for GoMap<K, V> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(match Option::<HashMap<K, V>>::deserialize(deserializer)? {
-            Some(m) => GoMap { m, nil: false },
+            Some(map) => GoMap { map, nil: false },
             None => GoMap::default(),
         })
     }
@@ -113,11 +113,11 @@ impl<'de, K: Deserialize<'de> + Eq + Hash, V: Deserialize<'de>> Deserialize<'de>
 
 /// null_if_empty_vec - a Go slice that is only ever appended to is nil (`null`) until the first element: serialize the
 /// empty Vec of such a field as `null`.
-pub fn null_if_empty_vec<T: Serialize, S: Serializer>(v: &Vec<T>, s: S) -> Result<S::Ok, S::Error> {
-    if v.is_empty() {
-        s.serialize_none()
+pub fn null_if_empty_vec<T: Serialize, S: Serializer>(value: &Vec<T>, serializer: S) -> Result<S::Ok, S::Error> {
+    if value.is_empty() {
+        serializer.serialize_none()
     } else {
-        v.serialize(s)
+        value.serialize(serializer)
     }
 }
 

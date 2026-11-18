@@ -28,7 +28,7 @@ pub enum TaskError {
 impl std::fmt::Display for TaskError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            TaskError::Panicked(p) => write!(f, "task panicked: {}", p.message),
+            TaskError::Panicked(panic) => write!(f, "task panicked: {}", panic.message),
             TaskError::Cancelled => write!(f, "task cancelled"),
         }
     }
@@ -38,10 +38,10 @@ impl std::error::Error for TaskError {}
 
 /// The text of a panic payload.
 pub fn panic_message(payload: &(dyn Any + Send)) -> String {
-    if let Some(s) = payload.downcast_ref::<&'static str>() {
-        (*s).to_string()
-    } else if let Some(s) = payload.downcast_ref::<String>() {
-        s.clone()
+    if let Some(text) = payload.downcast_ref::<&'static str>() {
+        (*text).to_string()
+    } else if let Some(text) = payload.downcast_ref::<String>() {
+        text.clone()
     } else {
         "<non-string panic payload>".to_string()
     }
@@ -49,14 +49,14 @@ pub fn panic_message(payload: &(dyn Any + Send)) -> String {
 
 /// Runs `f`, converting a panic into `Err(TaskPanic)`.
 pub fn guarded<R>(f: impl FnOnce() -> R) -> Result<R, TaskPanic> {
-    catch_unwind(AssertUnwindSafe(f)).map_err(|p| TaskPanic { message: panic_message(&*p) })
+    catch_unwind(AssertUnwindSafe(f)).map_err(|payload| TaskPanic { message: panic_message(&*payload) })
 }
 
 /// Maps the result of awaiting a tokio task handle; a panic inside the task is `Panicked`, an abort `Cancelled`.
-pub fn join_result<T>(r: Result<T, tokio::task::JoinError>) -> Result<T, TaskError> {
-    r.map_err(|e| {
-        if e.is_panic() {
-            TaskError::Panicked(TaskPanic { message: panic_message(&*e.into_panic()) })
+pub fn join_result<T>(result: Result<T, tokio::task::JoinError>) -> Result<T, TaskError> {
+    result.map_err(|error| {
+        if error.is_panic() {
+            TaskError::Panicked(TaskPanic { message: panic_message(&*error.into_panic()) })
         } else {
             TaskError::Cancelled
         }
@@ -79,7 +79,7 @@ where
     for attempt in 0..=max_restarts {
         match spawn_isolated(make(attempt)).await {
             Ok(()) => break,
-            Err(TaskError::Panicked(p)) => seen.push(p),
+            Err(TaskError::Panicked(panic)) => seen.push(panic),
             Err(TaskError::Cancelled) => break,
         }
         tokio::time::sleep(backoff).await;

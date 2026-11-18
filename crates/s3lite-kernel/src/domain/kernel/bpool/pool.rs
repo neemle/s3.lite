@@ -11,27 +11,27 @@
 pub struct Pool<T> {
     pub new: Option<Box<dyn Fn() -> T + Send + Sync>>,
     // p sync.Pool
-    pub p: parking_lot::Mutex<Vec<T>>,
+    pub items: parking_lot::Mutex<Vec<T>>,
 }
 
 impl<T> Default for Pool<T> {
     fn default() -> Self {
-        Pool { new: None, p: parking_lot::Mutex::new(Vec::new()) }
+        Pool { new: None, items: parking_lot::Mutex::new(Vec::new()) }
     }
 }
 
 impl<T: Default> Pool<T> {
     /// Get will retuen a new T
     pub fn get_value(&self) -> T {
-        let v = self.p.lock().pop();
-        if let Some(v) = v {
-            return v;
+        let item = self.items.lock().pop();
+        if let Some(item) = item {
+            return item;
         }
         self.new.as_ref().map_or_else(T::default, |new| new())
     }
 
     /// Put a used T.
-    pub fn put(&self, t: T) {
-        self.p.lock().push(t);
+    pub fn put(&self, item: T) {
+        self.items.lock().push(item);
     }
 }

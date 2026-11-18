@@ -4,8 +4,8 @@ use crate::prelude::*;
 
 fn io_kind(err: &Error) -> Option<std::io::ErrorKind> {
     for cause in err.chain() {
-        if let Some(e) = s3lite_errkit::find::<_, std::io::Error>(&cause) {
-            return Some(e.kind());
+        if let Some(error) = s3lite_errkit::find::<_, std::io::Error>(&cause) {
+            return Some(error.kind());
         }
     }
     None
@@ -16,8 +16,8 @@ pub fn is_not_exist(err: &Error) -> bool {
     if io_kind(err) == Some(std::io::ErrorKind::NotFound) {
         return true;
     }
-    let s = err.to_string();
-    s.contains("no such file or directory") || s.contains("file does not exist") || s.contains("The system cannot find the")
+    let text = err.to_string();
+    text.contains("no such file or directory") || text.contains("file does not exist") || text.contains("The system cannot find the")
 }
 
 /// IsExist reports whether the error is known to report that a file or directory already exists.
@@ -25,8 +25,8 @@ pub fn is_exist(err: &Error) -> bool {
     if io_kind(err) == Some(std::io::ErrorKind::AlreadyExists) {
         return true;
     }
-    let s = err.to_string();
-    s.contains("file exists") || s.contains("file already exists") || s.contains("directory not empty")
+    let text = err.to_string();
+    text.contains("file exists") || text.contains("file already exists") || text.contains("directory not empty")
 }
 
 /// IsPermission reports whether the error is known to report that permission is denied.

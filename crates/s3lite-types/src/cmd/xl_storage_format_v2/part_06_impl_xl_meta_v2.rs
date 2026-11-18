@@ -81,7 +81,7 @@ impl XlMetaV2 {
         // means that we are basically purging the `null` version of the object. A delete marker is replaced with
         // proper object data type as well, this is not S3 complaint behavior but kept here for future flexibility.
         let replaceable = [LEGACY_TYPE, OBJECT_TYPE, DELETE_TYPE];
-        let replace = x.versions.iter().position(|v| v.header.version_id == uv && replaceable.contains(&v.header.type_));
+        let replace = x.versions.iter().position(|version| version.header.version_id == uv && replaceable.contains(&version.header.type_));
         if let Some(i) = replace {
             return x.set_idx(i as isize, ventry);
         }
@@ -129,7 +129,7 @@ impl XlMetaV2 {
                 continue;
             }
             if decoded.unmarshal_msg(&version.meta).is_err()
-                || decoded.object_v2.as_ref().is_none_or(|o| o.data_dir != data_dir)
+                || decoded.object_v2.as_ref().is_none_or(|object| object.data_dir != data_dir)
             {
                 continue;
             }
@@ -147,12 +147,12 @@ impl XlMetaV2 {
         }
         if version_id != "" {
             match uuid::Uuid::parse_str(version_id) {
-                Ok(v) => uv = *v.as_bytes(),
+                Ok(uuid) => uv = *uuid.as_bytes(),
                 Err(_) => return 0,
             }
         }
         let ddir = match uuid::Uuid::parse_str(data_dir) {
-            Ok(v) => *v.as_bytes(),
+            Ok(uuid) => *uuid.as_bytes(),
             Err(_) => return 0,
         };
         x.shared_data_dir_count(uv, ddir)
@@ -160,15 +160,15 @@ impl XlMetaV2 {
 
     /// AddLegacy adds a legacy version, is only called when no prior
     /// versions exist, safe to use it by only one function in xl-storage(RenameData)
-    pub fn add_legacy(&mut self, m: XlMetaV1Object) -> Result<()> {
+    pub fn add_legacy(&mut self, legacy: XlMetaV1Object) -> Result<()> {
         let x = self;
-        let mut m = m;
-        if !m.valid() {
+        let mut legacy = legacy;
+        if !legacy.valid() {
             return Err(StorageError::FileCorrupt.into());
         }
-        m.version_id = NULL_VERSION_ID.to_string();
+        legacy.version_id = NULL_VERSION_ID.to_string();
 
-        x.insert_version(XlMetaV2Version { object_v1: Some(Box::new(m)), type_: LEGACY_TYPE, written_by_version: x.settings.version_unix, ..Default::default() })
+        x.insert_version(XlMetaV2Version { object_v1: Some(Box::new(legacy)), type_: LEGACY_TYPE, written_by_version: x.settings.version_unix, ..Default::default() })
     }
 
     /// ToFileInfo converts xlMetaV2 into a common FileInfo datastructure
@@ -324,7 +324,7 @@ pub(super) fn requested_version_bytes(version_id: &str) -> Result<[u8; 16]> {
         return Ok([0u8; 16]);
     }
     match uuid::Uuid::parse_str(version_id) {
-        Ok(v) => Ok(*v.as_bytes()),
+        Ok(uuid) => Ok(*uuid.as_bytes()),
         Err(_) => {
             storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("invalid versionID specified {}", version_id)), &[]);
             Err(StorageError::FileVersionNotFound.into())
@@ -342,11 +342,11 @@ fn version_id_bytes(version_id: &str) -> Result<[u8; 16]> {
 
 /// Metadata is only updated to new values, existing values stay as is.
 fn apply_metadata_update(o2: &mut XlMetaV2Object, file_info: &FileInfo) {
-    for (k, v) in file_info.metadata.iter() {
+    for (k, value) in file_info.metadata.iter() {
         if has_reserved_prefix_longer_equal_fold(k) {
-            o2.meta_sys.insert(to_logical(k).into_owned(), msgp::go_string_to_bytes(v).into_owned());
+            o2.meta_sys.insert(to_logical(k).into_owned(), msgp::go_string_to_bytes(value).into_owned());
         } else {
-            o2.meta_user.insert(k.clone(), v.clone());
+            o2.meta_user.insert(k.clone(), value.clone());
         }
     }
     if !file_info.mod_time.is_zero() {
@@ -411,9 +411,9 @@ fn fill_parts(o2: &mut XlMetaV2Object, file_info: &FileInfo) {
 fn copy_metadata(o2: &mut XlMetaV2Object, file_info: &FileInfo) {
     let tier_fvid_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FVID);
     let tier_fv_marker_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FV_MARKER);
-    for (k, v) in file_info.metadata.iter() {
+    for (k, value) in file_info.metadata.iter() {
         if !has_reserved_prefix_longer_equal_fold(k) {
-            o2.meta_user.insert(k.clone(), v.clone());
+            o2.meta_user.insert(k.clone(), value.clone());
             continue;
         }
         // Skip tierFVID, tierFVMarker keys; it's used
@@ -425,7 +425,7 @@ fn copy_metadata(o2: &mut XlMetaV2Object, file_info: &FileInfo) {
             continue;
         }
 
-        o2.meta_sys.insert(logical.into_owned(), msgp::go_string_to_bytes(v).into_owned());
+        o2.meta_sys.insert(logical.into_owned(), msgp::go_string_to_bytes(value).into_owned());
     }
 }
 

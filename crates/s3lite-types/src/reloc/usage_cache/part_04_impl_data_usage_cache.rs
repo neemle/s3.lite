@@ -19,30 +19,30 @@ impl DataUsageCache {
     }
 
     // deserialize the supplied byte slice into the cache.
-    pub fn deserialize(&mut self, r: &mut dyn Read) -> Result<()> {
+    pub fn deserialize(&mut self, reader: &mut dyn Read) -> Result<()> {
         // a damaged cache is a failed load (the loader retries, falls back to the backup and finally starts
         // empty), never a panic
-        msgp::decode_guard("dataUsageCache", || self.deserialize_unguarded(r))
+        msgp::decode_guard("dataUsageCache", || self.deserialize_unguarded(reader))
     }
 
-    fn deserialize_unguarded(&mut self, r: &mut dyn Read) -> Result<()> {
-        let mut b = [0u8; 1];
-        let n = r.read(&mut b[..]).unwrap_or(0);
+    fn deserialize_unguarded(&mut self, reader: &mut dyn Read) -> Result<()> {
+        let mut version_byte = [0u8; 1];
+        let n = reader.read(&mut version_byte[..]).unwrap_or(0);
         if n != 1 {
             return Err(anyhow!("unexpected EOF"));
         }
-        let ver = b[0];
+        let ver = version_byte[0];
         match ver {
             DATA_USAGE_CACHE_VER_V1 => Err(anyhow!("cache version deprecated (will autoupdate)")),
-            DATA_USAGE_CACHE_VER_V2 => self.load_legacy::<DataUsageCacheV2>(r),
-            DATA_USAGE_CACHE_VER_V3 => self.load_legacy::<DataUsageCacheV3>(r),
-            DATA_USAGE_CACHE_VER_V4 => self.load_legacy::<DataUsageCacheV4>(r),
-            DATA_USAGE_CACHE_VER_V5 => self.load_legacy::<DataUsageCacheV5>(r),
-            DATA_USAGE_CACHE_VER_V6 => self.load_legacy::<DataUsageCacheV6>(r),
-            DATA_USAGE_CACHE_VER_V7 => self.load_legacy::<DataUsageCacheV7>(r),
+            DATA_USAGE_CACHE_VER_V2 => self.load_legacy::<DataUsageCacheV2>(reader),
+            DATA_USAGE_CACHE_VER_V3 => self.load_legacy::<DataUsageCacheV3>(reader),
+            DATA_USAGE_CACHE_VER_V4 => self.load_legacy::<DataUsageCacheV4>(reader),
+            DATA_USAGE_CACHE_VER_V5 => self.load_legacy::<DataUsageCacheV5>(reader),
+            DATA_USAGE_CACHE_VER_V6 => self.load_legacy::<DataUsageCacheV6>(reader),
+            DATA_USAGE_CACHE_VER_V7 => self.load_legacy::<DataUsageCacheV7>(reader),
             DATA_USAGE_CACHE_VER_CURRENT | DATA_USAGE_CACHE_VER_V9 => {
                 // d.DecodeMsg(msgp.NewReader(dec))
-                let raw = read_zstd_payload(r)?;
+                let raw = read_zstd_payload(reader)?;
                 self.unmarshal_msg(&raw)?;
                 Ok(())
             }
@@ -51,8 +51,8 @@ impl DataUsageCache {
     }
 
     // loadLegacy decodes a cache file of an older version and migrates its entries to the current layout.
-    fn load_legacy<C: LegacyUsageCache>(&mut self, r: &mut dyn Read) -> Result<()> {
-        let raw = read_zstd_payload(r)?;
+    fn load_legacy<C: LegacyUsageCache>(&mut self, reader: &mut dyn Read) -> Result<()> {
+        let raw = read_zstd_payload(reader)?;
         let mut dold = C::default();
         dold.decode(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
         dold.upgrade(self);
@@ -61,9 +61,9 @@ impl DataUsageCache {
 }
 
 // readZstdPayload returns the decompressed rest of the cache file.
-fn read_zstd_payload(r: &mut dyn Read) -> Result<Vec<u8>> {
+fn read_zstd_payload(reader: &mut dyn Read) -> Result<Vec<u8>> {
     // Zstd compressed.
-    let mut dec = zstd::stream::read::Decoder::new(r)?;
+    let mut dec = zstd::stream::read::Decoder::new(reader)?;
     let mut raw = Vec::new();
     dec.read_to_end(&mut raw)?;
     Ok(raw)
@@ -73,7 +73,7 @@ fn read_zstd_payload(r: &mut dyn Read) -> Result<Vec<u8>> {
 trait LegacyUsageCache: Default {
     fn decode(&mut self, raw: &[u8]) -> Result<()>;
     // upgrade replaces `d.Info` and `d.Cache` with the migrated content.
-    fn upgrade(&self, d: &mut DataUsageCache);
+    fn upgrade(&self, destination: &mut DataUsageCache);
 }
 
 // V2..V5 entries only carry sizes, the histogram and the children: Compacted is derived (a childless entry other than
@@ -87,20 +87,20 @@ macro_rules! legacy_cache_without_compacted_flag {
                     Ok(())
                 }
 
-                fn upgrade(&self, d: &mut DataUsageCache) {
-                    d.info = self.info.clone();
-                    d.cache = HashMap::with_capacity(self.cache.len());
-                    for (k, v) in self.cache.iter() {
+                fn upgrade(&self, destination: &mut DataUsageCache) {
+                    destination.info = self.info.clone();
+                    destination.cache = HashMap::with_capacity(self.cache.len());
+                    for (k, value) in self.cache.iter() {
                         let mut due = DataUsageEntry {
-                            size: v.size,
-                            objects: v.objects,
-                            obj_sizes: v.obj_sizes.clone(),
-                            children: v.children.clone(),
+                            size: value.size,
+                            objects: value.objects,
+                            obj_sizes: value.obj_sizes.clone(),
+                            children: value.children.clone(),
                             ..Default::default()
                         };
-                        due.compacted = due.children.len() == 0 && *k != d.info.name;
+                        due.compacted = due.children.len() == 0 && *k != destination.info.name;
 
-                        d.cache.insert(k.clone(), due);
+                        destination.cache.insert(k.clone(), due);
                     }
                 }
             }
@@ -116,20 +116,20 @@ impl LegacyUsageCache for DataUsageCacheV6 {
         Ok(())
     }
 
-    fn upgrade(&self, d: &mut DataUsageCache) {
-        d.info = self.info.clone();
-        d.cache = HashMap::with_capacity(self.cache.len());
-        for (k, v) in self.cache.iter() {
+    fn upgrade(&self, destination: &mut DataUsageCache) {
+        destination.info = self.info.clone();
+        destination.cache = HashMap::with_capacity(self.cache.len());
+        for (k, value) in self.cache.iter() {
             let due = DataUsageEntry {
-                children: v.children.clone(),
-                size: v.size,
-                objects: v.objects,
-                versions: v.versions,
-                obj_sizes: v.obj_sizes.clone(),
-                compacted: v.compacted,
+                children: value.children.clone(),
+                size: value.size,
+                objects: value.objects,
+                versions: value.versions,
+                obj_sizes: value.obj_sizes.clone(),
+                compacted: value.compacted,
                 ..Default::default()
             };
-            d.cache.insert(k.clone(), due);
+            destination.cache.insert(k.clone(), due);
         }
     }
 }
@@ -140,21 +140,21 @@ impl LegacyUsageCache for DataUsageCacheV7 {
         Ok(())
     }
 
-    fn upgrade(&self, d: &mut DataUsageCache) {
-        d.info = self.info.clone();
-        d.cache = HashMap::with_capacity(self.cache.len());
-        for (k, v) in self.cache.iter() {
+    fn upgrade(&self, destination: &mut DataUsageCache) {
+        destination.info = self.info.clone();
+        destination.cache = HashMap::with_capacity(self.cache.len());
+        for (k, value) in self.cache.iter() {
             let mut sz_hist = SizeHistogram::default();
-            sz_hist.merge_v1(&v.obj_sizes);
-            d.cache.insert(
+            sz_hist.merge_v1(&value.obj_sizes);
+            destination.cache.insert(
                 k.clone(),
                 DataUsageEntry {
-                    children: v.children.clone(),
-                    size: v.size,
-                    objects: v.objects,
-                    versions: v.versions,
+                    children: value.children.clone(),
+                    size: value.size,
+                    objects: value.objects,
+                    versions: value.versions,
                     obj_sizes: sz_hist,
-                    compacted: v.compacted,
+                    compacted: value.compacted,
                     ..Default::default()
                 },
             );
@@ -176,7 +176,7 @@ pub static HASH_PATH_CUT_SET: std::sync::LazyLock<String> = std::sync::LazyLock:
 pub fn hash_path(data: &str) -> DataUsageHash {
     let mut data = data.to_string();
     if data != DATA_USAGE_ROOT {
-        data = data.trim_matches(|c: char| HASH_PATH_CUT_SET.contains(c)).to_string();
+        data = data.trim_matches(|character: char| HASH_PATH_CUT_SET.contains(character)).to_string();
     }
     DataUsageHash(pathx::clean(&data))
 }

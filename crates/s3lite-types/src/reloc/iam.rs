@@ -53,22 +53,22 @@ mod go_time_map {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     #[derive(Serialize, Deserialize)]
-    struct W(#[serde(with = "s3lite_time::go_json")] Timestamp);
+    struct GoTimestamp(#[serde(with = "s3lite_time::go_json")] Timestamp);
 
-    pub fn serialize<S: Serializer>(map: &HashMap<String, Timestamp>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    pub fn serialize<S: Serializer>(map: &HashMap<String, Timestamp>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let mut sorted: Vec<(&String, &Timestamp)> = map.iter().collect();
-        sorted.sort_by(|a, b| a.0.cmp(b.0)); // encoding/json sorts map keys
-        let mut out = s.serialize_map(Some(sorted.len()))?;
-        for (k, v) in sorted {
-            out.serialize_entry(k, &W(*v))?;
+        sorted.sort_by(|left, right| left.0.cmp(right.0)); // encoding/json sorts map keys
+        let mut out = serializer.serialize_map(Some(sorted.len()))?;
+        for (k, value) in sorted {
+            out.serialize_entry(k, &GoTimestamp(*value))?;
         }
         out.end()
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<HashMap<String, Timestamp>, D::Error> {
-        let m: Option<HashMap<String, W>> = Option::deserialize(deserializer)?;
-        Ok(m.unwrap_or_default().into_iter().map(|(k, v)| (k, v.0)).collect())
+        let map: Option<HashMap<String, GoTimestamp>> = Option::deserialize(deserializer)?;
+        Ok(map.unwrap_or_default().into_iter().map(|(k, value)| (k, value.0)).collect())
     }
 }
 
@@ -139,13 +139,13 @@ pub type MappedPolicyMap = dashmap::DashMap<String, MappedPolicy>;
 
 // snapshot copies the entries of a concurrent map, so a loop over them may change the map (a live `iter()` holds
 // shard locks, and a change of the same map from inside it deadlocks).
-pub fn snapshot<K: Clone + Eq + std::hash::Hash, V: Clone>(m: &dashmap::DashMap<K, V>) -> Vec<(K, V)> {
-    m.iter().map(|e| (e.key().clone(), e.value().clone())).collect()
+pub fn snapshot<K: Clone + Eq + std::hash::Hash, V: Clone>(map: &dashmap::DashMap<K, V>) -> Vec<(K, V)> {
+    map.iter().map(|element| (element.key().clone(), element.value().clone())).collect()
 }
 
 // mappedPoliciesToMap copies the map of mapped policies to a regular map.
-pub fn mapped_policies_to_map(m: &MappedPolicyMap) -> HashMap<String, MappedPolicy> {
-    snapshot(m).into_iter().collect()
+pub fn mapped_policies_to_map(map: &MappedPolicyMap) -> HashMap<String, MappedPolicy> {
+    snapshot(map).into_iter().collect()
 }
 
 impl MappedPolicy {
@@ -185,15 +185,15 @@ pub struct PolicyDoc {
     pub update_date: Timestamp,
 }
 
-pub(super) fn iam_store_is_zero(v: &i64) -> bool {
-    *v == 0
+pub(super) fn iam_store_is_zero(value: &i64) -> bool {
+    *value == 0
 }
 
-pub fn new_policy_doc(p: policy::Policy) -> PolicyDoc {
+pub fn new_policy_doc(policy: policy::Policy) -> PolicyDoc {
     let now = utc_now().round(std::time::Duration::from_millis(1));
     PolicyDoc {
         version: 1,
-        policy: p,
+        policy: policy,
         create_date: now.clone(),
         update_date: now,
         ..Default::default()
@@ -201,22 +201,22 @@ pub fn new_policy_doc(p: policy::Policy) -> PolicyDoc {
 }
 
 // defaultPolicyDoc - used to wrap a default policy as PolicyDoc.
-pub fn default_policy_doc(p: policy::Policy) -> PolicyDoc {
+pub fn default_policy_doc(policy: policy::Policy) -> PolicyDoc {
     PolicyDoc {
         version: 1,
-        policy: p,
+        policy: policy,
         ..Default::default()
     }
 }
 
 impl PolicyDoc {
-    pub fn update(&mut self, p: policy::Policy) {
+    pub fn update(&mut self, policy: policy::Policy) {
         let now = utc_now().round(std::time::Duration::from_millis(1));
         self.update_date = now.clone();
         if self.create_date.is_zero() {
             self.create_date = now;
         }
-        self.policy = p;
+        self.policy = policy;
     }
 
     // parseJSON parses both the old and the new format for storing policy
@@ -235,15 +235,15 @@ impl PolicyDoc {
                         // Just return the first error.
                         return Err(error.into());
                     }
-                    Ok(p) => {
-                        doc.policy = p;
+                    Ok(policy) => {
+                        doc.policy = policy;
                     }
                 }
                 self.policy = doc.policy;
                 Ok(())
             }
-            Ok(d) => {
-                *self = d;
+            Ok(document) => {
+                *self = document;
                 Ok(())
             }
         }
@@ -364,16 +364,16 @@ impl IamRevisionIndex {
     pub fn parent_revision(&self, user: &str) -> IamRevision {
         // if idx == nil { return iamRevision{} } -- receiver is never nil in Rust
         let state = self.mu.read();
-        let p = state.parents.get(user).cloned().unwrap_or_default();
+        let parent = state.parents.get(user).cloned().unwrap_or_default();
         drop(state);
-        IamRevision { deleted: p.deleted, revoked_before: p.before, ..Default::default() }
+        IamRevision { deleted: parent.deleted, revoked_before: parent.before, ..Default::default() }
     }
 }
 
 pub fn iam_mapping_parent_path(path: &str) -> String {
-    let t = path.strip_prefix(IAM_CONFIG_POLICY_DB_PREFIX).unwrap_or(path);
+    let trimmed = path.strip_prefix(IAM_CONFIG_POLICY_DB_PREFIX).unwrap_or(path);
     // strings.Cut(t, "/")
-    let Some((kind, name)) = t.split_once('/') else {
+    let Some((kind, name)) = trimmed.split_once('/') else {
         return String::new();
     };
     let name = name.strip_suffix(".json").unwrap_or(name);
@@ -392,8 +392,8 @@ impl IamRevisionIndex {
         if mp.deleted || index.get(path).deleted {
             return false;
         }
-        let r = index.get(&iam_mapping_parent_path(path));
-        !r.deleted && (r.revoked_before.is_zero() || mp.updated_at.is_after(r.revoked_before))
+        let revision = index.get(&iam_mapping_parent_path(path));
+        !revision.deleted && (revision.revoked_before.is_zero() || mp.updated_at.is_after(revision.revoked_before))
     }
 }
 
@@ -408,97 +408,135 @@ pub struct IamParentRevision {
     pub before: Timestamp,
 }
 
-// NOTE(port): fields guarded by `mu` live in iamRevisionIndexState.
+// NOTE(port): fields guarded by `mu` live in iamRevisionIndexState. The state owns its invariants: `generation` moves with
+// every change of `items`, a dropped item never keeps its parent view.
 #[derive(Default)]
 pub struct IamRevisionIndexState {
-    pub items: HashMap<String, IamRevision>,
-    pub parents: HashMap<String, IamParentRevision>,
-    pub floors: HashMap<String, Timestamp>,
-    pub generation: u64,
+    items: HashMap<String, IamRevision>,
+    parents: HashMap<String, IamParentRevision>,
+    floors: HashMap<String, Timestamp>,
+    generation: u64,
+}
+
+impl IamRevisionIndexState {
+    // The name a user identity path is kept under in `parents`; `None` for a path of another kind.
+    fn user_name(path: &str) -> Option<&str> {
+        let trimmed = path.strip_prefix(IAM_CONFIG_USERS_PREFIX)?;
+        Some(trimmed.strip_suffix(&format!("/{}", IAM_IDENTITY_FILE)).unwrap_or(trimmed))
+    }
+
+    // Drops the tracked item of `path`; the generation moves only when there was one.
+    fn drop_item(&mut self, path: &str) {
+        if self.items.remove(path).is_some() {
+            self.generation += 1;
+        }
+    }
+
+    fn observe(&mut self, path: &str, mut revision: IamRevision) {
+        if let Some(floor) = self.floors.get(path)
+            && revision.timestamp().is_before(floor) {
+                return;
+            }
+        if let Some(previous) = self.items.get(path)
+            && !revision.merge_previous(previous) {
+                return;
+            }
+        if revision.is_expired_tombstone() {
+            self.drop_item(path);
+            self.floors.remove(path);
+            return;
+        }
+        if !revision.deleted && revision.revoked_before.is_zero() {
+            self.untrack(path, &revision);
+            return;
+        }
+        self.items.insert(path.to_string(), revision);
+        self.floors.remove(path);
+        self.generation += 1;
+    }
+
+    // untrack drops the entry of a live, never revoked item; a floor remembers how fresh the observation was.
+    fn untrack(&mut self, path: &str, revision: &IamRevision) {
+        if self.items.contains_key(path) || self.floors.contains_key(path) {
+            self.floors.insert(path.to_string(), revision.timestamp());
+        }
+        self.drop_item(path);
+    }
+
+    // Keeps a compact name-keyed view for the authentication hot path; constructing a config path on every S3 request
+    // allocates needlessly.
+    fn refresh_parent(&mut self, path: &str) {
+        let Some(name) = Self::user_name(path) else { return };
+        match self.items.get(path) {
+            Some(current) => {
+                let parent = IamParentRevision { deleted: current.deleted, before: current.revoked_before.clone() };
+                self.parents.insert(name.to_string(), parent);
+            }
+            None => {
+                self.parents.remove(name);
+            }
+        }
+    }
+
+    fn forget(&mut self, path: &str) {
+        self.drop_item(path);
+        self.floors.remove(path);
+        if let Some(name) = Self::user_name(path) {
+            self.parents.remove(name);
+        }
+    }
+
+    // The tracked revisions, after the expired tombstones are dropped.
+    fn snapshot(&mut self) -> HashMap<String, IamRevision> {
+        let expired: Vec<String> = self.items.iter().filter(|(_, revision)| revision.is_expired_tombstone()).map(|(path, _)| path.clone()).collect();
+        for path in expired {
+            self.drop_item(&path);
+            self.floors.remove(&path);
+        }
+        self.items.clone()
+    }
 }
 
 #[derive(Default)]
 pub struct IamRevisionIndex {
-    pub mu: PLRwLock<IamRevisionIndexState>,
+    mu: PLRwLock<IamRevisionIndexState>,
+}
+
+impl IamRevision {
+    // A deleted revision whose expiry has passed: nothing is left to track.
+    fn is_expired_tombstone(&self) -> bool {
+        self.deleted && !self.expires_at.is_zero() && utc_now().is_after(self.expires_at)
+    }
+
+    // mergeWithPrevious folds the tracked `previous` revision into this observation; false when it is stale or changes
+    // nothing.
+    fn merge_previous(&mut self, previous: &IamRevision) -> bool {
+        // A concurrent read that began before a write must not roll it back.
+        if previous.timestamp().is_after(self.timestamp()) || (previous.deleted && !self.deleted && !self.timestamp().is_after(previous.timestamp())) {
+            return false;
+        }
+        if previous.revoked_before.is_after(self.revoked_before) {
+            self.revoked_before = previous.revoked_before.clone();
+        }
+        !(previous.timestamp().is_equal(self.timestamp()) && previous.deleted == self.deleted && previous.revoked_before.is_equal(self.revoked_before))
+    }
 }
 
 impl IamRevisionIndex {
     pub fn observe(&self, path: &str, data: &[u8]) {
-        let index = self;
         if !path.starts_with(&format!("{}/", IAM_CONFIG_PREFIX)) {
             return;
         }
-        let mut r: IamRevision = match serde_json::from_slice(data) {
-            Ok(r) => r,
+        let mut revision: IamRevision = match serde_json::from_slice(data) {
+            Ok(revision) => revision,
             Err(_) => return, // The caller reports malformed data using its normal decoder.
         };
-        r.credentials = auth::Credentials { parent_user: r.credentials.parent_user.clone(), expiration: r.credentials.expiration.clone(), ..Default::default() };
-        let mut state = index.mu.write();
+        revision.credentials = auth::Credentials { parent_user: revision.credentials.parent_user.clone(), expiration: revision.credentials.expiration.clone(), ..Default::default() };
+        let mut state = self.mu.write();
         // NOTE(port): Go defers the `parents` update (runs at function exit, before Unlock) when path is under
-        // iamConfigUsersPrefix; here the body runs in observeLocked and the deferred part runs right after it.
-        Self::observe_locked(&mut state, path, r);
-        if path.starts_with(IAM_CONFIG_USERS_PREFIX) {
-            // Keep a compact name-keyed view for the authentication hot path;
-            // constructing a config path on every S3 request allocates needlessly.
-            let t = path.strip_prefix(IAM_CONFIG_USERS_PREFIX).unwrap_or(path);
-            let name = t.strip_suffix(&format!("/{}", IAM_IDENTITY_FILE)).unwrap_or(t).to_string();
-            if let Some(current) = state.items.get(path).cloned() {
-                state.parents.insert(name, IamParentRevision { deleted: current.deleted, before: current.revoked_before.clone() });
-            } else {
-                state.parents.remove(&name);
-            }
-        }
-    }
-
-    fn observe_locked(state: &mut IamRevisionIndexState, path: &str, mut r: IamRevision) {
-        if let Some(floor) = state.floors.get(path)
-            && r.timestamp().is_before(floor) {
-                return;
-            }
-        if let Some(previous) = state.items.get(path)
-            && !Self::merge_with_previous(previous, &mut r) {
-                return;
-            }
-        if r.deleted && !r.expires_at.is_zero() && utc_now().is_after(r.expires_at) {
-            if state.items.remove(path).is_some() {
-                state.generation += 1;
-            }
-            state.floors.remove(path);
-            return;
-        }
-        if !r.deleted && r.revoked_before.is_zero() {
-            Self::untrack(state, path, &r);
-            return;
-        }
-        state.items.insert(path.to_string(), r);
-        state.floors.remove(path);
-        state.generation += 1;
-    }
-
-    // mergeWithPrevious folds the tracked `previous` revision into the observation `r`; false when `r` is stale or
-    // changes nothing.
-    fn merge_with_previous(previous: &IamRevision, r: &mut IamRevision) -> bool {
-        // A concurrent read that began before a write must not roll it back.
-        if previous.timestamp().is_after(r.timestamp()) || (previous.deleted && !r.deleted && !r.timestamp().is_after(previous.timestamp())) {
-            return false;
-        }
-        if previous.revoked_before.is_after(r.revoked_before) {
-            r.revoked_before = previous.revoked_before.clone();
-        }
-        !(previous.timestamp().is_equal(r.timestamp()) && previous.deleted == r.deleted && previous.revoked_before.is_equal(r.revoked_before))
-    }
-
-    // untrack drops the entry of a live, never revoked item; a floor remembers how fresh the observation was.
-    fn untrack(state: &mut IamRevisionIndexState, path: &str, r: &IamRevision) {
-        let tracked = state.items.contains_key(path);
-        let has_floor = state.floors.contains_key(path);
-        if tracked || has_floor {
-            state.floors.insert(path.to_string(), r.timestamp());
-        }
-        if tracked {
-            state.items.remove(path);
-            state.generation += 1;
-        }
+        // iamConfigUsersPrefix; here the body runs in `observe` and the deferred part runs right after it.
+        state.observe(path, revision);
+        state.refresh_parent(path);
     }
 
     pub fn get(&self, path: &str) -> IamRevision {
@@ -508,17 +546,7 @@ impl IamRevisionIndex {
     }
 
     pub fn snapshot(&self) -> HashMap<String, IamRevision> {
-        let mut state = self.mu.write();
-        let paths: Vec<String> = state.items.keys().cloned().collect();
-        for path in paths {
-            let r = state.items.get(&path).unwrap();
-            if r.deleted && !r.expires_at.is_zero() && utc_now().is_after(r.expires_at) {
-                state.items.remove(&path);
-                state.floors.remove(&path);
-                state.generation += 1;
-            }
-        }
-        state.items.clone()
+        self.mu.write().snapshot()
     }
 
     pub fn count(&self) -> usize {
@@ -534,17 +562,7 @@ impl IamRevisionIndex {
     }
 
     pub fn forget(&self, path: &str) {
-        let mut state = self.mu.write();
-        if state.items.contains_key(path) {
-            state.items.remove(path);
-            state.generation += 1;
-        }
-        state.floors.remove(path);
-        if path.starts_with(IAM_CONFIG_USERS_PREFIX) {
-            let t = path.strip_prefix(IAM_CONFIG_USERS_PREFIX).unwrap_or(path);
-            let name = t.strip_suffix(&format!("/{}", IAM_IDENTITY_FILE)).unwrap_or(t);
-            state.parents.remove(name);
-        }
+        self.mu.write().forget(path);
     }
 }
 

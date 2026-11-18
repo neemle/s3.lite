@@ -5,12 +5,12 @@ use super::*;
 impl SizeHistogram {
     // add a size to the histogram.
     pub fn add(&mut self, size: i64) {
-        let h = self;
+        let size_histogram = self;
         // Fetch the histogram interval corresponding
         // to the passed object size.
         for (i, interval) in OBJECTS_HISTOGRAM_INTERVALS.iter().enumerate() {
             if size >= interval.start && size <= interval.end {
-                h.0[i] += 1;
+                size_histogram.0[i] += 1;
                 break;
             }
         }
@@ -18,17 +18,17 @@ impl SizeHistogram {
 
     // mergeV1 is used to migrate data usage cache from sizeHistogramV1 to
     // sizeHistogram
-    pub(crate) fn merge_v1(&mut self, v: &SizeHistogramV1) {
-        let h = self;
+    pub(crate) fn merge_v1(&mut self, legacy: &SizeHistogramV1) {
+        let size_histogram = self;
         let (mut oidx, mut nidx): (usize, usize) = (0, 0);
-        while oidx < v.0.len() {
+        while oidx < legacy.0.len() {
             let (int_old, int_new) = (&OBJECTS_HISTOGRAM_INTERVALS_V1[oidx], &OBJECTS_HISTOGRAM_INTERVALS[nidx]);
             // skip intervals that aren't common to both histograms
             if int_old.start != int_new.start || int_old.end != int_new.end {
                 nidx += 1;
                 continue;
             }
-            h.0[nidx] += v.0[oidx];
+            size_histogram.0[nidx] += legacy.0[oidx];
             oidx += 1;
             nidx += 1;
         }
@@ -36,10 +36,10 @@ impl SizeHistogram {
 
     // toMap returns the map to a map[string]uint64.
     pub fn to_map(&self) -> HashMap<String, u64> {
-        let h = self;
+        let size_histogram = self;
         let mut res: HashMap<String, u64> = HashMap::with_capacity(DATA_USAGE_BUCKET_LEN);
         let mut spl_count: u64 = 0;
-        for (i, count) in h.0.iter().copied().enumerate() {
+        for (i, count) in size_histogram.0.iter().copied().enumerate() {
             let sz_int = &OBJECTS_HISTOGRAM_INTERVALS[i];
             if units::KIB as i64 == sz_int.start && sz_int.end == units::MIB as i64 - 1 {
                 // spl interval: [1024B, 1MiB)
@@ -62,12 +62,12 @@ impl SizeHistogram {
 impl VersionsHistogram {
     // add a version count to the histogram.
     pub fn add(&mut self, versions: u64) {
-        let h = self;
+        let versions_histogram = self;
         // Fetch the histogram interval corresponding
         // to the passed object size.
         for (i, interval) in OBJECTS_VERSION_COUNT_INTERVALS.iter().enumerate() {
             if versions >= interval.start as u64 && versions <= interval.end as u64 {
-                h.0[i] += 1;
+                versions_histogram.0[i] += 1;
                 break;
             }
         }
@@ -75,9 +75,9 @@ impl VersionsHistogram {
 
     // toMap returns the map to a map[string]uint64.
     pub fn to_map(&self) -> HashMap<String, u64> {
-        let h = self;
+        let versions_histogram = self;
         let mut res: HashMap<String, u64> = HashMap::with_capacity(DATA_USAGE_VERSION_LEN);
-        for (i, count) in h.0.iter().copied().enumerate() {
+        for (i, count) in versions_histogram.0.iter().copied().enumerate() {
             res.insert(OBJECTS_VERSION_COUNT_INTERVALS[i].name.to_string(), count);
         }
         res
@@ -88,7 +88,7 @@ impl DataUsageCache {
     // sizeRecursive returns the path as a flattened entry.
     pub fn size_recursive(&self, path: &str) -> Option<DataUsageEntry> {
         let root = self.find(path);
-        if root.as_ref().is_none_or(|r| r.children.len() == 0) {
+        if root.as_ref().is_none_or(|root| root.children.len() == 0) {
             return root;
         }
         let flat = self.flatten(root.unwrap());
@@ -98,7 +98,7 @@ impl DataUsageCache {
     // totalChildrenRec returns the total number of children recorded.
     pub(crate) fn total_children_rec(&self, path: &str) -> usize {
         let root = self.find(path);
-        if root.as_ref().is_none_or(|r| r.children.len() == 0) {
+        if root.as_ref().is_none_or(|root| root.children.len() == 0) {
             return 0;
         }
         let root = root.unwrap();
@@ -125,8 +125,8 @@ impl DataUsageCache {
             info: self.info.clone(),
             cache: HashMap::with_capacity(self.cache.len()),
         };
-        for (k, v) in self.cache.iter() {
-            clone.cache.insert(k.clone(), v.clone_());
+        for (k, value) in self.cache.iter() {
+            clone.cache.insert(k.clone(), value.clone_());
         }
         clone
     }
@@ -135,8 +135,8 @@ impl DataUsageCache {
     // children of root will be flattened before being merged.
     // Last update time will be set to the last updated.
     pub fn merge(&mut self, other: DataUsageCache) {
-        let d = self;
-        let mut existing_root = d.root();
+        let data_usage_cache = self;
+        let mut existing_root = data_usage_cache.root();
         let other_root = other.root();
         if existing_root.is_none() && other_root.is_none() {
             return;
@@ -146,21 +146,21 @@ impl DataUsageCache {
         }
         let other_root = other_root.unwrap();
         if existing_root.is_none() {
-            *d = other.clone_();
+            *data_usage_cache = other.clone_();
             return;
         }
-        if other.info.last_update > d.info.last_update {
-            d.info.last_update = other.info.last_update;
+        if other.info.last_update > data_usage_cache.info.last_update {
+            data_usage_cache.info.last_update = other.info.last_update;
         }
         existing_root.as_mut().unwrap().merge(other_root.clone());
-        let e_hash = d.root_hash();
+        let e_hash = data_usage_cache.root_hash();
         for key in other_root.children.iter() {
             let entry = other.cache.get(key).cloned().unwrap_or_default();
             let flat = other.flatten(entry);
-            let mut existing = d.cache.get(key).cloned().unwrap_or_default();
+            let mut existing = data_usage_cache.cache.get(key).cloned().unwrap_or_default();
             // If not found, merging simply adds.
             existing.merge(flat);
-            d.replace_hashed(&DataUsageHash(key.clone()), Some(&e_hash), existing);
+            data_usage_cache.replace_hashed(&DataUsageHash(key.clone()), Some(&e_hash), existing);
         }
     }
 }

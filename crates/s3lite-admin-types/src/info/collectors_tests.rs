@@ -6,8 +6,8 @@ use std::collections::HashMap;
 const CPUINFO: &str = "processor\t: 0\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 85\nmodel name\t: Fixture CPU\nstepping\t: 7\nmicrocode\t: 0x1\ncpu MHz\t\t: 2400.5\ncache size\t: 1024 KB\nphysical id\t: 0\nflags\t\t: fpu vme\n\nprocessor\t: 1\nphysical id\t: 0\n\nprocessor\t: 2\nvendor_id\t: AuthenticAMD\nphysical id\t: 1\ncache size\t: junk\n\nbogus block\n";
 
 fn cpufreq(fx: &Fixture, cpu: &str, with: &[(&str, &str)]) {
-    for (f, v) in with {
-        fx.write(&format!("/sys/devices/system/cpu/{cpu}/cpufreq/{f}"), v);
+    for (f, value) in with {
+        fx.write(&format!("/sys/devices/system/cpu/{cpu}/cpufreq/{f}"), value);
     }
 }
 
@@ -73,14 +73,14 @@ fn cpus_group_processors_by_socket() {
     let fx = Fixture::new("cpus");
     fx.write("/proc/cpuinfo", CPUINFO).write("/sys/devices/system/cpu/offline", "").mkdir("/sys/devices/system/cpu/cpu0");
     cpufreq(&fx, "cpu0", &FREQ_FILES);
-    let c = block_on(get_cp_us(&(), "n:9000"));
-    assert!(c.node_common.error.is_empty(), "{}", c.node_common.error);
-    assert_eq!(c.cp_us.len(), 2);
-    let first = &c.cp_us[0];
+    let cpus = block_on(get_cp_us(&(), "n:9000"));
+    assert!(cpus.node_common.error.is_empty(), "{}", cpus.node_common.error);
+    assert_eq!(cpus.cp_us.len(), 2);
+    let first = &cpus.cp_us[0];
     assert_eq!((first.vendor_id.as_str(), first.model_name.as_str(), first.cores, first.cache_size, first.stepping), ("GenuineIntel", "Fixture CPU", 2, 1024, 7));
     assert_eq!((first.mhz, first.flags.clone(), first.microcode.as_str()), (2400.5, vec!["fpu".to_string(), "vme".to_string()], "0x1"));
-    assert_eq!((c.cp_us[1].vendor_id.as_str(), c.cp_us[1].cache_size, c.cp_us[1].cores), ("AuthenticAMD", 0, 1));
-    assert_eq!(c.cpu_freq_stats.len(), 1);
+    assert_eq!((cpus.cp_us[1].vendor_id.as_str(), cpus.cp_us[1].cache_size, cpus.cp_us[1].cores), ("AuthenticAMD", 0, 1));
+    assert_eq!(cpus.cpu_freq_stats.len(), 1);
     fx.remove("/sys/devices/system/cpu/offline");
     assert!(!block_on(get_cp_us(&(), "n")).node_common.error.is_empty());
     fx.remove("/proc/cpuinfo");
@@ -109,28 +109,28 @@ fn system_config_collects_what_affects_performance() {
     fx.write("/sys/kernel/mm/transparent_hugepage/enabled", "always [madvise] never\n").write("/sys/kernel/mm/transparent_hugepage/defrag", "madvise\n");
     fx.write("/sys/fs/xfs/sda1/error/metadata/EIO/max_retries", "-1\n").write("/sys/fs/xfs/sda1/error/metadata/ENOSPC/max_retries", "5\n");
     fx.mkdir("/sys/fs/xfs/sda1/error/metadata/default");
-    let c = block_on(get_sys_config(&(), "n"));
-    assert!(c.node_common.error.is_empty(), "{}", c.node_common.error);
-    assert_eq!(c.config["rlimit-max"], 65536);
-    assert_eq!(c.config["proc-cmdline"], serde_json::json!(["BOOT_IMAGE=/vmlinuz", "root=/dev/sda1", "quiet"]));
-    let thp = &c.config["thp-config"];
+    let config = block_on(get_sys_config(&(), "n"));
+    assert!(config.node_common.error.is_empty(), "{}", config.node_common.error);
+    assert_eq!(config.config["rlimit-max"], 65536);
+    assert_eq!(config.config["proc-cmdline"], serde_json::json!(["BOOT_IMAGE=/vmlinuz", "root=/dev/sda1", "quiet"]));
+    let thp = &config.config["thp-config"];
     assert_eq!((thp["enabled"].as_str(), thp["defrag"].as_str()), (Some("always [madvise] never"), Some("madvise")));
     assert!(thp["max_ptes_none_error"].as_str().unwrap().starts_with("open /sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none"));
-    let xfs = c.config["xfs-error-config"]["configs"].as_array().unwrap();
+    let xfs = config.config["xfs-error-config"]["configs"].as_array().unwrap();
     assert_eq!(xfs.len(), 2);
     assert_eq!(xfs[0]["max_retries"], -1);
-    assert!(c.config["time-info"]["time_zone"].is_string() || c.config["time-info"].is_object());
+    assert!(config.config["time-info"]["time_zone"].is_string() || config.config["time-info"].is_object());
 }
 
 #[test]
 fn system_config_errors_are_reported_per_part() {
     let fx = Fixture::new("sysconfig-err");
     fx.write("/sys/fs/xfs/sda1/error/metadata/EIO/max_retries", "many\n");
-    let c = block_on(get_sys_config(&(), "n"));
-    assert!(c.node_common.error.contains("rlimit: open /proc/self/limits"), "{}", c.node_common.error);
-    assert!(c.node_common.error.contains("proc-cmdline: open /proc/cmdline"), "{}", c.node_common.error);
-    assert!(c.config["xfs-error-config"]["error"].as_str().unwrap().starts_with("strconv.Atoi"));
-    assert!(c.config["xfs-error-config"].get("configs").is_none());
+    let config = block_on(get_sys_config(&(), "n"));
+    assert!(config.node_common.error.contains("rlimit: open /proc/self/limits"), "{}", config.node_common.error);
+    assert!(config.node_common.error.contains("proc-cmdline: open /proc/cmdline"), "{}", config.node_common.error);
+    assert!(config.config["xfs-error-config"]["error"].as_str().unwrap().starts_with("strconv.Atoi"));
+    assert!(config.config["xfs-error-config"].get("configs").is_none());
     fx.remove("/sys/fs/xfs");
     assert!(block_on(get_sys_config(&(), "n")).config.get("xfs-error-config").is_none());
     assert_eq!(zone_name(None), "UTC");
@@ -141,22 +141,22 @@ fn system_config_errors_are_reported_per_part() {
 #[test]
 fn selinux_state_comes_from_its_config() {
     let fx = Fixture::new("selinux");
-    let s = block_on(get_sys_services(&(), "n"));
-    assert_eq!((s.services[0].name.as_str(), s.services[0].status.as_str()), (SRV_SE_LINUX, SRV_NOT_INSTALLED));
+    let services = block_on(get_sys_services(&(), "n"));
+    assert_eq!((services.services[0].name.as_str(), services.services[0].status.as_str()), (SRV_SE_LINUX, SRV_NOT_INSTALLED));
     fx.write("/etc/selinux/config", "# comment\nSELINUXTYPE=targeted\nSELINUX=enforcing\n");
     assert_eq!(block_on(get_sys_services(&(), "n")).services[0].status, "enforcing");
     fx.write("/etc/selinux/config", "SELINUXTYPE=targeted\n");
     assert_eq!(block_on(get_sys_services(&(), "n")).services[0].status, "");
     fx.remove("/etc/selinux/config").mkdir("/etc/selinux/config");
-    let s = block_on(get_sys_services(&(), "n"));
-    assert!(s.services.is_empty() && s.node_common.error.starts_with("open /etc/selinux/config"), "{}", s.node_common.error);
+    let services = block_on(get_sys_services(&(), "n"));
+    assert!(services.services.is_empty() && services.node_common.error.starts_with("open /etc/selinux/config"), "{}", services.node_common.error);
 }
 
 #[test]
 fn audit_is_reported_as_a_system_error() {
     let fx = Fixture::new("syserrors");
-    let e = block_on(get_sys_errors(&(), "n"));
-    assert!(e.node_common.error.starts_with("audit: open /proc/cmdline"), "{}", e.node_common.error);
+    let errors = block_on(get_sys_errors(&(), "n"));
+    assert!(errors.node_common.error.starts_with("audit: open /proc/cmdline"), "{}", errors.node_common.error);
     fx.write("/proc/cmdline", "quiet audit=1");
     assert_eq!(block_on(get_sys_errors(&(), "n")).errors, vec![SYS_ERR_AUDIT_ENABLED.to_string()]);
     fx.write("/proc/cmdline", "quiet").write("/proc/77/comm", "kauditd\n").write("/proc/78/comm", "bash\n").write("/proc/self/comm", "kauditd\n");
@@ -167,7 +167,7 @@ fn audit_is_reported_as_a_system_error() {
     fx.write("/proc/cmdline", "quiet");
     fx.remove("/proc/self");
     assert!(!audit_enabled().unwrap());
-    assert!(block_on(get_sys_errors(&(), "n")).errors.iter().all(|m| m != SYS_ERR_AUDIT_ENABLED));
+    assert!(block_on(get_sys_errors(&(), "n")).errors.iter().all(|message| message != SYS_ERR_AUDIT_ENABLED));
 }
 
 #[test]
@@ -185,9 +185,9 @@ fn updatedb_is_reported_as_a_system_error() {
 #[test]
 fn mount_table_lines_are_parsed_like_gopsutil() {
     let line = "36 35 98:0 /mnt1 /mnt/with\\040space rw,noatime master:1 - ext4 /dev/sda1 rw,errors=remount-ro";
-    let m = parse_mountinfo(line).unwrap();
-    assert_eq!((m.device.as_str(), m.mountpoint.as_str(), m.fstype.as_str()), ("/dev/sda1", "/mnt/with space", "ext4"));
-    assert_eq!(m.opts, vec!["rw", "noatime", "bind"]);
+    let mount = parse_mountinfo(line).unwrap();
+    assert_eq!((mount.device.as_str(), mount.mountpoint.as_str(), mount.fstype.as_str()), ("/dev/sda1", "/mnt/with space", "ext4"));
+    assert_eq!(mount.opts, vec!["rw", "noatime", "bind"]);
     let root = parse_mountinfo("1 0 8:1 / / rw - xfs /dev/vda1 rw").unwrap();
     assert_eq!(root.opts, vec!["rw"]);
     assert!(parse_mountinfo("no separator here").is_none());
@@ -207,10 +207,10 @@ fn partitions_combine_mounts_usage_and_drive_data() {
     );
     fx.write("/proc/1/mountinfo", &mounts).write("/proc/filesystems", "nodev\tsysfs\nnodev\tproc\n\text4\n");
     fx.write("/sys/class/block/sda1/dev", "8:1\n").write("/run/udev/data/b8:1", "S:disk/by-id/x\nE:ID_MODEL=Fixture SSD\nE:ID_REVISION=1.0\nE:ID_OTHER=zzz\n");
-    let p = block_on(get_partitions(&(), "n:9000"));
-    assert!(p.node_common.error.is_empty(), "{}", p.node_common.error);
-    let by_dev: HashMap<&str, &Partition> = p.partitions.iter().map(|x| (x.device.as_str(), x)).collect();
-    assert_eq!(by_dev.len(), 3, "{:?}", p.partitions);
+    let partitions = block_on(get_partitions(&(), "n:9000"));
+    assert!(partitions.node_common.error.is_empty(), "{}", partitions.node_common.error);
+    let by_dev: HashMap<&str, &Partition> = partitions.partitions.iter().map(|x| (x.device.as_str(), x)).collect();
+    assert_eq!(by_dev.len(), 3, "{:?}", partitions.partitions);
     let root = by_dev["/dev/sda1"];
     assert_eq!((root.major, root.minor, root.model.as_str(), root.revision.as_str()), (8, 1, "Fixture SSD", "1.0"));
     assert_eq!((root.mountpoint.as_str(), root.fs_type.as_str()), ("/", "ext4"));
@@ -250,10 +250,10 @@ fn text_helpers() {
     assert_eq!(read_trim("/nonexistent/file"), None);
     assert!(skip_missing(&io::Error::from(io::ErrorKind::PermissionDenied)));
     assert!(!skip_missing(&io::Error::from(io::ErrorKind::InvalidData)));
-    let mut e = String::new();
-    append_err(&mut e, "a".into());
-    append_err(&mut e, "b".into());
-    assert_eq!(e, "a, b");
+    let mut text = String::new();
+    append_err(&mut text, "a".into());
+    append_err(&mut text, "b".into());
+    assert_eq!(text, "a, b");
 }
 
 #[test]
@@ -305,8 +305,8 @@ fn ethtool_answers_fill_the_interface_report() {
     fill_net_info(&FakeEthtool { drv: true, ring: true, channels: true }, "eth0", &mut ni);
     assert!(ni.node_common.error.is_empty());
     assert_eq!((ni.driver.as_str(), ni.firmware_version.as_str()), ("e1k", "v2"));
-    let s = ni.settings.unwrap();
-    assert_eq!((s.rx_max_pending, s.tx_max_pending, s.rx_pending, s.tx_pending, s.max_combined, s.combined_count), (4096, 2048, 512, 256, 8, 4));
+    let settings = ni.settings.unwrap();
+    assert_eq!((settings.rx_max_pending, settings.tx_max_pending, settings.rx_pending, settings.tx_pending, settings.max_combined, settings.combined_count), (4096, 2048, 512, 256, 8, 4));
     // missing channels are reported but keep the ring settings
     let mut ni = NetInfo::default();
     fill_net_info(&FakeEthtool { drv: true, ring: true, channels: false }, "eth0", &mut ni);

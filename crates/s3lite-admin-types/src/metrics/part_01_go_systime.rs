@@ -10,9 +10,9 @@ pub mod go_systime {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
     use std::time::SystemTime;
 
-    pub fn serialize<S: Serializer>(time: &SystemTime, s: S) -> Result<S::Ok, S::Error> {
+    pub fn serialize<S: Serializer>(time: &SystemTime, serializer: S) -> Result<S::Ok, S::Error> {
         let dt: s3lite_time::Timestamp = (*time).into();
-        dt.serialize(s)
+        dt.serialize(serializer)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<SystemTime, D::Error> {
@@ -66,8 +66,8 @@ impl std::ops::BitOrAssign for MetricType {
 }
 
 impl From<u64> for MetricType {
-    fn from(v: u64) -> Self {
-        MetricType(v)
+    fn from(value: u64) -> Self {
+        MetricType(value)
     }
 }
 
@@ -117,30 +117,30 @@ pub struct Metrics {
     pub go: Option<RuntimeMetrics>,
 }
 
-pub(super) fn is_zero_i32(v: &i32) -> bool {
-    *v == 0
+pub(super) fn is_zero_i32(value: &i32) -> bool {
+    *value == 0
 }
 
 // encoding/json writes map keys sorted: every map of the metrics types goes through this.
-pub(super) fn sorted<S, K, V>(map: &HashMap<K, V>, s: S) -> std::result::Result<S::Ok, S::Error>
+pub(super) fn sorted<S, K, V>(map: &HashMap<K, V>, serializer: S) -> std::result::Result<S::Ok, S::Error>
 where
     S: serde::Serializer,
     K: Serialize + Ord,
     V: Serialize,
 {
-    s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
+    serializer.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
 // Option<map>: nil is written as null (callers skip it), a present map is written sorted.
-pub(super) fn sorted_opt<S, K, V>(m: &Option<HashMap<K, V>>, s: S) -> std::result::Result<S::Ok, S::Error>
+pub(super) fn sorted_opt<S, K, V>(map: &Option<HashMap<K, V>>, serializer: S) -> std::result::Result<S::Ok, S::Error>
 where
     S: serde::Serializer,
     K: Serialize + Ord,
     V: Serialize,
 {
-    match m {
-        Some(m) => sorted(m, s),
-        None => s.serialize_none(),
+    match map {
+        Some(map) => sorted(map, serializer),
+        None => serializer.serialize_none(),
     }
 }
 
@@ -154,15 +154,15 @@ where
 }
 
 // A Go slice that was never filled is nil, which encoding/json writes as `null` (not `[]`).
-pub(super) fn nil_if_empty<S, T>(v: &Vec<T>, s: S) -> std::result::Result<S::Ok, S::Error>
+pub(super) fn nil_if_empty<S, T>(value: &Vec<T>, serializer: S) -> std::result::Result<S::Ok, S::Error>
 where
     S: serde::Serializer,
     T: Serialize,
 {
-    if v.is_empty() {
-        s.serialize_none()
+    if value.is_empty() {
+        serializer.serialize_none()
     } else {
-        v.serialize(s)
+        value.serialize(serializer)
     }
 }
 
@@ -198,8 +198,8 @@ impl Float64Histogram {
         if self.buckets.is_empty() {
             *self = other.clone();
         } else if self.buckets.len() == other.buckets.len() {
-            for (e, count) in self.counts.iter_mut().zip(&other.counts) {
-                *e += *count;
+            for (own, count) in self.counts.iter_mut().zip(&other.counts) {
+                *own += *count;
             }
         }
     }
@@ -208,14 +208,14 @@ impl Float64Histogram {
 impl RuntimeMetrics {
     // Merge other into 'm'.
     pub fn merge(&mut self, other: &RuntimeMetrics) {
-        for (k, v) in &other.uint_metrics {
-            *self.uint_metrics.entry(k.clone()).or_insert(0) += *v;
+        for (k, value) in &other.uint_metrics {
+            *self.uint_metrics.entry(k.clone()).or_insert(0) += *value;
         }
-        for (k, v) in &other.float_metrics {
-            *self.float_metrics.entry(k.clone()).or_insert(0.0) += *v;
+        for (k, value) in &other.float_metrics {
+            *self.float_metrics.entry(k.clone()).or_insert(0.0) += *value;
         }
-        for (k, v) in &other.hist_metrics {
-            self.hist_metrics.entry(k.clone()).or_default().merge(v);
+        for (k, value) in &other.hist_metrics {
+            self.hist_metrics.entry(k.clone()).or_default().merge(value);
         }
         self.n += other.n;
     }
@@ -225,16 +225,16 @@ impl RuntimeMetrics {
 // Go: `if r.X == nil && other.X != nil { r.X = &X{} }; r.X.Merge(other.X)` -- merge into a fresh value, so that what the
 // type's Merge does not carry over (the interface names of NetMetrics) stays empty in the aggregate.
 pub(super) fn merge_opt_new<T: Default>(destination: &mut Option<T>, other: &Option<T>, merge: impl Fn(&mut T, &T)) {
-    if let Some(o) = other {
-        merge(destination.get_or_insert_with(T::default), o);
+    if let Some(source) = other {
+        merge(destination.get_or_insert_with(T::default), source);
     }
 }
 
 pub(super) fn merge_opt<T: Clone>(destination: &mut Option<T>, other: &Option<T>, merge: impl Fn(&mut T, &T)) {
     match (destination.as_mut(), other) {
         (_, None) => {}
-        (None, Some(o)) => *destination = Some(o.clone()),
-        (Some(d), Some(o)) => merge(d, o),
+        (None, Some(other)) => *destination = Some(other.clone()),
+        (Some(destination), Some(other)) => merge(destination, other),
     }
 }
 
@@ -284,14 +284,14 @@ impl RealtimeMetrics {
         self.errors.extend(other.errors.iter().cloned());
         self.hosts.extend(other.hosts.iter().cloned());
         self.aggregated.merge(&other.aggregated);
-        for (k, v) in &other.by_host {
-            self.by_host.insert(k.clone(), v.clone());
+        for (k, value) in &other.by_host {
+            self.by_host.insert(k.clone(), value.clone());
         }
-        for (k, v) in &other.by_disk {
+        for (k, value) in &other.by_disk {
             match self.by_disk.get_mut(k) {
-                Some(existing) => existing.merge(v),
+                Some(existing) => existing.merge(value),
                 None => {
-                    self.by_disk.insert(k.clone(), v.clone());
+                    self.by_disk.insert(k.clone(), value.clone());
                 }
             }
         }
@@ -315,14 +315,14 @@ pub(super) fn merge_timed(destination: &mut TimedAction, other: &TimedAction) {
 }
 
 pub(super) fn merge_u64_map(destination: &mut HashMap<String, u64>, other: &HashMap<String, u64>) {
-    for (k, v) in other {
-        *destination.entry(k.clone()).or_insert(0) += *v;
+    for (k, value) in other {
+        *destination.entry(k.clone()).or_insert(0) += *value;
     }
 }
 
 pub(super) fn merge_timed_map(destination: &mut HashMap<String, TimedAction>, other: &HashMap<String, TimedAction>) {
-    for (k, v) in other {
-        merge_timed(destination.entry(k.clone()).or_default(), v);
+    for (k, value) in other {
+        merge_timed(destination.entry(k.clone()).or_default(), value);
     }
 }
 
@@ -446,24 +446,24 @@ pub struct DiskIOStats {
 }
 
 impl DiskIOStats {
-    pub(super) fn add(&mut self, o: &DiskIOStats) {
-        self.read_i_os += o.read_i_os;
-        self.read_merges += o.read_merges;
-        self.read_sectors += o.read_sectors;
-        self.read_ticks += o.read_ticks;
-        self.write_i_os += o.write_i_os;
-        self.write_merges += o.write_merges;
-        self.write_sectors += o.write_sectors;
-        self.write_ticks += o.write_ticks;
-        self.current_i_os += o.current_i_os;
-        self.total_ticks += o.total_ticks;
-        self.req_ticks += o.req_ticks;
-        self.discard_i_os += o.discard_i_os;
-        self.discard_merges += o.discard_merges;
-        self.discard_sectors += o.discard_sectors;
-        self.discard_ticks += o.discard_ticks;
-        self.flush_i_os += o.flush_i_os;
-        self.flush_ticks += o.flush_ticks;
+    pub(super) fn add(&mut self, other: &DiskIOStats) {
+        self.read_i_os += other.read_i_os;
+        self.read_merges += other.read_merges;
+        self.read_sectors += other.read_sectors;
+        self.read_ticks += other.read_ticks;
+        self.write_i_os += other.write_i_os;
+        self.write_merges += other.write_merges;
+        self.write_sectors += other.write_sectors;
+        self.write_ticks += other.write_ticks;
+        self.current_i_os += other.current_i_os;
+        self.total_ticks += other.total_ticks;
+        self.req_ticks += other.req_ticks;
+        self.discard_i_os += other.discard_i_os;
+        self.discard_merges += other.discard_merges;
+        self.discard_sectors += other.discard_sectors;
+        self.discard_ticks += other.discard_ticks;
+        self.flush_i_os += other.flush_i_os;
+        self.flush_ticks += other.flush_ticks;
     }
 }
 

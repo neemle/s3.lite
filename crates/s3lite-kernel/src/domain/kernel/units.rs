@@ -29,7 +29,7 @@ pub fn ibytes<T: TryInto<u64>>(n: T) -> String {
 /// Parses a size such as `42 MB`, `42MiB`, `1.5 gib` or `1,024`; decimal (`kb`, `mb`) and binary (`kib`, `mib`)
 /// units are told apart, a bare number is bytes. Commas are digit separators; surrounding blanks are ignored.
 pub fn parse_bytes(text: &str) -> Result<u64> {
-    let n = text.trim().replace(',', "").parse::<ByteSize>().map(|b| b.as_u64()).map_err(|e| anyhow!("invalid size {text:?}: {e}"))?;
+    let n = text.trim().replace(',', "").parse::<ByteSize>().map(|size| size.as_u64()).map_err(|error| anyhow!("invalid size {text:?}: {error}"))?;
     // bytesize saturates at u64::MAX where Go's humanize.ParseBytes reports an overflow; only the literal maximum is exact
     if n == u64::MAX && text.trim().replace(',', "") != u64::MAX.to_string() {
         return Err(anyhow!("invalid size {text:?}: out of range"));
@@ -38,8 +38,8 @@ pub fn parse_bytes(text: &str) -> Result<u64> {
 }
 
 /// Rounds `d` to whole seconds and renders it with `label` appended: `2m 5s before the latest release`.
-pub fn duration_text(d: Duration, label: &str) -> String {
-    let whole = Duration::from_secs(d.as_secs());
+pub fn duration_text(duration: Duration, label: &str) -> String {
+    let whole = Duration::from_secs(duration.as_secs());
     format!("{} {}", humantime::format_duration(whole), label).trim_end().to_string()
 }
 

@@ -56,13 +56,13 @@ macro_rules! str_newtype {
             }
         }
         impl From<std::borrow::Cow<'static, str>> for $name {
-            fn from(s: std::borrow::Cow<'static, str>) -> Self {
-                $name(s)
+            fn from(text: std::borrow::Cow<'static, str>) -> Self {
+                $name(text)
             }
         }
         impl From<$name> for String {
-            fn from(s: $name) -> String {
-                s.0.into_owned()
+            fn from(text: $name) -> String {
+                text.0.into_owned()
             }
         }
         impl AsRef<str> for $name {
@@ -71,18 +71,18 @@ macro_rules! str_newtype {
             }
         }
         impl PartialEq<str> for $name {
-            fn eq(&self, o: &str) -> bool {
-                &*self.0 == o
+            fn eq(&self, other: &str) -> bool {
+                &*self.0 == other
             }
         }
         impl PartialEq<&str> for $name {
-            fn eq(&self, o: &&str) -> bool {
-                &*self.0 == *o
+            fn eq(&self, other: &&str) -> bool {
+                &*self.0 == *other
             }
         }
         impl PartialEq<String> for $name {
-            fn eq(&self, o: &String) -> bool {
-                &*self.0 == o.as_str()
+            fn eq(&self, other: &String) -> bool {
+                &*self.0 == other.as_str()
             }
         }
     };
@@ -93,22 +93,22 @@ macro_rules! str_newtype {
 pub mod admin_rawjson {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-    pub fn serialize<S: Serializer>(v: &Vec<u8>, s: S) -> std::result::Result<S::Ok, S::Error> {
-        if v.is_empty() {
-            return s.serialize_none();
+    pub fn serialize<S: Serializer>(value: &Vec<u8>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        if value.is_empty() {
+            return serializer.serialize_none();
         }
-        match serde_json::from_slice::<serde_json::Value>(v) {
-            Ok(val) => val.serialize(s),
-            Err(_) => s.serialize_none(),
+        match serde_json::from_slice::<serde_json::Value>(value) {
+            Ok(val) => val.serialize(serializer),
+            Err(_) => serializer.serialize_none(),
         }
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<u8>, D::Error> {
-        let v = serde_json::Value::deserialize(deserializer)?;
-        if v.is_null() {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        if value.is_null() {
             return Ok(Vec::new());
         }
-        serde_json::to_vec(&v).map_err(serde::de::Error::custom)
+        serde_json::to_vec(&value).map_err(serde::de::Error::custom)
     }
 }
 
@@ -160,16 +160,16 @@ pub struct UserInfo {
 
 // Go nil slices marshal as `null` (an allocated empty slice as `[]`); the Rust values cannot tell them apart, so the
 // response fields that are nil in practice whenever they are empty serialize as null (and null reads back as empty).
-pub(crate) fn ser_vec_nil<T: serde::Serialize, S: serde::Serializer>(v: &Vec<T>, s: S) -> std::result::Result<S::Ok, S::Error> {
-    if v.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
+pub(crate) fn ser_vec_nil<T: serde::Serialize, S: serde::Serializer>(value: &Vec<T>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    if value.is_empty() { serializer.serialize_none() } else { serde::Serialize::serialize(value, serializer) }
 }
 
 pub(crate) fn de_vec_nil<'de, T: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<T>, D::Error> {
     Ok(<Option<Vec<T>> as serde::Deserialize>::deserialize(deserializer)?.unwrap_or_default())
 }
 
-pub(crate) fn ser_hmap_nil<V: serde::Serialize, S: serde::Serializer>(v: &HashMap<String, V>, s: S) -> std::result::Result<S::Ok, S::Error> {
-    if v.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
+pub(crate) fn ser_hmap_nil<V: serde::Serialize, S: serde::Serializer>(value: &HashMap<String, V>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    if value.is_empty() { serializer.serialize_none() } else { serde::Serialize::serialize(value, serializer) }
 }
 
 pub(crate) fn de_hmap_nil<'de, V: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<HashMap<String, V>, D::Error> {
@@ -178,8 +178,8 @@ pub(crate) fn de_hmap_nil<'de, V: serde::Deserialize<'de>, D: serde::Deserialize
 
 // Go marshals the zero time.Time as "0001-01-01T00:00:00Z" (omitempty never drops a struct); the port also keeps the unix
 // epoch (Default) for an unset time.
-pub(crate) fn ser_go_time<S: serde::Serializer>(t: &Timestamp, s: S) -> std::result::Result<S::Ok, S::Error> {
-    serde::Serialize::serialize(t, s)
+pub(crate) fn ser_go_time<S: serde::Serializer>(time: &Timestamp, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(time, serializer)
 }
 
 /// AddOrUpdateUserReq allows to update user details such as secret key and

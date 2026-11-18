@@ -80,15 +80,15 @@ impl PartialEq<String> for BatchJobType {
 }
 
 impl Serialize for BatchJobType {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(self.0)
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.0)
     }
 }
 
 impl<'de> Deserialize<'de> for BatchJobType {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        Ok(BatchJobType::intern(&s))
+        let text = String::deserialize(deserializer)?;
+        Ok(BatchJobType::intern(&text))
     }
 }
 
@@ -119,8 +119,8 @@ pub struct BatchJobResult {
     pub elapsed: std::time::Duration,
 }
 
-fn is_zero_duration(d: &std::time::Duration) -> bool {
-    d.is_zero()
+fn is_zero_duration(duration: &std::time::Duration) -> bool {
+    duration.is_zero()
 }
 
 // ListBatchJobsResult returned by ListBatchJobs

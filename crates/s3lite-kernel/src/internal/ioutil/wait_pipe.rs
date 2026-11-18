@@ -21,8 +21,8 @@ pub struct SyncWaitGroup {
 
 impl SyncWaitGroup {
     pub fn add_entry(&self, delta: i64) {
-        let (m, cv) = &*self.inner;
-        let mut n = m.lock().unwrap();
+        let (mutex, cv) = &*self.inner;
+        let mut n = mutex.lock().unwrap();
         *n += delta;
         if *n <= 0 {
             cv.notify_all();
@@ -32,8 +32,8 @@ impl SyncWaitGroup {
         self.add_entry(-1);
     }
     pub fn wait(&self) {
-        let (m, cv) = &*self.inner;
-        let mut n = m.lock().unwrap();
+        let (mutex, cv) = &*self.inner;
+        let mut n = mutex.lock().unwrap();
         while *n > 0 {
             n = blocking(|| cv.wait(n).unwrap());
         }
@@ -53,18 +53,18 @@ type PipeShared = Arc<(StdMutex<PipeState>, Condvar)>;
 
 // io_PipeReader - stand-in for *io.PipeReader
 pub struct IoPipeReader {
-    p: PipeShared,
+    pipe: PipeShared,
 }
 
 // io_PipeWriter - stand-in for *io.PipeWriter
 pub struct IoPipeWriter {
-    p: PipeShared,
+    pipe: PipeShared,
 }
 
 // io_Pipe - stand-in for io.Pipe (synchronous, unbuffered)
 pub fn io_pipe() -> (IoPipeReader, IoPipeWriter) {
-    let p: PipeShared = Arc::new((StdMutex::new(PipeState::default()), Condvar::new()));
-    (IoPipeReader { p: p.clone() }, IoPipeWriter { p })
+    let pipe: PipeShared = Arc::new((StdMutex::new(PipeState::default()), Condvar::new()));
+    (IoPipeReader { pipe: pipe.clone() }, IoPipeWriter { pipe: pipe })
 }
 
 impl PipeState {
@@ -84,36 +84,36 @@ impl PipeState {
 fn writer_end_result(werr: &Option<String>) -> std::io::Result<usize> {
     match werr {
         None => Ok(0), // io.EOF
-        Some(e) => Err(std::io::Error::other(e.clone())),
+        Some(error) => Err(std::io::Error::other(error.clone())),
     }
 }
 
 impl IoPipeReader {
     pub fn read_into(&self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        let (m, cv) = &*self.p;
-        let mut s = m.lock().unwrap();
+        let (mutex, cv) = &*self.pipe;
+        let mut state = mutex.lock().unwrap();
         loop {
-            if let Some(e) = &s.rerr {
-                return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, e.clone()));
+            if let Some(error) = &state.rerr {
+                return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, error.clone()));
             }
-            if s.has_data {
-                let n = s.take_data(buffer);
+            if state.has_data {
+                let n = state.take_data(buffer);
                 cv.notify_all();
                 return Ok(n);
             }
-            if let Some(w) = &s.werr {
+            if let Some(w) = &state.werr {
                 return writer_end_result(w);
             }
-            s = blocking(|| cv.wait(s).unwrap());
+            state = blocking(|| cv.wait(state).unwrap());
         }
     }
 
     pub fn close_with_error(&self, err: Option<Error>) -> Result<()> {
-        let (m, cv) = &*self.p;
-        let mut s = m.lock().unwrap();
-        if s.rerr.is_none() {
-            s.rerr = Some(match err {
-                Some(e) => e.to_string(),
+        let (mutex, cv) = &*self.pipe;
+        let mut state = mutex.lock().unwrap();
+        if state.rerr.is_none() {
+            state.rerr = Some(match err {
+                Some(error) => error.to_string(),
                 None => "io: read/write on closed pipe".to_string(), // io.ErrClosedPipe
             });
         }
@@ -134,43 +134,43 @@ impl Read for IoPipeReader {
 
 impl IoPipeWriter {
     pub fn write_from(&self, bytes: &[u8]) -> std::io::Result<usize> {
-        let (m, cv) = &*self.p;
-        let mut s = m.lock().unwrap();
-        if s.werr.is_some() {
+        let (mutex, cv) = &*self.pipe;
+        let mut state = mutex.lock().unwrap();
+        if state.werr.is_some() {
             return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "io: read/write on closed pipe"));
         }
         // wait for any previous data to be consumed
-        while s.has_data && s.rerr.is_none() && s.werr.is_none() {
-            s = blocking(|| cv.wait(s).unwrap());
+        while state.has_data && state.rerr.is_none() && state.werr.is_none() {
+            state = blocking(|| cv.wait(state).unwrap());
         }
-        if let Some(e) = &s.rerr {
-            return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, e.clone()));
+        if let Some(error) = &state.rerr {
+            return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, error.clone()));
         }
         if bytes.is_empty() {
             return Ok(0);
         }
-        s.data = bytes.to_vec();
-        s.has_data = true;
+        state.data = bytes.to_vec();
+        state.has_data = true;
         cv.notify_all();
         let total = bytes.len();
         // block until the reader consumed everything
-        while s.has_data {
-            if let Some(e) = s.rerr.clone() {
-                let _remaining = s.data.len();
-                s.data.clear();
-                s.has_data = false;
-                return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, e));
+        while state.has_data {
+            if let Some(error) = state.rerr.clone() {
+                let _remaining = state.data.len();
+                state.data.clear();
+                state.has_data = false;
+                return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, error));
             }
-            s = blocking(|| cv.wait(s).unwrap());
+            state = blocking(|| cv.wait(state).unwrap());
         }
         Ok(total)
     }
 
     pub fn close_with_error(&self, err: Option<Error>) -> Result<()> {
-        let (m, cv) = &*self.p;
-        let mut s = m.lock().unwrap();
-        if s.werr.is_none() {
-            s.werr = Some(err.map(|e| e.to_string()));
+        let (mutex, cv) = &*self.pipe;
+        let mut state = mutex.lock().unwrap();
+        if state.werr.is_none() {
+            state.werr = Some(err.map(|error| error.to_string()));
         }
         cv.notify_all();
         Ok(())
@@ -255,12 +255,12 @@ impl Read for PipeReader {
 // WaitPipe implements wait-group backend io.Pipe to provide
 // synchronization between read() end with write() end.
 pub fn wait_pipe() -> (PipeReader, PipeWriter) {
-    let (r, w) = io_pipe();
+    let (reader, w) = io_pipe();
     let wg = SyncWaitGroup::default();
     wg.add_entry(1);
     let wg_wait = wg.clone();
     let wg_done = wg;
-    let pr = PipeReader { pipe_reader: r, wait: Box::new(move || wg_wait.wait()) };
+    let pr = PipeReader { pipe_reader: reader, wait: Box::new(move || wg_wait.wait()) };
     let pw = PipeWriter { pipe_writer: w, once: std::sync::Once::new(), done: Box::new(move || wg_done.done()) };
     (pr, pw)
 }

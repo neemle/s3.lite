@@ -13,9 +13,9 @@ impl XlMetaV1Object {
     /// Valid - tells us if the format is sane by validating
     /// format version and erasure coding information.
     pub fn valid(&self) -> bool {
-        let m = self;
-        is_xl_meta_format_valid(&m.version, &m.format) &&
-            is_xl_meta_erasure_info_valid(m.erasure.data_blocks, m.erasure.parity_blocks)
+        let xl_meta_v1_object = self;
+        is_xl_meta_format_valid(&xl_meta_v1_object.version, &xl_meta_v1_object.format) &&
+            is_xl_meta_erasure_info_valid(xl_meta_v1_object.erasure.data_blocks, xl_meta_v1_object.erasure.parity_blocks)
     }
 }
 
@@ -215,33 +215,33 @@ pub(crate) struct ChecksumInfoJSON {
 impl ChecksumInfo {
     /// MarshalJSON marshals the ChecksumInfo struct
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        let c = self;
+        let checksum_info = self;
         let info = ChecksumInfoJSON {
-            name: format!("part.{}", c.part_number),
-            algorithm: c.algorithm.string(),
-            hash: hex::encode(&c.hash),
+            name: format!("part.{}", checksum_info.part_number),
+            algorithm: checksum_info.algorithm.string(),
+            hash: hex::encode(&checksum_info.hash),
         };
         Ok(serde_json::to_vec(&info)?)
     }
 
     /// UnmarshalJSON - custom checksum info unmarshaller
     pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let c = self;
+        let checksum_info = self;
         let info: ChecksumInfoJSON = serde_json::from_slice(data)?;
         let sum = hex::decode(&info.hash)?;
-        c.algorithm = bitrot_algorithm_from_string(&info.algorithm);
-        c.hash = sum;
+        checksum_info.algorithm = bitrot_algorithm_from_string(&info.algorithm);
+        checksum_info.hash = sum;
         // fmt.Sscanf(info.Name, "part.%d", &c.PartNumber)
         match info.name.strip_prefix("part.") {
             Some(n) => {
-                c.part_number = n.parse::<usize>()?;
+                checksum_info.part_number = n.parse::<usize>()?;
             }
             None => {
                 return Err(anyhow::anyhow!("input does not match format"));
             }
         }
 
-        if !c.algorithm.available() {
+        if !checksum_info.algorithm.available() {
             internal_log_if(&GLOBAL_CONTEXT, Error::from(StorageError::BitrotHashAlgoInvalid), &[]);
             return Err(StorageError::BitrotHashAlgoInvalid.into());
         }
@@ -263,10 +263,10 @@ impl Serialize for ChecksumInfo {
 impl<'de> Deserialize<'de> for ChecksumInfo {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let info = ChecksumInfoJSON::deserialize(deserializer)?;
-        let mut c = ChecksumInfo::default();
+        let mut checksum_info = ChecksumInfo::default();
         let data = serde_json::to_vec(&info).map_err(serde::de::Error::custom)?;
-        c.unmarshal_json(&data).map_err(|e| serde::de::Error::custom(e.to_string()))?;
-        Ok(c)
+        checksum_info.unmarshal_json(&data).map_err(|error| serde::de::Error::custom(error.to_string()))?;
+        Ok(checksum_info)
     }
 }
 
@@ -275,21 +275,21 @@ pub const LEGACY_DATA_DIR: &str = "legacy";
 
 impl XlMetaV1Object {
     pub fn to_file_info(&self, volume: &str, path: &str) -> Result<FileInfo> {
-        let m = self;
-        if !m.valid() {
+        let xl_meta_v1_object = self;
+        if !xl_meta_v1_object.valid() {
             return Err(StorageError::FileCorrupt.into());
         }
 
         let file_info = FileInfo {
             volume: volume.to_string(),
             name: path.to_string(),
-            mod_time: m.stat.mod_time.clone(),
-            size: m.stat.size,
-            metadata: m.logical_meta(),
-            parts: m.parts.clone(),
-            erasure: m.erasure.clone(),
-            version_id: m.version_id.clone(),
-            data_dir: m.data_dir.clone(),
+            mod_time: xl_meta_v1_object.stat.mod_time.clone(),
+            size: xl_meta_v1_object.stat.size,
+            metadata: xl_meta_v1_object.logical_meta(),
+            parts: xl_meta_v1_object.parts.clone(),
+            erasure: xl_meta_v1_object.erasure.clone(),
+            version_id: xl_meta_v1_object.version_id.clone(),
+            data_dir: xl_meta_v1_object.data_dir.clone(),
             xlv1: true,
             num_versions: 1,
             ..Default::default()
@@ -300,16 +300,16 @@ impl XlMetaV1Object {
 
     /// Signature will return a signature that is expected to be the same across all disks.
     pub fn signature(&self) -> [u8; 4] {
-        let m = self;
+        let xl_meta_v1_object = self;
         // Shallow copy
-        let mut c = m.clone();
+        let mut copy = xl_meta_v1_object.clone();
         // Zero unimportant fields
-        c.erasure.index = 0;
-        c.srv.release = String::new();
-        let mut crc = hash_deterministic_string(c.meta.iter().flatten());
-        c.meta = None;
+        copy.erasure.index = 0;
+        copy.srv.release = String::new();
+        let mut crc = hash_deterministic_string(copy.meta.iter().flatten());
+        copy.meta = None;
 
-        if let Ok(bytes) = c.marshal_msg(meta_data_pool_get()) {
+        if let Ok(bytes) = copy.marshal_msg(meta_data_pool_get()) {
             crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
             meta_data_pool_put(bytes);
         }

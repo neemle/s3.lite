@@ -110,8 +110,8 @@ impl AllTierStats {
     pub fn clone_(&self) -> Box<AllTierStats> {
         let mut destination = self.clone();
         destination.tiers = HashMap::with_capacity(self.tiers.len());
-        for (k, v) in self.tiers.iter() {
-            destination.tiers.insert(k.clone(), v.clone());
+        for (k, value) in self.tiers.iter() {
+            destination.tiers.insert(k.clone(), value.clone());
         }
         Box::new(destination)
     }
@@ -145,11 +145,11 @@ pub struct TierStats {
 }
 
 impl TierStats {
-    pub fn add(&self, u: TierStats) -> TierStats {
+    pub fn add(&self, other: TierStats) -> TierStats {
         TierStats {
-            total_size: self.total_size + u.total_size,
-            num_versions: self.num_versions + u.num_versions,
-            num_objects: self.num_objects + u.num_objects,
+            total_size: self.total_size + other.total_size,
+            num_versions: self.num_versions + other.num_versions,
+            num_objects: self.num_objects + other.num_objects,
         }
     }
 }
@@ -375,42 +375,42 @@ pub struct DataUsageCacheInfo {
 
 impl DataUsageEntry {
     pub fn add_sizes(&mut self, summary: &SizeSummary) {
-        let e = self;
-        e.size += summary.total_size;
-        e.versions += summary.versions;
-        e.delete_markers += summary.delete_markers;
-        e.obj_sizes.add(summary.total_size);
-        e.obj_versions.add(summary.versions);
+        let data_usage_entry = self;
+        data_usage_entry.size += summary.total_size;
+        data_usage_entry.versions += summary.versions;
+        data_usage_entry.delete_markers += summary.delete_markers;
+        data_usage_entry.obj_sizes.add(summary.total_size);
+        data_usage_entry.obj_versions.add(summary.versions);
 
         if summary.tiers.len() != 0 {
-            if e.all_tier_stats.is_none() {
-                e.all_tier_stats = Some(new_all_tier_stats());
+            if data_usage_entry.all_tier_stats.is_none() {
+                data_usage_entry.all_tier_stats = Some(new_all_tier_stats());
             }
-            e.all_tier_stats.as_mut().unwrap().add_sizes(&summary.tiers);
+            data_usage_entry.all_tier_stats.as_mut().unwrap().add_sizes(&summary.tiers);
         }
     }
 
     // merge other data usage entry into this, excluding children.
     pub fn merge(&mut self, other: DataUsageEntry) {
-        let e = self;
-        e.objects += other.objects;
-        e.versions += other.versions;
-        e.delete_markers += other.delete_markers;
-        e.size += other.size;
+        let data_usage_entry = self;
+        data_usage_entry.objects += other.objects;
+        data_usage_entry.versions += other.versions;
+        data_usage_entry.delete_markers += other.delete_markers;
+        data_usage_entry.size += other.size;
 
-        for (i, v) in other.obj_sizes.0.iter().enumerate() {
-            e.obj_sizes.0[i] += *v;
+        for (i, value) in other.obj_sizes.0.iter().enumerate() {
+            data_usage_entry.obj_sizes.0[i] += *value;
         }
 
-        for (i, v) in other.obj_versions.0.iter().enumerate() {
-            e.obj_versions.0[i] += *v;
+        for (i, value) in other.obj_versions.0.iter().enumerate() {
+            data_usage_entry.obj_versions.0[i] += *value;
         }
 
-        if other.all_tier_stats.as_ref().is_some_and(|s| s.tiers.len() != 0) {
-            if e.all_tier_stats.is_none() {
-                e.all_tier_stats = Some(new_all_tier_stats());
+        if other.all_tier_stats.as_ref().is_some_and(|stats| stats.tiers.len() != 0) {
+            if data_usage_entry.all_tier_stats.is_none() {
+                data_usage_entry.all_tier_stats = Some(new_all_tier_stats());
             }
-            e.all_tier_stats.as_mut().unwrap().merge(other.all_tier_stats.as_ref().unwrap());
+            data_usage_entry.all_tier_stats.as_mut().unwrap().merge(other.all_tier_stats.as_ref().unwrap());
         }
     }
 }

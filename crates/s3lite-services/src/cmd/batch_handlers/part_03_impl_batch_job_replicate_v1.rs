@@ -56,12 +56,12 @@ impl BatchJobReplicateV1 {
         let skip = {
             let r = r.clone();
             move |oi: &ObjectInfo| -> bool {
-                if r.flags.filter.older_than.d() > Duration::from_secs(0) && batch_time_since(oi.mod_time) < r.flags.filter.older_than.d() {
+                if r.flags.filter.older_than.std_duration() > Duration::from_secs(0) && batch_time_since(oi.mod_time) < r.flags.filter.older_than.std_duration() {
                     // skip all objects that are newer than specified older duration
                     return true;
                 }
 
-                if r.flags.filter.newer_than.d() > Duration::from_secs(0) && batch_time_since(oi.mod_time) >= r.flags.filter.newer_than.d() {
+                if r.flags.filter.newer_than.std_duration() > Duration::from_secs(0) && batch_time_since(oi.mod_time) >= r.flags.filter.newer_than.std_duration() {
                     // skip all objects that are older than specified newer duration
                     return true;
                 }

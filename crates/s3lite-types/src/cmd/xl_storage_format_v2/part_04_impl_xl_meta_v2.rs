@@ -19,7 +19,7 @@ impl XlMetaV2 {
         }
 
         let xl_meta: XlMetaV1Object = match serde_json::from_slice(buffer) {
-            Ok(m) => m,
+            Ok(meta) => meta,
             Err(_) => return Err(StorageError::FileCorrupt.into()),
         };
         if x.versions.len() > 0 {
@@ -103,7 +103,7 @@ impl XlMetaV2 {
         if version.written_by_version <= DATE_START || version.written_by_version >= DATE_END {
             return;
         }
-        let Some(o2) = version.object_v2.as_mut().filter(|o| o.part_indices.len() > 0) else {
+        let Some(o2) = version.object_v2.as_mut().filter(|object| object.part_indices.len() > 0) else {
             return;
         };
         if clear_small_part_indices(o2) {
@@ -160,10 +160,10 @@ impl XlMetaV2 {
         match (major, minor) {
             (1, 0) => Ok(buffer.to_vec()),
             (1, 1 | 2) => {
-                let (v, mut buffer) = msgp::read_bytes_zc(buffer)
+                let (payload, mut buffer) = msgp::read_bytes_zc(buffer)
                     .map_err(|error| anyhow!("xlMetaV2.Load version({}), bufLen({}) {}", minor, buffer.len(), error))?;
                 if minor >= 2 {
-                    buffer = skip_verified_legacy_crc(v, buffer, minor)?;
+                    buffer = skip_verified_legacy_crc(payload, buffer, minor)?;
                 }
 
                 // Add remaining data.
@@ -175,7 +175,7 @@ impl XlMetaV2 {
                         anyhow!("xlMetaV2.Load: data validation failed: {}. {} entries after repair", error, entries);
                     storage_log_if(&GLOBAL_CONTEXT, Some(&message), &[]);
                 }
-                Ok(v.to_vec())
+                Ok(payload.to_vec())
             }
             (1, _) => Err(anyhow!("unknown minor metadata version")),
             _ => Err(anyhow!("unknown major metadata version")),
@@ -303,8 +303,8 @@ impl XlMetaV2 {
         meta_data_pool_put(temporary); // defer metaDataPoolPut(tmp)
 
         // Update size...
-        let l = (destination.len() - data_offset) as u32;
-        destination[data_offset - 4..data_offset].copy_from_slice(&l.to_be_bytes());
+        let length = (destination.len() - data_offset) as u32;
+        destination[data_offset - 4..data_offset].copy_from_slice(&length.to_be_bytes());
 
         append_meta_crc(&mut destination, data_offset);
         destination.extend_from_slice(&x.data);
@@ -364,11 +364,11 @@ fn clear_small_part_indices(o2: &mut XlMetaV2Object) -> bool {
 }
 
 /// Verifies the CRC (added in v1.2) that follows the metadata `v` at the start of buf and returns what follows it.
-fn skip_verified_legacy_crc<'a>(v: &[u8], buffer: &'a [u8], minor: u16) -> Result<&'a [u8]> {
+fn skip_verified_legacy_crc<'a>(metadata: &[u8], buffer: &'a [u8], minor: u16) -> Result<&'a [u8]> {
     // Read metadata CRC (added in v2)
     let (crc, nbuf) =
         msgp::read_uint32_bytes(buffer).map_err(|error| anyhow!("xlMetaV2.Load version({}), loading CRC: {}", minor, error))?;
-    let got = xxhash_rust::xxh64::xxh64(v, 0) as u32;
+    let got = xxhash_rust::xxh64::xxh64(metadata, 0) as u32;
     if got != crc {
         return Err(StorageError::FileCorrupt.into());
     }
@@ -376,11 +376,11 @@ fn skip_verified_legacy_crc<'a>(v: &[u8], buffer: &'a [u8], minor: u16) -> Resul
 }
 
 // bytes.Contains
-pub(super) fn bytes_contains(h: &[u8], n: &[u8]) -> bool {
+pub(super) fn bytes_contains(haystack: &[u8], n: &[u8]) -> bool {
     if n.len() == 0 {
         return true;
     }
-    h.windows(n.len()).any(|w| w == n)
+    haystack.windows(n.len()).any(|w| w == n)
 }
 
 pub(crate) const EMPTY_UUID: &str = "00000000-0000-0000-0000-000000000000";

@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 // The numeric HTTP status of an API error.
-pub const fn http_status(c: StatusCode) -> i32 {
-    c.as_u16() as i32
+pub const fn http_status(code: StatusCode) -> i32 {
+    code.as_u16() as i32
 }
 
 // APIError structure
@@ -454,7 +454,7 @@ impl ErrorCodeMap {
     /// The root crate's `ToAPIErr` / `ToAPIErrWithErr` call this with the configured site region.
     pub fn to_api_err_with_region(&self, err_code: APIErrorCode, err: Option<&Error>, region: &str) -> APIError {
         let mut api_err = match self.get(&err_code) {
-            Some(a) => a.clone(),
+            Some(error) => error.clone(),
             None => self.get(&ERR_INTERNAL_ERROR).cloned().unwrap_or_default(),
         };
         if let Some(err) = err {
@@ -476,752 +476,752 @@ pub const MAX_E_CONFIG_JSON_SIZE: usize = 262272;
 // error code to APIError structure, these fields carry respective
 // descriptions for all the error responses.
 pub static ERROR_CODES: LazyLock<ErrorCodeMap> = LazyLock::new(|| {
-    let mut m: HashMap<APIErrorCode, APIError> = HashMap::new();
-    m.insert(ERR_INVALID_COPY_DEST, APIError {
+    let mut errors: HashMap<APIErrorCode, APIError> = HashMap::new();
+    errors.insert(ERR_INVALID_COPY_DEST, APIError {
         code: "InvalidRequest".to_string(),
         description: "This copy request is illegal because it is trying to copy an object to itself without changing the object's metadata, storage class, website redirect location or encryption attributes.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_COPY_SOURCE, APIError {
+    errors.insert(ERR_INVALID_COPY_SOURCE, APIError {
         code: "InvalidArgument".to_string(),
         description: "Copy Source must mention the source bucket and key: sourcebucket/sourcekey.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_METADATA_DIRECTIVE, APIError {
+    errors.insert(ERR_INVALID_METADATA_DIRECTIVE, APIError {
         code: "InvalidArgument".to_string(),
         description: "Unknown metadata directive.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_STORAGE_CLASS, APIError {
+    errors.insert(ERR_INVALID_STORAGE_CLASS, APIError {
         code: "InvalidStorageClass".to_string(),
         description: "Invalid storage class.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_REQUEST_BODY, APIError {
+    errors.insert(ERR_INVALID_REQUEST_BODY, APIError {
         code: "InvalidArgument".to_string(),
         description: "Body shouldn't be set for this request.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_MAX_UPLOADS, APIError {
+    errors.insert(ERR_INVALID_MAX_UPLOADS, APIError {
         code: "InvalidArgument".to_string(),
         description: "Argument max-uploads must be an integer between 0 and 2147483647".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_MAX_KEYS, APIError {
+    errors.insert(ERR_INVALID_MAX_KEYS, APIError {
         code: "InvalidArgument".to_string(),
         description: "Argument maxKeys must be an integer between 0 and 2147483647".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_ENCODING_METHOD, APIError {
+    errors.insert(ERR_INVALID_ENCODING_METHOD, APIError {
         code: "InvalidArgument".to_string(),
         description: "Invalid Encoding Method specified in Request".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_MAX_PARTS, APIError {
+    errors.insert(ERR_INVALID_MAX_PARTS, APIError {
         code: "InvalidArgument".to_string(),
         description: "Part number must be an integer between 1 and 10000, inclusive".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_PART_NUMBER_MARKER, APIError {
+    errors.insert(ERR_INVALID_PART_NUMBER_MARKER, APIError {
         code: "InvalidArgument".to_string(),
         description: "Argument partNumberMarker must be an integer.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_PART_NUMBER, APIError {
+    errors.insert(ERR_INVALID_PART_NUMBER, APIError {
         code: "InvalidPartNumber".to_string(),
         description: "The requested partnumber is not satisfiable".to_string(),
         http_status_code: http_status(StatusCode::RANGE_NOT_SATISFIABLE),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_POLICY_DOCUMENT, APIError {
+    errors.insert(ERR_INVALID_POLICY_DOCUMENT, APIError {
         code: "InvalidPolicyDocument".to_string(),
         description: "The content of the form does not meet the conditions specified in the policy document.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ACCESS_DENIED, APIError {
+    errors.insert(ERR_ACCESS_DENIED, APIError {
         code: "AccessDenied".to_string(),
         description: "Access Denied.".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_BAD_DIGEST, APIError {
+    errors.insert(ERR_BAD_DIGEST, APIError {
         code: "BadDigest".to_string(),
         description: "The Content-MD5 you specified did not match what we received.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ENTITY_TOO_SMALL, APIError {
+    errors.insert(ERR_ENTITY_TOO_SMALL, APIError {
         code: "EntityTooSmall".to_string(),
         description: "Your proposed upload is smaller than the minimum allowed object size.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ENTITY_TOO_LARGE, APIError {
+    errors.insert(ERR_ENTITY_TOO_LARGE, APIError {
         code: "EntityTooLarge".to_string(),
         description: "Your proposed upload exceeds the maximum allowed object size.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_EXCESS_DATA, APIError {
+    errors.insert(ERR_EXCESS_DATA, APIError {
         code: "ExcessData".to_string(),
         description: "More data provided than indicated content length".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_POLICY_INVALID_NAME, APIError {
+    errors.insert(ERR_POLICY_INVALID_NAME, APIError {
         code: "PolicyInvalidName".to_string(),
         description: "Policy name may not contain comma".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_OPEN_ID_NOT_ENABLED, APIError {
+    errors.insert(ERR_ADMIN_OPEN_ID_NOT_ENABLED, APIError {
         code: "OpenIDNotEnabled".to_string(),
         description: "No enabled OpenID Connect identity providers".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_POLICY_TOO_LARGE, APIError {
+    errors.insert(ERR_POLICY_TOO_LARGE, APIError {
         code: "PolicyTooLarge".to_string(),
         description: "Policy exceeds the maximum allowed document size.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INCOMPLETE_BODY, APIError {
+    errors.insert(ERR_INCOMPLETE_BODY, APIError {
         code: "IncompleteBody".to_string(),
         description: "You did not provide the number of bytes specified by the Content-Length HTTP header.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INTERNAL_ERROR, APIError {
+    errors.insert(ERR_INTERNAL_ERROR, APIError {
         code: "InternalError".to_string(),
         description: "We encountered an internal error, please try again.".to_string(),
         http_status_code: http_status(StatusCode::INTERNAL_SERVER_ERROR),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_ACCESS_KEY_ID, APIError {
+    errors.insert(ERR_INVALID_ACCESS_KEY_ID, APIError {
         code: "InvalidAccessKeyId".to_string(),
         description: "The Access Key Id you provided does not exist in our records.".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_ACCESS_KEY_DISABLED, APIError {
+    errors.insert(ERR_ACCESS_KEY_DISABLED, APIError {
         code: "InvalidAccessKeyId".to_string(),
         description: "Your account is disabled; please contact your administrator.".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_ARGUMENT, APIError {
+    errors.insert(ERR_INVALID_ARGUMENT, APIError {
         code: "InvalidArgument".to_string(),
         description: "Invalid argument".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_BUCKET_NAME, APIError {
+    errors.insert(ERR_INVALID_BUCKET_NAME, APIError {
         code: "InvalidBucketName".to_string(),
         description: "The specified bucket is not valid.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_DIGEST, APIError {
+    errors.insert(ERR_INVALID_DIGEST, APIError {
         code: "InvalidDigest".to_string(),
         description: "The Content-Md5 you specified is not valid.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_RANGE, APIError {
+    errors.insert(ERR_INVALID_RANGE, APIError {
         code: "InvalidRange".to_string(),
         description: "The requested range is not satisfiable".to_string(),
         http_status_code: http_status(StatusCode::RANGE_NOT_SATISFIABLE),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_RANGE_PART_NUMBER, APIError {
+    errors.insert(ERR_INVALID_RANGE_PART_NUMBER, APIError {
         code: "InvalidRequest".to_string(),
         description: "Cannot specify both Range header and partNumber query parameter".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MALFORMED_XML, APIError {
+    errors.insert(ERR_MALFORMED_XML, APIError {
         code: "MalformedXML".to_string(),
         description: "The XML you provided was not well-formed or did not validate against our published schema.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_CONTENT_LENGTH, APIError {
+    errors.insert(ERR_MISSING_CONTENT_LENGTH, APIError {
         code: "MissingContentLength".to_string(),
         description: "You must provide the Content-Length HTTP header.".to_string(),
         http_status_code: http_status(StatusCode::LENGTH_REQUIRED),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_CONTENT_MD5, APIError {
+    errors.insert(ERR_MISSING_CONTENT_MD5, APIError {
         code: "MissingContentMD5".to_string(),
         description: "Missing or invalid required header for this request: Content-Md5 or Amz-Content-Checksum".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_SECURITY_HEADER, APIError {
+    errors.insert(ERR_MISSING_SECURITY_HEADER, APIError {
         code: "MissingSecurityHeader".to_string(),
         description: "Your request was missing a required header".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_REQUEST_BODY_ERROR, APIError {
+    errors.insert(ERR_MISSING_REQUEST_BODY_ERROR, APIError {
         code: "MissingRequestBodyError".to_string(),
         description: "Request body is empty.".to_string(),
         http_status_code: http_status(StatusCode::LENGTH_REQUIRED),
         ..Default::default()
     });
-    m.insert(ERR_NO_SUCH_BUCKET, APIError {
+    errors.insert(ERR_NO_SUCH_BUCKET, APIError {
         code: "NoSuchBucket".to_string(),
         description: "The specified bucket does not exist".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_NO_SUCH_BUCKET_POLICY, APIError {
+    errors.insert(ERR_NO_SUCH_BUCKET_POLICY, APIError {
         code: "NoSuchBucketPolicy".to_string(),
         description: "The bucket policy does not exist".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_NO_SUCH_BUCKET_LIFECYCLE, APIError {
+    errors.insert(ERR_NO_SUCH_BUCKET_LIFECYCLE, APIError {
         code: "NoSuchBucketLifecycle".to_string(),
         description: "The bucket lifecycle configuration does not exist".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_NO_SUCH_LIFECYCLE_CONFIGURATION, APIError {
+    errors.insert(ERR_NO_SUCH_LIFECYCLE_CONFIGURATION, APIError {
         code: "NoSuchLifecycleConfiguration".to_string(),
         description: "The lifecycle configuration does not exist".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_LIFECYCLE_WITH_OBJECT_LOCK, APIError {
+    errors.insert(ERR_INVALID_LIFECYCLE_WITH_OBJECT_LOCK, APIError {
         code: "InvalidLifecycleWithObjectLock".to_string(),
         description: "The lifecycle configuration containing MaxNoncurrentVersions is not supported with object locking".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_NO_SUCH_BUCKET_SSE_CONFIG, APIError {
+    errors.insert(ERR_NO_SUCH_BUCKET_SSE_CONFIG, APIError {
         code: "ServerSideEncryptionConfigurationNotFoundError".to_string(),
         description: "The server side encryption configuration was not found".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_NO_SUCH_KEY, APIError {
+    errors.insert(ERR_NO_SUCH_KEY, APIError {
         code: "NoSuchKey".to_string(),
         description: "The specified key does not exist.".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_NO_SUCH_UPLOAD, APIError {
+    errors.insert(ERR_NO_SUCH_UPLOAD, APIError {
         code: "NoSuchUpload".to_string(),
         description: "The specified multipart upload does not exist. The upload ID may be invalid, or the upload may have been aborted or completed.".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_VERSION_ID, APIError {
+    errors.insert(ERR_INVALID_VERSION_ID, APIError {
         code: "InvalidArgument".to_string(),
         description: "Invalid version id specified".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_NO_SUCH_VERSION, APIError {
+    errors.insert(ERR_NO_SUCH_VERSION, APIError {
         code: "NoSuchVersion".to_string(),
         description: "The specified version does not exist.".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_NOT_IMPLEMENTED, APIError {
+    errors.insert(ERR_NOT_IMPLEMENTED, APIError {
         code: "NotImplemented".to_string(),
         description: "A header you provided implies functionality that is not implemented".to_string(),
         http_status_code: http_status(StatusCode::NOT_IMPLEMENTED),
         ..Default::default()
     });
-    m.insert(ERR_PRECONDITION_FAILED, APIError {
+    errors.insert(ERR_PRECONDITION_FAILED, APIError {
         code: "PreconditionFailed".to_string(),
         description: "At least one of the pre-conditions you specified did not hold".to_string(),
         http_status_code: http_status(StatusCode::PRECONDITION_FAILED),
         ..Default::default()
     });
-    m.insert(ERR_REQUEST_TIME_TOO_SKEWED, APIError {
+    errors.insert(ERR_REQUEST_TIME_TOO_SKEWED, APIError {
         code: "RequestTimeTooSkewed".to_string(),
         description: "The difference between the request time and the server's time is too large.".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_SIGNATURE_DOES_NOT_MATCH, APIError {
+    errors.insert(ERR_SIGNATURE_DOES_NOT_MATCH, APIError {
         code: "SignatureDoesNotMatch".to_string(),
         description: "The request signature we calculated does not match the signature you provided. Check your key and signing method.".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_METHOD_NOT_ALLOWED, APIError {
+    errors.insert(ERR_METHOD_NOT_ALLOWED, APIError {
         code: "MethodNotAllowed".to_string(),
         description: "The specified method is not allowed against this resource.".to_string(),
         http_status_code: http_status(StatusCode::METHOD_NOT_ALLOWED),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_PART, APIError {
+    errors.insert(ERR_INVALID_PART, APIError {
         code: "InvalidPart".to_string(),
         description: "One or more of the specified parts could not be found.  The part may not have been uploaded, or the specified entity tag may not match the part's entity tag.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_PART, APIError {
+    errors.insert(ERR_MISSING_PART, APIError {
         code: "InvalidRequest".to_string(),
         description: "You must specify at least one part".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_PART_ORDER, APIError {
+    errors.insert(ERR_INVALID_PART_ORDER, APIError {
         code: "InvalidPartOrder".to_string(),
         description: "The list of parts was not in ascending order. The parts list must be specified in order by part number.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_OBJECT_STATE, APIError {
+    errors.insert(ERR_INVALID_OBJECT_STATE, APIError {
         code: "InvalidObjectState".to_string(),
         description: "The operation is not valid for the current state of the object.".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_AUTHORIZATION_HEADER_MALFORMED, APIError {
+    errors.insert(ERR_AUTHORIZATION_HEADER_MALFORMED, APIError {
         code: "AuthorizationHeaderMalformed".to_string(),
         description: "The authorization header is malformed; the region is wrong; expecting 'us-east-1'.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MALFORMED_POST_REQUEST, APIError {
+    errors.insert(ERR_MALFORMED_POST_REQUEST, APIError {
         code: "MalformedPOSTRequest".to_string(),
         description: "The body of your POST request is not well-formed multipart/form-data.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_POST_FILE_REQUIRED, APIError {
+    errors.insert(ERR_POST_FILE_REQUIRED, APIError {
         code: "InvalidArgument".to_string(),
         description: "POST requires exactly one file upload per request.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_SIGNATURE_VERSION_NOT_SUPPORTED, APIError {
+    errors.insert(ERR_SIGNATURE_VERSION_NOT_SUPPORTED, APIError {
         code: "InvalidRequest".to_string(),
         description: "The authorization mechanism you have provided is not supported. Please use AWS4-HMAC-SHA256.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_BUCKET_NOT_EMPTY, APIError {
+    errors.insert(ERR_BUCKET_NOT_EMPTY, APIError {
         code: "BucketNotEmpty".to_string(),
         description: "The bucket you tried to delete is not empty".to_string(),
         http_status_code: http_status(StatusCode::CONFLICT),
         ..Default::default()
     });
-    m.insert(ERR_BUCKET_ALREADY_EXISTS, APIError {
+    errors.insert(ERR_BUCKET_ALREADY_EXISTS, APIError {
         code: "BucketAlreadyExists".to_string(),
         description: "The requested bucket name is not available. The bucket namespace is shared by all users of the system. Please select a different name and try again.".to_string(),
         http_status_code: http_status(StatusCode::CONFLICT),
         ..Default::default()
     });
-    m.insert(ERR_ALL_ACCESS_DISABLED, APIError {
+    errors.insert(ERR_ALL_ACCESS_DISABLED, APIError {
         code: "AllAccessDisabled".to_string(),
         description: "All access to this resource has been disabled.".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_POLICY_INVALID_VERSION, APIError {
+    errors.insert(ERR_POLICY_INVALID_VERSION, APIError {
         code: "MalformedPolicy".to_string(),
         description: "The policy must contain a valid version string".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_FIELDS, APIError {
+    errors.insert(ERR_MISSING_FIELDS, APIError {
         code: "MissingFields".to_string(),
         description: "Missing fields in request.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_CRED_TAG, APIError {
+    errors.insert(ERR_MISSING_CRED_TAG, APIError {
         code: "InvalidRequest".to_string(),
         description: "Missing Credential field for this request.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_CRED_MALFORMED, APIError {
+    errors.insert(ERR_CRED_MALFORMED, APIError {
         code: "AuthorizationQueryParametersError".to_string(),
         description: "Error parsing the X-Amz-Credential parameter; the Credential is mal-formed; expecting \"<YOUR-AKID>/YYYYMMDD/REGION/SERVICE/aws4_request\".".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MALFORMED_DATE, APIError {
+    errors.insert(ERR_MALFORMED_DATE, APIError {
         code: "MalformedDate".to_string(),
         description: "Invalid date format header, expected to be in ISO8601, RFC1123 or RFC1123Z time format.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MALFORMED_PRESIGNED_DATE, APIError {
+    errors.insert(ERR_MALFORMED_PRESIGNED_DATE, APIError {
         code: "AuthorizationQueryParametersError".to_string(),
         description: "X-Amz-Date must be in the ISO8601 Long Format \"yyyyMMdd'T'HHmmss'Z'\"".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MALFORMED_CREDENTIAL_DATE, APIError {
+    errors.insert(ERR_MALFORMED_CREDENTIAL_DATE, APIError {
         code: "AuthorizationQueryParametersError".to_string(),
         description: "Error parsing the X-Amz-Credential parameter; incorrect date format. This date in the credential must be in the format \"yyyyMMdd\".".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_REGION, APIError {
+    errors.insert(ERR_INVALID_REGION, APIError {
         code: "InvalidRegion".to_string(),
         description: "Region does not match.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_SERVICE_S3, APIError {
+    errors.insert(ERR_INVALID_SERVICE_S3, APIError {
         code: "AuthorizationParametersError".to_string(),
         description: "Error parsing the Credential/X-Amz-Credential parameter; incorrect service. This endpoint belongs to \"s3\".".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_SERVICE_STS, APIError {
+    errors.insert(ERR_INVALID_SERVICE_STS, APIError {
         code: "AuthorizationParametersError".to_string(),
         description: "Error parsing the Credential parameter; incorrect service. This endpoint belongs to \"sts\".".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_REQUEST_VERSION, APIError {
+    errors.insert(ERR_INVALID_REQUEST_VERSION, APIError {
         code: "AuthorizationQueryParametersError".to_string(),
         description: "Error parsing the X-Amz-Credential parameter; incorrect terminal. This endpoint uses \"aws4_request\".".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_SIGN_TAG, APIError {
+    errors.insert(ERR_MISSING_SIGN_TAG, APIError {
         code: "AccessDenied".to_string(),
         description: "Signature header missing Signature field.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_SIGN_HEADERS_TAG, APIError {
+    errors.insert(ERR_MISSING_SIGN_HEADERS_TAG, APIError {
         code: "InvalidArgument".to_string(),
         description: "Signature header missing SignedHeaders field.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MALFORMED_EXPIRES, APIError {
+    errors.insert(ERR_MALFORMED_EXPIRES, APIError {
         code: "AuthorizationQueryParametersError".to_string(),
         description: "X-Amz-Expires should be a number".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_NEGATIVE_EXPIRES, APIError {
+    errors.insert(ERR_NEGATIVE_EXPIRES, APIError {
         code: "AuthorizationQueryParametersError".to_string(),
         description: "X-Amz-Expires must be non-negative".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_AUTH_HEADER_EMPTY, APIError {
+    errors.insert(ERR_AUTH_HEADER_EMPTY, APIError {
         code: "InvalidArgument".to_string(),
         description: "Authorization header is invalid -- one and only one ' ' (space) required.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_DATE_HEADER, APIError {
+    errors.insert(ERR_MISSING_DATE_HEADER, APIError {
         code: "AccessDenied".to_string(),
         description: "AWS authentication requires a valid Date or x-amz-date header".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_QUERY_SIGNATURE_ALGO, APIError {
+    errors.insert(ERR_INVALID_QUERY_SIGNATURE_ALGO, APIError {
         code: "AuthorizationQueryParametersError".to_string(),
         description: "X-Amz-Algorithm only supports \"AWS4-HMAC-SHA256\".".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_EXPIRED_PRESIGN_REQUEST, APIError {
+    errors.insert(ERR_EXPIRED_PRESIGN_REQUEST, APIError {
         code: "AccessDenied".to_string(),
         description: "Request has expired".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_REQUEST_NOT_READY_YET, APIError {
+    errors.insert(ERR_REQUEST_NOT_READY_YET, APIError {
         code: "AccessDenied".to_string(),
         description: "Request is not valid yet".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_SLOW_DOWN_READ, APIError {
+    errors.insert(ERR_SLOW_DOWN_READ, APIError {
         code: "SlowDownRead".to_string(),
         description: "Resource requested is unreadable, please reduce your request rate".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_SLOW_DOWN_WRITE, APIError {
+    errors.insert(ERR_SLOW_DOWN_WRITE, APIError {
         code: "SlowDownWrite".to_string(),
         description: "Resource requested is unwritable, please reduce your request rate".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_MAX_VERSIONS_EXCEEDED, APIError {
+    errors.insert(ERR_MAX_VERSIONS_EXCEEDED, APIError {
         code: "MaxVersionsExceeded".to_string(),
         description: "You've exceeded the limit on the number of versions you can create on this object".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_PREFIX_MARKER, APIError {
+    errors.insert(ERR_INVALID_PREFIX_MARKER, APIError {
         code: "InvalidPrefixMarker".to_string(),
         description: "Invalid marker prefix combination".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_BAD_REQUEST, APIError {
+    errors.insert(ERR_BAD_REQUEST, APIError {
         code: "BadRequest".to_string(),
         description: "400 BadRequest".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_KEY_TOO_LONG_ERROR, APIError {
+    errors.insert(ERR_KEY_TOO_LONG_ERROR, APIError {
         code: "KeyTooLongError".to_string(),
         description: "Your key is too long".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_UNSIGNED_HEADERS, APIError {
+    errors.insert(ERR_UNSIGNED_HEADERS, APIError {
         code: "AccessDenied".to_string(),
         description: "There were headers present in the request which were not signed".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_QUERY_PARAMS, APIError {
+    errors.insert(ERR_INVALID_QUERY_PARAMS, APIError {
         code: "AuthorizationQueryParametersError".to_string(),
         description: "Query-string authentication version 4 requires the X-Amz-Algorithm, X-Amz-Credential, X-Amz-Signature, X-Amz-Date, X-Amz-SignedHeaders, and X-Amz-Expires parameters.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_BUCKET_ALREADY_OWNED_BY_YOU, APIError {
+    errors.insert(ERR_BUCKET_ALREADY_OWNED_BY_YOU, APIError {
         code: "BucketAlreadyOwnedByYou".to_string(),
         description: "Your previous request to create the named bucket succeeded and you already own it.".to_string(),
         http_status_code: http_status(StatusCode::CONFLICT),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_DURATION, APIError {
+    errors.insert(ERR_INVALID_DURATION, APIError {
         code: "InvalidDuration".to_string(),
         description: "Duration provided in the request is invalid.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_BUCKET_OBJECT_LOCK_CONFIGURATION, APIError {
+    errors.insert(ERR_INVALID_BUCKET_OBJECT_LOCK_CONFIGURATION, APIError {
         code: "InvalidRequest".to_string(),
         description: "Bucket is missing ObjectLockConfiguration".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_BUCKET_TAGGING_NOT_FOUND, APIError {
+    errors.insert(ERR_BUCKET_TAGGING_NOT_FOUND, APIError {
         code: "NoSuchTagSet".to_string(),
         description: "The TagSet does not exist".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_OBJECT_LOCK_CONFIGURATION_NOT_FOUND, APIError {
+    errors.insert(ERR_OBJECT_LOCK_CONFIGURATION_NOT_FOUND, APIError {
         code: "ObjectLockConfigurationNotFoundError".to_string(),
         description: "Object Lock configuration does not exist for this bucket".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_OBJECT_LOCK_CONFIGURATION_NOT_ALLOWED, APIError {
+    errors.insert(ERR_OBJECT_LOCK_CONFIGURATION_NOT_ALLOWED, APIError {
         code: "InvalidBucketState".to_string(),
         description: "Object Lock configuration cannot be enabled on existing buckets".to_string(),
         http_status_code: http_status(StatusCode::CONFLICT),
         ..Default::default()
     });
-    m.insert(ERR_NO_SUCH_CORS_CONFIGURATION, APIError {
+    errors.insert(ERR_NO_SUCH_CORS_CONFIGURATION, APIError {
         code: "NoSuchCORSConfiguration".to_string(),
         description: "The CORS configuration does not exist".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_NO_SUCH_WEBSITE_CONFIGURATION, APIError {
+    errors.insert(ERR_NO_SUCH_WEBSITE_CONFIGURATION, APIError {
         code: "NoSuchWebsiteConfiguration".to_string(),
         description: "The specified bucket does not have a website configuration".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_REPLICATION_CONFIGURATION_NOT_FOUND_ERROR, APIError {
+    errors.insert(ERR_REPLICATION_CONFIGURATION_NOT_FOUND_ERROR, APIError {
         code: "ReplicationConfigurationNotFoundError".to_string(),
         description: "The replication configuration was not found".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR, APIError {
+    errors.insert(ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR, APIError {
         code: "RemoteDestinationNotFoundError".to_string(),
         description: "The remote destination bucket does not exist".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_REPLICATION_DESTINATION_MISSING_LOCK, APIError {
+    errors.insert(ERR_REPLICATION_DESTINATION_MISSING_LOCK, APIError {
         code: "ReplicationDestinationMissingLockError".to_string(),
         description: "The replication destination bucket does not have object locking enabled".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_REMOTE_TARGET_NOT_FOUND_ERROR, APIError {
+    errors.insert(ERR_REMOTE_TARGET_NOT_FOUND_ERROR, APIError {
         code: "XMinioAdminRemoteTargetNotFoundError".to_string(),
         description: "The remote target does not exist".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_REPLICATION_REMOTE_CONNECTION_ERROR, APIError {
+    errors.insert(ERR_REPLICATION_REMOTE_CONNECTION_ERROR, APIError {
         code: "XMinioAdminReplicationRemoteConnectionError".to_string(),
         description: "Remote service connection error".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_REPLICATION_BANDWIDTH_LIMIT_ERROR, APIError {
+    errors.insert(ERR_REPLICATION_BANDWIDTH_LIMIT_ERROR, APIError {
         code: "XMinioAdminReplicationBandwidthLimitError".to_string(),
         description: "Bandwidth limit for remote target must be at least 100MBps".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_REPLICATION_NO_EXISTING_OBJECTS, APIError {
+    errors.insert(ERR_REPLICATION_NO_EXISTING_OBJECTS, APIError {
         code: "XMinioReplicationNoExistingObjects".to_string(),
         description: "No matching ExistingObjects rule enabled".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_REMOTE_TARGET_DENY_ADD_ERROR, APIError {
+    errors.insert(ERR_REMOTE_TARGET_DENY_ADD_ERROR, APIError {
         code: "XMinioAdminRemoteTargetDenyAdd".to_string(),
         description: "Cannot add remote target endpoint since this server is in a cluster replication setup".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_REPLICATION_DENY_EDIT_ERROR, APIError {
+    errors.insert(ERR_REPLICATION_DENY_EDIT_ERROR, APIError {
         code: "XMinioReplicationDenyEdit".to_string(),
         description: "Cannot alter local replication config since this server is in a cluster replication setup".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE, APIError {
+    errors.insert(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE, APIError {
         code: "XMinioAdminRemoteIdenticalToSource".to_string(),
         description: "The remote target cannot be identical to source".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_BUCKET_REMOTE_ALREADY_EXISTS, APIError {
+    errors.insert(ERR_BUCKET_REMOTE_ALREADY_EXISTS, APIError {
         code: "XMinioAdminBucketRemoteAlreadyExists".to_string(),
         description: "The remote target already exists".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_BUCKET_REMOTE_LABEL_IN_USE, APIError {
+    errors.insert(ERR_BUCKET_REMOTE_LABEL_IN_USE, APIError {
         code: "XMinioAdminBucketRemoteLabelInUse".to_string(),
         description: "The remote target with this label already exists".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_BUCKET_REMOTE_REMOVE_DISALLOWED, APIError {
+    errors.insert(ERR_BUCKET_REMOTE_REMOVE_DISALLOWED, APIError {
         code: "XMinioAdminRemoteRemoveDisallowed".to_string(),
         description: "This ARN is in use by an existing configuration".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_BUCKET_REMOTE_ARN_TYPE_INVALID, APIError {
+    errors.insert(ERR_BUCKET_REMOTE_ARN_TYPE_INVALID, APIError {
         code: "XMinioAdminRemoteARNTypeInvalid".to_string(),
         description: "The bucket remote ARN type is not valid".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_BUCKET_REMOTE_ARN_INVALID, APIError {
+    errors.insert(ERR_BUCKET_REMOTE_ARN_INVALID, APIError {
         code: "XMinioAdminRemoteArnInvalid".to_string(),
         description: "The bucket remote ARN does not have correct format".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_REMOTE_TARGET_NOT_VERSIONED_ERROR, APIError {
+    errors.insert(ERR_REMOTE_TARGET_NOT_VERSIONED_ERROR, APIError {
         code: "RemoteTargetNotVersionedError".to_string(),
         description: "The remote target does not have versioning enabled".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_REPLICATION_SOURCE_NOT_VERSIONED_ERROR, APIError {
+    errors.insert(ERR_REPLICATION_SOURCE_NOT_VERSIONED_ERROR, APIError {
         code: "ReplicationSourceNotVersionedError".to_string(),
         description: "The replication source does not have versioning enabled".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_REPLICATION_NEEDS_VERSIONING_ERROR, APIError {
+    errors.insert(ERR_REPLICATION_NEEDS_VERSIONING_ERROR, APIError {
         code: "InvalidRequest".to_string(),
         description: "Versioning must be 'Enabled' on the bucket to apply a replication configuration".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_REPLICATION_BUCKET_NEEDS_VERSIONING_ERROR, APIError {
+    errors.insert(ERR_REPLICATION_BUCKET_NEEDS_VERSIONING_ERROR, APIError {
         code: "InvalidRequest".to_string(),
         description: "Versioning must be 'Enabled' on the bucket to add a replication target".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_REPLICATION_VALIDATION_ERROR, APIError {
+    errors.insert(ERR_REPLICATION_VALIDATION_ERROR, APIError {
         code: "InvalidRequest".to_string(),
         description: "Replication validation failed on target".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_REPLICATION_PERMISSION_CHECK_ERROR, APIError {
+    errors.insert(ERR_REPLICATION_PERMISSION_CHECK_ERROR, APIError {
         code: "ReplicationPermissionCheck".to_string(),
         description: "X-Minio-Source-Replication-Check cannot be specified in request. Request cannot be completed".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_NO_SUCH_OBJECT_LOCK_CONFIGURATION, APIError {
+    errors.insert(ERR_NO_SUCH_OBJECT_LOCK_CONFIGURATION, APIError {
         code: "NoSuchObjectLockConfiguration".to_string(),
         description: "The specified object does not have a ObjectLock configuration".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_OBJECT_LOCKED, APIError {
+    errors.insert(ERR_OBJECT_LOCKED, APIError {
         code: "InvalidRequest".to_string(),
         description: "Object is WORM protected and cannot be overwritten".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_RETENTION_DATE, APIError {
+    errors.insert(ERR_INVALID_RETENTION_DATE, APIError {
         code: "InvalidRequest".to_string(),
         description: "Date must be provided in ISO 8601 format".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PAST_OBJECT_LOCK_RETAIN_DATE, APIError {
+    errors.insert(ERR_PAST_OBJECT_LOCK_RETAIN_DATE, APIError {
         code: "InvalidRequest".to_string(),
         description: "the retain until date must be in the future".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_UNKNOWN_WORM_MODE_DIRECTIVE, APIError {
+    errors.insert(ERR_UNKNOWN_WORM_MODE_DIRECTIVE, APIError {
         code: "InvalidRequest".to_string(),
         description: "unknown wormMode directive".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_OBJECT_LOCK_INVALID_HEADERS, APIError {
+    errors.insert(ERR_OBJECT_LOCK_INVALID_HEADERS, APIError {
         code: "InvalidRequest".to_string(),
         description: "x-amz-object-lock-retain-until-date and x-amz-object-lock-mode must both be supplied".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_OBJECT_RESTORE_ALREADY_IN_PROGRESS, APIError {
+    errors.insert(ERR_OBJECT_RESTORE_ALREADY_IN_PROGRESS, APIError {
         code: "RestoreAlreadyInProgress".to_string(),
         description: "Object restore is already in progress".to_string(),
         http_status_code: http_status(StatusCode::CONFLICT),
         ..Default::default()
     });
-    m.insert(ERR_TRANSITION_STORAGE_CLASS_NOT_FOUND_ERROR, APIError {
+    errors.insert(ERR_TRANSITION_STORAGE_CLASS_NOT_FOUND_ERROR, APIError {
         code: "TransitionStorageClassNotFoundError".to_string(),
         description: "The transition storage class was not found".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
@@ -1229,211 +1229,211 @@ pub static ERROR_CODES: LazyLock<ErrorCodeMap> = LazyLock::new(|| {
     });
 
     // Bucket notification related errors.
-    m.insert(ERR_EVENT_NOTIFICATION, APIError {
+    errors.insert(ERR_EVENT_NOTIFICATION, APIError {
         code: "InvalidArgument".to_string(),
         description: "A specified event is not supported for notifications.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ARN_NOTIFICATION, APIError {
+    errors.insert(ERR_ARN_NOTIFICATION, APIError {
         code: "InvalidArgument".to_string(),
         description: "A specified destination ARN does not exist or is not well-formed. Verify the destination ARN.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_REGION_NOTIFICATION, APIError {
+    errors.insert(ERR_REGION_NOTIFICATION, APIError {
         code: "InvalidArgument".to_string(),
         description: "A specified destination is in a different region than the bucket. You must use a destination that resides in the same region as the bucket.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_OVERLAPPING_FILTER_NOTIFICATION, APIError {
+    errors.insert(ERR_OVERLAPPING_FILTER_NOTIFICATION, APIError {
         code: "InvalidArgument".to_string(),
         description: "An object key name filtering rule defined with overlapping prefixes, overlapping suffixes, or overlapping combinations of prefixes and suffixes for the same event types.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_FILTER_NAME_INVALID, APIError {
+    errors.insert(ERR_FILTER_NAME_INVALID, APIError {
         code: "InvalidArgument".to_string(),
         description: "filter rule name must be either prefix or suffix".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_FILTER_NAME_PREFIX, APIError {
+    errors.insert(ERR_FILTER_NAME_PREFIX, APIError {
         code: "InvalidArgument".to_string(),
         description: "Cannot specify more than one prefix rule in a filter.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_FILTER_NAME_SUFFIX, APIError {
+    errors.insert(ERR_FILTER_NAME_SUFFIX, APIError {
         code: "InvalidArgument".to_string(),
         description: "Cannot specify more than one suffix rule in a filter.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_FILTER_VALUE_INVALID, APIError {
+    errors.insert(ERR_FILTER_VALUE_INVALID, APIError {
         code: "InvalidArgument".to_string(),
         description: "Size of filter rule value cannot exceed 1024 bytes in UTF-8 representation".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_OVERLAPPING_CONFIGS, APIError {
+    errors.insert(ERR_OVERLAPPING_CONFIGS, APIError {
         code: "InvalidArgument".to_string(),
         description: "Configurations overlap. Configurations on the same bucket cannot share a common event type.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_UNSUPPORTED_NOTIFICATION, APIError {
+    errors.insert(ERR_UNSUPPORTED_NOTIFICATION, APIError {
         code: "UnsupportedNotification".to_string(),
         description: "s3.lite does not support Topic or Cloud Function based notifications.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_COPY_PART_RANGE, APIError {
+    errors.insert(ERR_INVALID_COPY_PART_RANGE, APIError {
         code: "InvalidArgument".to_string(),
         description: "The x-amz-copy-source-range value must be of the form bytes=first-last where first and last are the zero-based offsets of the first and last bytes to copy".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_COPY_PART_RANGE_SOURCE, APIError {
+    errors.insert(ERR_INVALID_COPY_PART_RANGE_SOURCE, APIError {
         code: "InvalidArgument".to_string(),
         description: "Range specified is not valid for source object".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_METADATA_TOO_LARGE, APIError {
+    errors.insert(ERR_METADATA_TOO_LARGE, APIError {
         code: "MetadataTooLarge".to_string(),
         description: "Your metadata headers exceed the maximum allowed metadata size.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_TAG_DIRECTIVE, APIError {
+    errors.insert(ERR_INVALID_TAG_DIRECTIVE, APIError {
         code: "InvalidArgument".to_string(),
         description: "Unknown tag directive.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_ENCRYPTION_METHOD, APIError {
+    errors.insert(ERR_INVALID_ENCRYPTION_METHOD, APIError {
         code: "InvalidArgument".to_string(),
         description: "Server Side Encryption with AWS KMS managed key requires HTTP header x-amz-server-side-encryption : aws:kms".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INCOMPATIBLE_ENCRYPTION_METHOD, APIError {
+    errors.insert(ERR_INCOMPATIBLE_ENCRYPTION_METHOD, APIError {
         code: "InvalidArgument".to_string(),
         description: "Server Side Encryption with Customer provided key is incompatible with the encryption method specified".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_ENCRYPTION_KEY_ID, APIError {
+    errors.insert(ERR_INVALID_ENCRYPTION_KEY_ID, APIError {
         code: "InvalidRequest".to_string(),
         description: "The specified KMS KeyID contains unsupported characters".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INSECURE_SSE_CUSTOMER_REQUEST, APIError {
+    errors.insert(ERR_INSECURE_SSE_CUSTOMER_REQUEST, APIError {
         code: "InvalidRequest".to_string(),
         description: "Requests specifying Server Side Encryption with Customer provided keys must be made over a secure connection.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_SSE_MULTIPART_ENCRYPTED, APIError {
+    errors.insert(ERR_SSE_MULTIPART_ENCRYPTED, APIError {
         code: "InvalidRequest".to_string(),
         description: "The multipart upload initiate requested encryption. Subsequent part requests must include the appropriate encryption parameters.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_SSE_ENCRYPTED_OBJECT, APIError {
+    errors.insert(ERR_SSE_ENCRYPTED_OBJECT, APIError {
         code: "InvalidRequest".to_string(),
         description: "The object was stored using a form of Server Side Encryption. The correct parameters must be provided to retrieve the object.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_ENCRYPTION_PARAMETERS, APIError {
+    errors.insert(ERR_INVALID_ENCRYPTION_PARAMETERS, APIError {
         code: "InvalidRequest".to_string(),
         description: "The encryption parameters are not applicable to this object.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_ENCRYPTION_PARAMETERS_SSEC, APIError {
+    errors.insert(ERR_INVALID_ENCRYPTION_PARAMETERS_SSEC, APIError {
         code: "InvalidRequest".to_string(),
         description: "SSE-C encryption parameters are not supported on replicated bucket.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_SSE_CUSTOMER_ALGORITHM, APIError {
+    errors.insert(ERR_INVALID_SSE_CUSTOMER_ALGORITHM, APIError {
         code: "InvalidArgument".to_string(),
         description: "Requests specifying Server Side Encryption with Customer provided keys must provide a valid encryption algorithm.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_SSE_CUSTOMER_KEY, APIError {
+    errors.insert(ERR_INVALID_SSE_CUSTOMER_KEY, APIError {
         code: "InvalidArgument".to_string(),
         description: "The secret key was invalid for the specified algorithm.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_SSE_CUSTOMER_KEY, APIError {
+    errors.insert(ERR_MISSING_SSE_CUSTOMER_KEY, APIError {
         code: "InvalidArgument".to_string(),
         description: "Requests specifying Server Side Encryption with Customer provided keys must provide an appropriate secret key.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_SSE_CUSTOMER_KEY_MD5, APIError {
+    errors.insert(ERR_MISSING_SSE_CUSTOMER_KEY_MD5, APIError {
         code: "InvalidArgument".to_string(),
         description: "Requests specifying Server Side Encryption with Customer provided keys must provide the client calculated MD5 of the secret key.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_SSE_CUSTOMER_KEY_MD5_MISMATCH, APIError {
+    errors.insert(ERR_SSE_CUSTOMER_KEY_MD5_MISMATCH, APIError {
         code: "InvalidArgument".to_string(),
         description: "The calculated MD5 hash of the key did not match the hash that was provided.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_SSE_CUSTOMER_PARAMETERS, APIError {
+    errors.insert(ERR_INVALID_SSE_CUSTOMER_PARAMETERS, APIError {
         code: "InvalidArgument".to_string(),
         description: "The provided encryption parameters did not match the ones used originally.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_KMS_NOT_CONFIGURED, APIError {
+    errors.insert(ERR_KMS_NOT_CONFIGURED, APIError {
         code: "NotImplemented".to_string(),
         description: "Server side encryption specified but KMS is not configured".to_string(),
         http_status_code: http_status(StatusCode::NOT_IMPLEMENTED),
         ..Default::default()
     });
-    m.insert(ERR_KMS_KEY_NOT_FOUND_EXCEPTION, APIError {
+    errors.insert(ERR_KMS_KEY_NOT_FOUND_EXCEPTION, APIError {
         code: "KMS.NotFoundException".to_string(),
         description: "Invalid keyId".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_KMS_DEFAULT_KEY_ALREADY_CONFIGURED, APIError {
+    errors.insert(ERR_KMS_DEFAULT_KEY_ALREADY_CONFIGURED, APIError {
         code: "KMS.DefaultKeyAlreadyConfiguredException".to_string(),
         description: "A default encryption already exists and cannot be changed on KMS".to_string(),
         http_status_code: http_status(StatusCode::CONFLICT),
         ..Default::default()
     });
-    m.insert(ERR_NO_ACCESS_KEY, APIError {
+    errors.insert(ERR_NO_ACCESS_KEY, APIError {
         code: "AccessDenied".to_string(),
         description: "No AWSAccessKey was presented".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_TOKEN, APIError {
+    errors.insert(ERR_INVALID_TOKEN, APIError {
         code: "InvalidTokenId".to_string(),
         description: "The security token included in the request is invalid".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_NO_TOKEN_REVOKE_TYPE, APIError {
+    errors.insert(ERR_NO_TOKEN_REVOKE_TYPE, APIError {
         code: "InvalidArgument".to_string(),
         description: "No token revoke type specified and one could not be inferred from the request".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_NO_SUCH_ACCESS_KEY, APIError {
+    errors.insert(ERR_ADMIN_NO_SUCH_ACCESS_KEY, APIError {
         code: "XMinioAdminNoSuchAccessKey".to_string(),
         description: "The specified access key does not exist.".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
@@ -1441,13 +1441,13 @@ pub static ERROR_CODES: LazyLock<ErrorCodeMap> = LazyLock::new(|| {
     });
 
     // S3 extensions.
-    m.insert(ERR_CONTENT_SHA256_MISMATCH, APIError {
+    errors.insert(ERR_CONTENT_SHA256_MISMATCH, APIError {
         code: "XAmzContentSHA256Mismatch".to_string(),
         description: "The provided 'x-amz-content-sha256' header does not match what was computed.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_CONTENT_CHECKSUM_MISMATCH, APIError {
+    errors.insert(ERR_CONTENT_CHECKSUM_MISMATCH, APIError {
         code: "XAmzContentChecksumMismatch".to_string(),
         description: "The provided 'x-amz-checksum' header does not match what was computed.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
@@ -1455,290 +1455,290 @@ pub static ERROR_CODES: LazyLock<ErrorCodeMap> = LazyLock::new(|| {
     });
 
     // s3.lite extensions.
-    m.insert(ERR_STORAGE_FULL, APIError {
+    errors.insert(ERR_STORAGE_FULL, APIError {
         code: "XMinioStorageFull".to_string(),
         description: "Storage backend has reached its minimum free drive threshold. Please delete a few objects to proceed.".to_string(),
         http_status_code: http_status(StatusCode::INSUFFICIENT_STORAGE),
         ..Default::default()
     });
-    m.insert(ERR_REQUEST_BODY_PARSE, APIError {
+    errors.insert(ERR_REQUEST_BODY_PARSE, APIError {
         code: "XMinioRequestBodyParse".to_string(),
         description: "The request body failed to parse.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_OBJECT_EXISTS_AS_DIRECTORY, APIError {
+    errors.insert(ERR_OBJECT_EXISTS_AS_DIRECTORY, APIError {
         code: "XMinioObjectExistsAsDirectory".to_string(),
         description: "Object name already exists as a directory.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_OBJECT_NAME, APIError {
+    errors.insert(ERR_INVALID_OBJECT_NAME, APIError {
         code: "XMinioInvalidObjectName".to_string(),
         description: "Object name contains unsupported characters.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_OBJECT_NAME_PREFIX_SLASH, APIError {
+    errors.insert(ERR_INVALID_OBJECT_NAME_PREFIX_SLASH, APIError {
         code: "XMinioInvalidObjectName".to_string(),
         description: "Object name contains a leading slash.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_RESOURCE_NAME, APIError {
+    errors.insert(ERR_INVALID_RESOURCE_NAME, APIError {
         code: "XMinioInvalidResourceName".to_string(),
         description: "Resource name contains bad components such as \"..\" or \".\".".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_SERVER_NOT_INITIALIZED, APIError {
+    errors.insert(ERR_SERVER_NOT_INITIALIZED, APIError {
         code: "XMinioServerNotInitialized".to_string(),
         description: "Server not initialized yet, please try again.".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_IAM_NOT_INITIALIZED, APIError {
+    errors.insert(ERR_IAM_NOT_INITIALIZED, APIError {
         code: "XMinioIAMNotInitialized".to_string(),
         description: "IAM sub-system not initialized yet, please try again.".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_MULTIPART_LISTING_LEGACY, APIError {
+    errors.insert(ERR_MULTIPART_LISTING_LEGACY, APIError {
         code: "MultipartListingNotReady".to_string(),
         description: "Legacy multipart uploads prevent a complete listing. Upgrade all writers, drain old uploads and run the multipart preflight check.".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_MULTIPART_LISTING_IDENTITY, APIError {
+    errors.insert(ERR_MULTIPART_LISTING_IDENTITY, APIError {
         code: "MultipartListingMetadataInvalid".to_string(),
         description: "Multipart upload metadata is inconsistent. Run the multipart preflight check to locate the affected storage set.".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_SLOW_DOWN, APIError {
+    errors.insert(ERR_SLOW_DOWN, APIError {
         code: "SlowDown".to_string(),
         description: "Please reduce your request rate".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_BUCKET_METADATA_NOT_INITIALIZED, APIError {
+    errors.insert(ERR_BUCKET_METADATA_NOT_INITIALIZED, APIError {
         code: "XMinioBucketMetadataNotInitialized".to_string(),
         description: "Bucket metadata not initialized yet, please try again.".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_MALFORMED_JSON, APIError {
+    errors.insert(ERR_MALFORMED_JSON, APIError {
         code: "XMinioMalformedJSON".to_string(),
         description: "The JSON you provided was not well-formed or did not validate against our published format.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_LIFECYCLE_QUERY_PARAMETER, APIError {
+    errors.insert(ERR_INVALID_LIFECYCLE_QUERY_PARAMETER, APIError {
         code: "XMinioInvalidLifecycleParameter".to_string(),
         description: "The boolean value provided for withUpdatedAt query parameter was invalid.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_NO_SUCH_USER, APIError {
+    errors.insert(ERR_ADMIN_NO_SUCH_USER, APIError {
         code: "XMinioAdminNoSuchUser".to_string(),
         description: "The specified user does not exist.".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_NO_SUCH_USER_LDAP_WARN, APIError {
+    errors.insert(ERR_ADMIN_NO_SUCH_USER_LDAP_WARN, APIError {
         code: "XMinioAdminNoSuchUser".to_string(),
         description: "The specified user does not exist. If you meant a user in LDAP, use the LDAP user calls of the admin API".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_NO_SUCH_GROUP, APIError {
+    errors.insert(ERR_ADMIN_NO_SUCH_GROUP, APIError {
         code: "XMinioAdminNoSuchGroup".to_string(),
         description: "The specified group does not exist.".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_NO_SUCH_JOB, APIError {
+    errors.insert(ERR_ADMIN_NO_SUCH_JOB, APIError {
         code: "XMinioAdminNoSuchJob".to_string(),
         description: "The specified job does not exist.".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_GROUP_NOT_EMPTY, APIError {
+    errors.insert(ERR_ADMIN_GROUP_NOT_EMPTY, APIError {
         code: "XMinioAdminGroupNotEmpty".to_string(),
         description: "The specified group is not empty - cannot remove it.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_GROUP_DISABLED, APIError {
+    errors.insert(ERR_ADMIN_GROUP_DISABLED, APIError {
         code: "XMinioAdminGroupDisabled".to_string(),
         description: "The specified group is disabled.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_NO_SUCH_POLICY, APIError {
+    errors.insert(ERR_ADMIN_NO_SUCH_POLICY, APIError {
         code: "XMinioAdminNoSuchPolicy".to_string(),
         description: "The canned policy does not exist.".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_POLICY_CHANGE_ALREADY_APPLIED, APIError {
+    errors.insert(ERR_ADMIN_POLICY_CHANGE_ALREADY_APPLIED, APIError {
         code: "XMinioAdminPolicyChangeAlreadyApplied".to_string(),
         description: "The specified policy change is already in effect.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
 
-    m.insert(ERR_ADMIN_INVALID_ARGUMENT, APIError {
+    errors.insert(ERR_ADMIN_INVALID_ARGUMENT, APIError {
         code: "XMinioAdminInvalidArgument".to_string(),
         description: "Invalid arguments specified.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_INVALID_ACCESS_KEY, APIError {
+    errors.insert(ERR_ADMIN_INVALID_ACCESS_KEY, APIError {
         code: "XMinioAdminInvalidAccessKey".to_string(),
         description: "The access key is invalid.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_INVALID_SECRET_KEY, APIError {
+    errors.insert(ERR_ADMIN_INVALID_SECRET_KEY, APIError {
         code: "XMinioAdminInvalidSecretKey".to_string(),
         description: "The secret key is invalid.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_NO_ACCESS_KEY, APIError {
+    errors.insert(ERR_ADMIN_NO_ACCESS_KEY, APIError {
         code: "XMinioAdminNoAccessKey".to_string(),
         description: "No access key was provided.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_NO_SECRET_KEY, APIError {
+    errors.insert(ERR_ADMIN_NO_SECRET_KEY, APIError {
         code: "XMinioAdminNoSecretKey".to_string(),
         description: "No secret key was provided.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_CONFIG_NO_QUORUM, APIError {
+    errors.insert(ERR_ADMIN_CONFIG_NO_QUORUM, APIError {
         code: "XMinioAdminConfigNoQuorum".to_string(),
         description: "Configuration update failed because server quorum was not met".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_CONFIG_TOO_LARGE, APIError {
+    errors.insert(ERR_ADMIN_CONFIG_TOO_LARGE, APIError {
         code: "XMinioAdminConfigTooLarge".to_string(),
         description: format!("Configuration data provided exceeds the allowed maximum of {} bytes", MAX_E_CONFIG_JSON_SIZE),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_NO_SUCH_CONFIG_TARGET, APIError {
+    errors.insert(ERR_ADMIN_NO_SUCH_CONFIG_TARGET, APIError {
         code: "XMinioAdminNoSuchConfigTarget".to_string(),
         description: "No such named configuration target exists".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_CONFIG_BAD_JSON, APIError {
+    errors.insert(ERR_ADMIN_CONFIG_BAD_JSON, APIError {
         code: "XMinioAdminConfigBadJSON".to_string(),
         description: "JSON configuration provided is of incorrect format".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_CONFIG_ENV_OVERRIDDEN, APIError {
+    errors.insert(ERR_ADMIN_CONFIG_ENV_OVERRIDDEN, APIError {
         code: "XMinioAdminConfigEnvOverridden".to_string(),
         description: "Unable to update config via Admin API due to environment variable override".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_CONFIG_DUPLICATE_KEYS, APIError {
+    errors.insert(ERR_ADMIN_CONFIG_DUPLICATE_KEYS, APIError {
         code: "XMinioAdminConfigDuplicateKeys".to_string(),
         description: "JSON configuration provided has objects with duplicate keys".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_CONFIG_INVALID_IDP_TYPE, APIError {
+    errors.insert(ERR_ADMIN_CONFIG_INVALID_IDP_TYPE, APIError {
         code: "XMinioAdminConfigInvalidIDPType".to_string(),
         description: format!("Invalid IDP configuration type - must be one of {}", &*s3lite_admin_types::VALID_IDP_CONFIG_TYPES),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_CONFIG_LDAP_NON_DEFAULT_CONFIG_NAME, APIError {
+    errors.insert(ERR_ADMIN_CONFIG_LDAP_NON_DEFAULT_CONFIG_NAME, APIError {
         code: "XMinioAdminConfigLDAPNonDefaultConfigName".to_string(),
         description: "Only a single LDAP configuration is supported - config name must be empty or `_`".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_CONFIG_LDAP_VALIDATION, APIError {
+    errors.insert(ERR_ADMIN_CONFIG_LDAP_VALIDATION, APIError {
         code: "XMinioAdminConfigLDAPValidation".to_string(),
         description: "LDAP Configuration validation failed".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_CONFIG_IDP_CFG_NAME_ALREADY_EXISTS, APIError {
+    errors.insert(ERR_ADMIN_CONFIG_IDP_CFG_NAME_ALREADY_EXISTS, APIError {
         code: "XMinioAdminConfigIDPCfgNameAlreadyExists".to_string(),
         description: "An IDP configuration with the given name already exists".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_CONFIG_IDP_CFG_NAME_DOES_NOT_EXIST, APIError {
+    errors.insert(ERR_ADMIN_CONFIG_IDP_CFG_NAME_DOES_NOT_EXIST, APIError {
         code: "XMinioAdminConfigIDPCfgNameDoesNotExist".to_string(),
         description: "No such IDP configuration exists".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_CONFIG_NOTIFICATION_TARGETS_FAILED, APIError {
+    errors.insert(ERR_ADMIN_CONFIG_NOTIFICATION_TARGETS_FAILED, APIError {
         code: "XMinioAdminNotificationTargetsTestFailed".to_string(),
         description: "Configuration update failed due an unsuccessful attempt to connect to one or more notification servers".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_PROFILER_NOT_ENABLED, APIError {
+    errors.insert(ERR_ADMIN_PROFILER_NOT_ENABLED, APIError {
         code: "XMinioAdminProfilerNotEnabled".to_string(),
         description: "Unable to perform the requested operation because profiling is not enabled".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_BUCKET_QUOTA_EXCEEDED, APIError {
+    errors.insert(ERR_ADMIN_BUCKET_QUOTA_EXCEEDED, APIError {
         code: "XMinioAdminBucketQuotaExceeded".to_string(),
         description: "Bucket quota exceeded".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_NO_SUCH_QUOTA_CONFIGURATION, APIError {
+    errors.insert(ERR_ADMIN_NO_SUCH_QUOTA_CONFIGURATION, APIError {
         code: "XMinioAdminNoSuchQuotaConfiguration".to_string(),
         description: "The quota configuration does not exist".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_INSECURE_CLIENT_REQUEST, APIError {
+    errors.insert(ERR_INSECURE_CLIENT_REQUEST, APIError {
         code: "XMinioInsecureClientRequest".to_string(),
         description: "Cannot respond to plain-text request from TLS-encrypted server".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_REQUEST_TIMEDOUT, APIError {
+    errors.insert(ERR_REQUEST_TIMEDOUT, APIError {
         code: "RequestTimeout".to_string(),
         description: "A timeout occurred while trying to lock a resource, please reduce your request rate".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_CLIENT_DISCONNECTED, APIError {
+    errors.insert(ERR_CLIENT_DISCONNECTED, APIError {
         code: "ClientDisconnected".to_string(),
         description: "Client disconnected before response was ready".to_string(),
         http_status_code: 499, // No official code, use nginx value.
         ..Default::default()
     });
-    m.insert(ERR_TOO_MANY_REQUESTS, APIError {
+    errors.insert(ERR_TOO_MANY_REQUESTS, APIError {
         code: "TooManyRequests".to_string(),
         description: "Please reduce your request rate".to_string(),
         http_status_code: http_status(StatusCode::TOO_MANY_REQUESTS),
         ..Default::default()
     });
-    m.insert(ERR_UNSUPPORTED_METADATA, APIError {
+    errors.insert(ERR_UNSUPPORTED_METADATA, APIError {
         code: "InvalidArgument".to_string(),
         description: "Your metadata headers are not supported.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_UNSUPPORTED_HOST_HEADER, APIError {
+    errors.insert(ERR_UNSUPPORTED_HOST_HEADER, APIError {
         code: "InvalidArgument".to_string(),
         description: "Your Host header is malformed.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
@@ -1748,80 +1748,80 @@ pub static ERROR_CODES: LazyLock<ErrorCodeMap> = LazyLock::new(|| {
     // successful partial read. Upstream maps it to http.StatusPartialContent
     // (since ca6b4773e, 2017), which lets SDKs accept the XML error document
     // as object content; s3.lite deliberately diverges and returns 500.
-    m.insert(ERR_OBJECT_TAMPERED, APIError {
+    errors.insert(ERR_OBJECT_TAMPERED, APIError {
         code: "XMinioObjectTampered".to_string(),
         description: TamperError::ObjectTampered.to_string(),
         http_status_code: http_status(StatusCode::INTERNAL_SERVER_ERROR),
         ..Default::default()
     });
 
-    m.insert(ERR_SITE_REPLICATION_INVALID_REQUEST, APIError {
+    errors.insert(ERR_SITE_REPLICATION_INVALID_REQUEST, APIError {
         code: "XMinioSiteReplicationInvalidRequest".to_string(),
         description: "Invalid site-replication request".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_SITE_REPLICATION_PEER_RESP, APIError {
+    errors.insert(ERR_SITE_REPLICATION_PEER_RESP, APIError {
         code: "XMinioSiteReplicationPeerResp".to_string(),
         description: "Error received when contacting a peer site".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_SITE_REPLICATION_BACKEND_ISSUE, APIError {
+    errors.insert(ERR_SITE_REPLICATION_BACKEND_ISSUE, APIError {
         code: "XMinioSiteReplicationBackendIssue".to_string(),
         description: "Error when requesting object layer backend".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_SITE_REPLICATION_SERVICE_ACCOUNT_ERROR, APIError {
+    errors.insert(ERR_SITE_REPLICATION_SERVICE_ACCOUNT_ERROR, APIError {
         code: "XMinioSiteReplicationServiceAccountError".to_string(),
         description: "Site replication related service account error".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_SITE_REPLICATION_BUCKET_CONFIG_ERROR, APIError {
+    errors.insert(ERR_SITE_REPLICATION_BUCKET_CONFIG_ERROR, APIError {
         code: "XMinioSiteReplicationBucketConfigError".to_string(),
         description: "Error while configuring replication on a bucket".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_SITE_REPLICATION_BUCKET_META_ERROR, APIError {
+    errors.insert(ERR_SITE_REPLICATION_BUCKET_META_ERROR, APIError {
         code: "XMinioSiteReplicationBucketMetaError".to_string(),
         description: "Error while replicating bucket metadata".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_SITE_REPLICATION_IAM_ERROR, APIError {
+    errors.insert(ERR_SITE_REPLICATION_IAM_ERROR, APIError {
         code: "XMinioSiteReplicationIAMError".to_string(),
         description: "Error while replicating an IAM item".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_SITE_REPLICATION_CONFIG_MISSING, APIError {
+    errors.insert(ERR_SITE_REPLICATION_CONFIG_MISSING, APIError {
         code: "XMinioSiteReplicationConfigMissingError".to_string(),
         description: "Site not found in site replication configuration".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_SITE_REPLICATION_IAM_CONFIG_MISMATCH, APIError {
+    errors.insert(ERR_SITE_REPLICATION_IAM_CONFIG_MISMATCH, APIError {
         code: "XMinioSiteReplicationIAMConfigMismatch".to_string(),
         description: "IAM configuration mismatch between sites".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_REBALANCE_ALREADY_STARTED, APIError {
+    errors.insert(ERR_ADMIN_REBALANCE_ALREADY_STARTED, APIError {
         code: "XMinioAdminRebalanceAlreadyStarted".to_string(),
         description: "Pool rebalance is already started".to_string(),
         http_status_code: http_status(StatusCode::CONFLICT),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_REBALANCE_NOT_STARTED, APIError {
+    errors.insert(ERR_ADMIN_REBALANCE_NOT_STARTED, APIError {
         code: "XMinioAdminRebalanceNotStarted".to_string(),
         description: "Pool rebalance is not started".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_MAXIMUM_EXPIRES, APIError {
+    errors.insert(ERR_MAXIMUM_EXPIRES, APIError {
         code: "AuthorizationQueryParametersError".to_string(),
         description: "X-Amz-Expires must be less than a week (in seconds); that is, the given X-Amz-Expires must be less than 604800 seconds".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
@@ -1831,668 +1831,668 @@ pub static ERROR_CODES: LazyLock<ErrorCodeMap> = LazyLock::new(|| {
     // Generic Invalid-Request error. Should be used for response errors only for unlikely
     // corner case errors for which introducing new APIErrorCode is not worth it. LogIf()
     // should be used to log the error at the source of the error for debugging purposes.
-    m.insert(ERR_INVALID_REQUEST, APIError {
+    errors.insert(ERR_INVALID_REQUEST, APIError {
         code: "InvalidRequest".to_string(),
         description: "Invalid Request".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_HEAL_NOT_IMPLEMENTED, APIError {
+    errors.insert(ERR_HEAL_NOT_IMPLEMENTED, APIError {
         code: "XMinioHealNotImplemented".to_string(),
         description: "This server does not implement heal functionality.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_HEAL_NO_SUCH_PROCESS, APIError {
+    errors.insert(ERR_HEAL_NO_SUCH_PROCESS, APIError {
         code: "XMinioHealNoSuchProcess".to_string(),
         description: "No such heal process is running on the server".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_HEAL_INVALID_CLIENT_TOKEN, APIError {
+    errors.insert(ERR_HEAL_INVALID_CLIENT_TOKEN, APIError {
         code: "XMinioHealInvalidClientToken".to_string(),
         description: "Client token mismatch".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_HEAL_MISSING_BUCKET, APIError {
+    errors.insert(ERR_HEAL_MISSING_BUCKET, APIError {
         code: "XMinioHealMissingBucket".to_string(),
         description: "A heal start request with a non-empty object-prefix parameter requires a bucket to be specified.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_HEAL_ALREADY_RUNNING, APIError {
+    errors.insert(ERR_HEAL_ALREADY_RUNNING, APIError {
         code: "XMinioHealAlreadyRunning".to_string(),
         description: "".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_HEAL_OVERLAPPING_PATHS, APIError {
+    errors.insert(ERR_HEAL_OVERLAPPING_PATHS, APIError {
         code: "XMinioHealOverlappingPaths".to_string(),
         description: "".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_BACKEND_DOWN, APIError {
+    errors.insert(ERR_BACKEND_DOWN, APIError {
         code: "XMinioBackendDown".to_string(),
         description: "Remote backend is unreachable".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INCORRECT_CONTINUATION_TOKEN, APIError {
+    errors.insert(ERR_INCORRECT_CONTINUATION_TOKEN, APIError {
         code: "InvalidArgument".to_string(),
         description: "The continuation token provided is incorrect".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
     // S3 Select API Errors
-    m.insert(ERR_EMPTY_REQUEST_BODY, APIError {
+    errors.insert(ERR_EMPTY_REQUEST_BODY, APIError {
         code: "EmptyRequestBody".to_string(),
         description: "Request body cannot be empty.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_UNSUPPORTED_FUNCTION, APIError {
+    errors.insert(ERR_UNSUPPORTED_FUNCTION, APIError {
         code: "UnsupportedFunction".to_string(),
         description: "Encountered an unsupported SQL function.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_DATA_SOURCE, APIError {
+    errors.insert(ERR_INVALID_DATA_SOURCE, APIError {
         code: "InvalidDataSource".to_string(),
         description: "Invalid data source type. Only CSV and JSON are supported at this time.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_EXPRESSION_TYPE, APIError {
+    errors.insert(ERR_INVALID_EXPRESSION_TYPE, APIError {
         code: "InvalidExpressionType".to_string(),
         description: "The ExpressionType is invalid. Only SQL expressions are supported at this time.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_BUSY, APIError {
+    errors.insert(ERR_BUSY, APIError {
         code: "ServerBusy".to_string(),
         description: "The service is unavailable. Please retry.".to_string(),
         http_status_code: http_status(StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     });
-    m.insert(ERR_UNAUTHORIZED_ACCESS, APIError {
+    errors.insert(ERR_UNAUTHORIZED_ACCESS, APIError {
         code: "UnauthorizedAccess".to_string(),
         description: "You are not authorized to perform this operation".to_string(),
         http_status_code: http_status(StatusCode::UNAUTHORIZED),
         ..Default::default()
     });
-    m.insert(ERR_EXPRESSION_TOO_LONG, APIError {
+    errors.insert(ERR_EXPRESSION_TOO_LONG, APIError {
         code: "ExpressionTooLong".to_string(),
         description: "The SQL expression is too long: The maximum byte-length for the SQL expression is 256 KB.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ILLEGAL_SQL_FUNCTION_ARGUMENT, APIError {
+    errors.insert(ERR_ILLEGAL_SQL_FUNCTION_ARGUMENT, APIError {
         code: "IllegalSqlFunctionArgument".to_string(),
         description: "Illegal argument was used in the SQL function.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_KEY_PATH, APIError {
+    errors.insert(ERR_INVALID_KEY_PATH, APIError {
         code: "InvalidKeyPath".to_string(),
         description: "Key path in the SQL expression is invalid.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_COMPRESSION_FORMAT, APIError {
+    errors.insert(ERR_INVALID_COMPRESSION_FORMAT, APIError {
         code: "InvalidCompressionFormat".to_string(),
         description: "The file is not in a supported compression format. Only GZIP is supported at this time.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_FILE_HEADER_INFO, APIError {
+    errors.insert(ERR_INVALID_FILE_HEADER_INFO, APIError {
         code: "InvalidFileHeaderInfo".to_string(),
         description: "The FileHeaderInfo is invalid. Only NONE, USE, and IGNORE are supported.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_JSON_TYPE, APIError {
+    errors.insert(ERR_INVALID_JSON_TYPE, APIError {
         code: "InvalidJsonType".to_string(),
         description: "The JsonType is invalid. Only DOCUMENT and LINES are supported at this time.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_QUOTE_FIELDS, APIError {
+    errors.insert(ERR_INVALID_QUOTE_FIELDS, APIError {
         code: "InvalidQuoteFields".to_string(),
         description: "The QuoteFields is invalid. Only ALWAYS and ASNEEDED are supported.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_REQUEST_PARAMETER, APIError {
+    errors.insert(ERR_INVALID_REQUEST_PARAMETER, APIError {
         code: "InvalidRequestParameter".to_string(),
         description: "The value of a parameter in SelectRequest element is invalid. Check the service API documentation and try again.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_DATA_TYPE, APIError {
+    errors.insert(ERR_INVALID_DATA_TYPE, APIError {
         code: "InvalidDataType".to_string(),
         description: "The SQL expression contains an invalid data type.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_TEXT_ENCODING, APIError {
+    errors.insert(ERR_INVALID_TEXT_ENCODING, APIError {
         code: "InvalidTextEncoding".to_string(),
         description: "Invalid encoding type. Only UTF-8 encoding is supported at this time.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_TABLE_ALIAS, APIError {
+    errors.insert(ERR_INVALID_TABLE_ALIAS, APIError {
         code: "InvalidTableAlias".to_string(),
         description: "The SQL expression contains an invalid table alias.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_REQUIRED_PARAMETER, APIError {
+    errors.insert(ERR_MISSING_REQUIRED_PARAMETER, APIError {
         code: "MissingRequiredParameter".to_string(),
         description: "The SelectRequest entity is missing a required parameter. Check the service documentation and try again.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_OBJECT_SERIALIZATION_CONFLICT, APIError {
+    errors.insert(ERR_OBJECT_SERIALIZATION_CONFLICT, APIError {
         code: "ObjectSerializationConflict".to_string(),
         description: "The SelectRequest entity can only contain one of CSV or JSON. Check the service documentation and try again.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_UNSUPPORTED_SQL_OPERATION, APIError {
+    errors.insert(ERR_UNSUPPORTED_SQL_OPERATION, APIError {
         code: "UnsupportedSqlOperation".to_string(),
         description: "Encountered an unsupported SQL operation.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_UNSUPPORTED_SQL_STRUCTURE, APIError {
+    errors.insert(ERR_UNSUPPORTED_SQL_STRUCTURE, APIError {
         code: "UnsupportedSqlStructure".to_string(),
         description: "Encountered an unsupported SQL structure. Check the SQL Reference.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_UNSUPPORTED_SYNTAX, APIError {
+    errors.insert(ERR_UNSUPPORTED_SYNTAX, APIError {
         code: "UnsupportedSyntax".to_string(),
         description: "Encountered invalid syntax.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_UNSUPPORTED_RANGE_HEADER, APIError {
+    errors.insert(ERR_UNSUPPORTED_RANGE_HEADER, APIError {
         code: "UnsupportedRangeHeader".to_string(),
         description: "Range header is not supported for this operation.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_LEXER_INVALID_CHAR, APIError {
+    errors.insert(ERR_LEXER_INVALID_CHAR, APIError {
         code: "LexerInvalidChar".to_string(),
         description: "The SQL expression contains an invalid character.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_LEXER_INVALID_OPERATOR, APIError {
+    errors.insert(ERR_LEXER_INVALID_OPERATOR, APIError {
         code: "LexerInvalidOperator".to_string(),
         description: "The SQL expression contains an invalid literal.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_LEXER_INVALID_LITERAL, APIError {
+    errors.insert(ERR_LEXER_INVALID_LITERAL, APIError {
         code: "LexerInvalidLiteral".to_string(),
         description: "The SQL expression contains an invalid operator.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_LEXER_INVALID_ION_LITERAL, APIError {
+    errors.insert(ERR_LEXER_INVALID_ION_LITERAL, APIError {
         code: "LexerInvalidIONLiteral".to_string(),
         description: "The SQL expression contains an invalid operator.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_DATE_PART, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_DATE_PART, APIError {
         code: "ParseExpectedDatePart".to_string(),
         description: "Did not find the expected date part in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_KEYWORD, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_KEYWORD, APIError {
         code: "ParseExpectedKeyword".to_string(),
         description: "Did not find the expected keyword in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_TOKEN_TYPE, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_TOKEN_TYPE, APIError {
         code: "ParseExpectedTokenType".to_string(),
         description: "Did not find the expected token in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED2_TOKEN_TYPES, APIError {
+    errors.insert(ERR_PARSE_EXPECTED2_TOKEN_TYPES, APIError {
         code: "ParseExpected2TokenTypes".to_string(),
         description: "Did not find the expected token in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_NUMBER, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_NUMBER, APIError {
         code: "ParseExpectedNumber".to_string(),
         description: "Did not find the expected number in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_RIGHT_PAREN_BUILTIN_FUNCTION_CALL, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_RIGHT_PAREN_BUILTIN_FUNCTION_CALL, APIError {
         code: "ParseExpectedRightParenBuiltinFunctionCall".to_string(),
         description: "Did not find the expected right parenthesis character in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_TYPE_NAME, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_TYPE_NAME, APIError {
         code: "ParseExpectedTypeName".to_string(),
         description: "Did not find the expected type name in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_WHEN_CLAUSE, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_WHEN_CLAUSE, APIError {
         code: "ParseExpectedWhenClause".to_string(),
         description: "Did not find the expected WHEN clause in the SQL expression. CASE is not supported.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNSUPPORTED_TOKEN, APIError {
+    errors.insert(ERR_PARSE_UNSUPPORTED_TOKEN, APIError {
         code: "ParseUnsupportedToken".to_string(),
         description: "The SQL expression contains an unsupported token.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNSUPPORTED_LITERALS_GROUP_BY, APIError {
+    errors.insert(ERR_PARSE_UNSUPPORTED_LITERALS_GROUP_BY, APIError {
         code: "ParseUnsupportedLiteralsGroupBy".to_string(),
         description: "The SQL expression contains an unsupported use of GROUP BY.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_MEMBER, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_MEMBER, APIError {
         code: "ParseExpectedMember".to_string(),
         description: "The SQL expression contains an unsupported use of MEMBER.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNSUPPORTED_SELECT, APIError {
+    errors.insert(ERR_PARSE_UNSUPPORTED_SELECT, APIError {
         code: "ParseUnsupportedSelect".to_string(),
         description: "The SQL expression contains an unsupported use of SELECT.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNSUPPORTED_CASE, APIError {
+    errors.insert(ERR_PARSE_UNSUPPORTED_CASE, APIError {
         code: "ParseUnsupportedCase".to_string(),
         description: "The SQL expression contains an unsupported use of CASE.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNSUPPORTED_CASE_CLAUSE, APIError {
+    errors.insert(ERR_PARSE_UNSUPPORTED_CASE_CLAUSE, APIError {
         code: "ParseUnsupportedCaseClause".to_string(),
         description: "The SQL expression contains an unsupported use of CASE.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNSUPPORTED_ALIAS, APIError {
+    errors.insert(ERR_PARSE_UNSUPPORTED_ALIAS, APIError {
         code: "ParseUnsupportedAlias".to_string(),
         description: "The SQL expression contains an unsupported use of ALIAS.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNSUPPORTED_SYNTAX, APIError {
+    errors.insert(ERR_PARSE_UNSUPPORTED_SYNTAX, APIError {
         code: "ParseUnsupportedSyntax".to_string(),
         description: "The SQL expression contains unsupported syntax.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNKNOWN_OPERATOR, APIError {
+    errors.insert(ERR_PARSE_UNKNOWN_OPERATOR, APIError {
         code: "ParseUnknownOperator".to_string(),
         description: "The SQL expression contains an invalid operator.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_MISSING_IDENT_AFTER_AT, APIError {
+    errors.insert(ERR_PARSE_MISSING_IDENT_AFTER_AT, APIError {
         code: "ParseMissingIdentAfterAt".to_string(),
         description: "Did not find the expected identifier after the @ symbol in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNEXPECTED_OPERATOR, APIError {
+    errors.insert(ERR_PARSE_UNEXPECTED_OPERATOR, APIError {
         code: "ParseUnexpectedOperator".to_string(),
         description: "The SQL expression contains an unexpected operator.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNEXPECTED_TERM, APIError {
+    errors.insert(ERR_PARSE_UNEXPECTED_TERM, APIError {
         code: "ParseUnexpectedTerm".to_string(),
         description: "The SQL expression contains an unexpected term.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNEXPECTED_TOKEN, APIError {
+    errors.insert(ERR_PARSE_UNEXPECTED_TOKEN, APIError {
         code: "ParseUnexpectedToken".to_string(),
         description: "The SQL expression contains an unexpected token.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNEXPECTED_KEYWORD, APIError {
+    errors.insert(ERR_PARSE_UNEXPECTED_KEYWORD, APIError {
         code: "ParseUnexpectedKeyword".to_string(),
         description: "The SQL expression contains an unexpected keyword.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_EXPRESSION, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_EXPRESSION, APIError {
         code: "ParseExpectedExpression".to_string(),
         description: "Did not find the expected SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_LEFT_PAREN_AFTER_CAST, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_LEFT_PAREN_AFTER_CAST, APIError {
         code: "ParseExpectedLeftParenAfterCast".to_string(),
         description: "Did not find expected the left parenthesis in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_LEFT_PAREN_VALUE_CONSTRUCTOR, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_LEFT_PAREN_VALUE_CONSTRUCTOR, APIError {
         code: "ParseExpectedLeftParenValueConstructor".to_string(),
         description: "Did not find expected the left parenthesis in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_LEFT_PAREN_BUILTIN_FUNCTION_CALL, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_LEFT_PAREN_BUILTIN_FUNCTION_CALL, APIError {
         code: "ParseExpectedLeftParenBuiltinFunctionCall".to_string(),
         description: "Did not find the expected left parenthesis in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_ARGUMENT_DELIMITER, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_ARGUMENT_DELIMITER, APIError {
         code: "ParseExpectedArgumentDelimiter".to_string(),
         description: "Did not find the expected argument delimiter in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_CAST_ARITY, APIError {
+    errors.insert(ERR_PARSE_CAST_ARITY, APIError {
         code: "ParseCastArity".to_string(),
         description: "The SQL expression CAST has incorrect arity.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_INVALID_TYPE_PARAM, APIError {
+    errors.insert(ERR_PARSE_INVALID_TYPE_PARAM, APIError {
         code: "ParseInvalidTypeParam".to_string(),
         description: "The SQL expression contains an invalid parameter value.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EMPTY_SELECT, APIError {
+    errors.insert(ERR_PARSE_EMPTY_SELECT, APIError {
         code: "ParseEmptySelect".to_string(),
         description: "The SQL expression contains an empty SELECT.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_SELECT_MISSING_FROM, APIError {
+    errors.insert(ERR_PARSE_SELECT_MISSING_FROM, APIError {
         code: "ParseSelectMissingFrom".to_string(),
         description: "GROUP is not supported in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_IDENT_FOR_GROUP_NAME, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_IDENT_FOR_GROUP_NAME, APIError {
         code: "ParseExpectedIdentForGroupName".to_string(),
         description: "GROUP is not supported in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_IDENT_FOR_ALIAS, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_IDENT_FOR_ALIAS, APIError {
         code: "ParseExpectedIdentForAlias".to_string(),
         description: "Did not find the expected identifier for the alias in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_UNSUPPORTED_CALL_WITH_STAR, APIError {
+    errors.insert(ERR_PARSE_UNSUPPORTED_CALL_WITH_STAR, APIError {
         code: "ParseUnsupportedCallWithStar".to_string(),
         description: "Only COUNT with (*) as a parameter is supported in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_NON_UNARY_AGGREGATE_FUNCTION_CALL, APIError {
+    errors.insert(ERR_PARSE_NON_UNARY_AGGREGATE_FUNCTION_CALL, APIError {
         code: "ParseNonUnaryAggregateFunctionCall".to_string(),
         description: "Only one argument is supported for aggregate functions in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_MALFORMED_JOIN, APIError {
+    errors.insert(ERR_PARSE_MALFORMED_JOIN, APIError {
         code: "ParseMalformedJoin".to_string(),
         description: "JOIN is not supported in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_EXPECTED_IDENT_FOR_AT, APIError {
+    errors.insert(ERR_PARSE_EXPECTED_IDENT_FOR_AT, APIError {
         code: "ParseExpectedIdentForAt".to_string(),
         description: "Did not find the expected identifier for AT name in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_ASTERISK_IS_NOT_ALONE_IN_SELECT_LIST, APIError {
+    errors.insert(ERR_PARSE_ASTERISK_IS_NOT_ALONE_IN_SELECT_LIST, APIError {
         code: "ParseAsteriskIsNotAloneInSelectList".to_string(),
         description: "Other expressions are not allowed in the SELECT list when '*' is used without dot notation in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_CANNOT_MIX_SQB_AND_WILDCARD_IN_SELECT_LIST, APIError {
+    errors.insert(ERR_PARSE_CANNOT_MIX_SQB_AND_WILDCARD_IN_SELECT_LIST, APIError {
         code: "ParseCannotMixSqbAndWildcardInSelectList".to_string(),
         description: "Cannot mix [] and * in the same expression in a SELECT list in SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_PARSE_INVALID_CONTEXT_FOR_WILDCARD_IN_SELECT_LIST, APIError {
+    errors.insert(ERR_PARSE_INVALID_CONTEXT_FOR_WILDCARD_IN_SELECT_LIST, APIError {
         code: "ParseInvalidContextForWildcardInSelectList".to_string(),
         description: "Invalid use of * in SELECT list in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INCORRECT_SQL_FUNCTION_ARGUMENT_TYPE, APIError {
+    errors.insert(ERR_INCORRECT_SQL_FUNCTION_ARGUMENT_TYPE, APIError {
         code: "IncorrectSqlFunctionArgumentType".to_string(),
         description: "Incorrect type of arguments in function call in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_VALUE_PARSE_FAILURE, APIError {
+    errors.insert(ERR_VALUE_PARSE_FAILURE, APIError {
         code: "ValueParseFailure".to_string(),
         description: "Time stamp parse failure in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_EVALUATOR_INVALID_ARGUMENTS, APIError {
+    errors.insert(ERR_EVALUATOR_INVALID_ARGUMENTS, APIError {
         code: "EvaluatorInvalidArguments".to_string(),
         description: "Incorrect number of arguments in the function call in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INTEGER_OVERFLOW, APIError {
+    errors.insert(ERR_INTEGER_OVERFLOW, APIError {
         code: "IntegerOverflow".to_string(),
         description: "Int overflow or underflow in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_LIKE_INVALID_INPUTS, APIError {
+    errors.insert(ERR_LIKE_INVALID_INPUTS, APIError {
         code: "LikeInvalidInputs".to_string(),
         description: "Invalid argument given to the LIKE clause in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_CAST_FAILED, APIError {
+    errors.insert(ERR_CAST_FAILED, APIError {
         code: "CastFailed".to_string(),
         description: "Attempt to convert from one data type to another using CAST failed in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_CAST, APIError {
+    errors.insert(ERR_INVALID_CAST, APIError {
         code: "InvalidCast".to_string(),
         description: "Attempt to convert from one data type to another using CAST failed in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_EVALUATOR_INVALID_TIMESTAMP_FORMAT_PATTERN, APIError {
+    errors.insert(ERR_EVALUATOR_INVALID_TIMESTAMP_FORMAT_PATTERN, APIError {
         code: "EvaluatorInvalidTimestampFormatPattern".to_string(),
         description: "Time stamp format pattern requires additional fields in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_EVALUATOR_INVALID_TIMESTAMP_FORMAT_PATTERN_SYMBOL_FOR_PARSING, APIError {
+    errors.insert(ERR_EVALUATOR_INVALID_TIMESTAMP_FORMAT_PATTERN_SYMBOL_FOR_PARSING, APIError {
         code: "EvaluatorInvalidTimestampFormatPatternSymbolForParsing".to_string(),
         description: "Time stamp format pattern contains a valid format symbol that cannot be applied to time stamp parsing in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_EVALUATOR_TIMESTAMP_FORMAT_PATTERN_DUPLICATE_FIELDS, APIError {
+    errors.insert(ERR_EVALUATOR_TIMESTAMP_FORMAT_PATTERN_DUPLICATE_FIELDS, APIError {
         code: "EvaluatorTimestampFormatPatternDuplicateFields".to_string(),
         description: "Time stamp format pattern contains multiple format specifiers representing the time stamp field in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_EVALUATOR_TIMESTAMP_FORMAT_PATTERN_HOUR_CLOCK_AM_PM_MISMATCH, APIError {
+    errors.insert(ERR_EVALUATOR_TIMESTAMP_FORMAT_PATTERN_HOUR_CLOCK_AM_PM_MISMATCH, APIError {
         code: "EvaluatorUnterminatedTimestampFormatPatternToken".to_string(),
         description: "Time stamp format pattern contains unterminated token in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_EVALUATOR_UNTERMINATED_TIMESTAMP_FORMAT_PATTERN_TOKEN, APIError {
+    errors.insert(ERR_EVALUATOR_UNTERMINATED_TIMESTAMP_FORMAT_PATTERN_TOKEN, APIError {
         code: "EvaluatorInvalidTimestampFormatPatternToken".to_string(),
         description: "Time stamp format pattern contains an invalid token in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_EVALUATOR_INVALID_TIMESTAMP_FORMAT_PATTERN_TOKEN, APIError {
+    errors.insert(ERR_EVALUATOR_INVALID_TIMESTAMP_FORMAT_PATTERN_TOKEN, APIError {
         code: "EvaluatorInvalidTimestampFormatPatternToken".to_string(),
         description: "Time stamp format pattern contains an invalid token in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_EVALUATOR_INVALID_TIMESTAMP_FORMAT_PATTERN_SYMBOL, APIError {
+    errors.insert(ERR_EVALUATOR_INVALID_TIMESTAMP_FORMAT_PATTERN_SYMBOL, APIError {
         code: "EvaluatorInvalidTimestampFormatPatternSymbol".to_string(),
         description: "Time stamp format pattern contains an invalid symbol in the SQL expression.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_EVALUATOR_BINDING_DOES_NOT_EXIST, APIError {
+    errors.insert(ERR_EVALUATOR_BINDING_DOES_NOT_EXIST, APIError {
         code: "ErrEvaluatorBindingDoesNotExist".to_string(),
         description: "A column name or a path provided does not exist in the SQL expression".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_MISSING_HEADERS, APIError {
+    errors.insert(ERR_MISSING_HEADERS, APIError {
         code: "MissingHeaders".to_string(),
         description: "Some headers in the query are missing from the file. Check the file and try again.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_COLUMN_INDEX, APIError {
+    errors.insert(ERR_INVALID_COLUMN_INDEX, APIError {
         code: "InvalidColumnIndex".to_string(),
         description: "The column index is invalid. Please check the service documentation and try again.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_DECOMPRESSED_SIZE, APIError {
+    errors.insert(ERR_INVALID_DECOMPRESSED_SIZE, APIError {
         code: "XMinioInvalidDecompressedSize".to_string(),
         description: "The data provided is unfit for decompression".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADD_USER_INVALID_ARGUMENT, APIError {
+    errors.insert(ERR_ADD_USER_INVALID_ARGUMENT, APIError {
         code: "XMinioInvalidIAMCredentials".to_string(),
         description: "Credential is not allowed to be same as admin access key".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT, APIError {
+    errors.insert(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT, APIError {
         code: "XMinioInvalidResource".to_string(),
         description: "Policy, user or group names are not allowed to begin or end with space characters".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_ACCOUNT_NOT_ELIGIBLE, APIError {
+    errors.insert(ERR_ADMIN_ACCOUNT_NOT_ELIGIBLE, APIError {
         code: "XMinioInvalidIAMCredentials".to_string(),
         description: "The administrator key is not eligible for this operation".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_ACCOUNT_NOT_ELIGIBLE, APIError {
+    errors.insert(ERR_ACCOUNT_NOT_ELIGIBLE, APIError {
         code: "XMinioInvalidIAMCredentials".to_string(),
         description: "The account key is not eligible for this operation".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND, APIError {
+    errors.insert(ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND, APIError {
         code: "XMinioInvalidIAMCredentials".to_string(),
         description: "The specified service account is not found".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_POST_POLICY_CONDITION_INVALID_FORMAT, APIError {
+    errors.insert(ERR_POST_POLICY_CONDITION_INVALID_FORMAT, APIError {
         code: "PostPolicyInvalidKeyName".to_string(),
         description: "Invalid according to Policy: Policy Condition failed".to_string(),
         http_status_code: http_status(StatusCode::FORBIDDEN),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_CHECKSUM, APIError {
+    errors.insert(ERR_INVALID_CHECKSUM, APIError {
         code: "InvalidArgument".to_string(),
         description: "Invalid checksum provided.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_LAMBDA_ARN_INVALID, APIError {
+    errors.insert(ERR_LAMBDA_ARN_INVALID, APIError {
         code: "LambdaARNInvalid".to_string(),
         description: "The specified lambda ARN is invalid".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_LAMBDA_ARN_NOT_FOUND, APIError {
+    errors.insert(ERR_LAMBDA_ARN_NOT_FOUND, APIError {
         code: "LambdaARNNotFound".to_string(),
         description: "The specified lambda ARN does not exist".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_POLICY_ALREADY_ATTACHED, APIError {
+    errors.insert(ERR_POLICY_ALREADY_ATTACHED, APIError {
         code: "XMinioPolicyAlreadyAttached".to_string(),
         description: "The specified policy is already attached.".to_string(),
         http_status_code: http_status(StatusCode::CONFLICT),
         ..Default::default()
     });
-    m.insert(ERR_POLICY_NOT_ATTACHED, APIError {
+    errors.insert(ERR_POLICY_NOT_ATTACHED, APIError {
         code: "XMinioPolicyNotAttached".to_string(),
         description: "The specified policy is not found.".to_string(),
         http_status_code: http_status(StatusCode::NOT_FOUND),
         ..Default::default()
     });
-    m.insert(ERR_INVALID_ATTRIBUTE_NAME, APIError {
+    errors.insert(ERR_INVALID_ATTRIBUTE_NAME, APIError {
         code: "InvalidArgument".to_string(),
         description: "Invalid attribute name specified.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_LDAP_NOT_ENABLED, APIError {
+    errors.insert(ERR_ADMIN_LDAP_NOT_ENABLED, APIError {
         code: "XMinioLDAPNotEnabled".to_string(),
         description: "LDAP is not enabled. LDAP must be enabled to make LDAP requests.".to_string(),
         http_status_code: http_status(StatusCode::NOT_IMPLEMENTED),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_LDAP_EXPECTED_LOGIN_NAME, APIError {
+    errors.insert(ERR_ADMIN_LDAP_EXPECTED_LOGIN_NAME, APIError {
         code: "XMinioLDAPExpectedLoginName".to_string(),
         description: "Expected LDAP short username but was given full DN.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADMIN_INVALID_GROUP_NAME, APIError {
+    errors.insert(ERR_ADMIN_INVALID_GROUP_NAME, APIError {
         code: "XMinioInvalidGroupName".to_string(),
         description: "The group name is invalid.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    m.insert(ERR_ADD_USER_VALID_UTF, APIError {
+    errors.insert(ERR_ADD_USER_VALID_UTF, APIError {
         code: "XMinioInvalidUTF".to_string(),
         description: "Invalid UTF-8 character detected.".to_string(),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });
-    ErrorCodeMap(m)
+    ErrorCodeMap(errors)
 });
 
 // Code generated by "stringer -type=APIErrorCode -trimprefix=Err api-errors.go"; DO NOT EDIT.

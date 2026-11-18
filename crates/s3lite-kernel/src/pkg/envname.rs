@@ -22,8 +22,8 @@ const LEGACY_PREFIXES: [&str; 2] = ["MINIO_", "SILO_"];
 
 /// The part of `name` after the prefix of one of the spellings, and the `_` that leads a debug switch (`""` or `"_"`).
 fn split(name: &str) -> Option<(&str, &str)> {
-    let (lead, body) = name.strip_prefix('_').map_or(("", name), |b| ("_", b));
-    std::iter::once(PRIMARY_PREFIX).chain(LEGACY_PREFIXES).find_map(|p| body.strip_prefix(p)).map(|rest| (lead, rest))
+    let (lead, body) = name.strip_prefix('_').map_or(("", name), |rest| ("_", rest));
+    std::iter::once(PRIMARY_PREFIX).chain(LEGACY_PREFIXES).find_map(|prefix| body.strip_prefix(prefix)).map(|rest| (lead, rest))
 }
 
 /// The primary spelling of `name` (the name itself when it is not a legacy spelling or not a name of the family).
@@ -37,37 +37,37 @@ pub fn canonical(name: &str) -> Cow<'_, str> {
 /// Whether `name` carries a legacy prefix.
 pub(crate) fn is_legacy(name: &str) -> bool {
     let body = name.strip_prefix('_').unwrap_or(name);
-    LEGACY_PREFIXES.iter().any(|p| body.starts_with(p))
+    LEGACY_PREFIXES.iter().any(|prefix| body.starts_with(prefix))
 }
 
 /// Every spelling of the variable `name` belongs to, primary first. A name of no family has only itself.
 pub fn spellings(name: &str) -> Vec<String> {
     match split(name) {
-        Some((lead, rest)) => std::iter::once(PRIMARY_PREFIX).chain(LEGACY_PREFIXES).map(|p| format!("{lead}{p}{rest}")).collect(),
+        Some((lead, rest)) => std::iter::once(PRIMARY_PREFIX).chain(LEGACY_PREFIXES).map(|prefix| format!("{lead}{prefix}{rest}")).collect(),
         None => vec![name.to_string()],
     }
 }
 
-fn is_blank(v: &OsString) -> bool {
-    v.to_string_lossy().trim().is_empty()
+fn is_blank(value: &OsString) -> bool {
+    value.to_string_lossy().trim().is_empty()
 }
 
 /// The spelling that carries the value of `name` and the value: the first non-blank one, else the first one that is set
 /// (blank). The returned name is the one to quote when the value is fetched from a remote server or cached.
 pub fn resolve(name: &str) -> Option<(String, OsString)> {
-    let set: Vec<(String, OsString)> = spellings(name).into_iter().filter_map(|n| std::env::var_os(&n).map(|v| (n, v))).collect();
+    let set: Vec<(String, OsString)> = spellings(name).into_iter().filter_map(|n| std::env::var_os(&n).map(|value| (n, value))).collect();
     let first_blank = set.first().cloned();
-    set.into_iter().find(|(_, v)| !is_blank(v)).or(first_blank)
+    set.into_iter().find(|(_, value)| !is_blank(value)).or(first_blank)
 }
 
 /// The value of the variable `name` under any of its spellings.
 pub fn var_os(name: &str) -> Option<OsString> {
-    resolve(name).map(|(_, v)| v)
+    resolve(name).map(|(_, value)| value)
 }
 
 /// The value of the variable `name` under any of its spellings, when it is valid UTF-8.
 pub fn var(name: &str) -> Option<String> {
-    var_os(name).and_then(|v| v.into_string().ok())
+    var_os(name).and_then(|value| value.into_string().ok())
 }
 
 /// Sets the variable under its primary spelling (so it wins over a legacy spelling inherited from the shell).
@@ -97,7 +97,7 @@ pub fn legacy_use(from_files: &[String]) -> LegacyUse {
     let names: BTreeSet<String> = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).filter(|k| is_legacy(k)).collect();
     for name in names.union(&noted) {
         let primary = canonical(name);
-        let primary_set = std::env::var_os(primary.as_ref()).is_some_and(|v| !is_blank(&v));
+        let primary_set = std::env::var_os(primary.as_ref()).is_some_and(|value| !is_blank(&value));
         if primary_set && !noted.contains(name) {
             out.shadowed.push(name.clone());
         } else {
@@ -112,16 +112,16 @@ fn primary_list(names: &[String]) -> String {
 }
 
 /// The text of the deprecation notice for `u`, `None` when no legacy variable is set. Names only, never values.
-pub(crate) fn legacy_warning_text(u: &LegacyUse) -> Option<String> {
-    if u.used.is_empty() && u.shadowed.is_empty() {
+pub(crate) fn legacy_warning_text(usage: &LegacyUse) -> Option<String> {
+    if usage.used.is_empty() && usage.shadowed.is_empty() {
         return None;
     }
     let mut message = String::from("Deprecated environment variable names are in use");
-    if !u.used.is_empty() {
-        message.push_str(&format!(": {} (rename to {})", u.used.join(", "), primary_list(&u.used)));
+    if !usage.used.is_empty() {
+        message.push_str(&format!(": {} (rename to {})", usage.used.join(", "), primary_list(&usage.used)));
     }
-    if !u.shadowed.is_empty() {
-        message.push_str(&format!("; ignored because the {PRIMARY_PREFIX} name is set too: {}", u.shadowed.join(", ")));
+    if !usage.shadowed.is_empty() {
+        message.push_str(&format!("; ignored because the {PRIMARY_PREFIX} name is set too: {}", usage.shadowed.join(", ")));
     }
     message.push_str(&format!(". The {PRIMARY_PREFIX} name wins when several spellings are set; the old names stay accepted as aliases."));
     Some(message)

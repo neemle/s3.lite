@@ -82,8 +82,8 @@ pub struct DeletedObject {
     pub found: bool, // the object was found during deletion
 }
 
-fn is_false_(b: &bool) -> bool {
-    !*b
+fn is_false_(flag: &bool) -> bool {
+    !*flag
 }
 
 // DeleteMarkerMTime is an embedded type containing time.Time for XML marshal
@@ -104,11 +104,11 @@ impl DeleteMarkerMTime {
         if self.is_zero() {
             return Ok(None);
         }
-        let t = self.time.unwrap();
+        let time = self.time.unwrap();
         Ok(Some(format!(
             "<{0}>{1}</{0}>",
             start_element,
-            t.to_rfc3339_opts(SecondsFormat::Secs, true)
+            time.to_rfc3339_opts(SecondsFormat::Secs, true)
         )))
     }
 }
@@ -186,16 +186,16 @@ impl From<ObjectToDeleteXml> for ObjectToDelete {
 impl ObjectToDelete {
     /// ReplicationState returns replication state using other internal replication metadata in ObjectToDelete
     pub fn replication_state(&self) -> ReplicationState {
-        let mut r = ReplicationState {
+        let mut state = ReplicationState {
             replication_status_internal: self.delete_marker_replication_status.clone(),
             version_purge_status_internal: self.version_purge_statuses.clone(),
             replicate_decision_str: self.replicate_decision_str.clone(),
             ..Default::default()
         };
 
-        r.targets = replication_statuses_map(&self.delete_marker_replication_status);
-        r.purge_targets = version_purge_statuses_map(&self.version_purge_statuses);
-        r
+        state.targets = replication_statuses_map(&self.delete_marker_replication_status);
+        state.purge_targets = version_purge_statuses_map(&self.version_purge_statuses);
+        state
     }
 }
 

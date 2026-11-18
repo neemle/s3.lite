@@ -6,14 +6,14 @@ use s3lite_msgp as msgp;
 use indexmap::IndexMap;
 
 /// t.UTC().Format(time.RFC3339Nano): the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
-fn go_rfc3339_nano(t: &Timestamp) -> String {
-    let s = t.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
-    match s.find('.') {
+fn go_rfc3339_nano(time: &Timestamp) -> String {
+    let text = time.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+    match text.find('.') {
         Some(dot) => {
-            let frac = s[dot + 1..s.len() - 1].trim_end_matches('0');
-            if frac.is_empty() { format!("{}Z", &s[..dot]) } else { format!("{}.{}Z", &s[..dot], frac) }
+            let frac = text[dot + 1..text.len() - 1].trim_end_matches('0');
+            if frac.is_empty() { format!("{}Z", &text[..dot]) } else { format!("{}.{}Z", &text[..dot], frac) }
         }
-        None => s,
+        None => text,
     }
 }
 
@@ -31,17 +31,17 @@ fn utc_timestamp_key(sys: &mut msgp::Nilable<IndexMap<String, Vec<u8>>>, key: &s
 
 impl XlMetaV2VersionHeader {
     /// unmarshalV unmarshals with a specific header version.
-    pub fn unmarshal_v<'a>(&mut self, v: u8, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_v<'a>(&mut self, version: u8, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let x = self;
-        if v == 1 {
+        if version == 1 {
             return x.unmarshal_v1(bytes);
-        } else if v == 2 {
+        } else if version == 2 {
             let mut x2 = XlMetaV2VersionHeaderV2 { xl_meta_v2_version_header: x };
             return x2.unmarshal_msg(bytes);
-        } else if v == XL_HEADER_VERSION {
+        } else if version == XL_HEADER_VERSION {
             return x.unmarshal_msg(bytes);
         }
-        Err(anyhow::anyhow!("unknown xlHeaderVersion: {}", v))
+        Err(anyhow::anyhow!("unknown xlHeaderVersion: {}", version))
     }
 
     /// unmarshalV1 decodes version 1, never released.
@@ -69,17 +69,17 @@ impl XlMetaV2VersionHeader {
 impl XlMetaV2Version {
     /// unmarshalV unmarshals with a specific metadata version. The process works with the logical prefix of internal
     /// keys, so the version is returned with it whichever spelling is stored (see `xl_storage_meta_prefix`).
-    pub fn unmarshal_v<'a>(&mut self, v: u8, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let rest = self.unmarshal_v_raw(v, bytes)?;
+    pub fn unmarshal_v<'a>(&mut self, version: u8, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        let rest = self.unmarshal_v_raw(version, bytes)?;
         self.rekey(MetaPrefix::S3lite);
         Ok(rest)
     }
 
     /// unmarshalVRaw is unmarshalV with the keys as stored (for a header that has to match the stored bytes).
-    pub(crate) fn unmarshal_v_raw<'a>(&mut self, v: u8, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn unmarshal_v_raw<'a>(&mut self, version: u8, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let j = self;
-        if v > XL_META_VERSION {
-            return Err(anyhow::anyhow!("unknown xlMetaVersion: {}", v));
+        if version > XL_META_VERSION {
+            return Err(anyhow::anyhow!("unknown xlMetaVersion: {}", version));
         }
 
         // Clear omitempty fields:
@@ -87,11 +87,11 @@ impl XlMetaV2Version {
             && o2.part_indices.len() > 0 {
                 o2.part_indices.truncate(0);
             }
-        let r = j.unmarshal_msg(bytes);
+        let result = j.unmarshal_msg(bytes);
 
         // Fix inconsistent x-minio-internal-replication-timestamp by converting to UTC.
         // Fixed in version 2 or later
-        if r.is_ok() && j.type_ == DELETE_TYPE && v < 2
+        if result.is_ok() && j.type_ == DELETE_TYPE && version < 2
             && let Some(dm) = j.delete_marker.as_mut() {
                 utc_timestamp_key(&mut dm.meta_sys, &format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_TIMESTAMP));
                 utc_timestamp_key(&mut dm.meta_sys, &format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICA_TIMESTAMP));
@@ -103,7 +103,7 @@ impl XlMetaV2Version {
         {
             o2.part_e_tags = msgp::Nilable::nil();
         }
-        r
+        result
     }
 }
 

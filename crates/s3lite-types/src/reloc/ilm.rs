@@ -156,7 +156,7 @@ pub struct RestoreObjectRequest {
     pub output_location: OutputLocation,
 }
 
-fn is_zero_i32(v: &i32) -> bool { *v == 0 }
+fn is_zero_i32(value: &i32) -> bool { *value == 0 }
 
 // Maximum 2MiB size per restore object request.
 pub const MAX_RESTORE_OBJECT_REQUEST_SIZE: i64 = 2 << 20;

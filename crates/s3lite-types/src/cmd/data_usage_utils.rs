@@ -135,14 +135,14 @@ where
 }
 
 // Go only allocates the replication map when a target exists: an empty (nil) map is encoded as `null`, never `{}`.
-fn null_if_empty<S, V>(map: &HashMap<String, V>, s: S) -> std::result::Result<S::Ok, S::Error>
+fn null_if_empty<S, V>(map: &HashMap<String, V>, serializer: S) -> std::result::Result<S::Ok, S::Error>
 where
     S: serde::Serializer,
     V: Serialize,
 {
-    if map.is_empty() { s.serialize_none() } else { map.serialize(s) }
+    if map.is_empty() { serializer.serialize_none() } else { map.serialize(serializer) }
 }
 
-fn is_zero_u64(v: &u64) -> bool {
-    *v == 0
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
 }

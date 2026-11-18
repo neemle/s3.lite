@@ -6,7 +6,7 @@ use crate::prelude::*;
 // GetInterfaceNetStats - get procfs.NetDevLine by interfaceName
 // (admin_types::NetDevLine mirrors procfs.NetDevLine)
 pub fn get_interface_net_stats(interf: &str) -> Result<NetDevLine> {
-    net_stats_of(procfs::process::Process::myself().and_then(|p| p.dev_status()), interf)
+    net_stats_of(procfs::process::Process::myself().and_then(|process| process.dev_status()), interf)
 }
 
 // netStatsOf picks one interface out of the (possibly failed) procfs read.

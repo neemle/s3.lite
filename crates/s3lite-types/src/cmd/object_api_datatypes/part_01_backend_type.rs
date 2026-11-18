@@ -206,72 +206,72 @@ pub struct ObjectInfo {
 impl ObjectInfo {
     // ExpiresStr returns a stringified version of Expires header in http.TimeFormat
     pub fn expires_str(&self) -> String {
-        let o = self;
+        let object_info = self;
         let mut expires = String::new();
         // !o.Expires.IsZero()
-        if !msgp::time_is_go_zero(&o.expires) {
-            expires = o.expires.with_timezone(&Utc).format("%a, %d %b %Y %H:%M:%S GMT").to_string();
+        if !msgp::time_is_go_zero(&object_info.expires) {
+            expires = object_info.expires.with_timezone(&Utc).format("%a, %d %b %Y %H:%M:%S GMT").to_string();
         }
         expires
     }
 
     // Clone - Returns a cloned copy of current objectInfo
     pub fn duplicate(&self) -> ObjectInfo {
-        let o = self;
+        let object_info = self;
         let mut cinfo = ObjectInfo {
-            bucket: o.bucket.clone(),
-            name: o.name.clone(),
-            mod_time: o.mod_time,
-            size: o.size,
-            is_dir: o.is_dir,
-            e_tag: o.e_tag.clone(),
-            version_id: o.version_id.clone(),
-            is_latest: o.is_latest,
-            delete_marker: o.delete_marker,
-            transitioned_object: o.transitioned_object.clone(),
-            restore_expires: o.restore_expires,
-            restore_ongoing: o.restore_ongoing,
-            content_type: o.content_type.clone(),
-            content_encoding: o.content_encoding.clone(),
-            expires: o.expires,
-            storage_class: o.storage_class.clone(),
-            replication_status: o.replication_status.clone(),
-            user_tags: o.user_tags.clone(),
+            bucket: object_info.bucket.clone(),
+            name: object_info.name.clone(),
+            mod_time: object_info.mod_time,
+            size: object_info.size,
+            is_dir: object_info.is_dir,
+            e_tag: object_info.e_tag.clone(),
+            version_id: object_info.version_id.clone(),
+            is_latest: object_info.is_latest,
+            delete_marker: object_info.delete_marker,
+            transitioned_object: object_info.transitioned_object.clone(),
+            restore_expires: object_info.restore_expires,
+            restore_ongoing: object_info.restore_ongoing,
+            content_type: object_info.content_type.clone(),
+            content_encoding: object_info.content_encoding.clone(),
+            expires: object_info.expires,
+            storage_class: object_info.storage_class.clone(),
+            replication_status: object_info.replication_status.clone(),
+            user_tags: object_info.user_tags.clone(),
             ..Default::default()
         };
-        cinfo.copy_parts_and_state_from(o);
-        cinfo.user_defined = HashMap::with_capacity(o.user_defined.len());
-        cinfo.user_defined.extend(o.user_defined.iter().map(|(k, v)| (k.clone(), v.clone())));
+        cinfo.copy_parts_and_state_from(object_info);
+        cinfo.user_defined = HashMap::with_capacity(object_info.user_defined.len());
+        cinfo.user_defined.extend(object_info.user_defined.iter().map(|(k, value)| (k.clone(), value.clone())));
         cinfo
     }
 
     // copyPartsAndStateFrom - the parts, the streams and the internal state fields of `Clone`.
-    fn copy_parts_and_state_from(&mut self, o: &ObjectInfo) {
-        self.parts = o.parts.clone();
-        self.writer = o.writer.clone();
-        self.reader = o.reader.clone();
-        self.put_obj_reader = o.put_obj_reader.clone();
-        self.metadata_only = o.metadata_only;
-        self.version_only = o.version_only;
-        self.key_rotation = o.key_rotation;
-        self.acc_time = o.acc_time;
-        self.legacy = o.legacy;
-        self.version_purge_status = o.version_purge_status.clone();
-        self.num_versions = o.num_versions;
-        self.successor_mod_time = o.successor_mod_time;
-        self.replication_status_internal = o.replication_status_internal.clone();
-        self.version_purge_status_internal = o.version_purge_status_internal.clone();
+    fn copy_parts_and_state_from(&mut self, other: &ObjectInfo) {
+        self.parts = other.parts.clone();
+        self.writer = other.writer.clone();
+        self.reader = other.reader.clone();
+        self.put_obj_reader = other.put_obj_reader.clone();
+        self.metadata_only = other.metadata_only;
+        self.version_only = other.version_only;
+        self.key_rotation = other.key_rotation;
+        self.acc_time = other.acc_time;
+        self.legacy = other.legacy;
+        self.version_purge_status = other.version_purge_status.clone();
+        self.num_versions = other.num_versions;
+        self.successor_mod_time = other.successor_mod_time;
+        self.replication_status_internal = other.replication_status_internal.clone();
+        self.version_purge_status_internal = other.version_purge_status_internal.clone();
     }
 
     pub fn tier_stats(&self) -> TierStats {
-        let o = self;
+        let object_info = self;
         let mut ts = TierStats {
-            total_size: o.size as u64,
+            total_size: object_info.size as u64,
             num_versions: 1,
             ..Default::default()
         };
         // the current version of an object is accounted towards objects count
-        if o.is_latest {
+        if object_info.is_latest {
             ts.num_objects = 1;
         }
         ts

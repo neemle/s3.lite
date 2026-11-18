@@ -6,8 +6,8 @@ use std::time::Duration as StdDuration;
 /// Go time.Duration as integer nanoseconds.
 mod dur_ns {
     use super::*;
-    pub fn serialize<S: serde::Serializer>(v: &StdDuration, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_i64(v.as_nanos() as i64)
+    pub fn serialize<S: serde::Serializer>(value: &StdDuration, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_i64(value.as_nanos() as i64)
     }
     pub fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<StdDuration, D::Error> {
         let n = i64::deserialize(deserializer)?;
@@ -20,8 +20,8 @@ mod dur_ns {
 // Client perf (client -> server "dev null" test)
 // ---------------------------------------------------------------------------
 
-fn is_zero_i64(v: &i64) -> bool {
-    *v == 0
+fn is_zero_i64(value: &i64) -> bool {
+    *value == 0
 }
 
 /// ClientPerfExtraTime - extra time (ns) the last client perf test had to wait for the lock.
@@ -82,8 +82,8 @@ impl std::ops::DerefMut for TimeDurations {
     }
 }
 impl From<Vec<StdDuration>> for TimeDurations {
-    fn from(v: Vec<StdDuration>) -> Self {
-        TimeDurations(v)
+    fn from(value: Vec<StdDuration>) -> Self {
+        TimeDurations(value)
     }
 }
 impl Extend<StdDuration> for TimeDurations {
@@ -93,19 +93,19 @@ impl Extend<StdDuration> for TimeDurations {
 }
 
 impl Serialize for TimeDurations {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeSeq;
-        let mut seq = s.serialize_seq(Some(self.0.len()))?;
-        for d in self.0.iter() {
-            seq.serialize_element(&(d.as_nanos() as i64))?;
+        let mut seq = serializer.serialize_seq(Some(self.0.len()))?;
+        for duration in self.0.iter() {
+            seq.serialize_element(&(duration.as_nanos() as i64))?;
         }
         seq.end()
     }
 }
 impl<'de> Deserialize<'de> for TimeDurations {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let v: Option<Vec<i64>> = Option::deserialize(deserializer)?;
-        Ok(TimeDurations(v.unwrap_or_default().into_iter().map(|n| StdDuration::from_nanos(n.max(0) as u64)).collect()))
+        let value: Option<Vec<i64>> = Option::deserialize(deserializer)?;
+        Ok(TimeDurations(value.unwrap_or_default().into_iter().map(|n| StdDuration::from_nanos(n.max(0) as u64)).collect()))
     }
 }
 
@@ -115,20 +115,20 @@ impl TimeDurations {
         if self.0.is_empty() {
             return Timings::default();
         }
-        let mut d: Vec<StdDuration> = self.0.clone();
-        d.sort();
-        let n = d.len();
+        let mut durations: Vec<StdDuration> = self.0.clone();
+        durations.sort();
+        let n = durations.len();
         let ms = |x: StdDuration| -> u64 { x.as_nanos() as u64 }; // Go: uint64(time.Duration), i.e. nanoseconds
 
-        let total: StdDuration = d.iter().sum();
+        let total: StdDuration = durations.iter().sum();
         let avg = total / (n as u32);
-        let stddev = standard_deviation(&d, avg);
+        let stddev = standard_deviation(&durations, avg);
 
-        let pct = |p: f64| -> StdDuration {
-            d[((p * n as f64) as usize).min(n - 1)]
+        let pct = |percentile: f64| -> StdDuration {
+            durations[((percentile * n as f64) as usize).min(n - 1)]
         };
 
-        let (long_avg, short_avg) = extremes_average(&d);
+        let (long_avg, short_avg) = extremes_average(&durations);
 
         Timings {
             avg: ms(avg),
@@ -139,31 +139,31 @@ impl TimeDurations {
             p999: ms(pct(0.999)),
             long5p: ms(long_avg),
             short5p: ms(short_avg),
-            max: ms(d[n - 1]),
-            min: ms(d[0]),
+            max: ms(durations[n - 1]),
+            min: ms(durations[0]),
             std_dev: ms(stddev),
-            range: ms(d[n - 1] - d[0]),
+            range: ms(durations[n - 1] - durations[0]),
         }
     }
 }
 
 // standardDeviation of the durations around their average.
-fn standard_deviation(d: &[StdDuration], avg: StdDuration) -> StdDuration {
+fn standard_deviation(durations: &[StdDuration], avg: StdDuration) -> StdDuration {
     let avg_f = avg.as_secs_f64();
     let mut sq = 0f64;
-    for v in d.iter() {
-        let diff = v.as_secs_f64() - avg_f;
+    for duration in durations.iter() {
+        let diff = duration.as_secs_f64() - avg_f;
         sq += diff * diff;
     }
-    StdDuration::from_secs_f64((sq / d.len() as f64).sqrt())
+    StdDuration::from_secs_f64((sq / durations.len() as f64).sqrt())
 }
 
 // extremesAverage is the average of the longest and of the shortest 5% of the sorted durations (at least one each).
-fn extremes_average(d: &[StdDuration]) -> (StdDuration, StdDuration) {
-    let n = d.len();
+fn extremes_average(durations: &[StdDuration]) -> (StdDuration, StdDuration) {
+    let n = durations.len();
     let count = (n / 20).max(1);
-    let long_sum: StdDuration = d[n - count..].iter().sum();
-    let short_sum: StdDuration = d[..count].iter().sum();
+    let long_sum: StdDuration = durations[n - count..].iter().sum();
+    let short_sum: StdDuration = durations[..count].iter().sum();
     (long_sum / (count as u32), short_sum / (count as u32))
 }
 
@@ -202,11 +202,11 @@ pub struct SpeedTestStats {
 }
 
 /// Go appends to a nil slice: before the first server result `servers` is `null`, never `[]`.
-fn nil_when_empty<S: serde::Serializer>(v: &[SpeedTestStatServer], s: S) -> std::result::Result<S::Ok, S::Error> {
-    if v.is_empty() {
-        return s.serialize_none();
+fn nil_when_empty<S: serde::Serializer>(value: &[SpeedTestStatServer], serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    if value.is_empty() {
+        return serializer.serialize_none();
     }
-    s.collect_seq(v)
+    serializer.collect_seq(value)
 }
 
 fn empty_when_nil<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<SpeedTestStatServer>, D::Error> {

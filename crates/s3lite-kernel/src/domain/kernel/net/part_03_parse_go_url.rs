@@ -5,11 +5,11 @@ use crate::prelude::*;
 /// url.Parse (Go semantics, without "viaRequest").
 pub fn parse_go_url(raw_url: &str) -> Result<URL> {
     // Cut off #frag
-    let (u, frag) = match raw_url.split_once('#') {
-        Some((u, f)) => (u, f),
+    let (url_part, frag) = match raw_url.split_once('#') {
+        Some((url_part, f)) => (url_part, f),
         None => (raw_url, ""),
     };
-    let mut url = parse_go_url_no_frag(u).map_err(|e| anyhow!("parse {:?}: {}", u, e))?;
+    let mut url = parse_go_url_no_frag(url_part).map_err(|error| anyhow!("parse {:?}: {}", url_part, error))?;
     if frag.is_empty() {
         return Ok(url);
     }
@@ -20,7 +20,7 @@ pub fn parse_go_url(raw_url: &str) -> Result<URL> {
                 url.raw_fragment = frag.to_string();
             }
         }
-        Err(e) => return Err(anyhow!("parse {:?}: {}", raw_url, e)),
+        Err(error) => return Err(anyhow!("parse {:?}: {}", raw_url, error)),
     }
     Ok(url)
 }
@@ -65,9 +65,9 @@ fn split_query(url: &mut URL, rest: &mut String) {
     if rest.ends_with('?') && rest.matches('?').count() == 1 {
         url.force_query = true;
         rest.pop();
-    } else if let Some((r, q)) = rest.clone().split_once('?') {
-        *rest = r.to_string();
-        url.raw_query = q.to_string();
+    } else if let Some((before_query, query)) = rest.clone().split_once('?') {
+        *rest = before_query.to_string();
+        url.raw_query = query.to_string();
     }
 }
 
@@ -122,12 +122,12 @@ pub fn parse_url(text: &str) -> Result<URL> {
 
 /// ParseHTTPURL - parses a string into HTTP URL, string is expected to be of form http:// or https://
 pub fn parse_httpurl(text: &str) -> Result<URL> {
-    let u = parse_url(text)?;
-    match u.scheme.as_str() {
+    let url = parse_url(text)?;
+    match url.scheme.as_str() {
         "http" | "https" => {}
-        _ => return Err(anyhow!("unexpected scheme found {}", u.scheme)),
+        _ => return Err(anyhow!("unexpected scheme found {}", url.scheme)),
     }
-    Ok(u)
+    Ok(url)
 }
 
 /// IsNetworkError / IsHostDown helpers ----------------------------------------------------------------
@@ -141,10 +141,10 @@ pub(super) fn err_chain(err: &Error) -> Vec<String> {
 }
 
 pub(super) fn contains_any(err: &Error, needles: &[&str]) -> bool {
-    for s in err_chain(err) {
-        let l = s.to_lowercase();
+    for cause in err_chain(err) {
+        let lowered = cause.to_lowercase();
         for n in needles {
-            if l.contains(n) {
+            if lowered.contains(n) {
                 return true;
             }
         }
@@ -155,9 +155,9 @@ pub(super) fn contains_any(err: &Error, needles: &[&str]) -> bool {
 /// IsConnRefusedErr - returns true if error is connection refused.
 pub fn is_conn_refused_err(err: &Error) -> bool {
     for cause in err.chain() {
-        if let Some(e) = io_error_of(cause)
-            && (e.kind() == std::io::ErrorKind::ConnectionRefused
-                || matches!(e.raw_os_error(), Some(111 | 10061 | 61)))
+        if let Some(error) = io_error_of(cause)
+            && (error.kind() == std::io::ErrorKind::ConnectionRefused
+                || matches!(error.raw_os_error(), Some(111 | 10061 | 61)))
             {
                 return true;
             }
@@ -168,9 +168,9 @@ pub fn is_conn_refused_err(err: &Error) -> bool {
 /// IsConnResetErr - returns true if error is connection reset.
 pub fn is_conn_reset_err(err: &Error) -> bool {
     for cause in err.chain() {
-        if let Some(e) = io_error_of(cause)
-            && (e.kind() == std::io::ErrorKind::ConnectionReset
-                || matches!(e.raw_os_error(), Some(104 | 10054 | 54)))
+        if let Some(error) = io_error_of(cause)
+            && (error.kind() == std::io::ErrorKind::ConnectionReset
+                || matches!(error.raw_os_error(), Some(104 | 10054 | 54)))
             {
                 return true;
             }
@@ -238,9 +238,9 @@ const FALLBACK_NETWORK_DOWN_ERRORS: &[&str] = &[
 
 /// causeNetworkVerdict - Some(is host down) when one error of the chain decides it, None to keep looking.
 fn cause_network_verdict(cause: &(dyn std::error::Error + 'static), expect_timeouts: bool) -> Option<bool> {
-    if let Some(e) = io_error_of(cause) {
+    if let Some(error) = io_error_of(cause) {
         use std::io::ErrorKind as K;
-        match e.kind() {
+        match error.kind() {
             K::ConnectionRefused
             | K::ConnectionReset
             | K::ConnectionAborted
@@ -254,11 +254,11 @@ fn cause_network_verdict(cause: &(dyn std::error::Error + 'static), expect_timeo
             _ => {}
         }
     }
-    let e = s3lite_errkit::find::<_, reqwest::Error>(&cause)?;
-    if e.is_connect() {
+    let error = s3lite_errkit::find::<_, reqwest::Error>(&cause)?;
+    if error.is_connect() {
         return Some(true);
     }
-    if e.is_timeout() {
+    if error.is_timeout() {
         return Some(!expect_timeouts);
     }
     None
@@ -281,7 +281,7 @@ fn path_clean(path: &str) -> String {
                     out.push("..");
                 }
             }
-            s => out.push(s),
+            segment => out.push(segment),
         }
     }
     let joined = out.join("/");

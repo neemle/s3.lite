@@ -31,11 +31,11 @@ fn clean_elements(path: &str, rooted: bool) -> Vec<&str> {
     for seg in path.split('/') {
         match seg {
             "" | "." => {}
-            ".." if out.last().is_some_and(|l| *l != "..") => {
+            ".." if out.last().is_some_and(|last| *last != "..") => {
                 out.pop();
             }
             ".." if rooted => {}
-            s => out.push(s),
+            segment => out.push(segment),
         }
     }
     out
@@ -57,7 +57,7 @@ pub fn clean(path: &str) -> String {
 
 /// Joins the non-empty elements with `/` and cleans the result; `""` when every element is empty.
 pub fn join<S: AsRef<str>>(elems: &[S]) -> String {
-    let parts: Vec<&str> = elems.iter().map(AsRef::as_ref).filter(|s| !s.is_empty()).collect();
+    let parts: Vec<&str> = elems.iter().map(AsRef::as_ref).filter(|part| !part.is_empty()).collect();
     if parts.is_empty() {
         return String::new();
     }
@@ -99,7 +99,7 @@ pub fn is_abs(path: &str) -> bool {
 
 /// The elements of an already cleaned path.
 fn rel_elements(cleaned: &str) -> Vec<&str> {
-    cleaned.split('/').filter(|s| !s.is_empty() && *s != ".").collect()
+    cleaned.split('/').filter(|part| !part.is_empty() && *part != ".").collect()
 }
 
 /// A relative path that leads from `base` to `target` lexically (`..` steps up, never touches the file system).
@@ -113,7 +113,7 @@ pub fn rel(base: &str, target: &str) -> Result<String, RelError> {
         return Err(fail());
     }
     let (base_elems, target_elems) = (rel_elements(&base_clean), rel_elements(&target_clean));
-    let common = base_elems.iter().zip(&target_elems).take_while(|(a, b)| a == b).count();
+    let common = base_elems.iter().zip(&target_elems).take_while(|(left, right)| left == right).count();
     if base_elems[common..].contains(&"..") {
         return Err(fail());
     }

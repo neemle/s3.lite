@@ -28,8 +28,8 @@ pub const BIGGER_BUF_MAX: usize = MAX_BUFFER_SIZE;
 pub(crate) static INTERNAL_BYTE_BUFFER: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
     bpool::Pool {
         new: Some(Box::new(|| {
-            let m: Vec<u8> = Vec::with_capacity(DEFAULT_BUFFER_SIZE);
-            m
+            let buffer: Vec<u8> = Vec::with_capacity(DEFAULT_BUFFER_SIZE);
+            buffer
         })),
         ..Default::default()
     }
@@ -38,8 +38,8 @@ pub(crate) static INTERNAL_BYTE_BUFFER: LazyLock<bpool::Pool<Vec<u8>>> = LazyLoc
 pub(crate) static INTERNAL32_K_BYTE_BUFFER: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
     bpool::Pool {
         new: Some(Box::new(|| {
-            let m: Vec<u8> = Vec::with_capacity(BIGGER_BUF_MIN);
-            m
+            let buffer: Vec<u8> = Vec::with_capacity(BIGGER_BUF_MIN);
+            buffer
         })),
         ..Default::default()
     }
@@ -48,28 +48,28 @@ pub(crate) static INTERNAL32_K_BYTE_BUFFER: LazyLock<bpool::Pool<Vec<u8>>> = Laz
 // GetByteBuffer returns a length 0 byte buffer (there is no minimum size). The Go package-level func variable that
 // could replace it is not used by any caller, so the function is the pool itself.
 pub fn get_byte_buffer() -> Vec<u8> {
-    let mut b = INTERNAL_BYTE_BUFFER.get_value();
-    b.clear();
-    b
+    let mut buffer = INTERNAL_BYTE_BUFFER.get_value();
+    buffer.clear();
+    buffer
 }
 
 // GetByteBufferCap returns a length 0 byte buffer with at least the given capacity.
 pub fn get_byte_buffer_cap(want_sz: usize) -> Vec<u8> {
     if want_sz < DEFAULT_BUFFER_SIZE {
-        let mut b = get_byte_buffer();
-        b.clear();
-        if b.capacity() >= want_sz {
-            return b;
+        let mut buffer = get_byte_buffer();
+        buffer.clear();
+        if buffer.capacity() >= want_sz {
+            return buffer;
         }
-        put_byte_buffer(b);
+        put_byte_buffer(buffer);
     }
     if want_sz <= MAX_BUFFER_SIZE {
-        let mut b = INTERNAL32_K_BYTE_BUFFER.get_value();
-        if b.capacity() >= want_sz {
-            b.clear();
-            return b;
+        let mut buffer = INTERNAL32_K_BYTE_BUFFER.get_value();
+        if buffer.capacity() >= want_sz {
+            buffer.clear();
+            return buffer;
         }
-        INTERNAL32_K_BYTE_BUFFER.put(b);
+        INTERNAL32_K_BYTE_BUFFER.put(buffer);
     }
     Vec::with_capacity(want_sz)
 }

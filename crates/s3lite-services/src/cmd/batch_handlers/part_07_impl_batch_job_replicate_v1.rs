@@ -51,12 +51,12 @@ impl BatchJobReplicateV1 {
         let select_obj: Arc<dyn Fn(FileInfo) -> bool + Send + Sync> = {
             let r = r.clone();
             Arc::new(move |info: FileInfo| -> bool {
-                if r.flags.filter.older_than.d() > Duration::from_secs(0) && batch_time_since(info.mod_time) < r.flags.filter.older_than.d() {
+                if r.flags.filter.older_than.std_duration() > Duration::from_secs(0) && batch_time_since(info.mod_time) < r.flags.filter.older_than.std_duration() {
                     // skip all objects that are newer than specified older duration
                     return false;
                 }
 
-                if r.flags.filter.newer_than.d() > Duration::from_secs(0) && batch_time_since(info.mod_time) >= r.flags.filter.newer_than.d() {
+                if r.flags.filter.newer_than.std_duration() > Duration::from_secs(0) && batch_time_since(info.mod_time) >= r.flags.filter.newer_than.std_duration() {
                     // skip all objects that are older than specified newer duration
                     return false;
                 }

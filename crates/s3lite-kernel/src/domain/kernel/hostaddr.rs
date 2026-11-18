@@ -58,8 +58,8 @@ async fn lookup_blocking(host: &str, timeout: Duration) -> Result<Vec<std::net::
     let owned = host.to_string();
     let run = move || (owned.as_str(), 0u16).to_socket_addrs().map(std::iter::Iterator::collect::<Vec<_>>);
     match tokio::runtime::Handle::try_current() {
-        Ok(h) => {
-            let task = tokio::time::timeout(timeout, h.spawn_blocking(run));
+        Ok(runtime) => {
+            let task = tokio::time::timeout(timeout, runtime.spawn_blocking(run));
             Ok(task.await.map_err(|_| anyhow!("lookup {}: timeout", host))???)
         }
         Err(_) => Ok(run()?),
@@ -71,8 +71,8 @@ async fn resolve(host: &str, timeout: Duration) -> Result<Vec<String>> {
         return Ok(vec![ip.to_string()]);
     }
     let mut out: Vec<String> = Vec::new();
-    for a in lookup_blocking(host, timeout).await? {
-        let ip = a.ip().to_string();
+    for address in lookup_blocking(host, timeout).await? {
+        let ip = address.ip().to_string();
         if !out.contains(&ip) {
             out.push(ip);
         }
@@ -87,7 +87,7 @@ pub static GLOBAL_DNS_CACHE: LazyLock<Arc<DnsCache>> = LazyLock::new(|| Arc::new
 pub fn ip_to4(ip: &IpAddr) -> Option<[u8; 4]> {
     match ip {
         IpAddr::V4(v4) => Some(v4.octets()),
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map(|v| v.octets()),
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map(|address| address.octets()),
     }
 }
 
@@ -106,23 +106,23 @@ fn last_octet(ip: &IpAddr) -> u8 {
 }
 
 /// sort.Slice less function of `sortIPs`: descending by last octet, loopback last.
-fn ip_less(a: &IpAddr, b: &IpAddr) -> bool {
+fn ip_less(left: &IpAddr, right: &IpAddr) -> bool {
     // This case is needed when all ips in the list
     // have same last octets, Following just ensures that
     // 127.0.0.1 is moved to the end of the list.
-    if a.is_loopback() {
+    if left.is_loopback() {
         return false;
     }
-    if b.is_loopback() {
+    if right.is_loopback() {
         return true;
     }
-    last_octet(a) > last_octet(b)
+    last_octet(left) > last_octet(right)
 }
 
-fn ip_ordering(a: &IpAddr, b: &IpAddr) -> std::cmp::Ordering {
-    if ip_less(a, b) {
+fn ip_ordering(left: &IpAddr, right: &IpAddr) -> std::cmp::Ordering {
+    if ip_less(left, right) {
         std::cmp::Ordering::Less
-    } else if ip_less(b, a) {
+    } else if ip_less(right, left) {
         std::cmp::Ordering::Greater
     } else {
         std::cmp::Ordering::Equal
@@ -186,23 +186,23 @@ mod tests {
 
     #[tokio::test]
     async fn the_dns_cache_resolves_literals_and_names_and_serves_repeats_from_memory() {
-        let c = DnsCache::new(Duration::from_secs(5));
-        assert_eq!(c.lookup_host("10.1.2.3").await.unwrap(), vec!["10.1.2.3"]);
-        let first = c.lookup_host("localhost").await.unwrap();
-        assert!(first.iter().any(|a| a == "127.0.0.1" || a == "::1"), "{:?}", first);
-        assert_eq!(c.lookup_host("localhost").await.unwrap(), first);
-        c.refresh().await;
-        assert_eq!(c.lookup_host("localhost").await.unwrap().len(), first.len());
-        assert!(c.lookup_host("no-such-host.invalid").await.is_err());
+        let cache = DnsCache::new(Duration::from_secs(5));
+        assert_eq!(cache.lookup_host("10.1.2.3").await.unwrap(), vec!["10.1.2.3"]);
+        let first = cache.lookup_host("localhost").await.unwrap();
+        assert!(first.iter().any(|address| address == "127.0.0.1" || address == "::1"), "{:?}", first);
+        assert_eq!(cache.lookup_host("localhost").await.unwrap(), first);
+        cache.refresh().await;
+        assert_eq!(cache.lookup_host("localhost").await.unwrap().len(), first.len());
+        assert!(cache.lookup_host("no-such-host.invalid").await.is_err());
     }
 
     #[test]
     fn the_dns_cache_resolves_without_any_tokio_runtime() {
-        let c = DnsCache::new(Duration::from_secs(5));
-        let ips = futures::executor::block_on(c.lookup_host("localhost")).expect("localhost resolves");
-        assert!(ips.iter().any(|a| a == "127.0.0.1" || a == "::1"), "{:?}", ips);
-        assert_eq!(futures::executor::block_on(c.lookup_host("localhost")).unwrap(), ips);
-        assert!(futures::executor::block_on(c.lookup_host("no-such-host.invalid")).is_err());
+        let cache = DnsCache::new(Duration::from_secs(5));
+        let ips = futures::executor::block_on(cache.lookup_host("localhost")).expect("localhost resolves");
+        assert!(ips.iter().any(|address| address == "127.0.0.1" || address == "::1"), "{:?}", ips);
+        assert_eq!(futures::executor::block_on(cache.lookup_host("localhost")).unwrap(), ips);
+        assert!(futures::executor::block_on(cache.lookup_host("no-such-host.invalid")).is_err());
     }
 
     #[test]

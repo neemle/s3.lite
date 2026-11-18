@@ -9,11 +9,11 @@ use std::collections::HashMap;
 /// use typed state, and never invent timestamps.
 pub(crate) fn delete_marker_metadata(file_info: FileInfo) -> HashMap<String, Vec<u8>> {
     let mut meta: HashMap<String, Vec<u8>> = HashMap::with_capacity(file_info.metadata.len());
-    for (k, v) in file_info.metadata.iter() {
+    for (k, value) in file_info.metadata.iter() {
         if is_transient_marker_key(k) {
             continue;
         }
-        meta.insert(k.clone(), v.clone().into_bytes());
+        meta.insert(k.clone(), value.clone().into_bytes());
     }
     if !meta.is_empty() || file_info.healing() || file_info.data_mov() {
         return meta;
@@ -57,11 +57,11 @@ fn insert_typed_replication_state(metadata: &mut HashMap<String, Vec<u8>>, rs: &
     if rs.version_purge_status_internal != "" {
         metadata.insert(VERSION_PURGE_STATUS_KEY.to_string(), rs.version_purge_status_internal.clone().into_bytes());
     }
-    for (k, v) in rs.reset_statuses_map.iter() {
+    for (k, value) in rs.reset_statuses_map.iter() {
         let mut k = k.clone();
         if !k.starts_with(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET)) {
             k = target_reset_header(&k);
         }
-        metadata.insert(k, v.clone().into_bytes());
+        metadata.insert(k, value.clone().into_bytes());
     }
 }

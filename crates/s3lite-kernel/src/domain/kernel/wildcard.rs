@@ -49,8 +49,8 @@ struct Matcher<'a> {
     str_: &'a [u8],
     pattern: &'a [u8],
     simple: bool,
-    s: usize,
-    p: usize,
+    string_position: usize,
+    pattern_position: usize,
     /// Position of the '*' to resume from, if any.
     star: Option<usize>,
     /// How much of str the last '*' has consumed.
@@ -59,30 +59,30 @@ struct Matcher<'a> {
 
 impl Matcher<'_> {
     fn step(&mut self) -> Step {
-        let Some(&c) = self.pattern.get(self.p) else {
+        let Some(&pattern_byte) = self.pattern.get(self.pattern_position) else {
             return Step::Backtrack;
         };
-        match c {
+        match pattern_byte {
             b'*' => self.step_star(),
-            b'?' if self.simple && self.s == self.str_.len() => Step::Done(true),
-            b'?' if self.s < self.str_.len() => self.advance(),
+            b'?' if self.simple && self.string_position == self.str_.len() => Step::Done(true),
+            b'?' if self.string_position < self.str_.len() => self.advance(),
             b'?' => Step::Backtrack,
-            c if self.str_.get(self.s) == Some(&c) => self.advance(),
+            pattern_byte if self.str_.get(self.string_position) == Some(&pattern_byte) => self.advance(),
             _ => Step::Backtrack,
         }
     }
 
     fn advance(&mut self) -> Step {
-        self.s += 1;
-        self.p += 1;
+        self.string_position += 1;
+        self.pattern_position += 1;
         Step::Next
     }
 
     fn step_star(&mut self) -> Step {
-        self.star = Some(self.p);
-        self.mark = self.s;
-        self.p += 1;
-        if self.p == self.pattern.len() {
+        self.star = Some(self.pattern_position);
+        self.mark = self.string_position;
+        self.pattern_position += 1;
+        if self.pattern_position == self.pattern.len() {
             return Step::Done(true);
         }
         if self.simple && self.segment_reaches_question_at_end() {
@@ -94,10 +94,10 @@ impl Matcher<'_> {
     /// Before a later '*' replaces this one, check whether its star-free segment can reach '?'
     /// with the name exhausted.
     fn segment_reaches_question_at_end(&self) -> bool {
-        let rest = &self.str_[self.s..];
-        let mut end = self.p;
-        while end < self.pattern.len() && self.pattern[end] != b'*' && end - self.p <= rest.len() {
-            if self.pattern[end] == b'?' && match_fixed_suffix(rest, &self.pattern[self.p..end]) {
+        let rest = &self.str_[self.string_position..];
+        let mut end = self.pattern_position;
+        while end < self.pattern.len() && self.pattern[end] != b'*' && end - self.pattern_position <= rest.len() {
+            if self.pattern[end] == b'?' && match_fixed_suffix(rest, &self.pattern[self.pattern_position..end]) {
                 return true;
             }
             end += 1;
@@ -114,8 +114,8 @@ impl Matcher<'_> {
         if self.mark > self.str_.len() {
             return false;
         }
-        self.s = self.mark;
-        self.p = star + 1;
+        self.string_position = self.mark;
+        self.pattern_position = star + 1;
         true
     }
 }
@@ -123,12 +123,12 @@ impl Matcher<'_> {
 /// Keep one backtracking point instead of recursively exploring both
 /// alternatives for every '*'. Like Go, '?' consumes one BYTE (not one rune).
 pub(crate) fn deep_match_rune(str_: &str, pattern: &str, simple: bool) -> bool {
-    let mut m = Matcher { str_: str_.as_bytes(), pattern: pattern.as_bytes(), simple, s: 0, p: 0, star: None, mark: 0 };
-    while m.s < m.str_.len() || m.p < m.pattern.len() {
-        match m.step() {
+    let mut matcher = Matcher { str_: str_.as_bytes(), pattern: pattern.as_bytes(), simple, string_position: 0, pattern_position: 0, star: None, mark: 0 };
+    while matcher.string_position < matcher.str_.len() || matcher.pattern_position < matcher.pattern.len() {
+        match matcher.step() {
             Step::Next => {}
             Step::Done(result) => return result,
-            Step::Backtrack if !m.backtrack() => return false,
+            Step::Backtrack if !matcher.backtrack() => return false,
             Step::Backtrack => {}
         }
     }
@@ -149,21 +149,21 @@ fn match_fixed_suffix(str_: &[u8], pattern: &[u8]) -> bool {
 /// MatchAsPatternPrefix matches text as a prefix of the given pattern. Pattern may contain
 /// "*" and "?" wildcards.
 pub fn match_as_pattern_prefix(pattern: &str, text: &str) -> bool {
-    let p = pattern.as_bytes();
-    let t = text.as_bytes();
+    let pattern_bytes = pattern.as_bytes();
+    let text_bytes = text.as_bytes();
     let mut i = 0;
-    while i < t.len() && i < p.len() {
-        if p[i] == b'*' {
+    while i < text_bytes.len() && i < pattern_bytes.len() {
+        if pattern_bytes[i] == b'*' {
             return true;
         }
-        if p[i] == b'?' {
+        if pattern_bytes[i] == b'?' {
             i += 1;
             continue;
         }
-        if p[i] != t[i] {
+        if pattern_bytes[i] != text_bytes[i] {
             return false;
         }
         i += 1;
     }
-    t.len() <= p.len()
+    text_bytes.len() <= pattern_bytes.len()
 }

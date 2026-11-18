@@ -65,8 +65,8 @@ mod tests {
 
     #[test]
     fn utc_now_is_close_to_system_time() {
-        let a = utc_now();
-        let b = Timestamp::now();
-        assert!(!a.is_zero() && !b.is_zero());
+        let utc = utc_now();
+        let timestamp = Timestamp::now();
+        assert!(!utc.is_zero() && !timestamp.is_zero());
     }
 }

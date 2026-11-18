@@ -109,8 +109,8 @@ pub mod go_duration_ns {
         Null(()),
     }
 
-    pub fn serialize<S: Serializer>(v: &i64, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_i64(*v)
+    pub fn serialize<S: Serializer>(value: &i64, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_i64(*value)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<i64, D::Error> {
@@ -118,14 +118,14 @@ pub mod go_duration_ns {
             Raw::Int(i) => Ok(i),
             Raw::Float(f) => Ok(f as i64),
             Raw::Null(()) => Ok(0),
-            Raw::Str(t) => {
-                let t = t.trim();
-                if let Ok(i) = t.parse::<i64>() {
+            Raw::Str(text) => {
+                let text = text.trim();
+                if let Ok(i) = text.parse::<i64>() {
                     return Ok(i);
                 }
-                s3lite_time::parse_duration_nanos(t)
+                s3lite_time::parse_duration_nanos(text)
                     .map(|n| n as i64)
-                    .map_err(|e| serde::de::Error::custom(e.to_string()))
+                    .map_err(|error| serde::de::Error::custom(error.to_string()))
             }
         }
     }
@@ -276,20 +276,20 @@ impl<'de> Deserialize<'de> for BatchJobSize {
         #[derive(Deserialize)]
         #[serde(untagged)]
         enum Raw {
-            S(String),
-            I(i64),
+            Text(String),
+            Integer(i64),
         }
         match Raw::deserialize(deserializer)? {
-            Raw::S(s) => units::parse_bytes(&s)
-                .map(|v| BatchJobSize(v as i64))
+            Raw::Text(text) => units::parse_bytes(&text)
+                .map(|value| BatchJobSize(value as i64))
                 .map_err(serde::de::Error::custom),
-            Raw::I(i) => Ok(BatchJobSize(i)),
+            Raw::Integer(integer) => Ok(BatchJobSize(integer)),
         }
     }
 }
 
 impl Serialize for BatchJobSize {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_i64(self.0)
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_i64(self.0)
     }
 }

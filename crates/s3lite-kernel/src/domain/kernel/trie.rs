@@ -33,8 +33,8 @@ impl Trie {
     /// Insert insert a key.
     pub fn insert(&mut self, key: &str) {
         let mut curr = &mut self.root;
-        for v in key.chars() {
-            curr = curr.child.entry(v).or_insert_with(Node::new_node);
+        for character in key.chars() {
+            curr = curr.child.entry(character).or_insert_with(Node::new_node);
         }
         if !curr.exists {
             // increment when new rune child is added.
@@ -56,8 +56,8 @@ impl Trie {
         if root.exists {
             ret.push(root.value.clone());
         }
-        for v in root.child.values() {
-            ret.extend(self.walk(v));
+        for child in root.child.values() {
+            ret.extend(self.walk(child));
         }
         ret
     }
@@ -65,9 +65,9 @@ impl Trie {
     /// find nodes corresponding to key.
     pub fn find_node(&self, key: &str) -> Option<&Node> {
         let mut node = &self.root;
-        for v in key.chars() {
+        for character in key.chars() {
             {
-                let n = node.child.get(&v)?;
+                let n = node.child.get(&character)?;
                 node = n
             }
         }

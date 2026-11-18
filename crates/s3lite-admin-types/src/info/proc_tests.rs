@@ -38,8 +38,8 @@ fn full_fixture(name: &str) -> Fixture {
 
 #[test]
 fn status_letters_map_to_names() {
-    for (c, n) in [("R", "running"), ("S (sleeping)", "sleep"), ("D", "blocked"), ("T", "stop"), ("t", "stop"), ("Z", "zombie"), ("W", "wait"), ("I", "idle"), ("L", "lock"), ("X", ""), ("", "")] {
-        assert_eq!(status_name(c), n, "{c}");
+    for (code, n) in [("R", "running"), ("S (sleeping)", "sleep"), ("D", "blocked"), ("T", "stop"), ("t", "stop"), ("Z", "zombie"), ("W", "wait"), ("I", "idle"), ("L", "lock"), ("X", ""), ("", "")] {
+        assert_eq!(status_name(code), n, "{code}");
     }
 }
 
@@ -50,64 +50,64 @@ fn small_parsers() {
     assert_eq!(stat_u64(&["1".to_string()], 3), 1);
     assert_eq!(stat_u64(&[], 9), 0);
     assert_eq!(stat_u64(&["x".to_string()], 3), 0);
-    let t = ProcTimesStat { user: 1.0, system: 2.0, idle: 3.0, nice: 4.0, iowait: 5.0, irq: 6.0, softirq: 7.0, steal: 8.0, ..Default::default() };
-    assert_eq!(times_total(&t), 36.0);
+    let times = ProcTimesStat { user: 1.0, system: 2.0, idle: 3.0, nice: 4.0, iowait: 5.0, irq: 6.0, softirq: 7.0, steal: 8.0, ..Default::default() };
+    assert_eq!(times_total(&times), 36.0);
     assert!(clock_ticks() > 0.0 && page_size() >= 4096);
 }
 
 #[test]
 fn process_statistics_are_read_from_proc() {
     let fx = full_fixture("procstats");
-    assert_eq!(proc_stat(PID).unwrap()[0], "S");
-    assert!(proc_stat(1).unwrap_err().contains("/proc/1/stat"));
+    assert_eq!(Process::new(PID).stat().unwrap()[0], "S");
+    assert!(Process::new(1).stat().unwrap_err().contains("/proc/1/stat"));
     fx.write("/proc/5/stat", "no paren here");
-    assert_eq!(proc_stat(5).unwrap_err(), "invalid stat");
+    assert_eq!(Process::new(5).stat().unwrap_err(), "invalid stat");
     assert_eq!(boot_time(), 1000);
-    let t = proc_times(PID).unwrap();
+    let times = Process::new(PID).times().unwrap();
     let hz = clock_ticks();
-    assert_eq!((t.user, t.system, t.iowait), (200.0 / hz, 100.0 / hz, 50.0 / hz));
-    assert_eq!(create_time(PID).unwrap(), ((10.0 / hz) as i64 + 1000) * 1000);
-    assert!(cpu_percent(PID).unwrap() > 0.0);
+    assert_eq!((times.user, times.system, times.iowait), (200.0 / hz, 100.0 / hz, 50.0 / hz));
+    assert_eq!(Process::new(PID).create_time().unwrap(), ((10.0 / hz) as i64 + 1000) * 1000);
+    assert!(Process::new(PID).cpu_percent().unwrap() > 0.0);
     // a process "created in the future" has no meaningful rate
     fx.write(&format!("/proc/{PID}/stat"), &stat_line('S', 1, 7, 7, 9_999_999_999_999));
-    assert_eq!(cpu_percent(PID).unwrap(), 0.0);
-    assert!(cpu_percent(1).is_err());
+    assert_eq!(Process::new(PID).cpu_percent().unwrap(), 0.0);
+    assert!(Process::new(1).cpu_percent().is_err());
 }
 
 #[test]
 fn io_and_memory_counters() {
     let _fx = full_fixture("procio");
-    let io = io_counters(PID).unwrap();
+    let io = Process::new(PID).io_counters().unwrap();
     assert_eq!((io.read_count, io.write_count, io.read_bytes, io.write_bytes), (1, 2, 3, 4));
-    assert!(io_counters(1).is_err());
+    assert!(Process::new(1).io_counters().is_err());
     let ps = page_size();
-    let mi = memory_info(PID).unwrap();
+    let mi = Process::new(PID).memory_info().unwrap();
     assert_eq!((mi.vms, mi.rss), (300 * ps, 100 * ps));
-    assert!(memory_info(1).is_err());
+    assert!(Process::new(1).memory_info().is_err());
 }
 
 #[test]
 fn memory_maps_percent_and_status_files() {
     let _fx = full_fixture("procfiles");
     let ps = page_size();
-    let maps = memory_maps(PID).unwrap();
+    let maps = Process::new(PID).memory_maps().unwrap();
     assert_eq!((maps[0].size, maps[0].rss, maps[0].pss, maps[0].swap, maps[0].shared_clean, maps[0].shared_dirty), (20, 10, 9, 1, 2, 3));
     assert_eq!((maps[0].private_clean, maps[0].private_dirty, maps[0].referenced, maps[0].anonymous), (4, 5, 6, 7));
     assert_eq!(mem_total(), 1024 * 1024);
-    let pct = memory_percent(PID).unwrap();
+    let pct = Process::new(PID).memory_percent().unwrap();
     assert!((pct as f64 - 100.0 * (100 * ps) as f64 / (1024.0 * 1024.0)).abs() < 0.01);
-    let state = status_map(PID).unwrap();
+    let state = Process::new(PID).status().unwrap();
     assert_eq!((state["Name"].as_str(), state["Threads"].as_str()), ("fixture", "9"));
-    assert!(status_map(1).is_err());
+    assert!(Process::new(1).status().is_err());
 }
 
 #[test]
 fn smaps_is_the_fallback_of_the_rollup() {
     let fx = full_fixture("smaps");
     fx.remove(&format!("/proc/{PID}/smaps_rollup")).write(&format!("/proc/{PID}/smaps"), "Rss: 3 kB\n");
-    assert_eq!(memory_maps(PID).unwrap()[0].rss, 3);
+    assert_eq!(Process::new(PID).memory_maps().unwrap()[0].rss, 3);
     fx.remove(&format!("/proc/{PID}/smaps"));
-    assert!(memory_maps(PID).is_err());
+    assert!(Process::new(PID).memory_maps().is_err());
 }
 
 #[test]
@@ -118,9 +118,9 @@ fn users_children_and_connections() {
     assert_eq!(user_name(31337), "<non-root>");
     fx.write("/proc/4300/stat", &stat_line('S', PID, 1, 1, 1)).write("/proc/4301/stat", &stat_line('S', PID, 1, 1, 1)).write("/proc/4302/stat", &stat_line('S', 1, 1, 1, 1));
     fx.write("/proc/notanumber/stat", "x");
-    assert_eq!(children_of(PID), vec![4300, 4301]);
-    assert_eq!(socket_inodes(PID).len(), 0);
-    assert_eq!(num_connections(PID), 0);
+    assert_eq!(Process::new(PID).children(), vec![4300, 4301]);
+    assert_eq!(Process::new(PID).socket_inodes().len(), 0);
+    assert_eq!(Process::new(PID).num_connections(), 0);
 }
 
 #[test]
@@ -130,8 +130,8 @@ fn socket_links_count_as_connections() {
     std::os::unix::fs::symlink("socket:[555]", fd.join("3")).unwrap();
     std::os::unix::fs::symlink("/dev/null", fd.join("4")).unwrap();
     fx.write("/proc/net/tcp", "header\n 0: a b 0A c d e 1000 0 555 1\n 1: a b 0A c d e 1000 0 999 1\n 2: short\n");
-    assert_eq!(socket_inodes(PID), std::collections::HashSet::from(["555".to_string()]));
-    assert_eq!(num_connections(PID), 1);
+    assert_eq!(Process::new(PID).socket_inodes(), std::collections::HashSet::from(["555".to_string()]));
+    assert_eq!(Process::new(PID).num_connections(), 1);
 }
 
 #[test]
@@ -140,23 +140,23 @@ fn process_info_of_a_fixture_process() {
     let root = fx.root.clone();
     std::os::unix::fs::symlink(root.join("cwd-target"), root.join(format!("proc/{PID}/cwd"))).unwrap();
     std::os::unix::fs::symlink("/usr/bin/fixture", root.join(format!("proc/{PID}/exe"))).unwrap();
-    let mut p = ProcInfo::default();
-    fill_proc_identity(PID, &mut p).unwrap();
-    assert!(!p.is_background && p.cmd_line == "/usr/bin/fixture --flag value" && p.exec_path == "/usr/bin/fixture");
-    assert!(p.cwd.ends_with("cwd-target") && p.create_time > 0 && p.num_connections == 0 && p.children_pi_ds.is_empty());
-    fill_proc_resources(PID, &mut p).unwrap();
-    assert_eq!((p.name.as_str(), p.gi_ds.clone(), p.is_running, p.io_counters.write_bytes), ("fixture", vec![100; 4], true, 4));
-    fill_proc_counters(PID, &mut p).unwrap();
-    assert_eq!((p.nice, p.num_threads, p.tgid, p.ppid, p.status.as_str(), p.num_f_ds), (0, 9, PID, 1, "sleep", 0));
-    assert_eq!((p.num_ctx_switches.voluntary, p.num_ctx_switches.involuntary), (5, 6));
-    assert_eq!((p.page_faults.minor_faults, p.page_faults.child_minor_faults, p.page_faults.major_faults, p.page_faults.child_major_faults), (11, 12, 13, 14));
-    fill_proc_owner(PID, &mut p).unwrap();
-    assert_eq!((p.ui_ds.clone(), p.username.as_str()), (vec![1000; 4], "bob"));
-    assert!(p.times.user > 0.0);
+    let mut info = ProcInfo::default();
+    Process::new(PID).fill_identity(&mut info).unwrap();
+    assert!(!info.is_background && info.cmd_line == "/usr/bin/fixture --flag value" && info.exec_path == "/usr/bin/fixture");
+    assert!(info.cwd.ends_with("cwd-target") && info.create_time > 0 && info.num_connections == 0 && info.children_pi_ds.is_empty());
+    Process::new(PID).fill_resources(&mut info).unwrap();
+    assert_eq!((info.name.as_str(), info.gi_ds.clone(), info.is_running, info.io_counters.write_bytes), ("fixture", vec![100; 4], true, 4));
+    Process::new(PID).fill_counters(&mut info).unwrap();
+    assert_eq!((info.nice, info.num_threads, info.tgid, info.ppid, info.status.as_str(), info.num_f_ds), (0, 9, PID, 1, "sleep", 0));
+    assert_eq!((info.num_ctx_switches.voluntary, info.num_ctx_switches.involuntary), (5, 6));
+    assert_eq!((info.page_faults.minor_faults, info.page_faults.child_minor_faults, info.page_faults.major_faults, info.page_faults.child_major_faults), (11, 12, 13, 14));
+    Process::new(PID).fill_owner(&mut info).unwrap();
+    assert_eq!((info.ui_ds.clone(), info.username.as_str()), (vec![1000; 4], "bob"));
+    assert!(info.times.user > 0.0);
     // foreground process group differs from the terminal's: background
     fx.write(&format!("/proc/{PID}/stat"), &stat_line('R', 1, 7, 8, 10));
-    fill_proc_identity(PID, &mut p).unwrap();
-    assert!(p.is_background);
+    Process::new(PID).fill_identity(&mut info).unwrap();
+    assert!(info.is_background);
 }
 
 /// A fixture in which the process under inspection (this one) has the files of the PID fixture.

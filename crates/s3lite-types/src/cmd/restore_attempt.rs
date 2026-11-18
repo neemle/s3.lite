@@ -88,24 +88,24 @@ pub fn new_restore_attempt(oi: &ObjectInfo) -> RestoreAttempt {
 
 impl RestoreAttempt {
     pub fn string(&self) -> String {
-        let a = self;
-        let b = serde_json::to_vec(a).unwrap_or_default();
-        String::from_utf8_lossy(&b).to_string()
+        let restore_attempt = self;
+        let bytes = serde_json::to_vec(restore_attempt).unwrap_or_default();
+        String::from_utf8_lossy(&bytes).to_string()
     }
 
     // targets reports whether oi is still the version the attempt was made for.
     // A replacement under the same version ID differs in ETag, size or ModTime.
     pub fn targets(&self, oi: &ObjectInfo) -> bool {
-        let a = self;
-        !oi.delete_marker && restore_version_id(&oi.version_id) == a.version_id &&
-            oi.e_tag == a.e_tag && oi.size == a.size && oi.mod_time == a.mod_time &&
+        let restore_attempt = self;
+        !oi.delete_marker && restore_version_id(&oi.version_id) == restore_attempt.version_id &&
+            oi.e_tag == restore_attempt.e_tag && oi.size == restore_attempt.size && oi.mod_time == restore_attempt.mod_time &&
             oi.transitioned_object.status == lifecycle::TRANSITION_COMPLETE
     }
 
     // owns reports whether the version is ongoing under this attempt.
     pub fn owns(&self, oi: &ObjectInfo) -> bool {
-        let a = self;
-        a.targets(oi) && oi.restore_ongoing && oi.user_defined.get(RESTORE_ATTEMPT_KEY).cloned().unwrap_or_default() == a.id
+        let restore_attempt = self;
+        restore_attempt.targets(oi) && oi.restore_ongoing && oi.user_defined.get(RESTORE_ATTEMPT_KEY).cloned().unwrap_or_default() == restore_attempt.id
     }
 }
 

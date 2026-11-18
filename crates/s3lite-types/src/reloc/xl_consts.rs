@@ -26,7 +26,7 @@ mod tests {
 
     #[test]
     fn read_options_default_asks_for_nothing_extra() {
-        let o = ReadOptions::default();
-        assert!(!o.incl_free_versions && !o.read_data && !o.healing);
+        let read_options = ReadOptions::default();
+        assert!(!read_options.incl_free_versions && !read_options.read_data && !read_options.healing);
     }
 }

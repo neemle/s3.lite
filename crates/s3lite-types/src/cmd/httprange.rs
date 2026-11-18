@@ -36,26 +36,26 @@ impl HTTPRangeSpecMethods for Option<HTTPRangeSpec> {
         if resource_size < 0 {
             return Err(anyhow!("Resource size cannot be negative"));
         }
-        let Some(h) = self else {
+        let Some(range) = self else {
             return Ok(resource_size);
         };
-        if h.is_suffix_length {
-            let specified_len = -h.start;
+        if range.is_suffix_length {
+            let specified_len = -range.start;
             return Ok(std::cmp::min(specified_len, resource_size));
         }
-        if h.start >= resource_size {
+        if range.start >= resource_size {
             return Err(InvalidRange {
-                offset_begin: h.start,
-                offset_end: h.end,
+                offset_begin: range.start,
+                offset_end: range.end,
                 resource_size: resource_size,
             }.into());
         }
-        if h.end > -1 {
-            let end = std::cmp::min(h.end, resource_size - 1);
-            return Ok(end - h.start + 1);
+        if range.end > -1 {
+            let end = std::cmp::min(range.end, resource_size - 1);
+            return Ok(end - range.start + 1);
         }
-        if h.end == -1 {
-            return Ok(resource_size - h.start);
+        if range.end == -1 {
+            return Ok(resource_size - range.start);
         }
         Err(anyhow!("Unexpected range specification case"))
     }
@@ -63,16 +63,16 @@ impl HTTPRangeSpecMethods for Option<HTTPRangeSpec> {
     // GetOffsetLength computes the start offset and length of the range
     // given the size of the resource
     fn get_offset_length(&self, resource_size: i64) -> Result<(i64, i64)> {
-        let Some(h) = self else {
+        let Some(range) = self else {
             // No range specified, implies whole object.
             return Ok((0, resource_size));
         };
 
         let length = self.get_length(resource_size)?;
 
-        let mut start = h.start;
-        if h.is_suffix_length {
-            start = std::cmp::max(resource_size + h.start, 0);
+        let mut start = range.start;
+        if range.is_suffix_length {
+            start = std::cmp::max(resource_size + range.start, 0);
         }
         Ok((start, length))
     }
@@ -90,19 +90,19 @@ impl HTTPRangeSpecMethods for Option<HTTPRangeSpec> {
 
     // ToHeader returns the Range header value.
     fn to_header(&self) -> Result<String> {
-        let Some(h) = self else {
+        let Some(range) = self else {
             return Ok(String::new());
         };
-        let mut start = (h.start as isize).to_string();
-        let mut end = (h.end as isize).to_string();
-        if h.start >= 0 && h.end >= 0 {
-            if h.start > h.end {
+        let mut start = (range.start as isize).to_string();
+        let mut end = (range.end as isize).to_string();
+        if range.start >= 0 && range.end >= 0 {
+            if range.start > range.end {
                 return Err(anyhow::Error::new(RequestError::InvalidRange));
             }
-        } else if h.is_suffix_length {
-            end = ((h.start * -1) as isize).to_string();
+        } else if range.is_suffix_length {
+            end = ((range.start * -1) as isize).to_string();
             start = String::new();
-        } else if h.start > -1 {
+        } else if range.start > -1 {
             end = String::new();
         } else {
             return Err(anyhow!("does not have valid range value"));

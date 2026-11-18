@@ -57,15 +57,15 @@ impl FromIterator<String> for StringSet {
     }
 }
 impl From<Vec<String>> for StringSet {
-    fn from(v: Vec<String>) -> Self {
-        StringSet(v.into_iter().collect())
+    fn from(values: Vec<String>) -> Self {
+        StringSet(values.into_iter().collect())
     }
 }
 
 impl StringSet {
     /// Add - adds string to the set.
-    pub fn add_entry<S: Into<String>>(&mut self, s: S) {
-        self.0.insert(s.into());
+    pub fn add_entry<Entry: Into<String>>(&mut self, entry: Entry) {
+        self.0.insert(entry.into());
     }
 
     /// Remove - removes string in the set. It does nothing if string does not exist in the set.
@@ -185,8 +185,8 @@ impl StringSet {
 }
 
 impl serde::Serialize for StringSet {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.collect_seq(self.0.iter())
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.0.iter())
     }
 }
 
@@ -200,12 +200,12 @@ impl<'de> serde::Deserialize<'de> for StringSet {
             Null(()),
         }
         Ok(match OneOrMany::deserialize(deserializer)? {
-            OneOrMany::One(s) => {
+            OneOrMany::One(single) => {
                 let mut set = new_string_set();
-                set.add_entry(s);
+                set.add_entry(single);
                 set
             }
-            OneOrMany::Many(v) => StringSet(v.into_iter().collect()),
+            OneOrMany::Many(values) => StringSet(values.into_iter().collect()),
             OneOrMany::Null(_) => new_string_set(),
         })
     }

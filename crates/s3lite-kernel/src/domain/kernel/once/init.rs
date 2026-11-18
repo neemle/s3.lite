@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 #[derive(Default)]
 pub struct Init {
     done: AtomicU32,
-    m: parking_lot::Mutex<()>,
+    sync_mutex: parking_lot::Mutex<()>,
     ma: tokio::sync::Mutex<()>,
 }
 
@@ -29,7 +29,7 @@ impl Init {
     }
 
     fn do_<F: FnOnce() -> Result<()>>(&self, f: F) -> Result<()> {
-        let _g = self.m.lock();
+        let _g = self.sync_mutex.lock();
         if self.done.load(Ordering::SeqCst) == 0 {
             f()?;
             // Mark as done only when f() is successful

@@ -29,8 +29,8 @@ pub mod rate {
         pub state: parking_lot::Mutex<(f64, std::time::Instant)>,
     }
 
-    pub(crate) fn new_limiter(r: Limit, b: i64) -> Limiter {
-        Limiter { limit: r, burst: b, state: parking_lot::Mutex::new((b as f64, std::time::Instant::now())) }
+    pub(crate) fn new_limiter(limit: Limit, burst: i64) -> Limiter {
+        Limiter { limit: limit, burst: burst, state: parking_lot::Mutex::new((burst as f64, std::time::Instant::now())) }
     }
 
     impl Limiter {
@@ -116,19 +116,19 @@ pub struct Monitor {
 
 /// NewMonitor returns a monitor with defaults.
 pub fn new_monitor(ctx: CancellationToken, num_nodes: u64) -> Arc<Monitor> {
-    let m = Arc::new(Monitor {
+    let monitor = Arc::new(Monitor {
         buckets_measurement: parking_lot::RwLock::new(HashMap::new()),
         buckets_throttle: parking_lot::RwLock::new(HashMap::new()),
         bucket_moving_avg_ticker: parking_lot::Mutex::new(Some(tokio::time::interval(Duration::from_secs(2)))),
         ctx,
         node_count: num_nodes,
     });
-    let m2 = m.clone();
-    spawn_supervised("bandwidth moving average", m.ctx.clone(), move || {
+    let m2 = monitor.clone();
+    spawn_supervised("bandwidth moving average", monitor.ctx.clone(), move || {
         let m2 = m2.clone();
         async move { m2.track_ewma().await }
     });
-    m
+    monitor
 }
 
 impl Monitor {
@@ -149,7 +149,7 @@ pub fn select_buckets(buckets: Vec<String>) -> SelectionFunction {
     if buckets.len() == 0 {
         return Box::new(|_bucket: &str| true);
     }
-    Box::new(move |bucket: &str| buckets.iter().any(|b| b == bucket))
+    Box::new(move |bucket: &str| buckets.iter().any(|bucket_name| bucket_name == bucket))
 }
 
 /// Details for the measured bandwidth
@@ -263,9 +263,9 @@ impl Monitor {
         let throttle =
             tlock.get(&key).cloned().unwrap_or_else(|| Arc::new(parking_lot::RwLock::new(BucketThrottle::default())));
         {
-            let mut t = throttle.write();
-            t.node_bandwidth_per_sec = limit_bytes;
-            t.limiter = Some(Arc::new(rate::new_limiter(limit_bytes as f64, limit_bytes)));
+            let mut limits = throttle.write();
+            limits.node_bandwidth_per_sec = limit_bytes;
+            limits.limiter = Some(Arc::new(rate::new_limiter(limit_bytes as f64, limit_bytes)));
         }
         tlock.insert(key, throttle);
     }

@@ -169,12 +169,12 @@ fn mimedb_resolves_extensions() {
 #[test]
 fn xtime_parses_std_and_extended_units() {
     use xtime::parse_duration as p;
-    assert_eq!(p("90s").unwrap().d(), std::time::Duration::from_secs(90));
-    assert_eq!(p("1h30m").unwrap().d(), std::time::Duration::from_secs(5400));
-    assert_eq!(p("1d").unwrap().d(), std::time::Duration::from_secs(86_400));
-    assert_eq!(p("2w").unwrap().d(), std::time::Duration::from_secs(14 * 86_400));
-    assert_eq!(p("1d12h").unwrap().d(), std::time::Duration::from_secs(36 * 3600));
-    assert_eq!(p("0").unwrap().d(), std::time::Duration::ZERO);
+    assert_eq!(p("90s").unwrap().std_duration(), std::time::Duration::from_secs(90));
+    assert_eq!(p("1h30m").unwrap().std_duration(), std::time::Duration::from_secs(5400));
+    assert_eq!(p("1d").unwrap().std_duration(), std::time::Duration::from_secs(86_400));
+    assert_eq!(p("2w").unwrap().std_duration(), std::time::Duration::from_secs(14 * 86_400));
+    assert_eq!(p("1d12h").unwrap().std_duration(), std::time::Duration::from_secs(36 * 3600));
+    assert_eq!(p("0").unwrap().std_duration(), std::time::Duration::ZERO);
     assert!(p("0").unwrap().is_zero());
     assert!(!p("1ns").unwrap().is_zero());
 }

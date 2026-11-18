@@ -28,34 +28,34 @@ impl XlMetaV2Object {
     pub fn signature(&self) -> [u8; 4] {
         let j = self;
         // Shallow copy
-        let mut c = j.clone();
+        let mut copy = j.clone();
         // Zero fields that will vary across disks
-        c.erasure_index = 0;
+        copy.erasure_index = 0;
 
         // Nil 0 size allownil, so we don't differentiate between nil and 0 len.
         let mut all_empty = true;
-        for tag in c.part_e_tags.iter() {
+        for tag in copy.part_e_tags.iter() {
             if tag.len() != 0 {
                 all_empty = false;
                 break;
             }
         }
         if all_empty {
-            c.part_e_tags = msgp::Nilable::nil();
+            copy.part_e_tags = msgp::Nilable::nil();
         }
-        if c.part_actual_sizes.len() == 0 {
-            c.part_actual_sizes = msgp::Nilable::nil();
+        if copy.part_actual_sizes.len() == 0 {
+            copy.part_actual_sizes = msgp::Nilable::nil();
         }
 
         // Get a 64 bit CRC
-        let mut crc = hash_deterministic_string(c.meta_user.iter());
-        crc ^= hash_deterministic_bytes(c.meta_sys.iter());
+        let mut crc = hash_deterministic_string(copy.meta_user.iter());
+        crc ^= hash_deterministic_bytes(copy.meta_sys.iter());
 
         // Nil fields.
-        c.meta_sys = msgp::Nilable::nil();
-        c.meta_user = msgp::Nilable::nil();
+        copy.meta_sys = msgp::Nilable::nil();
+        copy.meta_user = msgp::Nilable::nil();
 
-        if let Ok(bytes) = c.marshal_msg(meta_data_pool_get()) {
+        if let Ok(bytes) = copy.marshal_msg(meta_data_pool_get()) {
             crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
             meta_data_pool_put(bytes);
         }
@@ -120,33 +120,33 @@ impl XlMetaV2Object {
     }
 
     fn copy_user_metadata(&self, file_info: &mut FileInfo) {
-        for (k, v) in self.meta_user.iter() {
+        for (k, value) in self.meta_user.iter() {
             // https://github.com/google/security-research/security/advisories/GHSA-76wf-9vgp-pj7w
             if equals(k, &[xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH, xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5]) {
                 continue;
             }
-            if equals(k, &["x-amz-storage-class"]) && v == storageclass::STANDARD {
+            if equals(k, &["x-amz-storage-class"]) && value == storageclass::STANDARD {
                 continue;
             }
 
-            file_info.metadata.insert(k.clone(), v.clone());
+            file_info.metadata.insert(k.clone(), value.clone());
         }
     }
 
     fn copy_sys_metadata(&self, file_info: &mut FileInfo) {
         let tier_fvid_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FVID);
         let tier_fv_marker_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FV_MARKER);
-        for (k, v) in self.meta_sys.iter() {
+        for (k, value) in self.meta_sys.iter() {
             // Make sure we skip free-version-id, similar to AddVersion(); tierFVID and tierFVMarker
             // are used only for creating free-version.
             if is_free_version_bookkeeping_key(k, &tier_fvid_key, &tier_fv_marker_key) {
                 continue;
             }
-            if equals(k, &["x-amz-storage-class"]) && String::from_utf8_lossy(v) == storageclass::STANDARD {
+            if equals(k, &["x-amz-storage-class"]) && String::from_utf8_lossy(value) == storageclass::STANDARD {
                 continue;
             }
             if has_internal_prefix(k) || equals(k, &[VERSION_PURGE_STATUS_KEY]) {
-                file_info.metadata.insert(to_logical(k).into_owned(), msgp::go_string_from_bytes(v));
+                file_info.metadata.insert(to_logical(k).into_owned(), msgp::go_string_from_bytes(value));
             }
         }
     }
@@ -158,7 +158,7 @@ impl XlMetaV2Object {
         file_info.erasure.block_size = j.erasure_block_size;
         file_info.erasure.data_blocks = j.erasure_m;
         file_info.erasure.parity_blocks = j.erasure_n;
-        file_info.erasure.distribution = j.erasure_dist.iter().map(|&d| d as usize).collect();
+        file_info.erasure.distribution = j.erasure_dist.iter().map(|&index| index as usize).collect();
     }
 
     fn fill_transition(&self, file_info: &mut FileInfo) {
@@ -169,8 +169,8 @@ impl XlMetaV2Object {
             (META_TIER_NAME.as_str(), &mut file_info.transition_tier),
         ];
         for (key, field) in tier_fields {
-            if let Some(v) = sys_get(&self.meta_sys, key) {
-                *field = String::from_utf8_lossy(v).to_string();
+            if let Some(value) = sys_get(&self.meta_sys, key) {
+                *field = String::from_utf8_lossy(value).to_string();
             }
         }
         if let Some(crcs) = sys_get(&self.meta_sys, &format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, "crc"))
@@ -196,15 +196,15 @@ pub const META_DATA_READ_DEFAULT: usize = 4 << 10;
 // Return used metadata byte slices here.
 pub(crate) static META_DATA_POOL: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| bpool::Pool {
     new: Some(Box::new(|| Vec::with_capacity(META_DATA_READ_DEFAULT))),
-    p: parking_lot::Mutex::new(Vec::new()),
+    items: parking_lot::Mutex::new(Vec::new()),
 });
 
 /// metaDataPoolGet will return a byte slice with capacity at least metaDataReadDefault.
 /// It will be length 0.
 pub fn meta_data_pool_get() -> Vec<u8> {
-    let mut b = META_DATA_POOL.get_value();
-    b.clear();
-    b
+    let mut buffer = META_DATA_POOL.get_value();
+    buffer.clear();
+    buffer
 }
 
 /// metaDataPoolPut will put an unused small buffer back into the pool.
@@ -217,7 +217,7 @@ pub fn meta_data_pool_put(buffer: Vec<u8>) {
 /// readXLMetaNoData will load the metadata, but skip data segments.
 /// This should only be used when data is never interesting.
 /// If data is not xlv2, it is returned in full.
-pub fn read_xl_meta_no_data(r: &mut dyn std::io::Read, size: i64) -> Result<Vec<u8>> {
+pub fn read_xl_meta_no_data(source: &mut dyn std::io::Read, size: i64) -> Result<Vec<u8>> {
     let mut initial = size;
     let mut has_full = true;
     if initial > META_DATA_READ_DEFAULT as i64 {
@@ -227,10 +227,10 @@ pub fn read_xl_meta_no_data(r: &mut dyn std::io::Read, size: i64) -> Result<Vec<
 
     let mut buffer = meta_data_pool_get();
     buffer.resize(initial as usize, 0);
-    if let Err(error) = r.read_exact(&mut buffer[..]) {
+    if let Err(error) = source.read_exact(&mut buffer[..]) {
         return Err(anyhow!("readXLMetaNoData(io.ReadFull): {}", error));
     }
-    let mut reader = NoDataReader { buf: buffer, r, has_full, size };
+    let mut reader = NoDataReader { buf: buffer, source, has_full, size };
     let (tmp_len, major, minor) = match check_xl2_v1(&reader.buf) {
         Ok((temporary, major, minor)) => (temporary.len(), major, minor),
         Err(_) => {
@@ -251,7 +251,7 @@ pub fn read_xl_meta_no_data(r: &mut dyn std::io::Read, size: i64) -> Result<Vec<
 /// The state of readXLMetaNoData: what has been read of the xl.meta so far, and what may still be read.
 struct NoDataReader<'r> {
     buf: Vec<u8>,
-    r: &'r mut dyn std::io::Read,
+    source: &'r mut dyn std::io::Read,
     has_full: bool,
     size: i64,
 }
@@ -273,7 +273,7 @@ impl NoDataReader<'_> {
         } else {
             self.buf.extend(std::iter::repeat_n(0u8, extra as usize));
         }
-        if let Err(mut err) = self.r.read_exact(&mut self.buf[has as usize..]) {
+        if let Err(mut err) = self.source.read_exact(&mut self.buf[has as usize..]) {
             if err.kind() == std::io::ErrorKind::UnexpectedEof {
                 // Returned if we read nothing.
                 err = std::io::Error::from(std::io::ErrorKind::UnexpectedEof);

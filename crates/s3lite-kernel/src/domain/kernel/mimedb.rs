@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 #[path = "mimedb_db.rs"]
 mod db;
 
-static DB: LazyLock<HashMap<&'static str, (&'static str, bool)>> = LazyLock::new(|| db::DB.iter().map(|(k, ct, c)| (*k, (*ct, *c))).collect());
+static DB: LazyLock<HashMap<&'static str, (&'static str, bool)>> = LazyLock::new(|| db::DB.iter().map(|(k, ct, compressible)| (*k, (*ct, *compressible))).collect());
 
 /// TypeByExtension resolves the extension to its respective content-type
 /// ("application/octet-stream" when unknown). Like Go only ONE leading dot is removed and the lookup is lower-cased.
@@ -15,8 +15,8 @@ pub fn type_by_extension(ext: &str) -> String {
     // Set default to "application/octet-stream".
     let mut content_type = "application/octet-stream";
     if !ext.is_empty() {
-        let e = ext.strip_prefix('.').unwrap_or(ext).to_lowercase();
-        if let Some((ct, _)) = DB.get(e.as_str()) {
+        let extension = ext.strip_prefix('.').unwrap_or(ext).to_lowercase();
+        if let Some((ct, _)) = DB.get(extension.as_str()) {
             content_type = ct;
         }
     }

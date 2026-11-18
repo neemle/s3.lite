@@ -42,10 +42,10 @@ impl BucketMeasurement {
     /// updateExponentialMovingAverage processes the measurements captured so far.
     pub fn update_exponential_moving_average(&self, end_time: Instant) {
         // Calculate aggregate avg bandwidth and exp window avg
-        let mut g = self.lock.lock();
+        let mut guard = self.lock.lock();
         // defer: m.startTime = endTime; m.lock.Unlock()
-        let start_time = g.start_time;
-        g.start_time = Some(end_time);
+        let start_time = guard.start_time;
+        guard.start_time = Some(end_time);
 
         // m.startTime.IsZero()
         let Some(start_time) = start_time else { return };
@@ -58,20 +58,20 @@ impl BucketMeasurement {
 
         let bytes_since_last_window = self.bytes_since_last_window.swap(0, Ordering::SeqCst);
 
-        if g.exp_moving_avg == 0.0 {
+        if guard.exp_moving_avg == 0.0 {
             // Should address initial calculation and should be fine for resuming from 0
-            g.exp_moving_avg = bytes_since_last_window as f64 / duration.as_secs_f64();
+            guard.exp_moving_avg = bytes_since_last_window as f64 / duration.as_secs_f64();
             return;
         }
 
         let increment = bytes_since_last_window as f64 / duration.as_secs_f64();
-        g.exp_moving_avg = exponential_moving_average(BETA_BUCKET, g.exp_moving_avg, increment);
+        guard.exp_moving_avg = exponential_moving_average(BETA_BUCKET, guard.exp_moving_avg, increment);
     }
 
     /// getExpMovingAvgBytesPerSecond returns the exponential moving average for the bucket in bytes
     pub fn get_exp_moving_avg_bytes_per_second(&self) -> f64 {
-        let g = self.lock.lock();
-        g.exp_moving_avg
+        let guard = self.lock.lock();
+        guard.exp_moving_avg
     }
 }
 

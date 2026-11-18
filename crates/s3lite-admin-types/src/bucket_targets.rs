@@ -10,8 +10,8 @@ pub(crate) mod admin_duration_ns {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
     use std::time::Duration;
 
-    pub fn serialize<S: Serializer>(v: &Duration, s: S) -> std::result::Result<S::Ok, S::Error> {
-        (v.as_nanos() as i64).serialize(s)
+    pub fn serialize<S: Serializer>(value: &Duration, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        (value.as_nanos() as i64).serialize(serializer)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Duration, D::Error> {
@@ -19,8 +19,8 @@ pub(crate) mod admin_duration_ns {
         Ok(Duration::from_nanos(if n < 0 { 0 } else { n as u64 }))
     }
 
-    pub fn is_zero(v: &Duration) -> bool {
-        v.is_zero()
+    pub fn is_zero(value: &Duration) -> bool {
+        value.is_zero()
     }
 }
 
@@ -161,8 +161,8 @@ pub struct BucketTarget {
     pub offline_count: i64,
 }
 
-fn is_zero_i64(v: &i64) -> bool {
-    *v == 0
+fn is_zero_i64(value: &i64) -> bool {
+    *value == 0
 }
 
 impl BucketTarget {
@@ -221,8 +221,8 @@ impl BucketTargets {
         if self.targets.is_empty() || (self.targets.len() == 1 && self.targets[0].empty()) {
             return true;
         }
-        for t in self.targets.iter() {
-            if !t.empty() {
+        for text in self.targets.iter() {
+            if !text.empty() {
                 return false;
             }
         }

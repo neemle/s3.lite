@@ -52,20 +52,20 @@ pub struct MetadataItem {
 
 impl Metadata {
     // Set add items, duplicate items get replaced.
-    pub fn set(&mut self, k: &str, v: &str) {
+    pub fn set(&mut self, k: &str, value: &str) {
         for i in 0..self.items.len() {
             let item = &self.items[i];
             if item.key == k {
                 self.items[i] = MetadataItem {
                     key: k.to_string(),
-                    value: v.to_string(),
+                    value: value.to_string(),
                 };
                 return;
             }
         }
         self.items.push(MetadataItem {
             key: k.to_string(),
-            value: v.to_string(),
+            value: value.to_string(),
         });
     }
 }
@@ -74,17 +74,17 @@ impl Metadata {
 impl Serialize for Metadata {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         // TODO(port): len(s.Items) == 0 -> emit nothing; each item is xmlKeyEntry{XMLName: {Local: item.Key}, Value}
-        let mut m = serializer.serialize_map(Some(self.items.len()))?;
+        let mut map = serializer.serialize_map(Some(self.items.len()))?;
         for item in self.items.iter() {
-            m.serialize_entry(&item.key, &item.value)?;
+            map.serialize_entry(&item.key, &item.value)?;
         }
-        m.end()
+        map.end()
     }
 }
 
 // Go: *Metadata with `omitempty` is skipped when nil, and Metadata.MarshalXML writes nothing when it has no items.
-fn metadata_absent(m: &Option<Metadata>) -> bool {
-    m.as_ref().map(|m| m.items.is_empty()).unwrap_or(true)
+fn metadata_absent(metadata: &Option<Metadata>) -> bool {
+    metadata.as_ref().map(|metadata| metadata.items.is_empty()).unwrap_or(true)
 }
 
 // ObjectInternalInfo contains some internal information about a given
@@ -94,7 +94,7 @@ pub struct ObjectInternalInfo {
     #[serde(rename = "K")]
     pub k: i64, // Data blocks
     #[serde(rename = "M")]
-    pub m: i64, // Parity blocks
+    pub parity_blocks: i64, // Parity blocks
 }
 
 // Object container for object metadata

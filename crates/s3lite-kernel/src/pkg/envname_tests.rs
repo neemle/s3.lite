@@ -42,8 +42,8 @@ fn the_wire_name_is_the_upstream_spelling() {
 #[test]
 fn the_warning_text_names_variables_and_never_values() {
     assert_eq!(legacy_warning_text(&LegacyUse::default()), None);
-    let u = LegacyUse { used: vec!["MINIO_ROOT_USER".into(), "SILO_X".into()], shadowed: vec!["MINIO_Y".into()] };
-    let text = legacy_warning_text(&u).unwrap();
+    let usage = LegacyUse { used: vec!["MINIO_ROOT_USER".into(), "SILO_X".into()], shadowed: vec!["MINIO_Y".into()] };
+    let text = legacy_warning_text(&usage).unwrap();
     for part in ["MINIO_ROOT_USER, SILO_X", "S3LITE_ROOT_USER, S3LITE_X", "ignored because the S3LITE_ name is set too: MINIO_Y"] {
         assert!(text.contains(part), "{part} in {text}");
     }

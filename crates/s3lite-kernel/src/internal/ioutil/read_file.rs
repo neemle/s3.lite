@@ -19,12 +19,12 @@ pub fn os_open(name: &str) -> std::io::Result<std::fs::File> {
 pub fn os_open_file(name: &str, flag: i32, perm: u32) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
     let acc = flag & libc::O_ACCMODE;
-    let mut o = std::fs::OpenOptions::new();
-    o.read(acc == libc::O_RDONLY || acc == libc::O_RDWR);
-    o.write(acc == libc::O_WRONLY || acc == libc::O_RDWR);
-    o.custom_flags(flag & !libc::O_ACCMODE);
-    o.mode(perm);
-    o.open(name)
+    let mut options = std::fs::OpenOptions::new();
+    options.read(acc == libc::O_RDONLY || acc == libc::O_RDWR);
+    options.write(acc == libc::O_WRONLY || acc == libc::O_RDWR);
+    options.custom_flags(flag & !libc::O_ACCMODE);
+    options.mode(perm);
+    options.open(name)
 }
 
 // ReadFileWithFileInfo reads the named file and returns the contents.
@@ -64,9 +64,9 @@ pub(crate) fn read_open(f: &mut impl Read, size: Option<u64>) -> Result<Vec<u8>>
             Ok(destination)
         }
         None => {
-            let mut v = Vec::new();
-            f.read_to_end(&mut v)?;
-            Ok(v)
+            let mut buffer = Vec::new();
+            f.read_to_end(&mut buffer)?;
+            Ok(buffer)
         }
     }
 }

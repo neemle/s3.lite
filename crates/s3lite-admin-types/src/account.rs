@@ -164,8 +164,8 @@ pub struct BucketMetaImportErrs {
 }
 
 // Go nil map marshals as `null`; the Rust map cannot tell nil from empty (prefix usage is only filled on request).
-fn ser_map_nil<S: serde::Serializer>(v: &HashMap<String, u64>, s: S) -> std::result::Result<S::Ok, S::Error> {
-    if v.is_empty() { s.serialize_none() } else { serde::Serialize::serialize(v, s) }
+fn ser_map_nil<S: serde::Serializer>(value: &HashMap<String, u64>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    if value.is_empty() { serializer.serialize_none() } else { serde::Serialize::serialize(value, serializer) }
 }
 
 fn de_map_nil<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<HashMap<String, u64>, D::Error> {

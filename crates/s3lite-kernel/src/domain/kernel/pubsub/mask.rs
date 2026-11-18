@@ -30,8 +30,8 @@ impl std::ops::BitOrAssign for Mask {
 pub const MASK_ALL: Mask = Mask(u64::MAX);
 
 // MaskFromMaskable extracts mask from an interface.
-pub fn mask_from_maskable<M: Maskable + ?Sized>(m: &M) -> Mask {
-    Mask(m.mask())
+pub fn mask_from_maskable<M: Maskable + ?Sized>(maskable: &M) -> Mask {
+    Mask(maskable.mask())
 }
 
 impl Mask {
@@ -51,8 +51,8 @@ impl Mask {
     }
 
     // FromUint64 will set a mask to the uint64 value.
-    pub fn from_uint64(&mut self, m: u64) {
-        *self = Mask(m);
+    pub fn from_uint64(&mut self, bits: u64) {
+        *self = Mask(bits);
     }
 
     // Merge will merge other into t.
@@ -66,8 +66,8 @@ impl Mask {
     }
 
     // SetIf will add other if b is true.
-    pub fn set_if(&mut self, b: bool, other: Mask) {
-        if b {
+    pub fn set_if(&mut self, condition: bool, other: Mask) {
+        if condition {
             *self |= other;
         }
     }

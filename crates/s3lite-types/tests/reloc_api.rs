@@ -31,7 +31,7 @@ fn object_skips_absent_owner_empty_metadata_empty_tags_and_internal_info() {
         owner: Some(Owner { id: "i".into(), display_name: "d".into() }),
         user_metadata: Some(Metadata { items: vec![MetadataItem { key: "x".into(), value: "y".into() }] }),
         user_tags: "t=1".into(),
-        internal: Some(ObjectInternalInfo { k: 4, m: 2 }),
+        internal: Some(ObjectInternalInfo { k: 4, parity_blocks: 2 }),
         ..Default::default()
     };
     let v = serde_json::to_value(&full).unwrap();

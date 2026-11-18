@@ -53,22 +53,22 @@ impl<T: Maskable + Clone + Send + Sync + Serialize + 'static, M: Maskable + 'sta
         loop {
             let next = tokio::select! {
                 _ = self.done.cancelled() => None,
-                v = self.rx.recv() => v,
+                received = self.rx.recv() => received,
             };
-            let Some(v) = next else {
+            let Some(value) = next else {
                 return self.cleanup();
             };
-            if !self.forward(&mut buffer, &v).await {
+            if !self.forward(&mut buffer, &value).await {
                 return self.cleanup();
             }
         }
     }
 
     // forward - encodes one item and sends it; false when the pump has to stop.
-    async fn forward(&self, buffer: &mut Vec<u8>, v: &T) -> bool {
+    async fn forward(&self, buffer: &mut Vec<u8>, value: &T) -> bool {
         buffer.clear();
         // enc.Encode(v) writes the JSON followed by a newline
-        if serde_json::to_writer(&mut *buffer, v).is_err() {
+        if serde_json::to_writer(&mut *buffer, value).is_err() {
             return false;
         }
         buffer.push(b'\n');
@@ -188,9 +188,9 @@ impl<T: Maskable + Clone + Send + Sync + 'static, M: Maskable + 'static> PubSub<
         let mut subs = self.subs.write();
         let mut remain_types = Mask::default();
         let mut kept: Vec<Arc<Sub<T>>> = Vec::with_capacity(subs.len());
-        for s in subs.iter().filter(|s| !Arc::ptr_eq(s, sub)) {
-            remain_types.merge(s.types);
-            kept.push(s.clone());
+        for subscriber in subs.iter().filter(|subscriber| !Arc::ptr_eq(subscriber, sub)) {
+            remain_types.merge(subscriber.types);
+            kept.push(subscriber.clone());
         }
         *subs = kept;
         self.types.store(remain_types.0, Ordering::SeqCst);

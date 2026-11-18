@@ -60,7 +60,7 @@ fn byte_pool_constructor_panics_on_invalid_sizes() {
 
 #[test]
 fn generic_pool_uses_new_when_empty_and_reuses_put_values() {
-    let p: Pool<Vec<u8>> = Pool { new: Some(Box::new(|| vec![7u8; 2])), p: Default::default() };
+    let p: Pool<Vec<u8>> = Pool { new: Some(Box::new(|| vec![7u8; 2])), items: Default::default() };
     assert_eq!(p.get_value(), vec![7, 7]);
     p.put(vec![1]);
     p.put(vec![2]);

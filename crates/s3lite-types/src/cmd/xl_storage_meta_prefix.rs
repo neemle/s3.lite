@@ -12,13 +12,13 @@ use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 
 /// Rewrites the keys of `m` that carry another internal prefix than `to`, keeping the order of the map. A map in which
 /// nothing changes is not touched (a nil map stays nil).
-fn rekey_index_map<V>(m: &mut msgp::Nilable<IndexMap<String, V>>, to: MetaPrefix) {
-    if !m.keys().any(|k| to.changes(k)) {
+fn rekey_index_map<V>(map: &mut msgp::Nilable<IndexMap<String, V>>, to: MetaPrefix) {
+    if !map.keys().any(|k| to.changes(k)) {
         return;
     }
-    let old = std::mem::take(&mut **m);
-    for (k, v) in old {
-        m.insert(to.to_stored(&k).into_owned(), v);
+    let old = std::mem::take(&mut **map);
+    for (k, value) in old {
+        map.insert(to.to_stored(&k).into_owned(), value);
     }
 }
 
@@ -32,8 +32,8 @@ fn rekey_hash_map(map: &mut HashMap<String, String>, to: MetaPrefix) {
         return;
     }
     let old = std::mem::take(map);
-    for (k, v) in old {
-        map.insert(to.to_stored(&k).into_owned(), v);
+    for (k, value) in old {
+        map.insert(to.to_stored(&k).into_owned(), value);
     }
 }
 
@@ -42,13 +42,13 @@ impl XlMetaV2Version {
     /// `to`: [`MetaPrefix::S3lite`] gives the logical form the process works with, the configured prefix gives the
     /// stored form.
     pub(crate) fn rekey(&mut self, to: MetaPrefix) {
-        if let Some(o) = self.object_v2.as_mut() {
-            rekey_index_map(&mut o.meta_sys, to);
+        if let Some(object) = self.object_v2.as_mut() {
+            rekey_index_map(&mut object.meta_sys, to);
         }
-        if let Some(d) = self.delete_marker.as_mut() {
-            rekey_index_map(&mut d.meta_sys, to);
+        if let Some(delete_marker) = self.delete_marker.as_mut() {
+            rekey_index_map(&mut delete_marker.meta_sys, to);
         }
-        if let Some(metadata) = self.object_v1.as_mut().and_then(|o| o.meta.as_mut()) {
+        if let Some(metadata) = self.object_v1.as_mut().and_then(|object| object.meta.as_mut()) {
             rekey_hash_map(metadata, to);
         }
     }
@@ -93,9 +93,9 @@ impl XlMetaV2 {
 impl XlMetaV1Object {
     /// The metadata of a legacy `xl.json` object in the logical prefix.
     pub(crate) fn logical_meta(&self) -> HashMap<String, String> {
-        let mut m = self.meta.clone().unwrap_or_default();
-        rekey_hash_map(&mut m, MetaPrefix::S3lite);
-        m
+        let mut metadata = self.meta.clone().unwrap_or_default();
+        rekey_hash_map(&mut metadata, MetaPrefix::S3lite);
+        metadata
     }
 }
 

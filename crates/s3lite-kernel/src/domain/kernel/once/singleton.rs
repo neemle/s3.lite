@@ -6,28 +6,28 @@ use crate::prelude::*;
 // The value can be retrieved with Get.
 // (`set` channel close == tokio watch flag; `v` is *T == Option<Arc<T>>)
 pub struct Singleton<T> {
-    v: parking_lot::Mutex<Option<Arc<T>>>,
+    value: parking_lot::Mutex<Option<Arc<T>>>,
     set: tokio::sync::watch::Sender<bool>,
 }
 
 // NewSingleton creates a new unset singleton.
 pub fn new_singleton<T>() -> Singleton<T> {
     let (sender, _rx) = tokio::sync::watch::channel(false);
-    Singleton { set: sender, v: parking_lot::Mutex::new(None) }
+    Singleton { set: sender, value: parking_lot::Mutex::new(None) }
 }
 
 impl<T> Singleton<T> {
     // Get will return the singleton value.
     pub async fn get_value(&self) -> Option<Arc<T>> {
         let mut receiver = self.set.subscribe();
-        let _ = receiver.wait_for(|b| *b).await; // <-s.set
-        self.v.lock().clone()
+        let _ = receiver.wait_for(|ready| *ready).await; // <-s.set
+        self.value.lock().clone()
     }
 
     // GetNonBlocking will return the singleton value or nil if not set yet.
     pub fn get_non_blocking(&self) -> Option<Arc<T>> {
         if *self.set.borrow() {
-            self.v.lock().clone()
+            self.value.lock().clone()
         } else {
             None
         }
@@ -40,8 +40,8 @@ impl<T> Singleton<T> {
 
     // Set the value and unblock all Get requests.
     // This may only be called once, a second call will panic.
-    pub fn set(&self, v: Option<Arc<T>>) {
-        *self.v.lock() = v;
+    pub fn set(&self, value: Option<Arc<T>>) {
+        *self.value.lock() = value;
         // close(s.set) panics when closed twice
         if *self.set.borrow() {
             panic!("close of closed channel");

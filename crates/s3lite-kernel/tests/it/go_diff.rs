@@ -185,7 +185,7 @@ fn durations_match_go() {
         if let Some(m) = norm(s3lite_time::parse_duration(s), &r["std"]) {
             bad.push(format!("time.ParseDuration({:?}): {}", s, m));
         }
-        if let Some(m) = norm(xtime::parse_duration(s).map(|d| d.d()), &r["xt"]) {
+        if let Some(m) = norm(xtime::parse_duration(s).map(|d| d.std_duration()), &r["xt"]) {
             bad.push(format!("xtime.ParseDuration({:?}): {}", s, m));
         }
     }

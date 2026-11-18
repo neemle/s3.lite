@@ -42,46 +42,46 @@ pub struct NetDevLine {
 
 impl NetDevLine {
     /// Adds every counter of `o` into `self` (the name is kept as is).
-    pub fn add(&mut self, o: &NetDevLine) {
-        self.rx_bytes += o.rx_bytes;
-        self.rx_packets += o.rx_packets;
-        self.rx_errors += o.rx_errors;
-        self.rx_dropped += o.rx_dropped;
-        self.rx_fifo += o.rx_fifo;
-        self.rx_frame += o.rx_frame;
-        self.rx_compressed += o.rx_compressed;
-        self.rx_multicast += o.rx_multicast;
-        self.tx_bytes += o.tx_bytes;
-        self.tx_packets += o.tx_packets;
-        self.tx_errors += o.tx_errors;
-        self.tx_dropped += o.tx_dropped;
-        self.tx_fifo += o.tx_fifo;
-        self.tx_collisions += o.tx_collisions;
-        self.tx_carrier += o.tx_carrier;
-        self.tx_compressed += o.tx_compressed;
+    pub fn add(&mut self, other: &NetDevLine) {
+        self.rx_bytes += other.rx_bytes;
+        self.rx_packets += other.rx_packets;
+        self.rx_errors += other.rx_errors;
+        self.rx_dropped += other.rx_dropped;
+        self.rx_fifo += other.rx_fifo;
+        self.rx_frame += other.rx_frame;
+        self.rx_compressed += other.rx_compressed;
+        self.rx_multicast += other.rx_multicast;
+        self.tx_bytes += other.tx_bytes;
+        self.tx_packets += other.tx_packets;
+        self.tx_errors += other.tx_errors;
+        self.tx_dropped += other.tx_dropped;
+        self.tx_fifo += other.tx_fifo;
+        self.tx_collisions += other.tx_collisions;
+        self.tx_carrier += other.tx_carrier;
+        self.tx_compressed += other.tx_compressed;
     }
 }
 
 impl From<procfs::net::DeviceStatus> for NetDevLine {
-    fn from(d: procfs::net::DeviceStatus) -> Self {
+    fn from(device: procfs::net::DeviceStatus) -> Self {
         NetDevLine {
-            name: d.name,
-            rx_bytes: d.recv_bytes,
-            rx_packets: d.recv_packets,
-            rx_errors: d.recv_errs,
-            rx_dropped: d.recv_drop,
-            rx_fifo: d.recv_fifo,
-            rx_frame: d.recv_frame,
-            rx_compressed: d.recv_compressed,
-            rx_multicast: d.recv_multicast,
-            tx_bytes: d.sent_bytes,
-            tx_packets: d.sent_packets,
-            tx_errors: d.sent_errs,
-            tx_dropped: d.sent_drop,
-            tx_fifo: d.sent_fifo,
-            tx_collisions: d.sent_colls,
-            tx_carrier: d.sent_carrier,
-            tx_compressed: d.sent_compressed,
+            name: device.name,
+            rx_bytes: device.recv_bytes,
+            rx_packets: device.recv_packets,
+            rx_errors: device.recv_errs,
+            rx_dropped: device.recv_drop,
+            rx_fifo: device.recv_fifo,
+            rx_frame: device.recv_frame,
+            rx_compressed: device.recv_compressed,
+            rx_multicast: device.recv_multicast,
+            tx_bytes: device.sent_bytes,
+            tx_packets: device.sent_packets,
+            tx_errors: device.sent_errs,
+            tx_dropped: device.sent_drop,
+            tx_fifo: device.sent_fifo,
+            tx_collisions: device.sent_colls,
+            tx_carrier: device.sent_carrier,
+            tx_compressed: device.sent_compressed,
         }
     }
 }

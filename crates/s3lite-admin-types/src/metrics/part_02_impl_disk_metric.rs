@@ -20,8 +20,8 @@ impl DiskMetric {
 }
 
 // Go omitempty on a map: nil and empty are both left out.
-fn opt_map_is_empty<V>(m: &Option<HashMap<String, V>>) -> bool {
-    m.as_ref().is_none_or(std::collections::HashMap::is_empty)
+fn opt_map_is_empty<V>(map: &Option<HashMap<String, V>>) -> bool {
+    map.as_ref().is_none_or(std::collections::HashMap::is_empty)
 }
 
 // OSMetricsLastMinute holds last minute OS operation stats.
@@ -53,11 +53,11 @@ impl OSMetrics {
         if self.collected_at < other.collected_at {
             self.collected_at = other.collected_at;
         }
-        if let Some(o) = &other.life_time_ops {
-            merge_u64_map(self.life_time_ops.get_or_insert_with(HashMap::new), o);
+        if let Some(operations) = &other.life_time_ops {
+            merge_u64_map(self.life_time_ops.get_or_insert_with(HashMap::new), operations);
         }
-        if let Some(o) = &other.last_minute.operations {
-            merge_timed_map(self.last_minute.operations.get_or_insert_with(HashMap::new), o);
+        if let Some(operations) = &other.last_minute.operations {
+            merge_timed_map(self.last_minute.operations.get_or_insert_with(HashMap::new), operations);
         }
     }
 }
@@ -77,11 +77,11 @@ impl BatchJobMetrics {
         if self.collected_at < other.collected_at {
             self.collected_at = other.collected_at;
         }
-        for (k, v) in &other.jobs {
+        for (k, value) in &other.jobs {
             match self.jobs.get(k) {
-                Some(current) if !(v.last_update >= current.last_update) => {}
+                Some(current) if !(value.last_update >= current.last_update) => {}
                 _ => {
-                    self.jobs.insert(k.clone(), v.clone());
+                    self.jobs.insert(k.clone(), value.clone());
                 }
             }
         }
@@ -315,27 +315,27 @@ impl CPUMetrics {
         }
         match (self.times_stat.as_mut(), &other.times_stat) {
             (_, None) => {}
-            (None, Some(o)) => self.times_stat = Some(o.clone()),
-            (Some(t), Some(o)) => {
-                t.user += o.user;
-                t.system += o.system;
-                t.idle += o.idle;
-                t.nice += o.nice;
-                t.iowait += o.iowait;
-                t.irq += o.irq;
-                t.softirq += o.softirq;
-                t.steal += o.steal;
-                t.guest += o.guest;
-                t.guest_nice += o.guest_nice;
+            (None, Some(other_times)) => self.times_stat = Some(other_times.clone()),
+            (Some(times), Some(other_times)) => {
+                times.user += other_times.user;
+                times.system += other_times.system;
+                times.idle += other_times.idle;
+                times.nice += other_times.nice;
+                times.iowait += other_times.iowait;
+                times.irq += other_times.irq;
+                times.softirq += other_times.softirq;
+                times.steal += other_times.steal;
+                times.guest += other_times.guest;
+                times.guest_nice += other_times.guest_nice;
             }
         }
         match (self.load_stat.as_mut(), &other.load_stat) {
             (_, None) => {}
-            (None, Some(o)) => self.load_stat = Some(o.clone()),
-            (Some(l), Some(o)) => {
-                l.load1 += o.load1;
-                l.load5 += o.load5;
-                l.load15 += o.load15;
+            (None, Some(other_load)) => self.load_stat = Some(other_load.clone()),
+            (Some(load), Some(other_load)) => {
+                load.load1 += other_load.load1;
+                load.load5 += other_load.load5;
+                load.load15 += other_load.load15;
             }
         }
         self.cpu_count += other.cpu_count;

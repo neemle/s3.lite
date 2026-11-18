@@ -46,8 +46,8 @@ mod tests {
 
     #[test]
     fn fresh_ids_are_distinct_and_in_alphabet() {
-        let (a, b) = (short_uuid(), short_uuid());
-        assert_ne!(a, b);
-        assert!(a.bytes().all(|c| ALPHABET.contains(&c)));
+        let (first, second) = (short_uuid(), short_uuid());
+        assert_ne!(first, second);
+        assert!(first.bytes().all(|character| ALPHABET.contains(&character)));
     }
 }

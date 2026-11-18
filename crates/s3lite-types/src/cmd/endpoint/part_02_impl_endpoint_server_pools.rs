@@ -32,7 +32,7 @@ impl EndpointServerPools {
 
     // ESCount returns the total number of erasure sets in this cluster
     pub fn es_count(&self) -> usize {
-        self.iter().map(|p| p.set_count).sum()
+        self.iter().map(|pool| pool.set_count).sum()
     }
 
     // GetNodes returns a sorted list of nodes in this cluster
@@ -45,7 +45,7 @@ impl EndpointServerPools {
             }
         }
         let mut nodes: Vec<Node> = nodes_map.into_values().collect();
-        nodes.sort_by(|a, b| a.url.host.cmp(&b.url.host));
+        nodes.sort_by(|left, right| left.url.host.cmp(&right.url.host));
         nodes
     }
 
@@ -79,13 +79,13 @@ impl EndpointServerPools {
 
     // Localhost - returns the local hostname from list of endpoints
     pub fn localhost(&self, server: &EndpointCtx) -> String {
-        if let Some(endpoint) = self.all_endpoints().find(|e| e.is_local && e.url.host != "") {
-            let u = url::URL {
+        if let Some(endpoint) = self.all_endpoints().find(|endpoint| endpoint.is_local && endpoint.url.host != "") {
+            let url = url::URL {
                 scheme: endpoint.url.scheme.clone(),
                 host: endpoint.url.host.clone(),
                 ..Default::default()
             };
-            return u.string();
+            return url.string();
         }
         let mut host = server.srv_host.clone();
         if host == "" {
@@ -96,12 +96,12 @@ impl EndpointServerPools {
 
     // LocalDisksPaths returns the disk paths of the local disks
     pub fn local_disks_paths(&self) -> Vec<String> {
-        self.all_endpoints().filter(|e| e.is_local).map(|e| e.url.path.clone()).collect()
+        self.all_endpoints().filter(|endpoint| endpoint.is_local).map(|endpoint| endpoint.url.path.clone()).collect()
     }
 
     // NLocalDisksPathsPerPool returns the disk paths of the local disks per pool
     pub fn n_local_disks_paths_per_pool(&self) -> Vec<usize> {
-        self.iter().map(|pool| pool.endpoints.iter().filter(|e| e.is_local).count()).collect()
+        self.iter().map(|pool| pool.endpoints.iter().filter(|endpoint| endpoint.is_local).count()).collect()
     }
 
     // FirstLocal returns true if the first endpoint is local.
@@ -127,18 +127,18 @@ impl EndpointServerPools {
         let mut grid_local = String::new();
         let mut seen_hosts = set::new_string_set();
         for endpoint in self.all_endpoints() {
-            let u = endpoint.grid_host();
-            if seen_hosts.includes(&u) {
+            let grid_host = endpoint.grid_host();
+            if seen_hosts.includes(&grid_host) {
                 continue;
             }
-            seen_hosts.add_entry(u.clone());
+            seen_hosts.add_entry(grid_host.clone());
 
             // Set local endpoint
             if endpoint.is_local {
-                grid_local = u.clone();
+                grid_local = grid_host.clone();
             }
 
-            grid_hosts.push(u);
+            grid_hosts.push(grid_host);
         }
 
         (grid_hosts, grid_local)
@@ -149,10 +149,10 @@ impl EndpointServerPools {
         let Some(peer) = peer else {
             return String::new();
         };
-        let is_peer = |e: &&Endpoint| {
-            !e.is_local && xnet::parse_host(&e.url.host).is_ok_and(|host| host.string() == peer.string())
+        let is_peer = |endpoint: &&Endpoint| {
+            !endpoint.is_local && xnet::parse_host(&endpoint.url.host).is_ok_and(|host| host.string() == peer.string())
         };
-        self.all_endpoints().find(is_peer).map_or_else(String::new, |e| e.grid_host())
+        self.all_endpoints().find(is_peer).map_or_else(String::new, |endpoint| endpoint.grid_host())
     }
 
     // Hostnames - returns list of unique hostnames
@@ -179,7 +179,7 @@ impl EndpointServerPools {
                 continue;
             }
             let host = match xnet::parse_host(host_str) {
-                Ok(h) => h,
+                Ok(host) => host,
                 Err(error) => {
                     internal_log_if(&GLOBAL_CONTEXT, error, &[]);
                     continue;

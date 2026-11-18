@@ -147,15 +147,15 @@ impl Endpoint {
     }
 }
 
-pub fn is_valid_url_endpoint(u: &url::URL) -> bool {
+pub fn is_valid_url_endpoint(url: &url::URL) -> bool {
     // URL style of endpoint.
     // Valid URL style endpoint is
     // - Scheme field must contain "http" or "https"
     // - All field should be empty except Host and Path.
     
-    (u.scheme == "http" || u.scheme == "https") &&
-        u.user.is_none() && u.opaque == "" && !u.force_query &&
-        u.raw_query == "" && u.fragment == ""
+    (url.scheme == "http" || url.scheme == "https") &&
+        url.user.is_none() && url.opaque == "" && !url.force_query &&
+        url.raw_query == "" && url.fragment == ""
 }
 
 // isEmptyEndpointPath - check whether given path is empty or a root.
@@ -165,10 +165,10 @@ fn is_empty_endpoint_path(path: &str) -> bool {
 
 // validateEndpointPort - the port of a URL style endpoint must be a number in 1..=65535.
 fn validate_endpoint_port(port: &str) -> Result<()> {
-    let Ok(p) = port.parse::<isize>() else {
+    let Ok(port) = port.parse::<isize>() else {
         return Err(anyhow!("invalid URL endpoint format: invalid port number"));
     };
-    if !(1..=65535).contains(&p) {
+    if !(1..=65535).contains(&port) {
         return Err(anyhow!("invalid URL endpoint format: port number must be between 1 to 65535"));
     }
     Ok(())
@@ -183,9 +183,9 @@ fn endpoint_host_name(url_host: &str) -> Result<String> {
             }
             url_host.to_string()
         }
-        Ok((h, port)) => {
+        Ok((host, port)) => {
             validate_endpoint_port(&port)?;
-            h.to_string()
+            host.to_string()
         }
     };
     if let Some(i) = host.find('%') {
@@ -195,25 +195,25 @@ fn endpoint_host_name(url_host: &str) -> Result<String> {
 }
 
 // parseURLStyleEndpoint - validates a URL style endpoint and normalizes its path.
-fn parse_url_style_endpoint(mut u: url::URL) -> Result<url::URL> {
+fn parse_url_style_endpoint(mut url: url::URL) -> Result<url::URL> {
     // URL style of endpoint.
     // Valid URL style endpoint is
     // - Scheme field must contain "http" or "https"
     // - All field should be empty except Host and Path.
-    if !is_valid_url_endpoint(&u) {
+    if !is_valid_url_endpoint(&url) {
         return Err(anyhow!("invalid URL endpoint format"));
     }
 
-    if endpoint_host_name(&u.host)? == "" {
+    if endpoint_host_name(&url.host)? == "" {
         return Err(anyhow!("invalid URL endpoint format: empty host name"));
     }
 
     // As this is path in the URL, we should use path package, not filepath package.
-    u.path = pathx::clean(&u.path);
-    if is_empty_endpoint_path(&u.path) {
+    url.path = pathx::clean(&url.path);
+    if is_empty_endpoint_path(&url.path) {
         return Err(anyhow!("empty or root path is not supported in URL endpoint"));
     }
-    Ok(u)
+    Ok(url)
 }
 
 // parsePathStyleEndpoint - builds a local path style endpoint URL from an argument.
@@ -234,13 +234,13 @@ pub fn new_endpoint(arg: &str) -> Result<Endpoint> {
         return Err(anyhow!("empty or root endpoint is not supported"));
     }
 
-    let (u, is_local) = match url::parse_text(arg) {
+    let (url, is_local) = match url::parse_text(arg) {
         Ok(parsed) if parsed.host != "" => (parse_url_style_endpoint(parsed)?, false),
         _ => (parse_path_style_endpoint(arg)?, true),
     };
 
     Ok(Endpoint {
-        url: u,
+        url: url,
         is_local: is_local,
         pool_idx: -1,
         set_idx: -1,

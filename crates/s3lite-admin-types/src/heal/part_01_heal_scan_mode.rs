@@ -9,8 +9,8 @@ use super::super::*;
 pub struct HealScanMode(pub i32);
 
 impl From<i32> for HealScanMode {
-    fn from(v: i32) -> Self {
-        HealScanMode(v)
+    fn from(value: i32) -> Self {
+        HealScanMode(value)
     }
 }
 
@@ -168,8 +168,8 @@ pub struct HealResultDrives {
     pub drives: Vec<HealDriveInfo>,
 }
 
-pub(super) fn is_zero_usize(v: &usize) -> bool {
-    *v == 0
+pub(super) fn is_zero_usize(value: &usize) -> bool {
+    *value == 0
 }
 
 // HealResultItem - struct for an individual heal result item
@@ -205,7 +205,7 @@ pub struct HealResultItem {
 }
 
 pub(super) fn count_state(drives: &[HealDriveInfo], state: &str) -> i32 {
-    drives.iter().filter(|v| v.state == state).count() as i32
+    drives.iter().filter(|drive| drive.state == state).count() as i32
 }
 
 impl HealResultItem {
@@ -357,19 +357,19 @@ impl BgHealState {
             self.scanned_items_count += other.scanned_items_count;
             push_missing(&mut self.heal_disks, &other.heal_disks);
             push_missing(&mut self.offline_endpoints, &other.offline_endpoints);
-            for (k, v) in &other.mrf {
-                let e = self.mrf.entry(k.clone()).or_default();
-                e.bytes_healed += v.bytes_healed;
-                e.items_healed += v.items_healed;
+            for (k, value) in &other.mrf {
+                let entry = self.mrf.entry(k.clone()).or_default();
+                entry.bytes_healed += value.bytes_healed;
+                entry.items_healed += value.items_healed;
             }
-            for (k, v) in &other.sc_parity {
-                self.sc_parity.entry(k.clone()).or_insert(*v);
+            for (k, value) in &other.sc_parity {
+                self.sc_parity.entry(k.clone()).or_insert(*value);
             }
-            for s in &other.sets {
-                merge_set(&mut self.sets, s);
+            for set in &other.sets {
+                merge_set(&mut self.sets, set);
             }
         }
-        self.sets.sort_by(|a, b| a.id.cmp(&b.id));
+        self.sets.sort_by(|left, right| left.id.cmp(&right.id));
     }
 }
 
@@ -383,19 +383,19 @@ fn push_missing(into: &mut Vec<String>, from: &[String]) {
 }
 
 // mergeSet adds the status of a set, or folds it into the status of the same set that is already there.
-fn merge_set(sets: &mut Vec<SetStatus>, s: &SetStatus) {
-    let Some(existing) = sets.iter_mut().find(|x| x.id == s.id) else {
-        sets.push(s.clone());
+fn merge_set(sets: &mut Vec<SetStatus>, set: &SetStatus) {
+    let Some(existing) = sets.iter_mut().find(|x| x.id == set.id) else {
+        sets.push(set.clone());
         return;
     };
-    for d in &s.disks {
-        if !existing.disks.iter().any(|x| x.endpoint == d.endpoint) {
-            existing.disks.push(d.clone());
+    for drive in &set.disks {
+        if !existing.disks.iter().any(|x| x.endpoint == drive.endpoint) {
+            existing.disks.push(drive.clone());
         }
     }
     if existing.heal_status.is_empty() {
-        existing.heal_status = s.heal_status.clone();
-        existing.heal_priority = s.heal_priority.clone();
+        existing.heal_status = set.heal_status.clone();
+        existing.heal_priority = set.heal_priority.clone();
     }
-    existing.total_objects += s.total_objects;
+    existing.total_objects += set.total_objects;
 }

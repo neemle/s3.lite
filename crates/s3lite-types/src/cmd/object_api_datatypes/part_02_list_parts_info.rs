@@ -367,8 +367,8 @@ pub struct GetObjectAttributesResponse {
 }
 
 // xml `,omitempty` on an int64
-pub(super) fn is_zero_i64(v: &i64) -> bool {
-    *v == 0
+pub(super) fn is_zero_i64(value: &i64) -> bool {
+    *value == 0
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

@@ -12,14 +12,14 @@ impl XlMetaV2 {
         if key == NULL_VERSION_ID {
             key = "";
         }
-        let mut u = [0u8; 16];
+        let mut uuid_bytes = [0u8; 16];
         if key != "" {
             match uuid::Uuid::parse_str(key) {
-                Ok(v) => u = *v.as_bytes(),
+                Ok(uuid) => uuid_bytes = *uuid.as_bytes(),
                 Err(_) => return Err(StorageError::FileVersionNotFound.into()),
             }
         }
-        x.find_version(u)
+        x.find_version(uuid_bytes)
     }
 
     pub(crate) fn find_version(&self, key: [u8; 16]) -> Result<(isize, XlMetaV2Version)> {
@@ -60,7 +60,7 @@ impl XlMetaV2 {
         let mut prev_meta = std::mem::take(&mut x.versions[index].meta);
         prev_meta.clear();
         match ver.marshal_msg(prev_meta) {
-            Ok(m) => x.versions[index].meta = m,
+            Ok(meta) => x.versions[index].meta = meta,
             Err(error) => {
                 x.versions[index].meta = Vec::new();
                 return Err(error);
@@ -106,10 +106,10 @@ impl XlMetaV2 {
         }
 
         // We should sort.
-        x.versions.sort_by(|a, b| {
-            if a.header.sorts_before(b.header) {
+        x.versions.sort_by(|left, right| {
+            if left.header.sorts_before(right.header) {
                 std::cmp::Ordering::Less
-            } else if b.header.sorts_before(a.header) {
+            } else if right.header.sorts_before(left.header) {
                 std::cmp::Ordering::Greater
             } else {
                 std::cmp::Ordering::Equal
@@ -266,8 +266,8 @@ impl XlMetaV2 {
         let o2 = ver.object_v2.as_mut().unwrap();
         let purge_status = file_info.replication_state.version_purge_status_internal.clone();
         o2.meta_sys.insert(VERSION_PURGE_STATUS_KEY.to_string(), purge_status.into_bytes());
-        for (k, v) in file_info.replication_state.reset_statuses_map.iter() {
-            o2.meta_sys.insert(k.clone(), msgp::go_string_to_bytes(v).into_owned());
+        for (k, value) in file_info.replication_state.reset_statuses_map.iter() {
+            o2.meta_sys.insert(k.clone(), msgp::go_string_to_bytes(value).into_owned());
         }
         let dd = uuid_string(o2.data_dir);
         self.set_idx(i as isize, ver)?;
@@ -336,7 +336,7 @@ fn delete_target_bytes(file_info: &mut FileInfo) -> Result<[u8; 16]> {
         return Ok([0u8; 16]);
     }
     match uuid::Uuid::parse_str(&file_info.version_id) {
-        Ok(v) => Ok(*v.as_bytes()),
+        Ok(uuid) => Ok(*uuid.as_bytes()),
         Err(_) => Err(StorageError::FileVersionNotFound.into()),
     }
 }
@@ -385,8 +385,8 @@ fn set_delete_marker_replication_meta(dm: &mut XlMetaV2DeleteMarker, file_info: 
     if !file_info.version_purge_status().empty() {
         dm.meta_sys.insert(VERSION_PURGE_STATUS_KEY.to_string(), rs.version_purge_status_internal.clone().into_bytes());
     }
-    for (k, v) in rs.reset_statuses_map.iter() {
-        dm.meta_sys.insert(k.clone(), msgp::go_string_to_bytes(v).into_owned());
+    for (k, value) in rs.reset_statuses_map.iter() {
+        dm.meta_sys.insert(k.clone(), msgp::go_string_to_bytes(value).into_owned());
     }
 }
 

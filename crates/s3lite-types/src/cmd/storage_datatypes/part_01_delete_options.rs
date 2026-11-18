@@ -115,8 +115,8 @@ pub struct DiskMetrics {
     pub total_deletes: u64,
 }
 
-pub(super) fn is_zero_u32(v: &u32) -> bool {
-    *v == 0
+pub(super) fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
 }
 
 // VolsInfo is a collection of volume(bucket) information
@@ -162,8 +162,8 @@ impl FileInfoVersions {
     // Size returns size of all versions for the object 'Name'
     pub fn size(&self) -> i64 {
         let mut size: i64 = 0;
-        for v in self.versions.iter() {
-            size += v.size;
+        for version in self.versions.iter() {
+            size += version.size;
         }
         size
     }
@@ -199,12 +199,12 @@ pub struct FileInfoVersions {
 impl FileInfoVersions {
     // findVersionIndex will return the version index where the version
     // was found. Returns -1 if not found.
-    pub fn find_version_index(&self, v: &str) -> isize {
-        if v == "" {
+    pub fn find_version_index(&self, version: &str) -> isize {
+        if version == "" {
             return -1;
         }
         // The null version is stored with an empty version id.
-        let wanted = if v == NULL_VERSION_ID { "" } else { v };
+        let wanted = if version == NULL_VERSION_ID { "" } else { version };
         self.versions.iter().position(|ver| ver.version_id == wanted).map_or(-1, |i| i as isize)
     }
 }

@@ -124,8 +124,8 @@ impl PolicyAssociationReq {
         if self.policies.is_empty() {
             bail!("no policy names were given");
         }
-        for p in self.policies.iter() {
-            if p == "" {
+        for policy in self.policies.iter() {
+            if policy == "" {
                 bail!("an empty policy name was given");
             }
         }
@@ -295,8 +295,8 @@ pub(super) struct IAMErrPolicyEntityJson {
     pub(super) error: String,
 }
 
-pub(super) fn iam_err_str(e: &Error) -> String {
-    e.to_string()
+pub(super) fn iam_err_str(error: &Error) -> String {
+    error.to_string()
 }
 
 /// IAMErrEntity - represents errored out IAM entity
@@ -312,13 +312,13 @@ impl Default for IAMErrEntity {
     }
 }
 impl PartialEq for IAMErrEntity {
-    fn eq(&self, o: &Self) -> bool {
-        self.name == o.name && iam_err_str(&self.error) == iam_err_str(&o.error)
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && iam_err_str(&self.error) == iam_err_str(&other.error)
     }
 }
 impl Serialize for IAMErrEntity {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        IAMErrEntityJson { name: self.name.clone(), error: iam_err_str(&self.error) }.serialize(s)
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        IAMErrEntityJson { name: self.name.clone(), error: iam_err_str(&self.error) }.serialize(serializer)
     }
 }
 impl<'de> Deserialize<'de> for IAMErrEntity {
@@ -342,13 +342,13 @@ impl Default for IAMErrPolicyEntity {
     }
 }
 impl PartialEq for IAMErrPolicyEntity {
-    fn eq(&self, o: &Self) -> bool {
-        self.name == o.name && self.policies == o.policies && iam_err_str(&self.error) == iam_err_str(&o.error)
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.policies == other.policies && iam_err_str(&self.error) == iam_err_str(&other.error)
     }
 }
 impl Serialize for IAMErrPolicyEntity {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        IAMErrPolicyEntityJson { name: self.name.clone(), policies: self.policies.clone(), error: iam_err_str(&self.error) }.serialize(s)
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        IAMErrPolicyEntityJson { name: self.name.clone(), policies: self.policies.clone(), error: iam_err_str(&self.error) }.serialize(serializer)
     }
 }
 impl<'de> Deserialize<'de> for IAMErrPolicyEntity {

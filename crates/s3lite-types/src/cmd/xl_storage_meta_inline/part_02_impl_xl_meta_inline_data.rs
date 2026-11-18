@@ -47,8 +47,8 @@ fn remove_key_matcher(keys: &[&str], size: u32) -> Box<dyn Fn(&[u8]) -> bool> {
     // Copy if big number of compares...
     if keys.len() > 5 && size > 5 {
         let m_keys: HashSet<String> = keys.iter().map(std::string::ToString::to_string).collect();
-        return Box::new(move |s: &[u8]| -> bool { m_keys.contains(&*String::from_utf8_lossy(s)) });
+        return Box::new(move |key: &[u8]| -> bool { m_keys.contains(&*String::from_utf8_lossy(key)) });
     }
     let keys2: Vec<String> = keys.iter().map(std::string::ToString::to_string).collect();
-    Box::new(move |s: &[u8]| -> bool { keys2.iter().any(|k| k.as_bytes() == s) })
+    Box::new(move |key: &[u8]| -> bool { keys2.iter().any(|k| k.as_bytes() == key) })
 }

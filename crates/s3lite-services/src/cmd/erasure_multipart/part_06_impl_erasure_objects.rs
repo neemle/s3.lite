@@ -200,7 +200,7 @@ impl ErasureObjects {
                 }
 
                 // Add the current part.
-                file_info.add_object_part(part.number as i64, &part.e_tag, part.size, part.actual_size, part.mod_time, part.index.clone(), part.checksums.clone().unwrap_or_default());
+                file_info.add_object_part_info(ObjectPartInfo { number: part.number as usize, e_tag: part.e_tag.clone(), size: part.size, actual_size: part.actual_size, mod_time: part.mod_time, index: part.index.clone(), checksums: part.checksums.clone().filter(|checksums| !checksums.is_empty()), ..Default::default() });
             }
 
             // Calculate full object size.

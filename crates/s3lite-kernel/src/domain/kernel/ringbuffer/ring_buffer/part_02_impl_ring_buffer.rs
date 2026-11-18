@@ -20,10 +20,10 @@ impl RingBuffer {
     /// When the context is canceled, the ring buffer will be closed with the context error.
     /// A goroutine will be started and run until the provided context is canceled.
     pub fn with_cancel(self: &Arc<Self>, ctx: CancellationToken) -> Arc<RingBuffer> {
-        let r = self.clone();
+        let ring = self.clone();
         tokio::spawn(async move {
             ctx.cancelled().await;
-            r.close_with_error(Some(RbErr::Other("context canceled".to_string())));
+            ring.close_with_error(Some(RbErr::Other("context canceled".to_string())));
         });
         self.clone()
     }
@@ -33,8 +33,8 @@ impl RingBuffer {
         match locked {
             Some(inner) => self.set_err_locked(inner, error),
             None => {
-                let mut g = self.mu.lock();
-                self.set_err_locked(&mut g, error)
+                let mut guard = self.mu.lock();
+                self.set_err_locked(&mut guard, error)
             }
         }
     }
@@ -79,34 +79,34 @@ impl RingBuffer {
     /// Callers should always process the n > 0 bytes returned before considering the error err.
     /// Doing so correctly handles I/O errors that happen after reading some bytes and also both of the allowed EOF
     /// behaviors.
-    pub fn read_into(&self, p: &mut [u8]) -> (usize, Option<RbErr>) {
-        if p.len() == 0 {
+    pub fn read_into(&self, buffer: &mut [u8]) -> (usize, Option<RbErr>) {
+        if buffer.len() == 0 {
             return (0, self.read_err(None));
         }
 
-        let mut g = self.mu.lock();
-        if let Some(error) = self.read_err(Some(&g)) {
+        let mut guard = self.mu.lock();
+        if let Some(error) = self.read_err(Some(&guard)) {
             return (0, Some(error));
         }
 
-        g.wg += 1;
-        let (mut n, mut error) = g.read(p);
-        while error == Some(ERR_IS_EMPTY) && g.block {
-            self.write_cond.wait(&mut g);
-            error = self.read_err(Some(&g));
+        guard.wg += 1;
+        let (mut n, mut error) = guard.read(buffer);
+        while error == Some(ERR_IS_EMPTY) && guard.block {
+            self.write_cond.wait(&mut guard);
+            error = self.read_err(Some(&guard));
             if error.is_some() {
                 break;
             }
-            let (n2, err2) = g.read(p);
+            let (n2, err2) = guard.read(buffer);
             n = n2;
             error = err2;
         }
-        if g.block && n > 0 {
+        if guard.block && n > 0 {
             self.read_cond.notify_all();
         }
         // defer r.wg.Done()
-        g.wg -= 1;
-        if g.wg == 0 {
+        guard.wg -= 1;
+        if guard.wg == 0 {
             self.wg_cond.notify_all();
         }
         (n, error)
@@ -114,32 +114,32 @@ impl RingBuffer {
 
     /// ReadByte reads and returns the next byte from the input or ErrIsEmpty.
     pub fn read_byte(&self) -> (u8, Option<RbErr>) {
-        let mut g = self.mu.lock();
-        if let Some(error) = self.read_err(Some(&g)) {
+        let mut guard = self.mu.lock();
+        if let Some(error) = self.read_err(Some(&guard)) {
             return (0, Some(error));
         }
-        while g.w == g.r && !g.is_full {
-            if !g.block {
+        while guard.write_index == guard.read_index && !guard.is_full {
+            if !guard.block {
                 return (0, Some(ERR_IS_EMPTY));
             }
-            self.write_cond.wait(&mut g);
-            let error = self.read_err(Some(&g));
+            self.write_cond.wait(&mut guard);
+            let error = self.read_err(Some(&guard));
             if error.is_some() {
                 return (0, error);
             }
         }
-        let b = g.buf[g.r];
-        g.r += 1;
-        if g.r == g.size {
-            g.r = 0;
+        let byte = guard.buf[guard.read_index];
+        guard.read_index += 1;
+        if guard.read_index == guard.size {
+            guard.read_index = 0;
         }
 
-        g.is_full = false;
-        if g.block {
+        guard.is_full = false;
+        if guard.block {
             // wake a writer blocked on a full buffer (Read does the same after taking data)
             self.read_cond.notify_all();
         }
-        (b, self.read_err(Some(&g)))
+        (byte, self.read_err(Some(&guard)))
     }
 
     /// Write writes len(p) bytes from p to the underlying buf.
@@ -148,60 +148,60 @@ impl RingBuffer {
     /// If blocking n < len(p) will be returned only if an error occurred.
     /// Write returns a non-nil error if it returns n < len(p).
     /// Write will not modify the slice data, even temporarily.
-    pub fn write_from(&self, p: &[u8]) -> (usize, Option<RbErr>) {
-        if p.len() == 0 {
+    pub fn write_from(&self, buffer: &[u8]) -> (usize, Option<RbErr>) {
+        if buffer.len() == 0 {
             return (0, self.set_err(None, None));
         }
-        let mut g = self.mu.lock();
-        if let Some(error) = g.write_closed_err() {
+        let mut guard = self.mu.lock();
+        if let Some(error) = guard.write_closed_err() {
             return (0, Some(error));
         }
-        let (wrote, error) = self.write_blocking(&mut g, p);
-        if g.block && wrote > 0 {
+        let (wrote, error) = self.write_blocking(&mut guard, buffer);
+        if guard.block && wrote > 0 {
             self.write_cond.notify_all();
         }
 
-        let ret = self.set_err(Some(&mut *g), error);
+        let ret = self.set_err(Some(&mut *guard), error);
         (wrote, ret)
     }
 
     /// writeBlocking - the write loop of Write: in blocking mode waits for readers while the buffer is full.
-    fn write_blocking(&self, g: &mut MutexGuard<'_, RbInner>, p: &[u8]) -> (usize, Option<RbErr>) {
-        let mut p = p;
+    fn write_blocking(&self, guard: &mut MutexGuard<'_, RbInner>, buffer: &[u8]) -> (usize, Option<RbErr>) {
+        let mut buffer = buffer;
         let mut wrote = 0;
         let mut error: Option<RbErr> = None;
-        while p.len() > 0 {
-            let (n, e) = g.write(p);
-            error = e;
+        while buffer.len() > 0 {
+            let (n, write_error) = guard.write(buffer);
+            error = write_error;
             wrote += n;
-            if !g.block || error.is_none() {
+            if !guard.block || error.is_none() {
                 break;
             }
-            error = self.set_err(Some(&mut **g), error);
-            if !(g.block && (error == Some(ERR_IS_FULL) || error == Some(ERR_TOO_MUCH_DATA_TO_WRITE))) {
+            error = self.set_err(Some(&mut **guard), error);
+            if !(guard.block && (error == Some(ERR_IS_FULL) || error == Some(ERR_TOO_MUCH_DATA_TO_WRITE))) {
                 break;
             }
             self.write_cond.notify_all();
-            self.read_cond.wait(g);
-            p = &p[n..];
+            self.read_cond.wait(guard);
+            buffer = &buffer[n..];
             error = None;
         }
         (wrote, error)
     }
 
     /// WriteByte writes one byte into buffer, and returns ErrIsFull if buffer is full.
-    pub fn write_byte(&self, c: u8) -> Option<RbErr> {
-        let mut g = self.mu.lock();
-        if let Some(error) = g.write_closed_err() {
+    pub fn write_byte(&self, byte: u8) -> Option<RbErr> {
+        let mut guard = self.mu.lock();
+        if let Some(error) = guard.write_closed_err() {
             return Some(error);
         }
-        let mut error = g.write_byte(c);
-        while error == Some(ERR_IS_FULL) && g.block {
-            self.read_cond.wait(&mut g);
-            let e = g.write_byte(c);
-            error = self.set_err(Some(&mut *g), e);
+        let mut error = guard.write_byte(byte);
+        while error == Some(ERR_IS_FULL) && guard.block {
+            self.read_cond.wait(&mut guard);
+            let write_error = guard.write_byte(byte);
+            error = self.set_err(Some(&mut *guard), write_error);
         }
-        if g.block && error.is_none() {
+        if guard.block && error.is_none() {
             self.write_cond.notify_all();
         }
         error
@@ -209,20 +209,20 @@ impl RingBuffer {
 
     /// Length return the length of available read bytes.
     pub fn length(&self) -> usize {
-        let g = self.mu.lock();
+        let guard = self.mu.lock();
 
-        if g.w == g.r {
-            if g.is_full {
-                return g.size;
+        if guard.write_index == guard.read_index {
+            if guard.is_full {
+                return guard.size;
             }
             return 0;
         }
 
-        if g.w > g.r {
-            return g.w - g.r;
+        if guard.write_index > guard.read_index {
+            return guard.write_index - guard.read_index;
         }
 
-        g.size - g.r + g.w
+        guard.size - guard.read_index + guard.write_index
     }
 
     /// Capacity returns the size of the underlying buffer.
@@ -232,20 +232,20 @@ impl RingBuffer {
 
     /// Free returns the length of available bytes to write.
     pub fn free(&self) -> usize {
-        let g = self.mu.lock();
+        let guard = self.mu.lock();
 
-        if g.w == g.r {
-            if g.is_full {
+        if guard.write_index == guard.read_index {
+            if guard.is_full {
                 return 0;
             }
-            return g.size;
+            return guard.size;
         }
 
-        if g.w < g.r {
-            return g.r - g.w;
+        if guard.write_index < guard.read_index {
+            return guard.read_index - guard.write_index;
         }
 
-        g.size - g.w + g.r
+        guard.size - guard.write_index + guard.read_index
     }
 
     /// WriteString writes the contents of the string s to buffer, which accepts a slice of bytes.
@@ -259,34 +259,34 @@ impl RingBuffer {
     /// If the dst is big enough it will be used as destination,
     /// otherwise a new buffer will be allocated.
     pub fn bytes(&self, destination: Vec<u8>) -> Vec<u8> {
-        let g = self.mu.lock();
-        let n = g.readable_len();
+        let guard = self.mu.lock();
+        let n = guard.readable_len();
         if n == 0 {
             return Vec::new();
         }
         let mut buffer = if destination.capacity() < n {
             vec![0u8; n]
         } else {
-            let mut d = destination;
-            d.resize(n, 0);
-            d
+            let mut remaining = destination;
+            remaining.resize(n, 0);
+            remaining
         };
-        g.copy_readable(&mut buffer);
+        guard.copy_readable(&mut buffer);
         buffer
     }
 
     /// IsFull returns this ringbuffer is full.
     pub fn is_full(&self) -> bool {
-        let g = self.mu.lock();
+        let guard = self.mu.lock();
 
-        g.is_full
+        guard.is_full
     }
 
     /// IsEmpty returns this ringbuffer is empty.
     pub fn is_blank(&self) -> bool {
-        let g = self.mu.lock();
+        let guard = self.mu.lock();
 
-        !g.is_full && g.w == g.r
+        !guard.is_full && guard.write_index == guard.read_index
     }
 
     /// CloseWithError closes the writer; reads will return

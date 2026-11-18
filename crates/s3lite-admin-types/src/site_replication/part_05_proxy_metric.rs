@@ -29,45 +29,45 @@ pub struct ProxyMetric {
 
 impl ProxyMetric {
     pub fn add(&mut self, p2: ProxyMetric) {
-        let p = self;
-        p.get_total += p2.get_total;
-        p.head_total += p2.head_total;
-        p.get_tag_total += p2.get_tag_total;
-        p.put_tag_total += p2.put_tag_total;
-        p.rmv_tag_total += p2.rmv_tag_total;
-        p.get_failed_total += p2.get_failed_total;
-        p.head_failed_total += p2.head_failed_total;
-        p.get_tag_failed_total += p2.get_tag_failed_total;
-        p.put_tag_failed_total += p2.put_tag_failed_total;
-        p.rmv_tag_failed_total += p2.rmv_tag_failed_total;
+        let metric = self;
+        metric.get_total += p2.get_total;
+        metric.head_total += p2.head_total;
+        metric.get_tag_total += p2.get_tag_total;
+        metric.put_tag_total += p2.put_tag_total;
+        metric.rmv_tag_total += p2.rmv_tag_total;
+        metric.get_failed_total += p2.get_failed_total;
+        metric.head_failed_total += p2.head_failed_total;
+        metric.get_tag_failed_total += p2.get_tag_failed_total;
+        metric.put_tag_failed_total += p2.put_tag_failed_total;
+        metric.rmv_tag_failed_total += p2.rmv_tag_failed_total;
     }
 
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 10);
-        o = msgp::append_string(o, "ptc");
-        o = msgp::append_uint64(o, (*(&z.put_tag_total)) as u64);
-        o = msgp::append_string(o, "gtc");
-        o = msgp::append_uint64(o, (*(&z.get_tag_total)) as u64);
-        o = msgp::append_string(o, "rtc");
-        o = msgp::append_uint64(o, (*(&z.rmv_tag_total)) as u64);
-        o = msgp::append_string(o, "gc");
-        o = msgp::append_uint64(o, (*(&z.get_total)) as u64);
-        o = msgp::append_string(o, "hc");
-        o = msgp::append_uint64(o, (*(&z.head_total)) as u64);
-        o = msgp::append_string(o, "ptf");
-        o = msgp::append_uint64(o, (*(&z.put_tag_failed_total)) as u64);
-        o = msgp::append_string(o, "gtf");
-        o = msgp::append_uint64(o, (*(&z.get_tag_failed_total)) as u64);
-        o = msgp::append_string(o, "rtf");
-        o = msgp::append_uint64(o, (*(&z.rmv_tag_failed_total)) as u64);
-        o = msgp::append_string(o, "gf");
-        o = msgp::append_uint64(o, (*(&z.get_failed_total)) as u64);
-        o = msgp::append_string(o, "hf");
-        o = msgp::append_uint64(o, (*(&z.head_failed_total)) as u64);
-        Ok(o)
+        let mut remaining = bytes;
+        remaining = msgp::append_map_header(remaining, 10);
+        remaining = msgp::append_string(remaining, "ptc");
+        remaining = msgp::append_uint64(remaining, (*(&z.put_tag_total)) as u64);
+        remaining = msgp::append_string(remaining, "gtc");
+        remaining = msgp::append_uint64(remaining, (*(&z.get_tag_total)) as u64);
+        remaining = msgp::append_string(remaining, "rtc");
+        remaining = msgp::append_uint64(remaining, (*(&z.rmv_tag_total)) as u64);
+        remaining = msgp::append_string(remaining, "gc");
+        remaining = msgp::append_uint64(remaining, (*(&z.get_total)) as u64);
+        remaining = msgp::append_string(remaining, "hc");
+        remaining = msgp::append_uint64(remaining, (*(&z.head_total)) as u64);
+        remaining = msgp::append_string(remaining, "ptf");
+        remaining = msgp::append_uint64(remaining, (*(&z.put_tag_failed_total)) as u64);
+        remaining = msgp::append_string(remaining, "gtf");
+        remaining = msgp::append_uint64(remaining, (*(&z.get_tag_failed_total)) as u64);
+        remaining = msgp::append_string(remaining, "rtf");
+        remaining = msgp::append_uint64(remaining, (*(&z.rmv_tag_failed_total)) as u64);
+        remaining = msgp::append_string(remaining, "gf");
+        remaining = msgp::append_uint64(remaining, (*(&z.get_failed_total)) as u64);
+        remaining = msgp::append_string(remaining, "hf");
+        remaining = msgp::append_uint64(remaining, (*(&z.head_failed_total)) as u64);
+        Ok(remaining)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
@@ -80,9 +80,9 @@ impl ProxyMetric {
             bytes = rest;
             bytes = match z.counter(msgp::unsafe_string(field)) {
                 Some((slot, name)) => {
-                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bytes), &[name])?;
-                    *slot = v as _;
-                    r
+                    let (value, rest) = msgp::wrap(msgp::read_uint64_bytes(bytes), &[name])?;
+                    *slot = value as _;
+                    rest
                 }
                 None => msgp::wrap(msgp::skip(bytes), &[])?,
             };
@@ -110,18 +110,18 @@ impl ProxyMetric {
 
 // Go: `admin_types.ReplProxyMetric(peer.Proxied)` - conversion from the replication package's ProxyMetric.
 impl From<ProxyMetric> for ReplProxyMetric {
-    fn from(p: ProxyMetric) -> Self {
+    fn from(metric: ProxyMetric) -> Self {
         ReplProxyMetric {
-            put_tag_total: p.put_tag_total,
-            get_tag_total: p.get_tag_total,
-            rmv_tag_total: p.rmv_tag_total,
-            get_total: p.get_total,
-            head_total: p.head_total,
-            put_tag_failed_total: p.put_tag_failed_total,
-            get_tag_failed_total: p.get_tag_failed_total,
-            rmv_tag_failed_total: p.rmv_tag_failed_total,
-            get_failed_total: p.get_failed_total,
-            head_failed_total: p.head_failed_total,
+            put_tag_total: metric.put_tag_total,
+            get_tag_total: metric.get_tag_total,
+            rmv_tag_total: metric.rmv_tag_total,
+            get_total: metric.get_total,
+            head_total: metric.head_total,
+            put_tag_failed_total: metric.put_tag_failed_total,
+            get_tag_failed_total: metric.get_tag_failed_total,
+            rmv_tag_failed_total: metric.rmv_tag_failed_total,
+            get_failed_total: metric.get_failed_total,
+            head_failed_total: metric.head_failed_total,
         }
     }
 }

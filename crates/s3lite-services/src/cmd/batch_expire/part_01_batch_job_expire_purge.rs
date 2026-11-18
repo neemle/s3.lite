@@ -159,7 +159,7 @@ impl BatchJobExpireFilter {
         if !self.name.is_empty() && !wildcard::match_(&self.name, &object.name) {
             return false;
         }
-        if self.older_than.d() > Duration::ZERO && now.signed_duration_since(*object.mod_time) <= chrono::Duration::from_std(self.older_than.d()).unwrap() {
+        if self.older_than.std_duration() > Duration::ZERO && now.signed_duration_since(*object.mod_time) <= chrono::Duration::from_std(self.older_than.std_duration()).unwrap() {
             return false;
         }
 

@@ -32,14 +32,14 @@ impl<T: IoWriter + IoCloser + ?Sized> IoWriteCloser for T {}
 
 // io_ReadFull - stand-in for io.ReadFull; both io.EOF (nothing read) and io.ErrUnexpectedEOF (a short read) are reported as
 // ErrorKind::UnexpectedEof, with Go's two texts "EOF" and "unexpected EOF".
-pub fn io_read_full(r: &mut dyn Read, buffer: &mut [u8]) -> (usize, Option<std::io::Error>) {
+pub fn io_read_full(reader: &mut dyn Read, buffer: &mut [u8]) -> (usize, Option<std::io::Error>) {
     let mut n = 0;
     while n < buffer.len() {
-        match r.read(&mut buffer[n..]) {
+        match reader.read(&mut buffer[n..]) {
             Ok(0) => return (n, Some(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, if n == 0 { "EOF" } else { "unexpected EOF" }))),
-            Ok(m) => n += m,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return (n, Some(e)),
+            Ok(bytes_read) => n += bytes_read,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return (n, Some(error)),
         }
     }
     (n, None)
@@ -52,8 +52,8 @@ pub fn io_copy_buffer(destination: &mut dyn Write, source: &mut dyn Read, buffer
         let nr = match source.read(buffer) {
             Ok(0) => return Ok(written),
             Ok(n) => n,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(e),
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
         };
         destination.write_all(&buffer[..nr])?;
         written += nr as i64;
@@ -68,7 +68,7 @@ pub const LARGE_BLOCK: usize = 1 * 1024 * 1024; // Default r/w block size for no
 // AlignedBytePool is a pool of fixed size aligned blocks
 pub struct AlignedBytePool {
     pub size: usize,
-    pub p: bpool::Pool<Box<disk::AlignedBuf>>,
+    pub pool: bpool::Pool<Box<disk::AlignedBuf>>,
 }
 
 // NewAlignedBytePool creates a new pool with the specified size.
@@ -76,12 +76,12 @@ pub fn new_aligned_byte_pool(sz: usize) -> AlignedBytePool {
     // TODO(port): assumes bpool::Pool::new(New: Fn() -> T)
     AlignedBytePool {
         size: sz,
-        p: bpool::Pool {
+        pool: bpool::Pool {
             new: Some(Box::new(move || {
-                let b = disk::aligned_block(sz);
-                Box::new(b)
+                let block = disk::aligned_block(sz);
+                Box::new(block)
             })),
-            p: parking_lot::Mutex::new(Vec::new()),
+            items: parking_lot::Mutex::new(Vec::new()),
         },
     }
 }
@@ -94,13 +94,13 @@ pub static O_DIRECT_POOL_SMALL: LazyLock<AlignedBytePool> = LazyLock::new(|| new
 impl AlignedBytePool {
     // Get a block.
     pub fn get_value(&self) -> Box<disk::AlignedBuf> {
-        self.p.get_value()
+        self.pool.get_value()
     }
 
     // Put a block.
     pub fn put(&self, pb: Box<disk::AlignedBuf>) {
         if pb.len() == self.size {
-            self.p.put(pb);
+            self.pool.put(pb);
         }
     }
 }
@@ -117,9 +117,9 @@ pub struct WriteOnCloser {
 }
 
 impl WriteOnCloser {
-    pub fn write_from(&mut self, p: &[u8]) -> std::io::Result<usize> {
+    pub fn write_from(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
         self.has_written = true;
-        self.writer.write(p)
+        self.writer.write(buffer)
     }
 
     // Close closes the WriteOnCloser. It behaves like io.Closer.
@@ -140,8 +140,8 @@ impl WriteOnCloser {
 }
 
 impl Write for WriteOnCloser {
-    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        self.write_from(p)
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.write_from(buffer)
     }
     fn flush(&mut self) -> std::io::Result<()> {
         self.writer.flush()
@@ -181,12 +181,12 @@ where
 {
     let ctx = ctx.child_token(); // context.WithTimeout(ctx, timeout); defer cancel()
 
-    let (c, receiver) = tokio::sync::oneshot::channel::<Ioret<V>>();
+    let (sender, receiver) = tokio::sync::oneshot::channel::<Ioret<V>>();
     let wctx = ctx.clone();
-    tokio::spawn(run_deadline_work(work, wctx, c));
+    tokio::spawn(run_deadline_work(work, wctx, sender));
 
     let res = tokio::select! {
-        v = receiver => into_result(v),
+        received = receiver => into_result(received),
         _ = ctx.cancelled() => Err(anyhow!("context canceled")),
         _ = tokio::time::sleep(timeout) => Err(anyhow!("context deadline exceeded")),
     };
@@ -195,7 +195,7 @@ where
 }
 
 // runDeadlineWork runs `work` on its own task and sends the outcome on `c`.
-async fn run_deadline_work<V, F, Fut>(work: F, wctx: CancellationToken, c: tokio::sync::oneshot::Sender<Ioret<V>>)
+async fn run_deadline_work<V, F, Fut>(work: F, wctx: CancellationToken, sender: tokio::sync::oneshot::Sender<Ioret<V>>)
 where
     F: FnOnce(CancellationToken) -> Fut,
     Fut: Future<Output = Result<V>>,
@@ -208,27 +208,27 @@ where
     // remote node kill. Convert it to an error, the way the grid and HTTP
     // request boundaries already do, and leave the stack on stderr so the
     // underlying bug stays diagnosable.
-    let r = std::panic::AssertUnwindSafe(async move { work(wctx).await }).catch_unwind().await;
-    let out = match r {
-        Err(r) => report_deadline_work_panic(&*r),
-        Ok(Ok(v)) => Ioret { val: Some(v), err: None },
-        Ok(Err(e)) => Ioret { val: None, err: Some(e) },
+    let outcome = std::panic::AssertUnwindSafe(async move { work(wctx).await }).catch_unwind().await;
+    let out = match outcome {
+        Err(panic_payload) => report_deadline_work_panic(&*panic_payload),
+        Ok(Ok(value)) => Ioret { val: Some(value), err: None },
+        Ok(Err(error)) => Ioret { val: None, err: Some(error) },
     };
-    let _ = c.send(out);
+    let _ = sender.send(out);
 }
 
 // reportDeadlineWorkPanic dumps the stack of a work panic (rate limited) and converts it to the caller's error.
-fn report_deadline_work_panic<V>(r: &(dyn std::any::Any + Send)) -> Ioret<V> {
+fn report_deadline_work_panic<V>(panic_payload: &(dyn std::any::Any + Send)) -> Ioret<V> {
     // Only the first few stacks are dumped. The panic is by
     // definition reachable from untrusted input, so writing a full
     // stack per occurrence would trade a node kill for unbounded
     // log amplification - one small request each. The error below
     // is returned every time regardless, so the caller's own
     // (rate-limited) logging still sees each occurrence.
-    let message = if let Some(s) = r.downcast_ref::<&str>() {
-        s.to_string()
-    } else if let Some(s) = r.downcast_ref::<String>() {
-        s.clone()
+    let message = if let Some(text) = panic_payload.downcast_ref::<&str>() {
+        text.to_string()
+    } else if let Some(text) = panic_payload.downcast_ref::<String>() {
+        text.clone()
     } else {
         "unknown panic".to_string()
     };
@@ -239,11 +239,11 @@ fn report_deadline_work_panic<V>(r: &(dyn std::any::Any + Send)) -> Ioret<V> {
 }
 
 // into_result unpacks what the work task sent; a dropped sender means the task was torn down before it answered.
-pub(crate) fn into_result<V>(v: std::result::Result<Ioret<V>, tokio::sync::oneshot::error::RecvError>) -> Result<V> {
-    match v {
-        Ok(v) => match v.err {
-            Some(e) => Err(e),
-            None => Ok(v.val.unwrap()),
+pub(crate) fn into_result<V>(received: std::result::Result<Ioret<V>, tokio::sync::oneshot::error::RecvError>) -> Result<V> {
+    match received {
+        Ok(received) => match received.err {
+            Some(error) => Err(error),
+            None => Ok(received.val.unwrap()),
         },
         Err(_) => Err(anyhow!("work finished without a result")),
     }
@@ -289,19 +289,19 @@ pub fn new_deadline_writer(w: Box<dyn IoWriteCloser>, timeout: Duration) -> Dead
 
 impl DeadlineWriter {
     pub async fn write_from(&mut self, buffer: &[u8]) -> Result<usize> {
-        if let Some(e) = &self.err {
-            return Err(anyhow!(e.clone()));
+        if let Some(error) = &self.err {
+            return Err(anyhow!(error.clone()));
         }
 
         let wc = self.write_closer.clone();
-        let b = buffer.to_vec();
-        let r = with_deadline::<usize, _, _>(CancellationToken::new(), self.timeout, move |_ctx| async move {
-            let n = tokio::task::spawn_blocking(move || wc.lock().write(&b)).await??;
+        let bytes = buffer.to_vec();
+        let outcome = with_deadline::<usize, _, _>(CancellationToken::new(), self.timeout, move |_ctx| async move {
+            let n = tokio::task::spawn_blocking(move || wc.lock().write(&bytes)).await??;
             Ok(n)
         })
         .await;
-        self.err = r.as_ref().err().map(std::string::ToString::to_string);
-        r
+        self.err = outcome.as_ref().err().map(std::string::ToString::to_string);
+        outcome
     }
 
     // Close closer interface to close the underlying closer
@@ -329,28 +329,28 @@ pub struct LimitWriter {
 impl LimitWriter {
     // Write implements the io.Writer interface limiting upto
     // configured length, also skips the first N bytes.
-    pub fn write_from(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        let n = p.len();
-        let mut p = p;
+    pub fn write_from(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        let n = buffer.len();
+        let mut buffer = buffer;
         if self.skip_bytes > 0 {
-            if self.skip_bytes >= p.len() as i64 {
-                self.skip_bytes -= p.len() as i64;
+            if self.skip_bytes >= buffer.len() as i64 {
+                self.skip_bytes -= buffer.len() as i64;
                 return Ok(n);
             }
-            p = &p[self.skip_bytes as usize..];
+            buffer = &buffer[self.skip_bytes as usize..];
             self.skip_bytes = 0;
         }
         if self.w_limit == 0 {
             return Ok(n);
         }
-        if self.w_limit < p.len() as i64 {
+        if self.w_limit < buffer.len() as i64 {
             let n1 = self.w_limit as usize;
-            self.writer.write_all(&p[..n1])?;
+            self.writer.write_all(&buffer[..n1])?;
             self.w_limit -= n1 as i64;
             return Ok(n);
         }
-        let n1 = p.len();
-        self.writer.write_all(p)?;
+        let n1 = buffer.len();
+        self.writer.write_all(buffer)?;
         self.w_limit -= n1 as i64;
         Ok(n)
     }
@@ -365,8 +365,8 @@ impl LimitWriter {
 }
 
 impl Write for LimitWriter {
-    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        self.write_from(p)
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.write_from(buffer)
     }
     fn flush(&mut self) -> std::io::Result<()> {
         self.writer.flush()
@@ -395,8 +395,8 @@ impl NopCloser {
 }
 
 impl Write for NopCloser {
-    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        self.writer.write(p)
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.writer.write(buffer)
     }
     fn flush(&mut self) -> std::io::Result<()> {
         self.writer.flush()

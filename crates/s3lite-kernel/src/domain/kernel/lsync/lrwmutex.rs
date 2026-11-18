@@ -41,8 +41,8 @@ impl LRWMutex {
     pub async fn lock_exclusive(&self) {
         const IS_WRITE_LOCK: bool = true;
         let (id, source) = {
-            let g = self.st.lock();
-            (g.id.clone(), g.source.clone())
+            let guard = self.st.lock();
+            (guard.id.clone(), guard.source.clone())
         };
         let attempt = LockAttempt {
             id: &id,
@@ -75,8 +75,8 @@ impl LRWMutex {
     pub async fn r_lock(&self) {
         const IS_WRITE_LOCK: bool = false;
         let (id, source) = {
-            let g = self.st.lock();
-            (g.id.clone(), g.source.clone())
+            let guard = self.st.lock();
+            (guard.id.clone(), guard.source.clone())
         };
         let attempt = LockAttempt {
             id: &id,
@@ -145,7 +145,7 @@ impl LRWMutex {
             if self.lock(&attempt) {
                 return true;
             }
-            let d = Duration::from_secs_f64(rand::rng().random::<f64>() * LOCK_RETRY_INTERVAL.as_secs_f64());
+            let jitter = Duration::from_secs_f64(rand::rng().random::<f64>() * LOCK_RETRY_INTERVAL.as_secs_f64());
             tokio::select! {
                 _ = retry_ctx.cancelled() => {
                     return false;
@@ -153,7 +153,7 @@ impl LRWMutex {
                 _ = tokio::time::sleep_until(deadline) => {
                     return false;
                 }
-                _ = tokio::time::sleep(d) => {}
+                _ = tokio::time::sleep(jitter) => {}
             }
         }
     }

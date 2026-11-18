@@ -35,14 +35,14 @@ pub fn new_seeded(seed: u64) -> Reader {
 impl Read for Reader {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let mut chunks = buffer.chunks_exact_mut(8);
-        for c in &mut chunks {
-            c.copy_from_slice(&self.next().to_le_bytes());
+        for chunk in &mut chunks {
+            chunk.copy_from_slice(&self.next().to_le_bytes());
         }
         let rem = chunks.into_remainder();
         if !rem.is_empty() {
-            let b = self.next().to_le_bytes();
+            let bytes = self.next().to_le_bytes();
             let n = rem.len();
-            rem.copy_from_slice(&b[..n]);
+            rem.copy_from_slice(&bytes[..n]);
         }
         Ok(buffer.len())
     }

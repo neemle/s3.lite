@@ -154,9 +154,9 @@ pub fn multipart_upload_time(upload_uuid: &str) -> Option<Timestamp> {
 }
 
 pub fn multipart_marker_time(upload_id: &str) -> Option<Timestamp> {
-    let b = RawURLEncoding.decode(upload_id).ok()?;
-    let s = String::from_utf8_lossy(&b).to_string();
-    let (_, upload_uuid) = s.split_once('.')?;
+    let decoded = RawURLEncoding.decode(upload_id).ok()?;
+    let text = String::from_utf8_lossy(&decoded).to_string();
+    let (_, upload_uuid) = text.split_once('.')?;
     multipart_upload_time(upload_uuid)
 }
 
@@ -202,39 +202,39 @@ impl WalkDirOptions {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 8);
-        o = msgp::append_string(o, "Bucket");
-        o = msgp::append_string(o, &z.bucket);
-        o = msgp::append_string(o, "BaseDir");
-        o = msgp::append_string(o, &z.base_dir);
-        o = msgp::append_string(o, "Recursive");
-        o = msgp::append_bool(o, *(&z.recursive));
-        o = msgp::append_string(o, "ReportNotFound");
-        o = msgp::append_bool(o, *(&z.report_not_found));
-        o = msgp::append_string(o, "FilterPrefix");
-        o = msgp::append_string(o, &z.filter_prefix);
-        o = msgp::append_string(o, "ForwardTo");
-        o = msgp::append_string(o, &z.forward_to);
-        o = msgp::append_string(o, "Limit");
-        o = msgp::append_int(o, (*(&z.limit)) as i64);
-        o = msgp::append_string(o, "DiskID");
-        o = msgp::append_string(o, &z.disk_id);
-        Ok(o)
+        let mut remaining = bytes;
+        remaining = msgp::append_map_header(remaining, 8);
+        remaining = msgp::append_string(remaining, "Bucket");
+        remaining = msgp::append_string(remaining, &z.bucket);
+        remaining = msgp::append_string(remaining, "BaseDir");
+        remaining = msgp::append_string(remaining, &z.base_dir);
+        remaining = msgp::append_string(remaining, "Recursive");
+        remaining = msgp::append_bool(remaining, *(&z.recursive));
+        remaining = msgp::append_string(remaining, "ReportNotFound");
+        remaining = msgp::append_bool(remaining, *(&z.report_not_found));
+        remaining = msgp::append_string(remaining, "FilterPrefix");
+        remaining = msgp::append_string(remaining, &z.filter_prefix);
+        remaining = msgp::append_string(remaining, "ForwardTo");
+        remaining = msgp::append_string(remaining, &z.forward_to);
+        remaining = msgp::append_string(remaining, "Limit");
+        remaining = msgp::append_int(remaining, (*(&z.limit)) as i64);
+        remaining = msgp::append_string(remaining, "DiskID");
+        remaining = msgp::append_string(remaining, &z.disk_id);
+        Ok(remaining)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
         read_map_fields(bytes, |field, bytes| match field {
-            "Bucket" => read_field(bytes, &["Bucket"], msgp::read_string_bytes, |v| z.bucket = v.into()),
-            "BaseDir" => read_field(bytes, &["BaseDir"], msgp::read_string_bytes, |v| z.base_dir = v.into()),
-            "Recursive" => read_field(bytes, &["Recursive"], msgp::read_bool_bytes, |v| z.recursive = v),
-            "ReportNotFound" => read_field(bytes, &["ReportNotFound"], msgp::read_bool_bytes, |v| z.report_not_found = v),
-            "FilterPrefix" => read_field(bytes, &["FilterPrefix"], msgp::read_string_bytes, |v| z.filter_prefix = v.into()),
-            "ForwardTo" => read_field(bytes, &["ForwardTo"], msgp::read_string_bytes, |v| z.forward_to = v.into()),
-            "Limit" => read_field(bytes, &["Limit"], msgp::read_int_bytes, |v| z.limit = v as _),
-            "DiskID" => read_field(bytes, &["DiskID"], msgp::read_string_bytes, |v| z.disk_id = v.into()),
+            "Bucket" => read_field(bytes, &["Bucket"], msgp::read_string_bytes, |value| z.bucket = value.into()),
+            "BaseDir" => read_field(bytes, &["BaseDir"], msgp::read_string_bytes, |value| z.base_dir = value.into()),
+            "Recursive" => read_field(bytes, &["Recursive"], msgp::read_bool_bytes, |value| z.recursive = value),
+            "ReportNotFound" => read_field(bytes, &["ReportNotFound"], msgp::read_bool_bytes, |value| z.report_not_found = value),
+            "FilterPrefix" => read_field(bytes, &["FilterPrefix"], msgp::read_string_bytes, |value| z.filter_prefix = value.into()),
+            "ForwardTo" => read_field(bytes, &["ForwardTo"], msgp::read_string_bytes, |value| z.forward_to = value.into()),
+            "Limit" => read_field(bytes, &["Limit"], msgp::read_int_bytes, |value| z.limit = value as _),
+            "DiskID" => read_field(bytes, &["DiskID"], msgp::read_string_bytes, |value| z.disk_id = value.into()),
             _ => msgp::wrap(msgp::skip(bytes), &[]),
         })
     }
@@ -245,26 +245,26 @@ pub static X_SRV_DATA_MOV: LazyLock<String> = LazyLock::new(|| format!("{}{}", R
 
 // getInternalReplicationState fetches internal replication state from the map m
 pub fn parse_internal_replication_state(map: &HashMap<String, String>) -> ReplicationState {
-    let mut d = ReplicationState::default();
-    for (k, v) in map.iter() {
+    let mut replication_state = ReplicationState::default();
+    for (k, value) in map.iter() {
         if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_TIMESTAMP)]) {
-            d.replica_time_stamp = amztime::parse_replication_ts(v).unwrap_or_default();
+            replication_state.replica_time_stamp = amztime::parse_replication_ts(value).unwrap_or_default();
         } else if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICA_TIMESTAMP)]) {
-            d.replica_time_stamp = amztime::parse_replication_ts(v).unwrap_or_default();
+            replication_state.replica_time_stamp = amztime::parse_replication_ts(value).unwrap_or_default();
         } else if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICA_STATUS)]) {
-            d.replica_status = replication::StatusType(v.clone());
+            replication_state.replica_status = replication::StatusType(value.clone());
         } else if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_STATUS)]) {
-            d.replication_status_internal = v.clone();
-            d.targets = replication_statuses_map(v);
+            replication_state.replication_status_internal = value.clone();
+            replication_state.targets = replication_statuses_map(value);
         } else if equals(k, &[VERSION_PURGE_STATUS_KEY]) {
-            d.version_purge_status_internal = v.clone();
-            d.purge_targets = version_purge_statuses_map(v);
+            replication_state.version_purge_status_internal = value.clone();
+            replication_state.purge_targets = version_purge_statuses_map(value);
         } else if k.starts_with(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET)) {
             let arn = k.strip_prefix(&format!("{}-", format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET))).unwrap_or(k);
-            d.reset_statuses_map.insert(arn.to_string(), v.clone());
+            replication_state.reset_statuses_map.insert(arn.to_string(), value.clone());
         }
     }
-    d
+    replication_state
 }
 
 // VersionPurgeStatusKey denotes purge status in metadata
@@ -277,7 +277,7 @@ pub static MAGIC_HIGHWAY_HASH256_KEY: &[u8] = b"\x4b\xe7\x34\xfa\x8e\x23\x8a\xcd
 /// (the on-disk bitrot contract, pinned by `bitrotSelfTest`).
 #[derive(Clone)]
 struct HighwayBitrot {
-    h: highway::HighwayHasher,
+    hasher: highway::HighwayHasher,
 }
 
 impl HighwayBitrot {
@@ -286,13 +286,13 @@ impl HighwayBitrot {
         for (w, chunk) in words.iter_mut().zip(MAGIC_HIGHWAY_HASH256_KEY.chunks_exact(8)) {
             *w = u64::from_le_bytes(chunk.try_into().unwrap());
         }
-        HighwayBitrot { h: highway::HighwayHasher::new(highway::Key(words)) }
+        HighwayBitrot { hasher: highway::HighwayHasher::new(highway::Key(words)) }
     }
 }
 
 impl DynDigest for HighwayBitrot {
     fn update(&mut self, data: &[u8]) {
-        highway::HighwayHash::append(&mut self.h, data);
+        highway::HighwayHash::append(&mut self.hasher, data);
     }
     fn finalize_into(self, buffer: &mut [u8]) -> std::result::Result<(), digest::InvalidBufferSize> {
         let mut me = self;
@@ -302,7 +302,7 @@ impl DynDigest for HighwayBitrot {
         if out.len() != 32 {
             return Err(digest::InvalidBufferSize);
         }
-        for (chunk, w) in out.chunks_exact_mut(8).zip(highway::HighwayHash::finalize256(self.h.clone())) {
+        for (chunk, w) in out.chunks_exact_mut(8).zip(highway::HighwayHash::finalize256(self.hasher.clone())) {
             chunk.copy_from_slice(&w.to_le_bytes());
         }
         *self = HighwayBitrot::new();
@@ -332,9 +332,9 @@ impl BitrotHash {
     }
 
     /// Write adds more data to the running hash. It never fails.
-    pub fn write_from(&mut self, p: &[u8]) -> Result<usize> {
-        self.digest.update(p);
-        Ok(p.len())
+    pub fn write_from(&mut self, buffer: &[u8]) -> Result<usize> {
+        self.digest.update(buffer);
+        Ok(buffer.len())
     }
 
     /// Sum appends the current hash to b and returns the resulting slice.
@@ -359,8 +359,8 @@ impl BitrotHash {
 
 // The hash absorbs everything written to it (`std::io::copy(&mut src, &mut hash)`).
 impl std::io::Write for BitrotHash {
-    fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        BitrotHash::write_from(self, p).map_err(std::io::Error::other)
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        BitrotHash::write_from(self, buffer).map_err(std::io::Error::other)
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
@@ -368,25 +368,25 @@ impl std::io::Write for BitrotHash {
 }
 
 pub static BITROT_ALGORITHMS: LazyLock<HashMap<BitrotAlgorithm, &'static str>> = LazyLock::new(|| {
-    let mut m = HashMap::new();
-    m.insert(SHA256, "sha256");
-    m.insert(BLAKE2B512, "blake2b");
-    m.insert(HIGHWAY_HASH256, "highwayhash256");
-    m.insert(HIGHWAY_HASH256_S, "highwayhash256S");
-    m
+    let mut map = HashMap::new();
+    map.insert(SHA256, "sha256");
+    map.insert(BLAKE2B512, "blake2b");
+    map.insert(HIGHWAY_HASH256, "highwayhash256");
+    map.insert(HIGHWAY_HASH256_S, "highwayhash256S");
+    map
 });
 
 impl BitrotAlgorithm {
     // New returns a new hash.Hash calculating the given bitrot algorithm.
     pub fn new(&self) -> BitrotHash {
-        let a = *self;
-        if a == SHA256 {
+        let bitrot_algorithm = *self;
+        if bitrot_algorithm == SHA256 {
             BitrotHash::new(Box::new(sha2::Sha256::default()), 64)
-        } else if a == BLAKE2B512 {
+        } else if bitrot_algorithm == BLAKE2B512 {
             BitrotHash::new(Box::new(blake2::Blake2b512::default()), 128)
-        } else if a == HIGHWAY_HASH256 {
+        } else if bitrot_algorithm == HIGHWAY_HASH256 {
             BitrotHash::new(Box::new(HighwayBitrot::new()), 32)
-        } else if a == HIGHWAY_HASH256_S {
+        } else if bitrot_algorithm == HIGHWAY_HASH256_S {
             BitrotHash::new(Box::new(HighwayBitrot::new()), 32)
         } else {
             logger::critical_if(&GLOBAL_CONTEXT, Some(anyhow!("Unsupported bitrot algorithm")), &[]);
@@ -434,13 +434,13 @@ pub struct BitrotVerifier {
 // It returns 0 if the string representation does not match any supported algorithm.
 // The zero value of a bitrot algorithm is never supported.
 pub fn bitrot_algorithm_from_string(text: &str) -> BitrotAlgorithm {
-    let a = BitrotAlgorithm::default();
+    let bitrot_algorithm = BitrotAlgorithm::default();
     for (alg, name) in BITROT_ALGORITHMS.iter() {
         if *name == text {
             return *alg;
         }
     }
-    a
+    bitrot_algorithm
 }
 
 /// BitrotAlgorithm specifies a algorithm used for bitrot protection.
@@ -465,8 +465,8 @@ impl BitrotAlgorithm {
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let (v, rest) = msgp::wrap(msgp::read_uint_bytes(bytes), &[])?;
-        self.0 = v as u32;
+        let (value, rest) = msgp::wrap(msgp::read_uint_bytes(bytes), &[])?;
+        self.0 = value as u32;
         Ok(rest)
     }
 }
@@ -482,13 +482,13 @@ pub fn bitrot_shard_file_size(size: i64, shard_size: i64, algo: BitrotAlgorithm)
 }
 
 // hashStream feeds everything `r` yields into `h`: the number of bytes read.
-async fn hash_stream<R: AsyncRead + Unpin + ?Sized>(h: &mut BitrotHash, reader: &mut R, buffer: &mut [u8]) -> std::io::Result<i64> {
+async fn hash_stream<R: AsyncRead + Unpin + ?Sized>(hash: &mut BitrotHash, reader: &mut R, buffer: &mut [u8]) -> std::io::Result<i64> {
     let mut total: i64 = 0;
     loop {
         match reader.read(buffer).await? {
             0 => return Ok(total),
             n => {
-                let _ = h.write_from(&buffer[..n]); // a hash never fails to absorb bytes
+                let _ = hash.write_from(&buffer[..n]); // a hash never fails to absorb bytes
                 total += n as i64;
             }
         }
@@ -510,7 +510,7 @@ pub async fn bitrot_verify<R: AsyncRead + Unpin + ?Sized>(reader: &mut R, spec: 
         return bitrot_verify_whole_file(reader, spec.algo, spec.want_size, want).await;
     }
 
-    let mut h = spec.algo.new();
+    let mut hash = spec.algo.new();
     let left = spec.want_size;
 
     // Calculate the size of the bitrot file and compare
@@ -521,7 +521,7 @@ pub async fn bitrot_verify<R: AsyncRead + Unpin + ?Sized>(reader: &mut R, spec: 
 
     let mut bufp = xioutil::O_DIRECT_POOL_SMALL.get_value();
     // defer xioutil.ODirectPoolSmall.Put(bufp)
-    let res = bitrot_verify_shards(reader, &mut h, &mut bufp, left, spec.shard_size).await;
+    let res = bitrot_verify_shards(reader, &mut hash, &mut bufp, left, spec.shard_size).await;
     xioutil::O_DIRECT_POOL_SMALL.put(bufp);
     res
 }
@@ -533,15 +533,15 @@ async fn bitrot_verify_whole_file<R: AsyncRead + Unpin + ?Sized>(
     want_size: i64,
     want: &[u8],
 ) -> Result<()> {
-    let mut h = algo.new();
-    match hash_stream(&mut h, reader, &mut vec![0u8; 32 * 1024]).await {
+    let mut hash = algo.new();
+    match hash_stream(&mut hash, reader, &mut vec![0u8; 32 * 1024]).await {
         Ok(n) if n == want_size => {}
         _ => {
             // Premature failure in reading the object, file is corrupt.
             return Err(StorageError::FileCorrupt.into());
         }
     }
-    if h.sum(&[]) != want {
+    if hash.sum(&[]) != want {
         return Err(StorageError::FileCorrupt.into());
     }
     Ok(())
@@ -550,15 +550,15 @@ async fn bitrot_verify_whole_file<R: AsyncRead + Unpin + ?Sized>(
 // bitrotVerifyShards verifies a streaming-bitrot stream: every shard is preceded by its hash.
 async fn bitrot_verify_shards<R: AsyncRead + Unpin + ?Sized>(
     reader: &mut R,
-    h: &mut BitrotHash,
+    hash: &mut BitrotHash,
     bufp: &mut [u8],
     mut left: i64,
     mut shard_size: i64,
 ) -> Result<()> {
-    let mut hash_buf = vec![0u8; h.size()];
+    let mut hash_buf = vec![0u8; hash.size()];
     while left > 0 {
         // Read expected hash...
-        h.reset();
+        hash.reset();
         // Read's failing for an object of the right size means the file is corrupt.
         reader.read_exact(&mut hash_buf).await?;
         let n = hash_buf.len();
@@ -568,13 +568,13 @@ async fn bitrot_verify_shards<R: AsyncRead + Unpin + ?Sized>(
             shard_size = left;
         }
 
-        let Ok(read) = hash_stream(h, &mut (&mut *reader).take(shard_size.max(0) as u64), bufp).await else {
+        let Ok(read) = hash_stream(hash, &mut (&mut *reader).take(shard_size.max(0) as u64), bufp).await else {
             // Read's failed for object with right size, at different offsets.
             return Err(StorageError::FileCorrupt.into());
         };
 
         left -= read;
-        if h.sum(&[]) != hash_buf[..n] {
+        if hash.sum(&[]) != hash_buf[..n] {
             return Err(StorageError::FileCorrupt.into());
         }
     }
@@ -587,14 +587,14 @@ pub fn conv_part_err_to_int(err: Option<&Error>) -> i32 {
     match err {
         None => CHECK_PART_SUCCESS,
         Some(err) => {
-            let s = err.to_string();
-            if s == StorageError::FileNotFound.to_string() || s == StorageError::FileVersionNotFound.to_string() {
+            let text = err.to_string();
+            if text == StorageError::FileNotFound.to_string() || text == StorageError::FileVersionNotFound.to_string() {
                 CHECK_PART_FILE_NOT_FOUND
-            } else if s == StorageError::FileCorrupt.to_string() {
+            } else if text == StorageError::FileCorrupt.to_string() {
                 CHECK_PART_FILE_CORRUPT
-            } else if s == StorageError::VolumeNotFound.to_string() {
+            } else if text == StorageError::VolumeNotFound.to_string() {
                 CHECK_PART_VOLUME_NOT_FOUND
-            } else if s == StorageError::DiskNotFound.to_string() {
+            } else if text == StorageError::DiskNotFound.to_string() {
                 CHECK_PART_DISK_NOT_FOUND
             } else {
                 CHECK_PART_UNKNOWN

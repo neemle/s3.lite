@@ -61,13 +61,13 @@ fn pool_layout_from_args(list: &PoolArgs) -> Result<PoolDisksLayout> {
 
     let set_args = get_all_sets(list.set_drive_count, &eps)?;
 
-    let mut h = xxhash_rust::xxh64::Xxh64::new(0);
-    for d in set_args.iter().flatten() {
-        h.update(d.as_bytes());
+    let mut hasher = xxhash_rust::xxh64::Xxh64::new(0);
+    for argument in set_args.iter().flatten() {
+        hasher.update(argument.as_bytes());
     }
 
     Ok(PoolDisksLayout {
-        cmdline: format!("hash:{:016x}", h.digest()),
+        cmdline: format!("hash:{:016x}", hasher.digest()),
         layout: set_args,
     })
 }
@@ -98,8 +98,8 @@ pub fn merge_disks_layout_from_args(args: &[String], ctxt: &mut ServerCtxt) -> R
 
     let mut set_args: Vec<Vec<String>>;
 
-    let v = env::get_int(ENV_ERASURE_SET_DRIVE_COUNT, 0)?;
-    let set_drive_count = v as u64;
+    let value = env::get_int(ENV_ERASURE_SET_DRIVE_COUNT, 0)?;
+    let set_drive_count = value as u64;
 
     // None of the args have ellipses use the old style.
     if ok {

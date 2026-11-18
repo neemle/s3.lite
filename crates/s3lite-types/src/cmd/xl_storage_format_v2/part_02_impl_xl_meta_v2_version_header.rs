@@ -23,19 +23,19 @@ impl XlMetaV2VersionHeader {
     /// matchesNotStrict returns whether x and o have both have non-zero version,
     /// their versions match and their type match.
     /// If they have zero version, modtime must match.
-    pub fn matches_not_strict(&self, o: XlMetaV2VersionHeader) -> bool {
+    pub fn matches_not_strict(&self, other: XlMetaV2VersionHeader) -> bool {
         let x = self;
-        let mut ok = x.version_id == o.version_id && x.type_ == o.type_ && x.matches_ec(o);
+        let mut ok = x.version_id == other.version_id && x.type_ == other.type_ && x.matches_ec(other);
         if x.version_id == [0u8; 16] {
-            ok = ok && o.mod_time == x.mod_time;
+            ok = ok && other.mod_time == x.mod_time;
         }
         ok
     }
 
-    pub(crate) fn matches_ec(&self, o: XlMetaV2VersionHeader) -> bool {
+    pub(crate) fn matches_ec(&self, other: XlMetaV2VersionHeader) -> bool {
         let x = self;
-        if x.has_ec() && o.has_ec() {
-            return x.ec_n == o.ec_n && x.ec_m == o.ec_m;
+        if x.has_ec() && other.has_ec() {
+            return x.ec_n == other.ec_n && x.ec_m == other.ec_m;
         } // if no EC header this is an older object
         true
     }
@@ -48,34 +48,34 @@ impl XlMetaV2VersionHeader {
 
     /// sortsBefore can be used as a tiebreaker for stable sorting/selecting.
     /// Returns false on ties.
-    pub fn sorts_before(&self, o: XlMetaV2VersionHeader) -> bool {
+    pub fn sorts_before(&self, other: XlMetaV2VersionHeader) -> bool {
         let x = self;
-        if *x == o {
+        if *x == other {
             return false;
         }
         // Prefer newest modtime.
-        if x.mod_time != o.mod_time {
-            return x.mod_time > o.mod_time;
+        if x.mod_time != other.mod_time {
+            return x.mod_time > other.mod_time;
         }
 
         // The following doesn't make too much sense, but we want sort to be consistent nonetheless.
         // Prefer lower types
-        if x.type_ != o.type_ {
-            return x.type_ < o.type_;
+        if x.type_ != other.type_ {
+            return x.type_ < other.type_;
         }
         // Consistent sort on signature
-        let v = x.signature[..].cmp(&o.signature[..]);
-        if v != std::cmp::Ordering::Equal {
-            return v == std::cmp::Ordering::Greater;
+        let ordering = x.signature[..].cmp(&other.signature[..]);
+        if ordering != std::cmp::Ordering::Equal {
+            return ordering == std::cmp::Ordering::Greater;
         }
         // On ID mismatch
-        let v = x.version_id[..].cmp(&o.version_id[..]);
-        if v != std::cmp::Ordering::Equal {
-            return v == std::cmp::Ordering::Greater;
+        let ordering = x.version_id[..].cmp(&other.version_id[..]);
+        if ordering != std::cmp::Ordering::Equal {
+            return ordering == std::cmp::Ordering::Greater;
         }
         // Flags
-        if x.flags != o.flags {
-            return x.flags > o.flags;
+        if x.flags != other.flags {
+            return x.flags > other.flags;
         }
         false
     }
@@ -256,10 +256,10 @@ impl XlMetaV2DeleteMarker {
         };
         file_info.metadata = HashMap::with_capacity(j.meta_sys.len());
         let mut sys: HashMap<String, Vec<u8>> = HashMap::with_capacity(j.meta_sys.len());
-        for (k, v) in j.meta_sys.iter() {
+        for (k, value) in j.meta_sys.iter() {
             let logical = to_logical(k).into_owned();
-            file_info.metadata.insert(logical.clone(), msgp::go_string_from_bytes(v));
-            sys.insert(logical, v.clone());
+            file_info.metadata.insert(logical.clone(), msgp::go_string_from_bytes(value));
+            sys.insert(logical, value.clone());
         }
 
         file_info.replication_state = get_internal_replication_state(&sys);
@@ -277,12 +277,12 @@ impl XlMetaV2DeleteMarker {
     pub fn signature(&self) -> [u8; 4] {
         let j = self;
         // Shallow copy
-        let mut c = j.clone();
+        let mut copy = j.clone();
 
         // Marshal metadata
-        let mut crc = hash_deterministic_bytes(c.meta_sys.iter());
-        c.meta_sys = msgp::Nilable::nil();
-        if let Ok(bytes) = c.marshal_msg(meta_data_pool_get()) {
+        let mut crc = hash_deterministic_bytes(copy.meta_sys.iter());
+        copy.meta_sys = msgp::Nilable::nil();
+        if let Ok(bytes) = copy.marshal_msg(meta_data_pool_get()) {
             crc ^= xxhash_rust::xxh64::xxh64(&bytes, 0);
             meta_data_pool_put(bytes);
         }
@@ -304,7 +304,7 @@ impl XlMetaV2Object {
         }
 
         // Check if this transitioned object has been restored on disk.
-        is_restored_object_on_disk(&j.meta_user.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+        is_restored_object_on_disk(&j.meta_user.iter().map(|(k, value)| (k.clone(), value.clone())).collect())
     }
 
     /// InlineData returns whether inline data has been set.

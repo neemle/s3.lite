@@ -2,7 +2,7 @@
 //! real paths; unit tests point the collectors at a fixture directory (per thread, so tests run in parallel).
 
 #[cfg(not(test))]
-pub(super) fn p(path: &str) -> String {
+pub(super) fn sys_path(path: &str) -> String {
     path.to_string()
 }
 
@@ -13,8 +13,8 @@ thread_local! {
 
 /// Maps an absolute path into the fixture root of this thread; paths that already live there stay as they are.
 #[cfg(test)]
-pub(super) fn p(path: &str) -> String {
-    ROOT.with(|r| match r.borrow().as_deref() {
+pub(super) fn sys_path(path: &str) -> String {
+    ROOT.with(|stored_root| match stored_root.borrow().as_deref() {
         Some(root) if !path.starts_with(root) => format!("{root}{path}"),
         _ => path.to_string(),
     })
@@ -26,14 +26,14 @@ pub(super) struct RootGuard;
 
 #[cfg(test)]
 pub(super) fn use_root(root: &std::path::Path) -> RootGuard {
-    ROOT.with(|r| *r.borrow_mut() = Some(root.to_string_lossy().to_string()));
+    ROOT.with(|stored_root| *stored_root.borrow_mut() = Some(root.to_string_lossy().to_string()));
     RootGuard
 }
 
 #[cfg(test)]
 impl Drop for RootGuard {
     fn drop(&mut self) {
-        ROOT.with(|r| *r.borrow_mut() = None);
+        ROOT.with(|stored_root| *stored_root.borrow_mut() = None);
     }
 }
 

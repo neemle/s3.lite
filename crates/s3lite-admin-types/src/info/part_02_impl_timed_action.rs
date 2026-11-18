@@ -206,8 +206,8 @@ pub struct ServerProperties {
     pub ilm_expiry_in_progress: bool,
 }
 
-pub(super) fn is_zero_isize(v: &isize) -> bool {
-    *v == 0
+pub(super) fn is_zero_isize(value: &isize) -> bool {
+    *value == 0
 }
 
 /// InfoMessage container to hold server admin related information.

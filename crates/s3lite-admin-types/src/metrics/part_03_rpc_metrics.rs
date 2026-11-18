@@ -100,11 +100,11 @@ impl RPCMetrics {
         if self.max_ping_dur_ms < other.max_ping_dur_ms {
             self.max_ping_dur_ms = other.max_ping_dur_ms;
         }
-        for (k, v) in &other.by_destination {
-            self.by_destination.entry(k.clone()).or_default().merge(v);
+        for (k, value) in &other.by_destination {
+            self.by_destination.entry(k.clone()).or_default().merge(value);
         }
-        for (k, v) in &other.by_caller {
-            self.by_caller.entry(k.clone()).or_default().merge(v);
+        for (k, value) in &other.by_caller {
+            self.by_caller.entry(k.clone()).or_default().merge(value);
         }
     }
 }

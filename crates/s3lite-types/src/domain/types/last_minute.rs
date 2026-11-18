@@ -66,10 +66,10 @@ impl AccElem {
     }
 
     // Merge b into a.
-    pub fn merge(&mut self, b: AccElem) {
-        self.n += b.n;
-        self.total += b.total;
-        self.size += b.size;
+    pub fn merge(&mut self, other: AccElem) {
+        self.n += other.n;
+        self.total += other.total;
+        self.size += other.size;
     }
 
     // Avg returns average time spent.
@@ -96,13 +96,13 @@ mod acc_elem60 {
     use super::AccElem;
     use serde::{Deserialize, Deserializer, Serializer};
 
-    pub fn serialize<S: Serializer>(a: &[AccElem; 60], s: S) -> Result<S::Ok, S::Error> {
-        s.collect_seq(a.iter())
+    pub fn serialize<S: Serializer>(elements: &[AccElem; 60], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(elements.iter())
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[AccElem; 60], D::Error> {
-        let v: Vec<AccElem> = Vec::deserialize(deserializer)?;
-        v.try_into()
+        let elements: Vec<AccElem> = Vec::deserialize(deserializer)?;
+        elements.try_into()
             .map_err(|_| serde::de::Error::custom("expected 60 elements"))
     }
 }
@@ -129,44 +129,44 @@ impl Default for LastMinuteLatency {
 
 impl LastMinuteLatency {
     // Merge data of two lastMinuteLatency structure
-    pub fn merge(mut self, mut o: LastMinuteLatency) -> LastMinuteLatency {
+    pub fn merge(mut self, mut other: LastMinuteLatency) -> LastMinuteLatency {
         let mut merged = LastMinuteLatency::default();
-        let l = &mut self;
-        if l.last_sec > o.last_sec {
-            o.forward_to(l.last_sec);
-            merged.last_sec = l.last_sec;
+        let latency = &mut self;
+        if latency.last_sec > other.last_sec {
+            other.forward_to(latency.last_sec);
+            merged.last_sec = latency.last_sec;
         } else {
-            l.forward_to(o.last_sec);
-            merged.last_sec = o.last_sec;
+            latency.forward_to(other.last_sec);
+            merged.last_sec = other.last_sec;
         }
 
         for i in 0..merged.totals.len() {
             merged.totals[i] = AccElem {
-                total: l.totals[i].total + o.totals[i].total,
-                n: l.totals[i].n + o.totals[i].n,
-                size: l.totals[i].size + o.totals[i].size,
+                total: latency.totals[i].total + other.totals[i].total,
+                n: latency.totals[i].n + other.totals[i].n,
+                size: latency.totals[i].size + other.totals[i].size,
             };
         }
         merged
     }
 
     // Add  a new duration data
-    pub fn add(&mut self, t: Duration) {
+    pub fn add(&mut self, duration: Duration) {
         let sec = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_secs() as i64;
         self.forward_to(sec);
         let win_idx = sec % 60;
-        self.totals[win_idx as usize].add(t);
+        self.totals[win_idx as usize].add(duration);
         self.last_sec = sec;
     }
 
     // Add  a new duration data
-    pub fn add_all(&mut self, sec: i64, a: AccElem) {
+    pub fn add_all(&mut self, sec: i64, element: AccElem) {
         self.forward_to(sec);
         let win_idx = sec % 60;
-        self.totals[win_idx as usize].merge(a);
+        self.totals[win_idx as usize].merge(element);
         self.last_sec = sec;
     }
 
@@ -185,15 +185,15 @@ impl LastMinuteLatency {
     }
 
     // forwardTo time t, clearing any entries in between.
-    pub fn forward_to(&mut self, t: i64) {
-        if self.last_sec >= t {
+    pub fn forward_to(&mut self, timestamp: i64) {
+        if self.last_sec >= timestamp {
             return;
         }
-        if t - self.last_sec >= 60 {
+        if timestamp - self.last_sec >= 60 {
             self.totals = [AccElem::default(); 60];
             return;
         }
-        while self.last_sec != t {
+        while self.last_sec != timestamp {
             // Clear next element.
             let index = (self.last_sec + 1) % 60;
             self.totals[index as usize] = AccElem::default();
@@ -208,17 +208,17 @@ pub struct LastMinuteHistogram(pub [LastMinuteLatency; SIZE_LAST_ELEM_MARKER]);
 
 impl LastMinuteHistogram {
     // Merge safely merges two LastMinuteHistogram structures into one
-    pub fn merge(&self, o: LastMinuteHistogram) -> LastMinuteHistogram {
+    pub fn merge(&self, other: LastMinuteHistogram) -> LastMinuteHistogram {
         let mut merged = LastMinuteHistogram::default();
         for i in 0..self.0.len() {
-            merged.0[i] = self.0[i].merge(o.0[i]);
+            merged.0[i] = self.0[i].merge(other.0[i]);
         }
         merged
     }
 
     // Add latency t from object with the specified size.
-    pub fn add_entry(&mut self, size: i64, t: Duration) {
-        self.0[size_to_tag(size)].add(t);
+    pub fn add_entry(&mut self, size: i64, duration: Duration) {
+        self.0[size_to_tag(size)].add(duration);
     }
 
     // GetAvgData will return the average for each bucket from the last time minute.

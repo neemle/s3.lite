@@ -65,11 +65,11 @@ impl ObjectInfo {
         };
         rs.targets = replication_statuses_map(&self.replication_status_internal);
         rs.purge_targets = version_purge_statuses_map(&self.version_purge_status_internal);
-        for (k, v) in self.user_defined.iter() {
+        for (k, value) in self.user_defined.iter() {
             if k.starts_with(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET)) {
                 let pfx = format!("{}-", format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET));
                 let arn = k.strip_prefix(pfx.as_str()).unwrap_or(k.as_str()).to_string();
-                rs.reset_statuses_map.insert(arn, v.clone());
+                rs.reset_statuses_map.insert(arn, value.clone());
             }
         }
         rs
@@ -161,8 +161,8 @@ impl ObjectInfo {
                 .map_err(|_| anyhow::Error::new(TamperError::ObjectTampered));
         }
         let (actual_size, derr) = self.decrypted_size();
-        if let Some(e) = derr {
-            return Err(e);
+        if let Some(error) = derr {
+            return Err(error);
         }
         if (actual_size == 0) && (actual_size != self.size) {
             return Err(anyhow::Error::new(TamperError::ObjectTampered));
@@ -190,16 +190,16 @@ impl ObjectInfo {
     // uploaded by the user using multipart mechanism:
     // initiate new multipart, upload part, complete upload
     pub fn is_multipart(&self) -> bool {
-        let o = self;
-        let (_, encrypted) = crypto::is_encrypted(&o.user_defined);
-        if encrypted && !(crypto::is_multi_part(&o.user_defined) && o.has_decryptable_part_sizes()) {
+        let object_info = self;
+        let (_, encrypted) = crypto::is_encrypted(&object_info.user_defined);
+        if encrypted && !(crypto::is_multi_part(&object_info.user_defined) && object_info.has_decryptable_part_sizes()) {
             return false;
         }
 
         // Further check if this object is uploaded using multipart mechanism
         // by the user and it is not about Erasure internally splitting the
         // object into parts in PutObject()
-        o.e_tag.len() != 32
+        object_info.e_tag.len() != 32
     }
 
     // hasDecryptablePartSizes - every part size is a valid encrypted size.
@@ -225,8 +225,8 @@ impl ObjectInfo {
 impl ObjectInfo {
     // deleteAllTierRefuses: see tierRefusesDeleteAll.
     pub fn delete_all_tier_refuses(&self) -> bool {
-        let t = &self.transitioned_object;
-        tier_refuses_delete_all(t.free_version, &t.status, &t.tier, &t.name)
+        let transitioned = &self.transitioned_object;
+        tier_refuses_delete_all(transitioned.free_version, &transitioned.status, &transitioned.tier, &transitioned.name)
     }
 }
 
@@ -236,21 +236,21 @@ impl ObjectInfo {
     // It returns an error if the object is not encrypted or marked as encrypted
     // but has an invalid size.
     pub fn decrypted_size(&self) -> (i64, Option<Error>) {
-        let o = self;
-        let (_, ok) = crypto::is_encrypted(&o.user_defined);
+        let object_info = self;
+        let (_, ok) = crypto::is_encrypted(&object_info.user_defined);
         if !ok {
             return (-1, Some(anyhow!("Cannot compute decrypted size of an unencrypted object")));
         }
 
-        if !o.is_multipart() {
-            return match sio::decrypted_size(o.size as u64) {
+        if !object_info.is_multipart() {
+            return match sio::decrypted_size(object_info.size as u64) {
                 Ok(size) => (size as i64, None),
                 Err(_) => (0, Some(anyhow::Error::new(TamperError::ObjectTampered))), // assign correct error type
             };
         }
 
         let mut size: i64 = 0;
-        for part in o.parts.iter() {
+        for part in object_info.parts.iter() {
             let Ok(part_size) = sio::decrypted_size(part.size as u64) else {
                 return (-1, Some(anyhow::Error::new(TamperError::ObjectTampered)));
             };
@@ -267,21 +267,21 @@ impl ObjectInfo {
     // `Checksum` stays on the object (no doomed unseal, no log line) and `decryptPartsChecksums(headers)` of the request
     // path fills the parts later.
     pub fn decrypt_stored_parts_checksums_with(&mut self, dec: &dyn MetaDecrypter, ssec_key: &[u8]) {
-        let o = self;
-        let mut data = o.checksum.clone();
+        let object_info = self;
+        let mut data = object_info.checksum.clone();
         if data.len() == 0 {
             return;
         }
-        let (_, encrypted) = crypto::is_encrypted(&o.user_defined);
-        if encrypted && ssec_key.is_empty() && crypto::Type::is_encrypted(&crypto::SSEC, &o.user_defined) {
+        let (_, encrypted) = crypto::is_encrypted(&object_info.user_defined);
+        if encrypted && ssec_key.is_empty() && crypto::Type::is_encrypted(&crypto::SSEC, &object_info.user_defined) {
             return;
         }
         if encrypted {
             if !dec.decrypts() {
                 return;
             }
-            data = match dec.decrypt_object_meta(o, ssec_key, "object-checksum", data) {
-                Ok(d) => d,
+            data = match dec.decrypt_object_meta(object_info, ssec_key, "object-checksum", data) {
+                Ok(data) => data,
                 Err(error) => {
                     log_checksum_decrypt_error(error);
                     return;
@@ -289,9 +289,9 @@ impl ObjectInfo {
             };
         }
         let cs = hash::read_part_check_sums(&data);
-        if cs.len() == o.parts.len() {
-            for i in 0..o.parts.len() {
-                o.parts[i].checksums = cs[i].clone();
+        if cs.len() == object_info.parts.len() {
+            for i in 0..object_info.parts.len() {
+                object_info.parts[i].checksums = cs[i].clone();
             }
         }
     }
