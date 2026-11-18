@@ -197,7 +197,7 @@ fn bare_sr_stats() -> SRStats {
     SRStats {
         replica_size: Arc::new(AtomicI64::new(0)),
         replica_count: Arc::new(AtomicI64::new(0)),
-        m: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+        status_by_deployment: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
         moving_avg_ticker: std::time::Duration::ZERO,
         lock: Arc::new(parking_lot::RwLock::new(())),
     }
@@ -239,14 +239,14 @@ fn site_replication_types() {
     let state = bare_sr_stats();
     state.replica_size.store(8, Ordering::SeqCst);
     state.replica_count.store(2, Ordering::SeqCst);
-    state.m.write().insert("dep".into(), SRStatus::default());
+    state.status_by_deployment.write().insert("dep".into(), SRStatus::default());
     let b = state.marshal_msg(Vec::new()).unwrap();
     assert_eq!(&b[..1 + 12], &cat(&[&[0x83], &s("ReplicaSize")])[..]);
     let mut back = bare_sr_stats();
     assert!(back.unmarshal_msg(&b).unwrap().is_empty());
     assert_eq!(back.replica_size.load(Ordering::SeqCst), 8);
     assert_eq!(back.replica_count.load(Ordering::SeqCst), 2);
-    assert!(back.m.read().contains_key("dep"));
+    assert!(back.status_by_deployment.read().contains_key("dep"));
 }
 
 #[test]
