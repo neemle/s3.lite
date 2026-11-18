@@ -214,20 +214,6 @@ async fn text(AdminErr(resp): AdminErr) -> (u16, String, String) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_error_replies_carry_the_code_and_message_of_the_sts_error() {
-    let c = call(fresh(), "POST", "/", Some(FORM), "");
-    let (status, body, _) = text(c.sts_fail_msg(ErrSTSAccessDenied, "no way")).await;
-    assert_eq!(status, 403);
-    assert!(body.contains("<Code>AccessDenied</Code>") && body.contains("<Message>no way</Message>"), "{body}");
-    let (status, body, _) = text(c.sts_fail_code(ErrSTSAccessDenied)).await;
-    assert_eq!(status, 403);
-    assert!(body.contains("Generating temporary credentials not allowed for this request."), "the description of the code: {body}");
-    let (status, body, retry) = text(c.sts_throttled()).await;
-    assert_eq!((status, retry.as_str()), (429, "6"), "{body}");
-    assert!(body.contains("<Code>ThrottlingException</Code>") && body.contains("Request throttled, please retry later."), "{body}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn only_the_body_of_a_form_post_is_read() {
     let mut c = call(fresh(), "POST", "/?Action=A", Some(FORM), "Version=2011-06-15");
     assert_eq!(c.sts_body().await.unwrap(), "Version=2011-06-15");

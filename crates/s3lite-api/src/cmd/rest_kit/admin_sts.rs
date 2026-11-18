@@ -113,13 +113,8 @@ impl AdminCall {
     }
 
     /// The STS error reply of a code with a message of its own.
-    pub fn sts_fail_msg(&self, code: STSErrorCode, message: impl std::fmt::Display) -> AdminErr {
+    pub(crate) fn sts_fail_msg(&self, code: STSErrorCode, message: impl std::fmt::Display) -> AdminErr {
         self.sts_fail_opt(code, Some(&anyhow!("{message}")))
-    }
-
-    /// The STS error reply of a code, with the description of the code.
-    pub fn sts_fail_code(&self, code: STSErrorCode) -> AdminErr {
-        self.sts_fail_opt(code, None)
     }
 
     /// The STS error reply of a code with the message of the error when there is one, else the description of the code.
@@ -132,7 +127,7 @@ impl AdminCall {
     }
 
     /// The reply to a login that is throttled: 429 and the time to wait.
-    pub fn sts_throttled(&self) -> AdminErr {
+    pub(crate) fn sts_throttled(&self) -> AdminErr {
         let mut resp = xml_reply(429, stsThrottledBody(&self.request_id()));
         set_header(&mut resp, "retry-after", &stsLDAPLoginRetryAfterSec.to_string());
         AdminErr(resp)

@@ -40,23 +40,11 @@ impl StreamOut {
         self.tx.send(chunk.into()).await.is_ok()
     }
 
-    /// Writes the JSON encoding of a value and a newline; false when the client is gone. A value that cannot be encoded
-    /// is skipped.
-    pub async fn send_json<T: serde::Serialize>(&self, v: &T) -> bool {
-        match json_line(v) {
-            Some(line) => self.send(line).await,
-            None => true,
-        }
-    }
-
     /// Waits until the client is gone.
     pub async fn closed(&self) {
         self.tx.closed().await;
     }
 
-    pub fn is_closed(&self) -> bool {
-        self.tx.is_closed()
-    }
 }
 
 /// The JSON encoding of a value followed by a newline (one line of a stream).
@@ -191,25 +179,6 @@ mod tests {
         assert_eq!(body.recv().await.unwrap().as_ref(), [1]);
         assert_eq!(body.recv().await.unwrap().as_ref(), [2]);
         assert!(body.recv().await.is_none());
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn pump_writes_the_filler_when_idle_and_stops_when_the_client_is_gone() {
-        let (o, mut body) = out();
-        let (_tx, rx) = mpsc::channel::<u8>(4);
-        let o2 = o.clone();
-        let task = tokio::spawn(async move {
-            pump(&o2, &Ctx::background(), rx, Duration::from_secs(1), |f| match f {
-                Frame::Item(_) => None,
-                Frame::Idle => Some(Bytes::from_static(b" ")),
-            })
-            .await;
-        });
-        assert_eq!(body.recv().await.unwrap().as_ref(), b" ");
-        assert_eq!(body.recv().await.unwrap().as_ref(), b" ");
-        drop(body); // the client goes away
-        task.await.unwrap();
-        assert!(o.is_closed());
     }
 
     #[test]

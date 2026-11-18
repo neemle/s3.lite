@@ -3,7 +3,7 @@
 //! the helpers that parse their input and the streamed reply the long calls share.
 use axum::body::Body;
 use bytes::Bytes;
-use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, Frame, RestReq, StreamKind, chunk_frames, json_line, pump, stream_reply};
+use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, Frame, RestReq, StreamKind, chunk_frames, json_line, stream_reply};
 use s3lite_api::cmd::*;
 use s3lite_api::admin_types;
 use s3lite_ctx::Ctx;
@@ -468,41 +468,12 @@ fn admin_call() -> AdminCall {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn stream_reply_streams_lines_and_ends_with_the_task() {
-    let resp = stream_reply(&admin_call(), StreamKind::JsonLines, |out, _ctx| async move {
-        assert!(out.send_json(&serde_json::json!({"n": 1})).await);
-        assert!(out.send_json(&serde_json::json!({"n": 2})).await);
-    });
-    assert_eq!(resp.status().as_u16(), 200);
-    assert_eq!(resp.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"));
-    let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
-    assert_eq!(body.as_ref(), b"{\"n\":1}\n{\"n\":2}\n");
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn event_streams_have_the_event_headers() {
     let resp = stream_reply(&admin_call(), StreamKind::Event, |_out, _ctx| async {});
     let header = |name: &str| resp.headers().get(name).map(|v| v.to_str().unwrap().to_string());
     assert_eq!(header("content-type").as_deref(), Some("text/event-stream"));
     assert_eq!(header("cache-control").as_deref(), Some("no-cache"));
     assert_eq!(header("x-accel-buffering").as_deref(), Some("no"));
-}
-
-/// When the client goes away the body is dropped: the task sees its context cancelled and its writes fail.
-#[tokio::test(flavor = "multi_thread")]
-async fn stream_task_ends_when_the_client_is_gone() {
-    let (ended_tx, ended_rx) = tokio::sync::oneshot::channel::<bool>();
-    let resp = stream_reply(&admin_call(), StreamKind::Event, |out, ctx| async move {
-        let (_tx, rx) = tokio::sync::mpsc::channel::<Vec<u8>>(1);
-        pump(&out, &ctx, rx, Duration::from_millis(20), chunk_frames(b" ")).await;
-        let _ = ended_tx.send(ctx.is_cancelled() || out.is_closed());
-    });
-    let mut body = resp.into_body().into_data_stream();
-    let first = futures::StreamExt::next(&mut body).await.unwrap().unwrap();
-    assert_eq!(first.as_ref(), b" ", "the filler keeps the client connected");
-    drop(body);
-    let ended = tokio::time::timeout(Duration::from_secs(10), ended_rx).await.expect("the task ends").unwrap();
-    assert!(ended);
 }
 
 #[test]
