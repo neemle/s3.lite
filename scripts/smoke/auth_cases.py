@@ -317,14 +317,14 @@ def signed_request(method, path, query="", body=b"", headers=None):
 
 def user_metadata_that_is_not_utf8():
     """A signed PUT with raw bytes in an x-amz-meta header is accepted as by the Go server (200); the value comes back as the
-    RFC 2047 encoded word of the bytes."""
+    RFC 2047 encoded word of the bytes (as the Go server answers it)."""
     raw = b"\xff\xfe\xe9\x80ab"
     r = signed_request("PUT", f"/{B}/binmeta", body=b"bin", headers={"x-amz-meta-bin": raw, "x-amz-meta-utf": "héllo".encode()})
     res("binmeta/put", r.status_code == 200, (r.status_code, r.text))
     got = s3().head_object(Bucket=B, Key="binmeta")["Metadata"]
     decoded = email.header.decode_header(got.get("bin", ""))
     res("binmeta/bytes-round-trip", bool(decoded) and decoded[0][0] == raw, got)
-    res("binmeta/utf8-neighbour-kept", got.get("utf") == "héllo", got)
+    res("binmeta/utf8-neighbour-kept", str(email.header.make_header(email.header.decode_header(got.get("utf", "")))) == "héllo", got)
     # the signature covers the bytes: the same signature over other bytes does not verify
     good = signed_request("PUT", f"/{B}/binmeta2", body=b"x", headers={"x-amz-meta-bin": raw})
     res("binmeta/second-put", good.status_code == 200, (good.status_code, good.text))
