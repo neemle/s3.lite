@@ -541,7 +541,7 @@ zone = "infra"
 cargo = "s3lite-http"
 description = "server, listener, transports, deadline conn"
 modules = [
-  "internal::deadlineconn", "internal::http",
+  "internal::http",
 ]
 
 [crates.s3lite-grid]
@@ -1428,7 +1428,7 @@ s3lite-hash = [
   "internal::etag", "internal::hash",
 ]
 s3lite-http = [
-  "internal::deadlineconn", "internal::handlers", "internal::http", "internal::mcontext", "internal::rest",
+  "internal::handlers", "internal::http", "internal::rest",
   "pkg::certs",
 ]
 s3lite-idp = [

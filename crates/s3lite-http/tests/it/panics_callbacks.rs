@@ -1,53 +1,13 @@
-//! Panics inside callbacks the crate invokes (wrapped conns, transports, health checks, lookups, connection state
+//! Panics inside callbacks the crate invokes (transports, health checks, lookups, connection state
 //! callbacks): the panic reaches the caller or ends one task, never poisons shared state, and the next call works.
 use s3lite_ctx::Ctx;
 use crate::common::{app, get_raw, reply};
-use s3lite_http::internal::deadlineconn::{self as dc, NetConn};
 use s3lite_http::internal::http as xhttp;
 use s3lite_http::internal::rest;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
-
-struct Quiet(Arc<AtomicBool>);
-
-impl NetConn for Quiet {
-    fn read_into(&mut self, bytes: &mut [u8]) -> anyhow::Result<usize> {
-        bytes[0] = 1;
-        Ok(1)
-    }
-    fn write_from(&mut self, bytes: &[u8]) -> anyhow::Result<usize> {
-        Ok(bytes.len())
-    }
-    fn close(&mut self) -> anyhow::Result<()> {
-        Ok(())
-    }
-    fn set_deadline(&mut self, _t: Option<std::time::SystemTime>) -> anyhow::Result<()> {
-        Ok(())
-    }
-    fn set_read_deadline(&mut self, _t: Option<std::time::SystemTime>) -> anyhow::Result<()> {
-        if self.0.swap(false, Ordering::SeqCst) {
-            panic!("boom: SetReadDeadline of the wrapped conn");
-        }
-        Ok(())
-    }
-    fn set_write_deadline(&mut self, _t: Option<std::time::SystemTime>) -> anyhow::Result<()> {
-        Ok(())
-    }
-}
-
-#[test]
-fn a_panic_in_the_wrapped_conn_does_not_leave_the_deadline_state_locked() {
-    let armed = Arc::new(AtomicBool::new(true));
-    let mut dir = dc::new(Box::new(Quiet(armed))).with_read_deadline(Duration::from_secs(5));
-    let panic_result = s3lite_testkit::catch_panic(|| dir.read_into(&mut [0u8; 1]));
-    assert_eq!(panic_result.err().as_deref(), Some("boom: SetReadDeadline of the wrapped conn"));
-    // the state mutex was held during the panic: it must be usable afterwards
-    assert_eq!(dir.read_into(&mut [0u8; 1]).unwrap(), 1);
-    dir.set_read_deadline(None).unwrap();
-    assert_eq!(dir.write_from(b"x").unwrap(), 1);
-}
 
 struct PanickingTransport(AtomicUsize);
 

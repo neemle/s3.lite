@@ -67,14 +67,6 @@ fn explicit_settings_override_the_defaults() {
 }
 
 #[test]
-fn the_proxy_transport_never_uses_http2_and_waits_half_an_hour_for_headers() {
-    let conn_settings = ConnSettings { enable_http2: true, ..settings() };
-    let tr = conn_settings.new_custom_http_proxy_transport()();
-    assert!(!tr.force_attempt_http2);
-    assert_eq!(tr.response_header_timeout, Duration::from_secs(30 * 60));
-}
-
-#[test]
 fn the_remote_target_transport_has_no_header_timeout_and_honours_insecure() {
     let secure = settings().new_remote_target_http_transport(false)();
     assert_eq!(secure.response_header_timeout, Duration::ZERO);

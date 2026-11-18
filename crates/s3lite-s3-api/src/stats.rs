@@ -17,7 +17,7 @@ pub(crate) struct Ended {
 
 impl Ended {
     fn response_stats(&self) -> ResponseStats {
-        ResponseStats::recorded(self.started, self.status, self.ttfb, self.header_bytes, self.out_bytes as usize)
+        ResponseStats::new(self.status, self.ttfb)
     }
 }
 

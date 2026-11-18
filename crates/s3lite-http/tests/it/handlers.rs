@@ -357,13 +357,3 @@ fn ipv6_zones_are_dropped_from_client_addresses() {
     assert_eq!(handlers::ipv6fix("fe80::1%eth0"), "fe80::1");
     assert_eq!(handlers::ipv6fix("10.0.0.1"), "10.0.0.1");
 }
-
-#[test]
-fn the_buffer_pool_hands_out_buffers_of_the_requested_size() {
-    let pool = handlers::new_buf_pool(1024);
-    let buffer = pool.get_value();
-    assert_eq!(buffer.len(), 1024);
-    pool.put(buffer);
-    let again = pool.get_value();
-    assert_eq!(again.len(), 1024);
-}

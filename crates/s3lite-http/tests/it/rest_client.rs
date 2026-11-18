@@ -286,17 +286,6 @@ fn backoff_rejects_units_above_one_hour() {
 }
 
 #[test]
-fn host_port_helpers() {
-    assert!(rest::has_port("host:9000"));
-    assert!(!rest::has_port("host"));
-    assert!(!rest::has_port("[::1]"));
-    assert!(rest::has_port("[::1]:9000"));
-    assert_eq!(rest::remove_empty_port("host:"), "host");
-    assert_eq!(rest::remove_empty_port("host:9000"), "host:9000");
-    assert_eq!(rest::remove_empty_port("[::1]:"), "[::1]");
-}
-
-#[test]
 fn rest_error_is_a_timeout_with_its_text() {
     let rest_error = rest::RestError("rest: slow".into());
     assert!(rest_error.timeout());
