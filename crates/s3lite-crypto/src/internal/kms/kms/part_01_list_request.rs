@@ -306,7 +306,7 @@ impl KMS {
         // requests with a latency at least as large as the given request
         // latency and update its and all subsequent counters.
         let bucket = k.latency_buckets.iter().position(|bound| latency < *bound);
-        let bucket: usize = bucket.unwrap_or_else(|| k.latency_buckets.len() - 1);
+        let bucket: usize = bucket.unwrap_or(k.latency_buckets.len().saturating_sub(1));
         for i in bucket..k.latency.len() {
             k.latency[i].fetch_add(1, Ordering::SeqCst);
         }

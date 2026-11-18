@@ -46,10 +46,6 @@ fn sioutil_random(n: usize) -> Vec<u8> {
     buffer
 }
 
-// HMAC-SHA-256 under `key`; HMAC accepts a key of any length.
-fn hmac_sha256(key: &[u8]) -> Hmac<Sha256> {
-    <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key).expect("HMAC accepts keys of any length")
-}
 
 // ParseSecretKey parses s as <key-id>:<base64> and returns a
 // KMS that uses s as builtin single key as KMS implementation.
@@ -149,16 +145,16 @@ impl Conn for SecretKey {
         let random = sioutil_random(RAND_SIZE);
         let (iv, nonce) = (&random[..16], &random[16..]);
 
-        let mut prf = hmac_sha256(&self.key);
+        let mut prf = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&self.key)?;
         prf.update(iv);
         let key = prf.finalize().into_bytes().to_vec();
 
-        let aead = Aes256Gcm::new_from_slice(&key).expect("an HMAC-SHA-256 output is a 256 bit key");
+        let aead = Aes256Gcm::new_from_slice(&key).map_err(anyhow::Error::new)?;
 
         let plaintext = sioutil_random(32);
         let mut ciphertext = aead
-            .encrypt(&Nonce::try_from(nonce).expect("the nonce is 12 bytes"), Payload { msg: &plaintext, aad: &associated_data })
-            .expect("encrypting a 32 byte data key"); // aes_gcm::Error does not implement std::error::Error
+            .encrypt(&Nonce::try_from(nonce).map_err(anyhow::Error::new)?, Payload { msg: &plaintext, aad: &associated_data })
+            .map_err(|error| anyhow!("{}", error))?; // aes_gcm::Error does not implement std::error::Error
         ciphertext.extend_from_slice(&random);
         Ok(DEK {
             key_id: request.name.clone(),
@@ -201,7 +197,7 @@ impl Conn for SecretKey {
 
     // MAC generate hmac for the request
     async fn mac(&self, request: &MACRequest) -> Result<Vec<u8>> {
-        let mut mac = hmac_sha256(&self.key);
+        let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&self.key)?;
         mac.update(&request.message);
         Ok(mac.finalize().into_bytes().to_vec())
     }
@@ -217,12 +213,12 @@ struct SealedParts<'a> {
 
 // decryptAes256Gcm opens the data key sealed with AES-256-GCM under an HMAC-SHA-256 derived key.
 fn decrypt_aes256_gcm(key: &[u8], parts: &SealedParts) -> Result<Vec<u8>> {
-    let mut mac = hmac_sha256(key);
+    let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key)?;
     mac.update(parts.iv);
     let sealing_key = mac.finalize().into_bytes().to_vec();
 
-    let aead = Aes256Gcm::new_from_slice(&sealing_key).expect("an HMAC-SHA-256 output is a 256 bit key");
-    aead.decrypt(&Nonce::try_from(parts.nonce).expect("the nonce is 12 bytes"), Payload { msg: parts.ciphertext, aad: parts.aad })
+    let aead = Aes256Gcm::new_from_slice(&sealing_key).map_err(anyhow::Error::new)?;
+    aead.decrypt(&Nonce::try_from(parts.nonce).map_err(anyhow::Error::new)?, Payload { msg: parts.ciphertext, aad: parts.aad })
         .map_err(|_| ERR_DECRYPT.into())
 }
 
@@ -230,11 +226,11 @@ fn decrypt_aes256_gcm(key: &[u8], parts: &SealedParts) -> Result<Vec<u8>> {
 fn decrypt_cha_cha20_poly1305(key: &[u8], parts: &SealedParts) -> Result<Vec<u8>> {
     use chacha20poly1305::{ChaCha20Poly1305, KeyInit as _};
     // chacha20.HChaCha20(s.key, iv)
-    let h_key = chacha20poly1305::aead::array::Array::try_from(key).expect("the key is 32 bytes");
-    let h_iv = chacha20poly1305::aead::array::Array::try_from(parts.iv).expect("the IV is 16 bytes");
+    let h_key = chacha20poly1305::aead::array::Array::try_from(key).map_err(anyhow::Error::new)?;
+    let h_iv = chacha20poly1305::aead::array::Array::try_from(parts.iv).map_err(anyhow::Error::new)?;
     let sealing_key = chacha20::hchacha::<chacha20::R20>(&h_key, &h_iv);
-    let aead = ChaCha20Poly1305::new_from_slice(sealing_key.as_slice()).expect("an HChaCha20 output is a 256 bit key");
-    aead.decrypt(&chacha20poly1305::Nonce::try_from(parts.nonce).expect("the nonce is 12 bytes"), Payload { msg: parts.ciphertext, aad: parts.aad })
+    let aead = ChaCha20Poly1305::new_from_slice(sealing_key.as_slice()).map_err(anyhow::Error::new)?;
+    aead.decrypt(&chacha20poly1305::Nonce::try_from(parts.nonce).map_err(anyhow::Error::new)?, Payload { msg: parts.ciphertext, aad: parts.aad })
         .map_err(|_| ERR_DECRYPT.into())
 }
 

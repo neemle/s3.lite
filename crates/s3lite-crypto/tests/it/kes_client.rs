@@ -261,3 +261,10 @@ async fn the_default_key_is_described_periodically_until_the_connection_is_cance
     tokio::time::sleep(std::time::Duration::from_millis(10_300)).await;
     assert_eq!(mock.describes.load(Ordering::SeqCst), 1, "a cancelled connection stops refreshing");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn listing_keys_on_a_server_that_forbids_it_is_an_error() {
+    let k = connect(&serve(forbidding_server()).await).await;
+    let error = k.list_keys(&mut ListRequest::default()).await.unwrap_err();
+    assert_eq!(api_error(&error).message, kes::ERR_NOT_ALLOWED.message);
+}

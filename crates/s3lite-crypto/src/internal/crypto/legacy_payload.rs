@@ -31,20 +31,20 @@ impl PayloadCipher {
         }
     }
 
-    fn derive_key(self, password: &[u8], salt: &[u8]) -> [u8; 32] {
+    fn derive_key(self, password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
         match self {
-            PayloadCipher::Pbkdf2AesGcm => pbkdf2_id_key(password, salt),
+            PayloadCipher::Pbkdf2AesGcm => Ok(pbkdf2_id_key(password, salt)),
             PayloadCipher::Argon2AesGcm | PayloadCipher::Argon2ChaCha20Poly1305 => argon2_id_key(password, salt),
         }
     }
 
     /// The DARE stream (AEAD) for this cipher: the single seam to the sio implementation.
-    fn stream(self, key: &[u8; 32]) -> s3lite_sio::Stream {
+    fn stream(self, key: &[u8; 32]) -> Result<s3lite_sio::Stream> {
         let algorithm = match self {
             PayloadCipher::Argon2AesGcm | PayloadCipher::Pbkdf2AesGcm => s3lite_sio::AES_256_GCM,
             PayloadCipher::Argon2ChaCha20Poly1305 => s3lite_sio::CHA_CHA20_POLY1305,
         };
-        algorithm.stream(key).expect("the sio algorithms accept a 32 byte key")
+        algorithm.stream(key)
     }
 }
 
@@ -81,14 +81,18 @@ fn pbkdf2_id_key(password: &[u8], salt: &[u8]) -> [u8; 32] {
 }
 
 /// Derives a 32 byte key from the password and salt: argon2.IDKey(password, salt, 1, 64*1024, 4, 32).
-fn argon2_id_key(password: &[u8], salt: &[u8]) -> [u8; 32] {
+fn argon2_id_key(password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
     // argon2.IDKey(password, salt, time=1, memory=64*1024 KiB, threads=4, keyLen=32)
-    let parameters = argon2::Params::new(64 * 1024, 1, 4, Some(32)).expect("the argon2 parameters are valid");
+    let parameters = argon2::Params::new(64 * 1024, 1, 4, Some(32)).map_err(argon_err)?;
     let argon2 = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, parameters);
     let mut key = [0u8; 32];
-    // The salt is 32 bytes (argon2 wants at least 8) and the password is not limited.
-    argon2.hash_password_into(password, salt, &mut key).expect("argon2 accepts a 32 byte salt");
-    key
+    argon2.hash_password_into(password, salt, &mut key).map_err(argon_err)?;
+    Ok(key)
+}
+
+/// argonErr reports a failure of the key derivation (invalid parameters, salt too short).
+fn argon_err(error: argon2::Error) -> Error {
+    anyhow!("payload: argon2: {error}")
 }
 
 /// ErrMaliciousData indicates that the stream cannot be decrypted by provided credentials.
@@ -111,8 +115,8 @@ pub fn decrypt_data(password: &str, mut data: impl Read) -> Result<Vec<u8>> {
     let cipher = PayloadCipher::from_id(id)?;
 
     // Derive the encryption key and initialize a decryption reader
-    let key = cipher.derive_key(password.as_bytes(), salt);
-    let mut dec_reader = cipher.stream(&key).decrypt_reader(data, nonce, None);
+    let key = cipher.derive_key(password.as_bytes(), salt)?;
+    let mut dec_reader = cipher.stream(&key)?.decrypt_reader(data, nonce, None);
     let mut out = Vec::new();
     // The stream reader reports every failure, a source that fails included, as data that is not authentic.
     dec_reader.read_to_end(&mut out).map_err(|_| err_malicious_data())?;

@@ -178,15 +178,14 @@ impl KesHttp {
         for der in certificate.certificate.iter() {
             pem_chain.push_str(&pem::encode(&pem::Pem::new("CERTIFICATE", der.clone())));
         }
-        for label in ["PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY"] {
-            let pem_text = format!("{}{}", pem_chain, pem::encode(&pem::Pem::new(label, certificate.private_key.clone())));
-            if let Ok(identity) = reqwest::Identity::from_pem(pem_text.as_bytes())
-                && let Ok(client) = self.builder().identity(identity).build()
-            {
-                return Ok(client);
-            }
-        }
-        Err(anyhow!("kes: unable to use the client certificate / private key"))
+        ["PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY"]
+            .into_iter()
+            .find_map(|label| {
+                let pem_text = format!("{}{}", pem_chain, pem::encode(&pem::Pem::new(label, certificate.private_key.clone())));
+                let identity = reqwest::Identity::from_pem(pem_text.as_bytes()).ok()?;
+                self.builder().identity(identity).build().ok()
+            })
+            .ok_or_else(|| anyhow!("kes: unable to use the client certificate / private key"))
     }
 }
 
@@ -214,7 +213,7 @@ impl Client {
             return Err(anyhow!("kes: no endpoint provided"));
         }
         let http = self.http.client()?;
-        let mut unreachable: Option<anyhow::Error> = None;
+        let mut last_error = anyhow!("kes: no endpoint reachable");
         let start = if self.endpoints.len() > 1 { rand::random_range(0..self.endpoints.len()) } else { 0 };
         for offset in 0..self.endpoints.len() {
             let endpoint = &self.endpoints[(start + offset) % self.endpoints.len()];
@@ -225,10 +224,10 @@ impl Client {
             }
             match send_request(request, endpoint).await {
                 Attempt::Answered(result) => return result,
-                Attempt::Unreachable(error) => unreachable = Some(error),
+                Attempt::Unreachable(error) => last_error = error,
             }
         }
-        Err(unreachable.expect("an endpoint was tried and did not answer"))
+        Err(last_error)
     }
 }
 

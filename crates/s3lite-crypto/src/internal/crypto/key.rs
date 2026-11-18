@@ -12,6 +12,11 @@ use sha2::Sha256; // Go: internal/hash/sha256 (drop-in sha256)
 
 type HmacSha256 = Hmac<Sha256>;
 
+// HMAC-SHA256 under `key`; HMAC accepts a key of any length.
+fn hmac_sha256(key: &[u8]) -> HmacSha256 {
+    HmacSha256::new_from_slice(key).expect("HMAC accepts keys of any length")
+}
+
 // Go's path.Join + path.Clean (not provided by the Rust std lib).
 pub fn path_join(element: &[&str]) -> String {
     let joined: Vec<&str> = element.iter().copied().filter(|part| !part.is_empty()).collect();
@@ -77,7 +82,7 @@ pub fn generate_key(ext_key: &[u8], random: Option<&mut dyn std::io::Read>) -> O
     }
 
     const CONTEXT: &str = "object-encryption-key generation";
-    let mut mac = HmacSha256::new_from_slice(ext_key).unwrap();
+    let mut mac = hmac_sha256(ext_key);
     mac.update(CONTEXT.as_bytes());
     mac.update(&nonce);
     key.0.copy_from_slice(&mac.finalize().into_bytes());
@@ -134,7 +139,7 @@ impl ObjectKey {
         }
         let mut sealing_key = [0u8; 32];
         let mut encrypted_key: Vec<u8> = Vec::with_capacity(64);
-        let mut mac = HmacSha256::new_from_slice(ext_key).unwrap();
+        let mut mac = hmac_sha256(ext_key);
         mac.update(&iv);
         mac.update(domain.as_bytes());
         mac.update(SEAL_ALGORITHM.as_bytes());
@@ -142,8 +147,10 @@ impl ObjectKey {
         sealing_key.copy_from_slice(&mac.finalize().into_bytes());
         let mut source = std::io::Cursor::new(self.0.to_vec());
         // Encrypting 32 bytes with a 32 byte key into memory cannot fail and yields one 64 byte DARE package.
-        sio::encrypt(&mut encrypted_key, &mut source, sio::Config { key: sealing_key.to_vec(), ..Default::default() }).expect("sealing an object key");
-        let key: [u8; 64] = encrypted_key.try_into().expect("a sealed object key is 64 bytes");
+        let key = sio::encrypt(&mut encrypted_key, &mut source, sio::Config { key: sealing_key.to_vec(), ..Default::default() })
+            .ok()
+            .and_then(|_| <[u8; 64]>::try_from(encrypted_key).ok())
+            .expect("sealing an object key yields one 64 byte package");
         SealedKey { key, iv, algorithm: SEAL_ALGORITHM.to_string() }
     }
 
@@ -153,7 +160,7 @@ impl ObjectKey {
     pub fn unseal(&mut self, ext_key: &[u8], sealed_key: &SealedKey, domain: &str, path: ObjectPath<'_>) -> Result<()> {
         let unseal_config: sio::Config = match sealed_key.algorithm.as_str() {
             SEAL_ALGORITHM => {
-                let mut mac = HmacSha256::new_from_slice(ext_key).unwrap();
+                let mut mac = hmac_sha256(ext_key);
                 mac.update(&sealed_key.iv);
                 mac.update(domain.as_bytes());
                 mac.update(SEAL_ALGORITHM.as_bytes());
@@ -183,7 +190,7 @@ impl ObjectKey {
         let mut part_key = [0u8; 32];
         let bin = id.to_le_bytes();
 
-        let mut mac = HmacSha256::new_from_slice(&self.0).unwrap();
+        let mut mac = hmac_sha256(&self.0);
         mac.update(&bin);
         part_key.copy_from_slice(&mac.finalize().into_bytes());
         part_key
@@ -199,7 +206,7 @@ impl ObjectKey {
             return etag.to_vec();
         }
         let mut buffer: Vec<u8> = Vec::new();
-        let mut mac = HmacSha256::new_from_slice(&self.0).unwrap();
+        let mut mac = hmac_sha256(&self.0);
         mac.update(b"SSE-etag");
         let mut source = std::io::Cursor::new(etag.to_vec());
         sio::encrypt(&mut buffer, &mut source, sio::Config { key: mac.finalize().into_bytes().to_vec(), ..Default::default() }).expect("sealing an ETag");
@@ -214,7 +221,7 @@ impl ObjectKey {
         if !is_e_tag_sealed(etag) {
             return Ok(etag.to_vec());
         }
-        let mut mac = HmacSha256::new_from_slice(&self.0).unwrap();
+        let mut mac = hmac_sha256(&self.0);
         mac.update(b"SSE-etag");
         sio::decrypt_buffer(Vec::with_capacity(etag.len()), etag, sio::Config { key: mac.finalize().into_bytes().to_vec(), ..Default::default() })
     }
