@@ -5,9 +5,7 @@ use crate::prelude::*;
 use std::sync::atomic::AtomicU64;
 use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
-use crate::kms_go::mtls;
 use crate::kms_go::kes;
-use crate::kms_go::kms as kmsgo;
 use crate::internal::pkg::certs;
 use crate::internal::pkg::env;
 use super::*;
@@ -90,11 +88,12 @@ pub mod tls {
     }
 }
 
-// Environment variables for s3.lite KMS.
-pub(crate) const ENV_KMS_ENDPOINT: &str = "S3LITE_KMS_SERVER"; // List of s3.lite KMS endpoints, separated by ','
-pub(crate) const ENV_KMS_ENCLAVE: &str = "S3LITE_KMS_ENCLAVE"; // s3.lite KMS enclave in which the key and identity exists
-pub(crate) const ENV_KMS_DEFAULT_KEY: &str = "S3LITE_KMS_SSE_KEY"; // Default key used for SSE-S3 or when no SSE-KMS key ID is specified
-pub(crate) const ENV_KMSAPI_KEY: &str = "S3LITE_KMS_API_KEY"; // Credential to access the s3.lite KMS.
+// Environment variables of the s3.lite KMS (MinKMS). This build has no client for it: a configuration that sets one of them is
+// refused (`is_present`).
+pub(crate) const ENV_KMS_ENDPOINT: &str = "S3LITE_KMS_SERVER";
+pub(crate) const ENV_KMS_ENCLAVE: &str = "S3LITE_KMS_ENCLAVE";
+pub(crate) const ENV_KMS_DEFAULT_KEY: &str = "S3LITE_KMS_SSE_KEY";
+pub(crate) const ENV_KMSAPI_KEY: &str = "S3LITE_KMS_API_KEY";
 
 // Environment variables for s3.lite KES.
 pub(crate) const ENV_KES_ENDPOINT: &str = "S3LITE_KMS_KES_ENDPOINT"; // One or multiple KES endpoints, separated by ','
@@ -146,7 +145,6 @@ pub struct ConnectionOptions {
 // Connect returns a new Conn to a KMS. It uses configuration from the
 // environment and returns a:
 //
-//   - connection to s3.lite KMS if the "S3LITE_KMS_SERVER" variable is present.
 //   - connection to s3.lite KES if the "S3LITE_KMS_KES_ENDPOINT" is present.
 //   - connection to a "local" KMS implementation using a static key if the
 //     "S3LITE_KMS_SECRET_KEY" or "S3LITE_KMS_SECRET_KEY_FILE" is present.
@@ -158,9 +156,7 @@ pub async fn open_connection(ctx: CancellationToken, options: Option<&Connection
     if !is_present()? {
         return Err(anyhow!("kms: no KMS configuration specified"));
     }
-    if env_present(ENV_KMS_ENDPOINT) {
-        connect_min_kms(options)
-    } else if env_present(ENV_KES_ENDPOINT) {
+    if env_present(ENV_KES_ENDPOINT) {
         connect_kes(ctx, options)
     } else {
         connect_static_key()
@@ -193,39 +189,6 @@ fn base_tls_config() -> tls::Config {
         client_session_cache: Some(tls::new_lru_client_session_cache(TLS_CLIENT_SESSION_CACHE_SIZE)),
         ..Default::default()
     }
-}
-
-// connectMinKMS connects to the s3.lite KMS configured in the environment.
-fn connect_min_kms(options: Option<&ConnectionOptions>) -> Result<Box<KMS>> {
-    let raw_endpoint = env::get_value(ENV_KMS_ENDPOINT, "");
-    if raw_endpoint == "" {
-        return Err(anyhow!("kms: no KMS server endpoint provided"));
-    }
-    let endpoints = expand_endpoints(&raw_endpoint)?;
-
-    let key = mtls::parse_private_key(&env::get_value(ENV_KMSAPI_KEY, ""))?;
-
-    let root_c_as = if let Some(options) = options
-        && options.ca_dir != ""
-    {
-        Some(certs::get_root_c_as(&options.ca_dir)?)
-    } else {
-        None
-    };
-
-    let client = kmsgo::new_client(&kmsgo::Config {
-        endpoints: endpoints,
-        api_key: key,
-        tls: Some(tls::Config { root_c_as: root_c_as, ..base_tls_config() }),
-    })?;
-
-    let connection = KmsConn {
-        endpoints: Vec::new(),
-        enclave: env::get_value(ENV_KMS_ENCLAVE, ""),
-        default_key: env::get_value(ENV_KMS_DEFAULT_KEY, ""),
-        client,
-    };
-    Ok(new_kms(MIN_KMS, env::get_value(ENV_KMS_DEFAULT_KEY, ""), Box::new(connection)))
 }
 
 type ClientCertificateGetter = Box<dyn Fn(&tls::CertificateRequestInfo) -> Result<tls::Certificate> + Send + Sync>;

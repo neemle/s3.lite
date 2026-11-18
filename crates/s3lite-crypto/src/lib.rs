@@ -37,14 +37,15 @@
 //!   (`ErrKeyNotFound`, `ErrKeyExists`, `ErrDecrypt`, `ErrPermission`, `ErrNotSupported`); an error with code >= 500
 //!   counts as a failure, everything else as a defined error.
 //! * Implementations: `NewBuiltin` / `ParseSecretKey` (static key, `<name>:<base64 32 bytes>`), the KES client
-//!   (`kesConn` over `kms_go::kes`), the MinKMS connection and `NewStub` (tests; fixed data key, echoing `Decrypt`).
+//!   (`kesConn` over `kms_go::kes`) and `NewStub` (tests; fixed data key, echoing `Decrypt`).
 //!   A downstream crate may implement `Kms` and build a `KMS` around it.
 //! * `Context::MarshalText` is the canonical JSON of the associated data (sorted keys, Go HTML-safe escaping); the
 //!   bytes are authenticated by the KMS, so they are an on-disk contract. `DEK` has a text form (`keyid`, optional
 //!   `version`, base64 `ciphertext`).
 //! * **Configuration** (`IsPresent`, `Connect(ctx, ConnectionOptions)`): exactly one of the KMS families may be set,
-//!   otherwise `IsPresent` returns an error naming the conflict or the missing variable:
-//!   MinKMS `S3LITE_KMS_SERVER`, `S3LITE_KMS_ENCLAVE`, `S3LITE_KMS_SSE_KEY`, `S3LITE_KMS_API_KEY`;
+//!   otherwise `IsPresent` returns an error naming the conflict or the missing variable (the s3.lite KMS variables
+//!   `S3LITE_KMS_SERVER`, `S3LITE_KMS_ENCLAVE`, `S3LITE_KMS_SSE_KEY`, `S3LITE_KMS_API_KEY` are refused: there is no client
+//!   for it):
 //!   KES `S3LITE_KMS_KES_ENDPOINT`, `S3LITE_KMS_KES_KEY_NAME`, then either `S3LITE_KMS_KES_API_KEY` or
 //!   `S3LITE_KMS_KES_CERT_FILE` + `S3LITE_KMS_KES_KEY_FILE` (+ `S3LITE_KMS_KES_KEY_PASSWORD`), optional
 //!   `S3LITE_KMS_KES_CAPATH`; static key `S3LITE_KMS_SECRET_KEY` or `S3LITE_KMS_SECRET_KEY_FILE` (an empty value or a
@@ -54,9 +55,7 @@
 //!
 //! ## `kms_go` (Go `kms-go`)
 //! `kes`: the KES REST client (`NewClient`, `ParseAPIKey`, `GenerateCertificate` for API keys, `Version`, `Status`,
-//! `CreateKey`, `ListKeys`, `GenerateKey`, `Decrypt`, ...; errors are `kes::Error` with the Go messages). `kms`: the
-//! MinKMS shim types; its client is **not implemented**: `Connect` accepts the MinKMS configuration but every
-//! request on that connection returns an error.
+//! `CreateKey`, `ListKeys`, `GenerateKey`, `Decrypt`, ...; errors are `kes::Error` with the Go messages).
 //!
 //! # What the root must install
 //! Nothing. The crate has no hooks. Fatal conditions are reported through `logger::CriticalIf` with

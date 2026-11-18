@@ -25,8 +25,7 @@ use crate::internal::admin_types;
 use super::Error; // kms::Error (shadows prelude::Error)
 
 // conn represents a connection to a KMS implementation.
-// It's implemented by the MinKMS and KES client wrappers
-// and the static / single key KMS.
+// It's implemented by the KES client wrapper and the static / single key KMS.
 //
 // NOTE: context.Context parameters are dropped.
 #[async_trait::async_trait]
@@ -75,18 +74,16 @@ pub trait Conn: Send + Sync {
 }
 
 // compiler checks
-// var ( _ conn = (*kmsConn)(nil); _ conn = (*kesConn)(nil); _ conn = secretKey{} )
+// var ( _ conn = (*kesConn)(nil); _ conn = secretKey{} )
 const _: () = {
     fn _assert_conn<T: Conn>() {}
     fn _checks() {
-        _assert_conn::<KmsConn>();
         _assert_conn::<KesConn>();
         _assert_conn::<SecretKey>();
     }
 };
 
 // Supported KMS types
-pub const MIN_KMS: Type = Type(1); // s3.lite KMS
 pub const MIN_KES: Type = Type(2); // s3.lite MinKES
 pub const BUILTIN: Type = Type(3); // Builtin single key KMS implementation
 
@@ -98,7 +95,6 @@ impl Type {
     // String returns the Type's string representation
     pub fn string(&self) -> String {
         match *self {
-            MIN_KMS => "s3.lite KMS".to_string(),
             MIN_KES => "s3.lite KES".to_string(),
             BUILTIN => "s3.lite builtin".to_string(),
             _ => format!("!INVALID:{}", self.0 as i64),
@@ -131,7 +127,7 @@ pub struct Status {
 #[derive(Debug, Clone, Default)]
 pub struct DEK {
     pub key_id: String,      // Name of the master key
-    pub version: i64,       // Version of the master key (MinKMS only)
+    pub version: i64,       // Version of the master key (0 when the KMS does not version keys)
     pub plaintext: Vec<u8>, // Paintext of the data encryption key
     pub ciphertext: Vec<u8>, // Ciphertext of the data encryption key
 }

@@ -51,10 +51,12 @@ fn drop_implicit_static_key_env() {
     }
 }
 
-// checkKmsComplete verifies that all required s3.lite KMS variables are present.
-fn check_kms_complete() -> Result<()> {
+// refuseMinKms fails when a variable of the s3.lite KMS (MinKMS) is set: this build has no client for it.
+fn refuse_min_kms() -> Result<()> {
     for var in [ENV_KMS_ENDPOINT, ENV_KMS_ENCLAVE, ENV_KMS_DEFAULT_KEY, ENV_KMSAPI_KEY] {
-        require_env("KMS", var)?;
+        if any_env_present(&[var]) {
+            return Err(anyhow!("kms: '{}' configures the s3.lite KMS, which this build does not support: use KES or a static key", var));
+        }
     }
     Ok(())
 }
@@ -97,26 +99,14 @@ fn check_kes_complete() -> Result<()> {
     check_kes_auth_complete()
 }
 
-// checkSingleBackend fails if more than one KMS backend is configured.
-fn check_single_backend(kms_present: bool, kes_present: bool, static_key_present: bool) -> Result<()> {
-    if kms_present && kes_present {
-        return Err(anyhow!("kms: both KMS and KES configuration are present"));
-    } else if kms_present && static_key_present {
-        return Err(anyhow!("kms: both KMS and static-key configuration are present"));
-    } else if kes_present && static_key_present {
-        return Err(anyhow!("kms: both KES and static-key configuration are present"));
-    }
-    Ok(())
-}
 
 // IsPresent reports whether a KMS configuration is present.
 // It returns an error if multiple KMS configurations are
 // present or if one configuration is incomplete.
 pub fn is_present() -> Result<bool> {
-    // First, check which KMS/KES env. variables are present.
-    // Only one set, either KMS, KES or static key must be
-    // present.
-    let kms_present = any_env_present(&[ENV_KMS_ENDPOINT, ENV_KMS_ENCLAVE, ENV_KMSAPI_KEY, ENV_KMS_DEFAULT_KEY]);
+    // First, check which KES / static key env. variables are present.
+    // Only one set, either KES or static key, may be present.
+    refuse_min_kms()?;
     let kes_present = any_env_present(&[
         ENV_KES_ENDPOINT,
         ENV_KES_DEFAULT_KEY,
@@ -130,21 +120,21 @@ pub fn is_present() -> Result<bool> {
     // Now, the static key env. vars are only present if they contain explicit
     // values.
     let static_key_present = any_env_present(&[ENV_KMS_SECRET_KEY, ENV_KMS_SECRET_KEY_FILE]);
-    check_single_backend(kms_present, kes_present, static_key_present)?;
+    if kes_present && static_key_present {
+        return Err(anyhow!("kms: both KES and static-key configuration are present"));
+    }
 
     // Next, we check that all required configuration for the concrete
     // KMS is present.
-    // For example, the s3.lite KMS requires an endpoint or a list of
-    // endpoints and authentication credentials. However, a path to
-    // CA certificates is optional.
-    if kms_present {
-        check_kms_complete()?;
-    } else if static_key_present {
+    // For example, KES requires an endpoint, a default key and
+    // authentication credentials. However, a path to CA certificates
+    // is optional.
+    if static_key_present {
         check_static_key_complete()?;
     } else if kes_present {
         check_kes_complete()?;
     }
-    Ok(kms_present || static_key_present || kes_present)
+    Ok(static_key_present || kes_present)
 }
 
 pub fn expand_endpoints(text: &str) -> Result<Vec<String>> {

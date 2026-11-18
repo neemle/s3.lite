@@ -27,8 +27,6 @@ fn nothing_configured_means_no_kms() {
 #[test]
 fn a_complete_configuration_of_each_kind_is_present() {
     assert_eq!(present(&[(SECRET, "k:v")]), Ok(true));
-    let kms = [("S3LITE_KMS_SERVER", "https://kms"), ("S3LITE_KMS_ENCLAVE", "e"), ("S3LITE_KMS_SSE_KEY", "k"), ("S3LITE_KMS_API_KEY", "a")];
-    assert_eq!(present(&kms), Ok(true));
     let kes = [("S3LITE_KMS_KES_ENDPOINT", "https://kes"), ("S3LITE_KMS_KES_KEY_NAME", "k"), ("S3LITE_KMS_KES_API_KEY", "a")];
     assert_eq!(present(&kes), Ok(true));
     let mtls = [("S3LITE_KMS_KES_ENDPOINT", "https://kes"), ("S3LITE_KMS_KES_KEY_NAME", "k"), ("S3LITE_KMS_KES_CERT_FILE", "c"), ("S3LITE_KMS_KES_KEY_FILE", "k")];
@@ -37,10 +35,6 @@ fn a_complete_configuration_of_each_kind_is_present() {
 
 #[test]
 fn conflicting_configurations_are_errors() {
-    let both = [("S3LITE_KMS_SERVER", "s"), ("S3LITE_KMS_KES_ENDPOINT", "e")];
-    assert!(present(&both).unwrap_err().contains("both KMS and KES"));
-    let kms_static = [("S3LITE_KMS_SERVER", "s"), (SECRET, "k:v")];
-    assert!(present(&kms_static).unwrap_err().contains("both KMS and static-key"));
     let kes_static = [("S3LITE_KMS_KES_ENDPOINT", "e"), (SECRET, "k:v")];
     assert!(present(&kes_static).unwrap_err().contains("both KES and static-key"));
     let file = temp_file("both", "x");
@@ -52,9 +46,7 @@ fn conflicting_configurations_are_errors() {
 
 #[test]
 fn incomplete_configurations_name_the_missing_variable() {
-    let cases: [(&[(&str, &str)], &str); 6] = [
-        (&[("S3LITE_KMS_SERVER", "s")], "missing 'S3LITE_KMS_ENCLAVE'"),
-        (&[("S3LITE_KMS_ENCLAVE", "e")], "missing 'S3LITE_KMS_SERVER'"),
+    let cases: [(&[(&str, &str)], &str); 4] = [
         (&[("S3LITE_KMS_KES_KEY_NAME", "k")], "missing 'S3LITE_KMS_KES_ENDPOINT'"),
         (&[("S3LITE_KMS_KES_ENDPOINT", "e")], "missing 'S3LITE_KMS_KES_KEY_NAME'"),
         (&[("S3LITE_KMS_KES_ENDPOINT", "e"), ("S3LITE_KMS_KES_KEY_NAME", "k")], "missing authentication method"),
@@ -66,6 +58,16 @@ fn incomplete_configurations_name_the_missing_variable() {
     }
     let api_and_cert = [("S3LITE_KMS_KES_ENDPOINT", "e"), ("S3LITE_KMS_KES_KEY_NAME", "k"), ("S3LITE_KMS_KES_API_KEY", "a"), ("S3LITE_KMS_KES_CERT_FILE", "c")];
     assert!(present(&api_and_cert).unwrap_err().contains("client certificate are both present"));
+}
+
+#[test]
+fn the_s3lite_kms_is_refused_by_name_whatever_else_is_set() {
+    for var in ["S3LITE_KMS_SERVER", "S3LITE_KMS_ENCLAVE", "S3LITE_KMS_SSE_KEY", "S3LITE_KMS_API_KEY"] {
+        let got = present(&[(var, "x")]).unwrap_err();
+        assert!(got.contains(var) && got.contains("does not support"), "{var}: {got}");
+        let with_static = present(&[(var, "x"), (SECRET, "k:v")]).unwrap_err();
+        assert!(with_static.contains(var), "{var}: {with_static}");
+    }
 }
 
 #[test]
@@ -107,19 +109,6 @@ async fn connect_reads_the_static_key_from_a_file() {
 async fn connect_rejects_a_malformed_static_key() {
     let _env = env_with(&[(SECRET, "no-colon")]);
     assert!(text(&kms::open_connection(CancellationToken::new(), None).await.err().unwrap()).contains("invalid secret key format"));
-}
-
-#[tokio::test]
-async fn connect_to_the_minkms_validates_the_endpoint_and_key_but_has_no_client_yet() {
-    let base = [("S3LITE_KMS_SERVER", "https://127.0.0.1:1"), ("S3LITE_KMS_ENCLAVE", "e"), ("S3LITE_KMS_SSE_KEY", "k")];
-    let empty_key = [base[0], base[1], base[2], ("S3LITE_KMS_API_KEY", "")];
-    let _env = env_with(&empty_key);
-    assert!(text(&kms::open_connection(CancellationToken::new(), None).await.err().unwrap()).contains("empty private key"));
-    drop(_env);
-    let _env = env_with(&[base[0], base[1], base[2], ("S3LITE_KMS_API_KEY", "k1:abc")]);
-    let k = kms::open_connection(CancellationToken::new(), None).await.unwrap();
-    assert_eq!((k.type_, k.default_key.as_str()), (kms::MIN_KMS, "k"));
-    assert!(k.generate_key(&mut GenerateKeyRequest::default()).await.is_err(), "documented: the MinKMS client is not implemented");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

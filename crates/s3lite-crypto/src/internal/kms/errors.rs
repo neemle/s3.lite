@@ -108,15 +108,6 @@ pub fn err_key_creation_failed(err: impl std::fmt::Display) -> Error {
     }
 }
 
-pub(crate) fn err_listing_keys_failed(err: impl std::fmt::Display) -> Error {
-    Error {
-        code: STATUS_INTERNAL_SERVER_ERROR,
-        api_code: "kms:KeyListingFailed",
-        err: "failed to list keys at the KMS",
-        cause: Some(err.to_string()),
-    }
-}
-
 pub(crate) fn err_key_generation_failed(err: impl std::fmt::Display) -> Error {
     Error {
         code: STATUS_INTERNAL_SERVER_ERROR,

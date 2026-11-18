@@ -5,7 +5,6 @@ use super::super::Error;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use std::sync::LazyLock;
-use crate::kms_go::kms as kmsgo;
 use super::super::conn::Conn;
 use crate::internal::admin_types;
 
@@ -155,7 +154,7 @@ pub(crate) static DEFAULT_LATENCY_BUCKETS: LazyLock<Vec<Duration>> = LazyLock::n
 // like data key generation and decryption.
 pub struct KMS {
     // Type identifies the KMS implementation. Either,
-    // MinKMS, MinKES or Builtin.
+    // KES or Builtin.
     pub type_: Type,
 
     // The default key, used for generating new data keys
@@ -310,11 +309,4 @@ impl KMS {
             }
         k.req_err.fetch_add(1, Ordering::SeqCst);
     }
-}
-
-pub(crate) struct KmsConn {
-    pub endpoints: Vec<String>,
-    pub enclave: String,
-    pub default_key: String,
-    pub client: kmsgo::Client,
 }

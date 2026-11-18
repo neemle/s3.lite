@@ -29,8 +29,15 @@ use base64::Engine;
 use hmac::{Hmac, Mac};
 use sha2::Sha256; // TODO(port): Go uses internal/hash/sha256 (SIMD wrapper); plain sha2 here
 use super::conn::Conn;
-use crate::kms_go::kms as kmsgo; // TODO(port): kms-go/kms
 use crate::internal::admin_types;
+
+// The cipher a stored data key ciphertext was sealed with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum SecretKeyType {
+    #[default]
+    Aes256,
+    ChaCha20,
+}
 
 // sioutil.Random(n)
 fn sioutil_random(n: usize) -> Result<Vec<u8>> {
@@ -126,7 +133,7 @@ impl Conn for SecretKey {
     // name of the secretKey.
     //
     // The returned DEK is encrypted using AES-GCM and the ciphertext format is compatible
-    // with KES and MinKMS.
+    // with KES.
     async fn generate_key(&self, request: &GenerateKeyRequest) -> Result<DEK> {
         if request.name != self.key_id {
             return Err(ERR_KEY_NOT_FOUND.into());
@@ -160,7 +167,7 @@ impl Conn for SecretKey {
     // name of the secretKey.
     //
     // Decrypt supports decryption of binary-encoded ciphertexts, as produced by KES
-    // and MinKMS, and legacy JSON formatted ciphertexts.
+    // and legacy JSON formatted ciphertexts.
     async fn decrypt(&self, request: &DecryptRequest) -> Result<Vec<u8>> {
         if request.name != self.key_id {
             return Err(ERR_KEY_NOT_FOUND.into());
@@ -181,12 +188,9 @@ impl Conn for SecretKey {
         let associated_data = request.associated_data.marshal_text().unwrap_or_default();
 
         let parts = SealedParts { iv, nonce, ciphertext, aad: &associated_data };
-        if key_type == kmsgo::AES256 {
-            decrypt_aes256_gcm(&self.key, &parts)
-        } else if key_type == kmsgo::CHA_CHA20 {
-            decrypt_cha_cha20_poly1305(&self.key, &parts)
-        } else {
-            Err(ERR_DECRYPT.into())
+        match key_type {
+            SecretKeyType::Aes256 => decrypt_aes256_gcm(&self.key, &parts),
+            SecretKeyType::ChaCha20 => decrypt_cha_cha20_poly1305(&self.key, &parts),
         }
     }
 
@@ -242,9 +246,9 @@ fn decrypt_cha_cha20_poly1305(key: &[u8], parts: &SealedParts) -> Result<Vec<u8>
 // Previous implementations of the secretKey produced a structured
 // ciphertext. parseCiphertext converts all previously generated
 // formats into the expected format.
-pub(crate) fn parse_ciphertext(bytes: &[u8]) -> (Vec<u8>, kmsgo::SecretKeyType) {
+pub(crate) fn parse_ciphertext(bytes: &[u8]) -> (Vec<u8>, SecretKeyType) {
     if bytes.len() == 0 {
-        return (bytes.to_vec(), kmsgo::AES256);
+        return (bytes.to_vec(), SecretKeyType::Aes256);
     }
 
     if bytes[0] == b'{' && bytes[bytes.len() - 1] == b'}' {
@@ -254,7 +258,7 @@ pub(crate) fn parse_ciphertext(bytes: &[u8]) -> (Vec<u8>, kmsgo::SecretKeyType) 
             // It may happen that a random ciphertext starts with '{' and ends with '}'.
             // In such a case, parsing will fail but we must not return an error. Instead
             // we return the ciphertext as it is.
-            return (bytes.to_vec(), kmsgo::AES256);
+            return (bytes.to_vec(), SecretKeyType::Aes256);
         }
 
         let mut output: Vec<u8> = Vec::new();
@@ -263,7 +267,7 @@ pub(crate) fn parse_ciphertext(bytes: &[u8]) -> (Vec<u8>, kmsgo::SecretKeyType) 
         output.extend_from_slice(&ciphertext.nonce);
         return (output, ciphertext.algorithm);
     }
-    (bytes.to_vec(), kmsgo::AES256)
+    (bytes.to_vec(), SecretKeyType::Aes256)
 }
 
 // ciphertext is a structure that contains the encrypted
@@ -271,7 +275,7 @@ pub(crate) fn parse_ciphertext(bytes: &[u8]) -> (Vec<u8>, kmsgo::SecretKeyType) 
 // bytes again with a cryptographic key.
 #[derive(Clone, Default)]
 pub struct Ciphertext {
-    pub(crate) algorithm: kmsgo::SecretKeyType,
+    pub(crate) algorithm: SecretKeyType,
     pub id: String,
     pub iv: Vec<u8>,
     pub nonce: Vec<u8>,
@@ -333,7 +337,7 @@ impl Ciphertext {
             return Err(ERR_DECRYPT.into());
         }
 
-        self.algorithm = if value.algorithm == AES256GCM { kmsgo::AES256 } else { kmsgo::CHA_CHA20 };
+        self.algorithm = if value.algorithm == AES256GCM { SecretKeyType::Aes256 } else { SecretKeyType::ChaCha20 };
         self.id = value.id;
         self.iv = value.iv;
         self.nonce = value.nonce;
