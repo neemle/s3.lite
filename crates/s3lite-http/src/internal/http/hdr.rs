@@ -15,11 +15,6 @@ pub fn values(headers: &HeaderMap, name: &str) -> Vec<String> {
     headers.get_all(name).iter().map(|header_value| go_string_from_bytes(header_value.as_bytes())).collect()
 }
 
-/// Every (name, value) pair, the name in lower case and the value as a Go string.
-pub fn pairs(headers: &HeaderMap) -> impl Iterator<Item = (&str, String)> {
-    headers.iter().map(|(name, value)| (name.as_str(), go_string_from_bytes(value.as_bytes())))
-}
-
 fn entry(name: &str, value: &str) -> Option<(HeaderName, HeaderValue)> {
     let name = HeaderName::from_bytes(name.as_bytes()).ok()?;
     Some((name, HeaderValue::from_bytes(&go_string_to_bytes(value)).ok()?))

@@ -15,5 +15,6 @@ mod panics_callbacks;
 mod recorders;
 mod rest_client;
 mod server;
+mod sockets;
 mod tls_verify;
 mod transports;

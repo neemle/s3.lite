@@ -72,7 +72,7 @@ impl NetDialer {
         let socket_addresses: Vec<std::net::SocketAddr> = tokio::net::lookup_host(address.to_string()).await?.collect();
         let mut last: Option<Error> = None;
         for socket_address in socket_addresses {
-            let socket = if socket_address.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
+            let socket = new_socket(socket_address)?;
             if let Some(control) = &self.control {
                 let _ = control(network, address, raw_conn_of(&socket));
             }

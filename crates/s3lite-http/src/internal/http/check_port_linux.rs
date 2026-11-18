@@ -30,7 +30,7 @@ pub fn check_port_availability(host: &str, port: &str, options: TCPOptions) -> R
         .to_socket_addrs()?
         .next()
         .ok_or_else(|| anyhow!("no suitable address found"))?;
-    let sock = if addr.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
+    let sock = new_socket(addr)?;
     sock.set_reuseaddr(true)?;
     lc_control("tcp", &address, raw_conn_of(&sock))?;
     sock.bind(addr)?;
