@@ -36,11 +36,6 @@ pub struct BucketMetacacheState {
     pub updated: bool, // `msg:"-"`
 }
 
-#[async_trait::async_trait]
-pub trait DeleteAllStorager: Send + Sync {
-    async fn delete_all(&self, bucket: &str, prefix: &str);
-}
-
 // newBucketMetacache creates a new bucketMetacache.
 // Optionally remove all existing caches.
 pub async fn new_bucket_metacache(bucket: &str, cleanup: bool, host: Arc<dyn MetacacheHost>) -> BucketMetacache {
@@ -117,7 +112,7 @@ impl BucketMetacache {
     pub async fn cleanup(&self) {
         // Test on a copy
         // cleanup is the only one deleting caches.
-        let (caches, _) = self.clone_caches();
+        let caches = self.clone_caches();
 
         // Entries to remove.
         let stale = caches.iter().filter(|(id, cache)| self.is_stale(id, cache));
@@ -163,20 +158,8 @@ impl BucketMetacache {
     }
 
     // cloneCaches will return a clone of all current caches.
-    pub fn clone_caches(&self) -> (HashMap<String, Metacache>, HashMap<String, Vec<String>>) {
-        let guard = self.mu.read();
-        let mut destination: HashMap<String, Metacache> = HashMap::with_capacity(guard.caches.len());
-        for (k, cache) in guard.caches.iter() {
-            destination.insert(k.clone(), cache.clone());
-        }
-        // Copy indexes
-        let mut dst2: HashMap<String, Vec<String>> = HashMap::with_capacity(guard.caches_root.len());
-        for (k, cache) in guard.caches_root.iter() {
-            let temporary = cache.clone();
-            dst2.insert(k.clone(), temporary);
-        }
-
-        (destination, dst2)
+    pub fn clone_caches(&self) -> HashMap<String, Metacache> {
+        self.mu.read().caches.clone()
     }
 
     // deleteAll will delete all on disk data for ALL caches.
@@ -236,9 +219,6 @@ fn remove_overflowing_caches(caches: &HashMap<String, Metacache>, remove: &mut H
     }
     let mut remain_caches: Vec<&Metacache> = Vec::with_capacity(caches.len() - remove.len());
     remain_caches.extend(caches.iter().filter(|(id, _)| !remove.contains(*id)).map(|(_, cache)| cache));
-    if remain_caches.len() as i64 <= METACACHE_MAX_ENTRIES as i64 {
-        return;
-    }
     // Sort oldest last...
     remain_caches.sort_by_key(|cache| cache.last_handout);
     // Keep first metacacheMaxEntries...

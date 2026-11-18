@@ -188,7 +188,7 @@ impl RawRound {
             return;
         }
         // If exact match, we agree.
-        let (_, ok) = unsafe { self.current.matches(&mut entry as *mut MetaCacheEntry, true) };
+        let (_, ok) = self.current.matches(&mut entry, true);
         if ok {
             top[i] = entry;
             self.agree += 1;
@@ -274,7 +274,7 @@ impl RawListing {
         for slot in self.top_entries.0.iter_mut() {
             *slot = MetaCacheEntry::default();
         }
-        if context_canceled(ctx) {
+        if ctx.is_cancelled() {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
         }
         let mut round = RawRound::default();

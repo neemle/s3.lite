@@ -3,9 +3,10 @@
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
 use s3lite_metacache::cmd::metacache::Metacache;
+use s3lite_s2 as s2;
 use s3lite_metacache::cmd::*;
 use s3lite_metacache::{BucketListingMeta, DeleteAllSupport, MetacacheHost, MetacachePeer};
-use s3lite_types::cmd::{XlMetaV2, ErasureInfo, FileInfo, ObjectPartInfo};
+use s3lite_types::cmd::{ErasureInfo, FileInfo, ObjectPartInfo, XlMetaV2, XlMetaV2VersionHeader};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -50,6 +51,16 @@ impl MetacacheHost for FakeEnv {
         }
         self.trigger_calls.lock().unwrap().push(entry.name.clone());
         self.skip_names.lock().unwrap().contains(&entry.name)
+    }
+}
+
+/// A host that prints the listing debug output (the shared host keeps it off).
+pub struct DebugHost;
+
+#[async_trait]
+impl MetacacheHost for DebugHost {
+    fn debug_log(&self) -> bool {
+        true
     }
 }
 
@@ -114,7 +125,7 @@ pub fn vid(n: u128) -> String {
 /// One xl.meta version: (version number, mod time in seconds, delete marker).
 pub type Ver = (u128, i64, bool);
 
-fn file_info(name: &str, v: Ver) -> FileInfo {
+pub fn file_info(name: &str, v: Ver) -> FileInfo {
     let (n, mt, del) = v;
     let mut fi = FileInfo {
         volume: "bucket".to_string(),
@@ -148,6 +159,27 @@ pub fn xl_bytes(name: &str, versions: &[Ver]) -> Vec<u8> {
         xl.add_version(file_info(name, *v)).expect("AddVersion");
     }
     xl.append_to(Vec::new()).expect("AppendTo")
+}
+
+/// An object entry whose xl.meta carries version headers that `edit` changed (called with the position of the version).
+pub fn obj_edited(name: &str, versions: &[Ver], edit: impl Fn(usize, &mut XlMetaV2VersionHeader)) -> MetaCacheEntry {
+    let mut xl = XlMetaV2::default();
+    for v in versions {
+        xl.add_version(file_info(name, *v)).expect("AddVersion");
+    }
+    for (index, version) in xl.versions.iter_mut().enumerate() {
+        edit(index, &mut version.header);
+    }
+    MetaCacheEntry { name: name.to_string(), metadata: xl.append_to(Vec::new()).expect("AppendTo"), ..Default::default() }
+}
+
+/// An object entry with one version whose file info `edit` changed before it was written.
+pub fn obj_with_info(name: &str, version: Ver, edit: impl FnOnce(&mut FileInfo)) -> MetaCacheEntry {
+    let mut info = file_info(name, version);
+    edit(&mut info);
+    let mut xl = XlMetaV2::default();
+    xl.add_version(info).expect("AddVersion");
+    MetaCacheEntry { name: name.to_string(), metadata: xl.append_to(Vec::new()).expect("AppendTo"), ..Default::default() }
 }
 
 /// An object entry with real xl.meta.
@@ -207,4 +239,55 @@ pub fn ctx() -> Ctx {
 
 pub fn arc<T>(t: T) -> Arc<T> {
     Arc::new(t)
+}
+
+/// The S2 compressed form of raw msgp bytes (its own thread and runtime: callable from sync and async tests alike).
+pub fn s2_of(raw: &[u8]) -> Vec<u8> {
+    // its own thread and runtime: callable from sync and from async tests alike
+    let raw = raw.to_vec();
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let sink = MemSink::default();
+            let mut w = s2::new_writer(sink.clone(), vec![]);
+            w.write_from(&raw).await.unwrap();
+            w.close().await.unwrap();
+            sink.0.lock().unwrap().clone()
+        })
+    })
+    .join()
+    .unwrap()
+}
+
+// raw msgp elements
+pub const VERSION2: u8 = 0x02;
+pub const TRUE: u8 = 0xc3;
+pub const FALSE: u8 = 0xc2;
+
+pub fn str_(text: &str) -> Vec<u8> {
+    let mut v = vec![0xa0 | text.len() as u8];
+    v.extend_from_slice(text.as_bytes());
+    v
+}
+
+pub fn bin(bytes: &[u8]) -> Vec<u8> {
+    let mut v = match u8::try_from(bytes.len()) {
+        Ok(size) => vec![0xc4, size],
+        Err(_) => [&[0xc5][..], &u16::try_from(bytes.len()).expect("a short blob").to_be_bytes()].concat(),
+    };
+    v.extend_from_slice(bytes);
+    v
+}
+
+pub fn raw_stream(entries: &[(&str, &[u8])], terminated: bool) -> Vec<u8> {
+    let mut raw = vec![VERSION2];
+    for (n, m) in entries {
+        raw.push(TRUE);
+        raw.extend(str_(n));
+        raw.extend(bin(m));
+    }
+    if terminated {
+        raw.push(FALSE);
+    }
+    raw
 }

@@ -109,3 +109,40 @@ async fn a_delimited_listing_of_deleted_entries_includes_them_on_request() {
     let (res, _) = reader(tree().await).filter(o);
     assert_eq!(names(&res.entries), ["x/a", "x/b", "x/c"]);
 }
+
+#[tokio::test]
+async fn a_delimited_listing_that_reaches_the_limit_at_the_end_of_the_stream_is_complete() {
+    env();
+    let mut o = opts("b");
+    o.recursive = false;
+    o.separator = "/".to_string();
+    o.limit = 1;
+    let (res, error) = reader(write_stream(vec![live("a")]).await).filter(o);
+    assert_eq!(names(&res.entries), ["a"]);
+    assert!(is_eof(&error.expect("nothing follows the limit: EOF")));
+}
+
+#[tokio::test]
+async fn a_delimited_listing_hides_directories_and_delete_markers_by_its_options() {
+    env();
+    let bytes = write_stream(vec![live("a"), deleted("d/"), deleted("m"), live("n"), dir("z/")]).await;
+    // (versioned, include directories, include deleted) -> the listed names
+    let table: [(bool, bool, bool, &[&str]); 6] = [
+        (false, false, false, &["a", "n"]),
+        (true, false, false, &["a", "d/", "n"]),
+        (false, true, false, &["a", "d/", "n", "z/"]),
+        (false, false, true, &["a", "m", "n"]),
+        (true, false, true, &["a", "d/", "m", "n"]),
+        (true, true, true, &["a", "d/", "m", "n", "z/"]),
+    ];
+    for (versioned, include_directories, incl_deleted, want) in table {
+        let mut o = opts("b");
+        o.recursive = false;
+        o.separator = "/".to_string();
+        o.limit = 10;
+        (o.versioned, o.include_directories, o.incl_deleted) = (versioned, include_directories, incl_deleted);
+        let (res, error) = reader(bytes.clone()).filter(o);
+        assert_eq!(names(&res.entries), want, "versioned {versioned}, directories {include_directories}, deleted {incl_deleted}");
+        assert!(is_eof(&error.unwrap()));
+    }
+}

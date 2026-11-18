@@ -177,7 +177,8 @@ impl ListPathOptions {
 
     pub fn debugf(&self, format: &str, data: &[&dyn std::fmt::Display]) {
         if self.host().debug_log() {
-            console::debugf_(&(format.to_string() + "\n"), data);
+            console::debugf_(&(format.to_string() + "
+"), data);
         }
     }
 
@@ -266,7 +267,8 @@ impl ListPathOptions {
             if self.limit > 0 && results.len() as i32 >= self.limit {
                 // We have enough and we have more.
                 // Do not return io.EOF
-                returned = send_enough_results(&mut res_ch, &mut results);
+                let _ = res_ch.take().map(|sender| sender.send((std::mem::take(&mut results), None)));
+                returned = true;
                 continue;
             }
             results.entries.push(entry);
@@ -350,13 +352,6 @@ type GatheredResults = (MetaCacheEntriesSorted, Option<Error>);
 type GatheredSender = tokio::sync::oneshot::Sender<GatheredResults>;
 type GatheredReceiver = tokio::sync::oneshot::Receiver<GatheredResults>;
 
-// sendEnoughResults hands the results out when there are enough and more are to come; false if already handed out.
-fn send_enough_results(res_ch: &mut Option<GatheredSender>, results: &mut MetaCacheEntriesSorted) -> bool {
-    let Some(sender) = res_ch.take() else { return false };
-    let _ = sender.send((std::mem::take(results), None));
-    true
-}
-
 // awaitResults waits for the gathered results, or for the context to end.
 async fn await_results(ctx: Ctx, mut results_rx: GatheredReceiver, done: Arc<AtomicBool>) -> GatheredResults {
     let ctx_err = || anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled));
@@ -389,9 +384,7 @@ impl ListPathOptions {
     }
 
     pub fn set_filter(&mut self) {
-        if METACACHE_SHARE_PREFIX {
-            return;
-        } else if self.prefix == self.base_dir {
+        if self.prefix == self.base_dir {
             // No additional prefix
             return;
         }

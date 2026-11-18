@@ -68,7 +68,7 @@ impl ListPathOptions {
             return format!("{marker}[minio_cache:{MARKER_TAG_VERSION},return:]");
         }
         if self.id.contains(['[', ':', ',']) {
-            internal_log_if(&Ctx::background(), Some(&anyhow!("encodeMarker: uuid {} contained invalid characters", self.id)), &[]);
+            bug_log_if(&Ctx::background(), Some(&anyhow!("encodeMarker: uuid {} contained invalid characters", self.id)), &[]);
         }
         format!("{}[minio_cache:{},id:{},p:{},s:{}]", marker, MARKER_TAG_VERSION, self.id, self.pool, self.set)
     }

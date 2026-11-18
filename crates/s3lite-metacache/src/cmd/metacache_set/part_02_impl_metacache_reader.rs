@@ -41,7 +41,7 @@ impl MetacacheReader {
     ) -> (MetaCacheEntriesSorted, Option<Error>) {
         entries.entries = MetaCacheEntries(Vec::with_capacity(options.limit.max(0) as usize));
         let mut past_prefix = false;
-        let res = self.read_fn(|mut entry: MetaCacheEntry| -> bool {
+        let res = self.read_fn(&mut |mut entry: MetaCacheEntry| -> bool {
             if options.prefix != "" && !entry.name.starts_with(&options.prefix) {
                 // We are past the prefix, don't continue.
                 past_prefix = true;

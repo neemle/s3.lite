@@ -52,35 +52,22 @@ impl MetaCacheEntry {
         self.name.starts_with(text)
     }
 
-    // matches returns if the entries have the same versions.
-    // If strict is false we allow signatures to mismatch.
-    // TODO(port): Go uses *metaCacheEntry for receiver/other/prefer (nil-able); raw pointers kept for 1:1 semantics.
-    // `other` may be null; the receiver is never null in Rust. The returned prefer is null for Go's nil.
-    pub unsafe fn matches(&mut self, other: *mut MetaCacheEntry, strict: bool) -> (*mut MetaCacheEntry, bool) { unsafe {
-        let entry_ptr: *mut MetaCacheEntry = self as *mut MetaCacheEntry;
-        // if e == nil && other == nil { return nil, true }  (e can't be nil here)
-        // if e == nil { return other, false }
-        if other.is_null() {
-            return (entry_ptr, false);
-        }
-
+    // matches compares two entries of one listing round: which of them is preferred and whether they have the same
+    // versions. If strict is false we allow signatures to mismatch. Entries that cannot be decoded do not match.
+    pub fn matches(&mut self, other: &mut MetaCacheEntry, strict: bool) -> (MatchSide, bool) {
         // Name should match...
-        if (*entry_ptr).name != (*other).name {
-            let preferred = if (*entry_ptr).name < (*other).name { entry_ptr } else { other };
+        if self.name != other.name {
+            let preferred = if self.name < other.name { MatchSide::This } else { MatchSide::Other };
             return (preferred, false);
         }
 
-        if (*other).is_dir() || (*entry_ptr).is_dir() {
-            let preferred = if (*entry_ptr).is_dir() { entry_ptr } else { other };
-            return (preferred, (*other).is_dir() == (*entry_ptr).is_dir());
+        if other.is_dir() || self.is_dir() {
+            let preferred = if self.is_dir() { MatchSide::This } else { MatchSide::Other };
+            return (preferred, other.is_dir() == self.is_dir());
         }
-        let e_vers = (*entry_ptr).xlmeta();
-        let o_vers = (*other).xlmeta();
-        let (Ok(e_vers), Ok(o_vers)) = (e_vers, o_vers) else { return (std::ptr::null_mut(), false) };
-
-        let (side, ok) = compare_version_lists(e_vers, o_vers, strict);
-        (if side == MatchSide::This { entry_ptr } else { other }, ok)
-    }}
+        let (Ok(own_versions), Ok(other_versions)) = (self.xlmeta(), other.xlmeta()) else { return (MatchSide::This, false) };
+        compare_version_lists(own_versions, other_versions, strict)
+    }
 
     // isInDir returns whether the entry is in the dir when considering the separator.
     pub fn is_in_dir(&self, directory: &str, separator: &str) -> bool {
@@ -143,14 +130,8 @@ impl MetaCacheEntry {
             _ => {}
         }
         // Fall back...
-        match self.xlmeta() {
-            Err(_) => return true,
-            Ok(xl_meta) if xl_meta.versions.is_empty() => return true,
-            _ => {}
-        }
-        // Check versions..
-        // NOTE: Go iterates e.cached.versions here (e.cached may be nil -> panic in Go too).
-        self.cached.as_ref().unwrap().versions.iter().all(|version| version.header.free_version())
+        let Ok(xl_meta) = self.xlmeta() else { return true };
+        xl_meta.versions.iter().all(|version| version.header.free_version())
     }
 
     // fileInfo returns the decoded metadata.
@@ -235,8 +216,8 @@ impl MetaCacheEntry {
 }
 
 // MatchSide names which of the two compared entries of `metaCacheEntry::matches` is preferred.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum MatchSide {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatchSide {
     This,
     Other,
 }
@@ -309,18 +290,7 @@ impl std::ops::DerefMut for MetaCacheEntries {
     }
 }
 
-impl From<Vec<MetaCacheEntry>> for MetaCacheEntries {
-    fn from(entries: Vec<MetaCacheEntry>) -> Self {
-        MetaCacheEntries(entries)
-    }
-}
-
 impl MetaCacheEntries {
-    // less function for sorting.
-    pub fn less(&self, i: usize, j: usize) -> bool {
-        self.0[i].name < self.0[j].name
-    }
-
     // sort entries by name.
     // m is sorted and a sorted metadata object is returned.
     // Changes to m will also be reflected in the returned object.
@@ -337,13 +307,6 @@ impl MetaCacheEntries {
     // This is usually orders of magnitude faster than actually sorting.
     pub fn is_sorted(&self) -> bool {
         self.0.windows(2).all(|w| !(w[1].name < w[0].name))
-    }
-
-    // shallowClone will create a shallow clone of the array objects,
-    // but object metadata will not be cloned.
-    pub fn shallow_clone(&self) -> MetaCacheEntries {
-        let destination = self.0.clone();
-        MetaCacheEntries(destination)
     }
 }
 

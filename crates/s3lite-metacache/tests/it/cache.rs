@@ -40,7 +40,6 @@ fn the_scan_constants_keep_their_values() {
     assert_eq!(METACACHE_MAX_CLIENT_WAIT, Duration::from_secs(180));
     assert_eq!(METACACHE_BLOCK_SIZE, 5000);
     assert_eq!(METACACHE_MAX_ENTRIES, 5000);
-    assert!(!METACACHE_SHARE_PREFIX);
 }
 
 #[test]
@@ -243,11 +242,10 @@ async fn clone_caches_returns_copies_that_do_not_alias_the_index() {
     o.create = true;
     o.base_dir = "r/".to_string();
     b.find_cache(o);
-    let (mut caches, mut roots) = b.clone_caches();
+    let mut caches = b.clone_caches();
+    assert_eq!(caches.len(), 1);
     caches.clear();
-    roots.clear();
     assert_eq!(b.mu.read().caches.len(), 1);
-    assert_eq!(b.mu.read().caches_root.len(), 1);
 }
 
 #[tokio::test]
@@ -554,4 +552,90 @@ async fn keep_alive_stops_when_the_request_is_done_and_survives_peer_errors() {
     assert!(!task.is_finished(), "errors from the owner do not end the loop");
     context.cancel();
     task.await.expect("a canceled request ends the loop");
+}
+
+#[test]
+fn a_hand_out_time_in_the_future_is_clamped_to_now() {
+    env();
+    let mut c = started("i", "b");
+    c.last_handout = ago(100);
+    let mut u = started("i", "b");
+    u.last_handout = ago(-1000);
+    u.last_update = ago(-1000);
+    c.update(u);
+    assert!(!c.last_handout.is_after(ago(-5)), "a peer with a wrong clock cannot push the hand-out into the future");
+    assert!(c.last_handout.is_after(ago(30)));
+}
+
+#[tokio::test]
+async fn above_the_entry_limit_caches_that_were_handed_out_lately_are_all_kept() {
+    env();
+    let b = new_bucket_metacache("lim-recent", false, host()).await;
+    let total = METACACHE_MAX_ENTRIES + 3;
+    {
+        let mut g = b.mu.write();
+        for i in 0..total {
+            let id = format!("r{i:05}");
+            g.caches.insert(id.clone(), started(&id, "lim-recent"));
+        }
+    }
+    b.cleanup().await;
+    assert_eq!(b.mu.read().caches.len(), total, "nothing is idle for three minutes, so nothing is dropped");
+}
+
+#[tokio::test]
+async fn the_manager_hands_out_the_host_it_was_built_over() {
+    env();
+    assert!(manager().host().object_layer_ready(), "the fake host of this binary is ready");
+}
+
+#[tokio::test]
+async fn the_state_check_accepts_a_finished_cache_that_was_updated_lately() {
+    env();
+    let mut done = started("s7", "st");
+    done.status = SCAN_STATE_SUCCESS;
+    done.ended = ago(1);
+    let (r, sent) = peer_state_case(done, Some(Arc::new(FakePeer::default()))).await;
+    assert!(r.is_ok() && sent.is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn keep_alive_reports_what_it_does_when_the_host_prints_debug_output() {
+    env();
+    let debug_host: Arc<dyn s3lite_metacache::MetacacheHost> = Arc::new(DebugHost);
+    let period = Duration::from_secs(19);
+
+    // a failing owner, then an owner that still scans, then one that finished the scan
+    let p = Arc::new(FakePeer::default());
+    p.fail.store(true, Ordering::SeqCst);
+    let rpc: MetacachePeerRef = p.clone();
+    let context = ctx().child();
+    let (cx2, host2) = (context.clone(), debug_host.clone());
+    let task = tokio::spawn(async move { started("kd", "ka").keep_alive(&cx2, rpc, host2).await });
+    tokio::time::sleep(period).await;
+    assert_eq!(p.updates.lock().unwrap().len(), 0, "the failed update is not recorded");
+    p.fail.store(false, Ordering::SeqCst);
+    tokio::time::sleep(period).await;
+    assert_eq!(p.updates.lock().unwrap().len(), 1, "a running scan is refreshed");
+    let mut done = started("kd", "ka");
+    done.status = SCAN_STATE_SUCCESS;
+    *p.answer.lock().unwrap() = Some(done);
+    tokio::time::sleep(period).await;
+    task.await.expect("the loop ends when the scan is over");
+}
+
+#[tokio::test]
+async fn the_bucket_index_prints_debug_output_for_new_and_existing_caches() {
+    env();
+    let b = new_bucket_metacache("dbg", false, Arc::new(DebugHost)).await;
+    let mut o = opts("dbg");
+    o.id = "d1".to_string();
+    o.create = true;
+    assert_eq!(b.find_cache(o.clone()).status, SCAN_STATE_STARTED);
+    assert_eq!(b.find_cache(o).status, SCAN_STATE_STARTED, "the existing cache is returned");
+    let mut silent = started("odd", "dbg");
+    silent.last_update = ago(5 * 60);
+    b.mu.write().caches.insert("odd".to_string(), silent);
+    b.cleanup().await;
+    assert!(!b.mu.read().caches.contains_key("odd"));
 }

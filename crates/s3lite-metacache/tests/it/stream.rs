@@ -10,54 +10,6 @@ fn filter(incl_deleted: bool, incl_dirs: bool, incl_versions: bool, prefix: &str
     ReadFilter { incl_deleted, incl_dirs, incl_versions, prefix }
 }
 
-fn s2_of(raw: &[u8]) -> Vec<u8> {
-    // its own thread and runtime: callable from sync and from async tests alike
-    let raw = raw.to_vec();
-    std::thread::spawn(move || {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        rt.block_on(async {
-            let sink = MemSink::default();
-            let mut w = s2::new_writer(sink.clone(), vec![]);
-            w.write_from(&raw).await.unwrap();
-            w.close().await.unwrap();
-            
-            sink.0.lock().unwrap().clone()
-        })
-    })
-    .join()
-    .unwrap()
-}
-
-// raw msgp elements
-const VERSION2: u8 = 0x02;
-const TRUE: u8 = 0xc3;
-const FALSE: u8 = 0xc2;
-
-fn str_(text: &str) -> Vec<u8> {
-    let mut v = vec![0xa0 | text.len() as u8];
-    v.extend_from_slice(text.as_bytes());
-    v
-}
-
-fn bin(bytes: &[u8]) -> Vec<u8> {
-    let mut v = vec![0xc4, bytes.len() as u8];
-    v.extend_from_slice(bytes);
-    v
-}
-
-fn raw_stream(entries: &[(&str, &[u8])], terminated: bool) -> Vec<u8> {
-    let mut raw = vec![VERSION2];
-    for (n, m) in entries {
-        raw.push(TRUE);
-        raw.extend(str_(n));
-        raw.extend(bin(m));
-    }
-    if terminated {
-        raw.push(FALSE);
-    }
-    raw
-}
-
 fn read_to_end(r: &mut MetacacheReader) -> (Vec<(String, Vec<u8>)>, anyhow::Error) {
     let mut out = Vec::new();
     loop {
@@ -347,49 +299,16 @@ async fn read_n_with_a_prefix_stops_at_the_end_of_the_prefix_range() {
 }
 
 #[tokio::test]
-async fn read_names_and_skip_walk_the_stream_without_decoding_metadata() {
-    let bytes = write_stream(vec![live("a"), live("b"), live("c"), live("d")]).await;
-    let mut r = reader(bytes.clone());
-    let (n, error) = r.read_names(2);
-    assert!(error.is_none());
-    assert_eq!(n, ["a", "b"]);
-    r.skip(1).unwrap();
-    assert_eq!(r.next().unwrap().name, "d");
-
-    let mut r = reader(bytes.clone());
-    let (all, error) = r.read_names(-1);
-    assert_eq!(all, ["a", "b", "c", "d"]);
-    assert!(error.is_some(), "EOF ends an unbounded read");
-
-    let mut r = reader(bytes);
-    let e = r.skip(10).unwrap_err();
-    assert!(is_eof(&e), "skipping past the end");
-}
-
-#[tokio::test]
 async fn read_fn_visits_entries_until_the_callback_says_stop() {
     let mut r = reader(write_stream(vec![live("a"), live("b"), live("c")]).await);
     let mut seen = Vec::new();
-    r.read_fn(|e| {
+    r.read_fn(&mut |e| {
         seen.push(e.name.clone());
         e.name != "b"
     })
     .ok();
     assert_eq!(seen, ["a", "b"]);
     assert_eq!(r.next().unwrap().name, "c", "the entry after the stop is still readable");
-}
-
-#[tokio::test]
-async fn read_all_forwards_every_remaining_entry_and_closes_the_channel() {
-    env();
-    let mut r = reader(write_stream(vec![live("a"), live("b")]).await);
-    let (sender, mut receiver) = tokio::sync::mpsc::channel(8);
-    r.read_all(&ctx(), sender).await.expect("a complete stream ends cleanly");
-    let mut got = Vec::new();
-    while let Some(e) = receiver.recv().await {
-        got.push(e.name);
-    }
-    assert_eq!(got, ["a", "b"]);
 }
 
 #[tokio::test]
@@ -502,4 +421,36 @@ fn the_go_written_golden_stream_reads_and_the_rust_rewrite_reads_back_identicall
     let (again, end) = read_to_end(&mut reader(out));
     assert_eq!(again, entries, "the Rust rewrite reads back entry for entry");
     assert!(!format!("{end:#}").contains("unexpected"));
+}
+
+#[tokio::test]
+async fn a_writer_with_reusable_blocks_writes_the_same_stream() {
+    let entries = || vec![live("a"), live("b")];
+    let plain = write_stream(entries()).await;
+    let sink = BytesBufferWriter::default();
+    let mut writer = new_metacache_writer(Box::new(sink.clone()), 0);
+    writer.reuse_blocks = true;
+    writer.write(entries()).await.unwrap();
+    writer.close().await.unwrap();
+    assert_eq!(sink.0.lock().unwrap().clone(), plain, "giving the metadata buffers back changes nothing in the stream");
+
+    let mut flagged = entries();
+    flagged[0].reusable = true;
+    assert_eq!(write_stream(flagged).await, plain);
+}
+
+#[tokio::test]
+async fn the_in_memory_output_can_be_shut_down() {
+    use tokio::io::AsyncWriteExt;
+    let mut sink = BytesBufferWriter::default();
+    sink.write_all(b"data").await.unwrap();
+    sink.shutdown().await.unwrap();
+    assert_eq!(sink.0.lock().unwrap().as_slice(), b"data");
+}
+
+#[tokio::test]
+async fn next_eof_is_false_while_an_entry_is_peeked() {
+    let mut r = reader(write_stream(vec![live("a")]).await);
+    r.peek().unwrap();
+    assert!(!r.next_eof(), "the peeked entry is still to be read");
 }

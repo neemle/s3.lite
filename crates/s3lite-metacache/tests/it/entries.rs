@@ -38,15 +38,6 @@ fn names_and_first_found_skip_empty_slots() {
 }
 
 #[test]
-fn shallow_clone_copies_the_list_but_not_the_order_dependence() {
-    let a = es(vec![live("a"), live("b")]);
-    let mut b = a.shallow_clone();
-    b.0.pop();
-    assert_eq!(a.len(), 2, "the clone is independent");
-    assert_eq!(b.len(), 1);
-}
-
-#[test]
 fn forward_to_keeps_entries_at_or_after_the_name() {
     let base = || sorted(vec![live("a"), live("c"), live("e")]);
     let mut s = base();
@@ -88,28 +79,6 @@ fn filter_prefix_keeps_the_contiguous_run_with_the_prefix() {
     let mut s = sorted(vec![live("a"), live("b")]);
     s.filter_prefix("");
     assert_eq!(s.len(), 2, "an empty prefix keeps everything");
-}
-
-#[test]
-fn objects_only_and_prefixes_only_split_the_list_by_kind() {
-    let all = || sorted(vec![dir("a/"), live("b"), dir("c/"), live("d")]);
-    let mut s = all();
-    s.filter_objects_only();
-    assert_eq!(names(&s.entries), ["b", "d"]);
-    let mut s = all();
-    s.filter_prefixes_only();
-    assert_eq!(names(&s.entries), ["a/", "c/"]);
-}
-
-#[test]
-fn filter_recursive_entries_keeps_one_level_below_the_prefix() {
-    let all = || sorted(vec![live("a"), dir("a/"), live("a/b"), dir("a/b/"), live("a/b/c"), live("b")]);
-    let mut s = all();
-    s.filter_recursive_entries("a/", "/");
-    assert_eq!(names(&s.entries), ["a/", "a/b"], "entries without a separator below the prefix");
-    let mut s = all();
-    s.filter_recursive_entries("", "/");
-    assert_eq!(names(&s.entries), ["a", "b"], "root listing: names without a separator");
 }
 
 #[test]
@@ -208,6 +177,7 @@ fn entry_kinds_follow_name_suffix_metadata_and_pending_state() {
     assert!(od.is_object() && od.is_object_dir(), "an object whose name ends with a slash");
     let p = pending("x");
     assert!(p.is_object() && !p.is_dir(), "an unresolved walk entry counts as an object");
+    assert!(pending("d/").is_object_dir(), "an unresolved entry whose name ends with a slash");
     assert!(live("abc").has_prefix("ab") && !live("abc").has_prefix("b"));
 }
 
@@ -260,61 +230,77 @@ fn an_entry_without_metadata_that_is_not_a_directory_has_no_xl_meta() {
 
 #[test]
 fn matching_compares_names_then_directory_state_then_versions() {
-    unsafe {
-        let mut a = obj("k", &[(1, 100, false)]);
-        let mut b = obj("k", &[(1, 100, false)]);
-        let (prefer, ok) = a.matches(&mut b, true);
-        assert!(ok, "identical metadata matches");
-        assert_eq!(prefer as *const _, &a as *const MetaCacheEntry);
+    let mut a = obj("k", &[(1, 100, false)]);
+    let mut b = obj("k", &[(1, 100, false)]);
+    assert_eq!(a.matches(&mut b, true), (MatchSide::This, true), "identical metadata matches");
 
-        // different names: the smaller name is returned, never a match
-        let mut c = obj("l", &[(1, 100, false)]);
-        let (prefer, ok) = a.matches(&mut c, true);
-        assert!(!ok);
-        assert_eq!((*prefer).name, "k");
-        let (prefer, ok) = c.matches(&mut a, true);
-        assert!(!ok);
-        assert_eq!((*prefer).name, "k");
+    // different names: the smaller name is preferred, never a match
+    let mut c = obj("l", &[(1, 100, false)]);
+    assert_eq!(a.matches(&mut c, true), (MatchSide::This, false));
+    assert_eq!(c.matches(&mut a, true), (MatchSide::Other, false));
 
-        // no other entry
-        let (prefer, ok) = a.matches(std::ptr::null_mut(), true);
-        assert!(!ok);
-        assert_eq!(prefer as *const _, &a as *const MetaCacheEntry);
-
-        // two directories agree, a directory and an object do not
-        let mut d1 = dir("d/");
-        let mut d2 = dir("d/");
-        assert!(d1.matches(&mut d2, true).1);
-        let mut o = live("d/");
-        let (prefer, ok) = d1.matches(&mut o, true);
-        assert!(!ok);
-        assert_eq!(prefer as *const _, &d1 as *const MetaCacheEntry, "the directory is preferred");
-    }
+    // two directories agree, a directory and an object do not and the directory is preferred on either side
+    let mut d1 = dir("d/");
+    let mut d2 = dir("d/");
+    assert_eq!(d1.matches(&mut d2, true), (MatchSide::This, true));
+    let mut o = live("d/");
+    assert_eq!(d1.matches(&mut o, true), (MatchSide::This, false));
+    assert_eq!(o.matches(&mut d1, true), (MatchSide::Other, false));
 }
 
 #[test]
 fn matching_prefers_the_entry_with_the_newest_latest_version_when_version_counts_differ() {
-    unsafe {
-        let mut old = obj("k", &[(1, 100, false)]);
-        let mut new = obj("k", &[(1, 100, false), (2, 200, false)]);
-        let (prefer, ok) = old.matches(&mut new, true);
-        assert!(!ok);
-        assert_eq!(prefer as *const _, &new as *const MetaCacheEntry, "newer latest mod time wins");
-        let (prefer, ok) = new.matches(&mut old, true);
-        assert!(!ok);
-        assert_eq!(prefer as *const _, &new as *const MetaCacheEntry);
-    }
+    let mut old = obj("k", &[(1, 100, false)]);
+    let mut new = obj("k", &[(1, 100, false), (2, 200, false)]);
+    assert_eq!(old.matches(&mut new, true), (MatchSide::Other, false), "newer latest mod time wins");
+    assert_eq!(new.matches(&mut old, true), (MatchSide::This, false));
+
+    // the same latest mod time: the entry with more versions wins
+    let mut shorter = obj("k", &[(2, 200, false)]);
+    let mut longer = obj("k", &[(1, 100, false), (2, 200, false)]);
+    assert_eq!(shorter.matches(&mut longer, true), (MatchSide::Other, false));
+    assert_eq!(longer.matches(&mut shorter, true), (MatchSide::This, false));
 }
 
 #[test]
-fn matching_with_unreadable_metadata_answers_nothing() {
-    unsafe {
-        let mut a = live("k");
-        let mut broken = MetaCacheEntry { name: "k".to_string(), metadata: vec![1, 2, 3], ..Default::default() };
-        let (prefer, ok) = a.matches(&mut broken, true);
-        assert!(!ok);
-        assert!(prefer.is_null(), "neither side can be preferred");
-    }
+fn matching_with_unreadable_metadata_does_not_match() {
+    let mut a = live("k");
+    let mut broken = MetaCacheEntry { name: "k".to_string(), metadata: vec![1, 2, 3], ..Default::default() };
+    assert!(!a.matches(&mut broken, true).1);
+    assert!(!broken.matches(&mut a, true).1);
+}
+
+#[test]
+fn matching_versions_tolerates_what_the_strictness_allows() {
+    let signed = |byte: u8| obj_edited("k", &[(1, 100, false)], move |_, header| header.signature = [byte; 4]);
+    // a version without erasure coding information is the same version as one with it (written later)
+    let mut with_ec = live("k");
+    let mut without_ec = obj_edited("k", &[(1, 100, false)], |_, header| (header.ec_n, header.ec_m) = (0, 0));
+    assert_eq!(with_ec.matches(&mut without_ec, true), (MatchSide::This, true));
+    assert_eq!(without_ec.matches(&mut with_ec, true), (MatchSide::This, true));
+
+    // only the signature differs: strict does not match, loose does, and the higher signature sorts first
+    let (mut high, mut low) = (signed(2), signed(1));
+    assert_eq!(high.matches(&mut low, true), (MatchSide::This, false));
+    assert_eq!(low.matches(&mut high, true), (MatchSide::Other, false));
+    assert_eq!(high.matches(&mut low, false), (MatchSide::This, true));
+    assert_eq!(low.matches(&mut high, false), (MatchSide::Other, true));
+
+    // another version id is never tolerated, loose or not
+    let mut other_id = obj("k", &[(9, 100, false)]);
+    assert!(!signed(1).matches(&mut other_id, false).1);
+
+    // a tolerated difference of the newest version decides the side when an older version differs for real
+    let newest_signature = |older: u128, byte: u8| {
+        obj_edited("k", &[(2, 200, false), (older, 100, false)], move |index, header| {
+            if index == 0 {
+                header.signature = [byte; 4];
+            }
+        })
+    };
+    let (mut first, mut second) = (newest_signature(1, 2), newest_signature(3, 1));
+    assert_eq!(first.matches(&mut second, false), (MatchSide::This, false));
+    assert_eq!(second.matches(&mut first, false), (MatchSide::Other, false));
 }
 
 fn params(dir_q: i32, obj_q: i32) -> MetadataResolutionParams {
@@ -384,4 +370,150 @@ fn resolving_a_group_without_any_readable_entry_is_not_a_crash() {
     let broken = MetaCacheEntry { name: "k".to_string(), metadata: vec![9, 9, 9], ..Default::default() };
     let (got, ok) = es(vec![broken.clone(), broken]).resolve(&mut params(1, 0));
     assert!(!ok && got.is_none(), "all slots undecodable");
+}
+
+fn free_version_entry(name: &str) -> MetaCacheEntry {
+    obj_edited(name, &[(1, 100, false)], |_, header| header.flags = s3lite_types::cmd::XL_FLAG_FREE_VERSION)
+}
+
+/// The xl.meta of the entry with a byte of its index changed, so that its checksum no longer matches.
+fn corrupt_index(mut entry: MetaCacheEntry) -> MetaCacheEntry {
+    entry.metadata[14] ^= 0xff;
+    entry
+}
+
+/// A legacy (format 1.0) xl.meta: the versions of the entry as an array behind the "Versions" key.
+fn legacy_entry(name: &str, versions: &[Ver]) -> MetaCacheEntry {
+    let mut xl = s3lite_types::cmd::XlMetaV2::default();
+    for version in versions {
+        xl.add_version(file_info(name, *version)).unwrap();
+    }
+    let mut metadata = b"XL2 1   ".to_vec();
+    metadata.push(0x81); // a map of one key
+    metadata.extend([&[0xa8][..], b"Versions"].concat());
+    metadata.push(0x90 | versions.len() as u8);
+    for version in &xl.versions {
+        metadata.extend(&version.meta);
+    }
+    MetaCacheEntry { name: name.to_string(), metadata, ..Default::default() }
+}
+
+/// (what the entry is, the entry, latest version is a delete marker, all versions are free versions)
+fn version_shapes() -> Vec<(&'static str, MetaCacheEntry, bool, bool)> {
+    vec![
+        ("a live object", live("k"), false, false),
+        ("a delete marker on top", deleted("k"), true, false),
+        ("only a free version", free_version_entry("k"), true, true),
+        ("a free version above a live one", obj_edited("k", &[(1, 100, false), (2, 200, false)], |index, header| {
+            if index == 0 {
+                header.flags = s3lite_types::cmd::XL_FLAG_FREE_VERSION;
+            }
+        }), false, false),
+        ("an xl.meta with a damaged index", corrupt_index(live("k")), true, true),
+        ("data that is not an xl.meta", MetaCacheEntry { name: "k".to_string(), metadata: b"{\"json\":true}".to_vec(), ..Default::default() }, false, false),
+        ("a legacy xl.meta with a live version", legacy_entry("k", &[(1, 100, false)]), false, false),
+        ("a legacy xl.meta with a delete marker", legacy_entry("k", &[(1, 100, true)]), true, false),
+        ("a legacy xl.meta without versions", legacy_entry("k", &[]), true, true),
+        ("a legacy xl.meta with a damaged body", MetaCacheEntry { name: "k".to_string(), metadata: b"XL2 1   ".to_vec(), ..Default::default() }, true, true),
+    ]
+}
+
+#[test]
+fn the_latest_version_and_free_versions_are_told_from_every_form_of_metadata() {
+    for (what, entry, latest_is_delete_marker, all_free) in version_shapes() {
+        let mut fresh = entry.clone();
+        assert_eq!(fresh.is_latest_deletemarker(), latest_is_delete_marker, "{what}: latest version is a delete marker");
+        let mut fresh = entry.clone();
+        assert_eq!(fresh.is_all_free_versions(), all_free, "{what}: all versions are free versions");
+    }
+}
+
+#[test]
+fn a_decoded_entry_answers_from_its_cache_exactly_like_an_undecoded_one() {
+    for (what, entry, latest_is_delete_marker, all_free) in version_shapes() {
+        let mut decoded = entry.clone();
+        if decoded.xlmeta().is_err() {
+            continue; // nothing is cached for metadata that cannot be decoded
+        }
+        assert!(decoded.cached.is_some());
+        assert_eq!(decoded.clone().is_latest_deletemarker(), latest_is_delete_marker, "{what}");
+        assert_eq!(decoded.clone().is_all_free_versions(), all_free, "{what}");
+    }
+}
+
+#[test]
+fn a_decoded_entry_without_versions_is_a_delete_marker_dated_1970() {
+    let mut entry = MetaCacheEntry { name: "k".to_string(), metadata: vec![1], cached: Some(Box::default()), ..Default::default() };
+    let info = entry.file_info("bkt").unwrap();
+    assert_eq!((info.deleted, info.is_latest), (true, true));
+    assert_eq!((info.volume.as_str(), info.name.as_str()), ("bkt", "k"));
+    assert_eq!(info.mod_time.unix_nanos(), 1, "one nanosecond after the epoch");
+
+    let mut decoded = live("k");
+    decoded.xlmeta().unwrap();
+    assert_eq!(decoded.file_info("bkt").unwrap().version_id, vid(1), "a decoded entry converts its latest version");
+}
+
+#[test]
+fn resolving_never_trusts_a_directory_below_its_quorum_over_the_objects() {
+    // a directory and an object with the same name: the directory is selected but lacks the quorum, the object cannot
+    // agree with it, and a directory has no versions to merge
+    let (got, ok) = es(vec![dir("k/"), live("k/")]).resolve(&mut params(2, 1));
+    assert!(!ok && got.is_none());
+}
+
+#[test]
+fn resolving_versions_that_no_quorum_of_drives_has_finds_nothing() {
+    let drives = vec![obj("k", &[(1, 100, false)]), obj("k", &[(2, 200, false)]), obj("k", &[(3, 300, false)])];
+    let (got, ok) = es(drives).resolve(&mut params(1, 2));
+    assert!(!ok && got.is_none(), "every version is on one drive only and two are needed");
+}
+
+#[test]
+fn resolving_reuses_the_candidate_buffer_of_the_parameters() {
+    let mut reusable = params(1, 1);
+    reusable.candidates = Vec::with_capacity(16);
+    let (got, ok) = es(vec![live("k"), live("k")]).resolve(&mut reusable);
+    assert!(ok && got.is_some());
+    assert!(reusable.candidates.capacity() >= 16);
+}
+
+#[test]
+fn all_file_info_versions_lists_every_version_and_refuses_what_cannot_be_decoded() {
+    let versions = [(1, 100, false), (2, 200, true), (3, 300, false)];
+    let all = obj("k", &versions).all_file_info_versions("bkt").unwrap();
+    assert_eq!(all.versions.iter().map(|info| info.version_id.clone()).collect::<Vec<_>>(), [vid(3), vid(2), vid(1)], "newest first");
+    assert!(MetaCacheEntry { name: "k".to_string(), metadata: vec![1, 2, 3], ..Default::default() }.all_file_info_versions("bkt").is_err());
+    assert_eq!(dir("d/").all_file_info_versions("bkt").unwrap().versions.len(), 1, "a directory is listed as one directory");
+}
+
+#[test]
+fn resolving_entries_that_agree_loosely_keeps_the_better_ranked_one() {
+    let signed = |byte: u8| obj_edited("k", &[(1, 100, false)], move |_, header| header.signature = [byte; 4]);
+    let loose = || MetadataResolutionParams { dir_quorum: 1, obj_quorum: 1, bucket: "bkt".to_string(), strict: false, ..Default::default() };
+    let high = signed(2);
+    let (got, ok) = es(vec![high.clone(), signed(1)]).resolve(&mut loose());
+    assert!(ok);
+    assert_eq!(got.unwrap().metadata, high.metadata, "the later entry ranks lower and does not replace the first");
+    let (got, ok) = es(vec![signed(1), high.clone()]).resolve(&mut loose());
+    assert!(ok);
+    assert_eq!(got.unwrap().metadata, high.metadata, "the later entry ranks higher and replaces the first");
+}
+
+#[test]
+fn forwarding_and_truncating_with_reusable_buffers_gives_the_buffers_back() {
+    let reusing = || {
+        let mut list = sorted(vec![live("a"), live("c"), live("e"), live("g")]);
+        list.reuse = true;
+        list
+    };
+    let mut forwarded = reusing();
+    forwarded.forward_to("d");
+    assert_eq!(names(&forwarded.entries), ["e", "g"]);
+    let mut passed = reusing();
+    passed.forward_past("c");
+    assert_eq!(names(&passed.entries), ["e", "g"]);
+    let mut truncated = reusing();
+    truncated.truncate(1);
+    assert_eq!(names(&truncated.entries), ["a"]);
 }

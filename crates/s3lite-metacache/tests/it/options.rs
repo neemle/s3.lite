@@ -236,7 +236,7 @@ fn block_fi(blocks: &[(&str, &str, bool)]) -> FileInfo {
     let mut file_info = FileInfo::default();
     for (i, (first, last, eos)) in blocks.iter().enumerate() {
         let b = MetacacheBlock { n: i as i32, first: first.to_string(), last: last.to_string(), eos: *eos, ..Default::default() };
-        file_info.metadata.extend(b.header_kv().unwrap());
+        file_info.metadata.extend(b.header_kv());
     }
     file_info
 }
@@ -308,8 +308,147 @@ fn block_ranges_answer_whether_a_prefix_lies_before_or_after_them() {
 #[test]
 fn block_info_serializes_with_short_keys_and_eos_only_when_set() {
     let b = MetacacheBlock { n: 3, first: "a".to_string(), last: "b".to_string(), ..Default::default() };
-    let kv = b.header_kv().unwrap();
+    let kv = b.header_kv();
     assert_eq!(kv.get("x-s3lite-internal--metacache-part-3").map(String::as_str), Some(r#"{"f":"a","l":"b"}"#));
     let e = MetacacheBlock { n: 0, eos: true, ..Default::default() };
-    assert_eq!(e.header_kv().unwrap().values().next().unwrap(), r#"{"f":"","l":"","eos":true}"#);
+    assert_eq!(e.header_kv().values().next().unwrap(), r#"{"f":"","l":"","eos":true}"#);
+}
+
+#[test]
+fn an_object_directory_that_is_a_delete_marker_is_hidden_unless_the_listing_is_versioned() {
+    let mut o = opts("b");
+    assert!(!skip(&o, live("d/")), "an object directory that is not a delete marker is an object");
+    assert!(skip(&o, deleted("d/")), "hidden like a directory");
+    o.versioned = true;
+    assert!(!skip(&o, deleted("d/")), "versioned listings show it, and a delete marker below a directory name is not dropped as deleted");
+}
+
+#[test]
+fn a_directory_is_not_an_object_whose_versions_could_all_be_free_versions() {
+    let mut o = opts("b");
+    o.include_directories = true;
+    o.incl_deleted = true;
+    assert!(!skip(&o, dir("a/")));
+}
+
+#[test]
+fn a_replication_config_alone_asks_the_env_whether_to_skip() {
+    let e = Arc::new(FakeEnv::default());
+    let mut o = opts("b");
+    o.host = Some(e.clone());
+    o.replication.config = Some(Default::default());
+    assert!(!skip(&o, live("replicated")));
+    assert_eq!(*e.trigger_calls.lock().unwrap(), vec!["replicated".to_string()]);
+}
+
+#[tokio::test]
+async fn an_unlimited_gather_keeps_everything() {
+    let o = opts("b");
+    let (res, error) = gather(&o, (0..30).map(|n| live(&format!("e{n:02}"))).collect()).await;
+    assert_eq!(res.len(), 30);
+    assert!(is_eof(&error.unwrap()));
+}
+
+#[tokio::test]
+async fn gather_remembers_the_last_skipped_name_only_while_it_has_too_few_results() {
+    let mut o = opts("b");
+    o.limit = 2;
+    let (res, _) = gather(&o, vec![dir("a/"), live("b"), dir("c/")]).await;
+    assert_eq!(res.last_skipped_entry, "c/", "fewer results than the limit: the skipped name is the marker to resume at");
+    let (res, _) = gather(&o, vec![live("a"), live("b"), dir("c/")]).await;
+    assert_eq!(res.last_skipped_entry, "", "enough results: skipped names no longer matter");
+    o.limit = 0;
+    let (res, _) = gather(&o, vec![live("a"), dir("c/")]).await;
+    assert_eq!(res.last_skipped_entry, "", "without a limit nothing is remembered");
+}
+
+#[tokio::test]
+async fn entries_that_arrive_after_the_listing_was_given_up_are_ignored() {
+    env();
+    let o = opts("b");
+    let context = Ctx::background().child();
+    let (sender, receiver) = tokio::sync::mpsc::channel(8);
+    let f = o.gather_results(&context, receiver);
+    context.cancel();
+    let (_, error) = f().await;
+    assert!(error.is_some());
+    sender.send(live("late-1")).await.unwrap();
+    sender.send(live("late-2")).await.unwrap();
+    drop(sender);
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await; // the collector drains and drops what came late
+}
+
+#[tokio::test]
+async fn nobody_is_told_the_results_of_a_listing_whose_context_ended_before_its_input() {
+    env();
+    let o = opts("b");
+    let context = Ctx::background().child();
+    let (sender, receiver) = tokio::sync::mpsc::channel(8);
+    let f = o.gather_results(&context, receiver);
+    sender.send(live("a")).await.unwrap();
+    context.cancel();
+    drop(sender);
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    let (res, error) = f().await;
+    assert!(res.entries.is_empty() && error.is_some(), "the cancellation, not the results");
+}
+
+#[test]
+fn damaged_and_unusual_block_descriptions_are_searched_through() {
+    let part = |n: usize, json: &str| (format!("x-s3lite-internal--metacache-part-{n}"), json.to_string());
+    let info = |parts: &[(usize, &str)]| {
+        let mut file_info = FileInfo::default();
+        file_info.metadata.extend(parts.iter().map(|(n, json)| part(*n, json)));
+        file_info
+    };
+    let mut o = opts("b");
+    o.marker = "a".to_string();
+
+    // a block description that is not JSON does not settle anything; the next block is looked at
+    let (n, error) = o.find_first_part(&info(&[(0, "not json"), (1, r#"{"f":"a","l":"c"}"#)]));
+    assert_eq!((n, error.is_none()), (1, true));
+    // the last block of a stream with an empty first name: the last name is looked at
+    let (n, error) = o.find_first_part(&info(&[(0, r#"{"f":"","l":"zz","eos":true}"#)]));
+    assert_eq!((n, error.is_none()), (0, true));
+    // an empty block that is not the end of the stream settles nothing
+    let (n, error) = o.find_first_part(&info(&[(0, r#"{"f":"","l":""}"#)]));
+    assert_eq!(n, -1);
+    assert!(format!("{:#}", error.unwrap()).contains("unexpected EOF"));
+}
+
+#[test]
+fn the_search_for_the_first_block_prints_its_steps_when_the_host_has_debug_output_on() {
+    let file_info = block_fi(&[("a", "f", false), ("g", "m", false), ("n", "z", true)]);
+    let mut o = opts("b");
+    o.host = Some(Arc::new(DebugHost));
+    o.marker = "k".to_string();
+    assert_eq!(o.find_first_part(&file_info).0, 1);
+    o.marker = "zz".to_string();
+    assert!(is_eof(&o.find_first_part(&file_info).1.unwrap()));
+    o.marker = "n0".to_string();
+    assert_eq!(o.find_first_part(&block_fi(&[("a", "f", false)])).0, -1);
+}
+
+#[tokio::test]
+async fn a_collector_that_dies_ends_the_listing_with_an_error_instead_of_leaving_it_waiting() {
+    env();
+    let mut o = opts("b");
+    o.lifecycle = Some(Arc::new(Default::default())); // makes the host hook decide about every entry
+    let (sender, receiver) = tokio::sync::mpsc::channel(4);
+    let f = o.gather_results(&ctx(), receiver);
+    sender.send(live("panic-entry")).await.unwrap(); // the hook of the shared host panics on this name
+    drop(sender);
+    let (res, error) = f().await;
+    assert!(res.entries.is_empty());
+    assert!(error.is_some(), "no results and an error: the collector is gone");
+}
+
+#[test]
+fn formatted_debug_output_is_printed_only_when_the_host_asks_for_it() {
+    let quiet = opts("b");
+    quiet.debugf("listing %s", &[&"quietly"]);
+    let mut loud = opts("b");
+    loud.host = Some(Arc::new(DebugHost));
+    loud.debugf("listing %s of %d entries", &[&"loudly", &3]);
+    loud.debugln(&[&"and a line"]);
 }

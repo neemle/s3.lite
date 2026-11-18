@@ -4,14 +4,14 @@ use super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
-use crate::internal::logger;
 use super::metacache::Metacache;
 use crate::peer::MetacachePeer;
 use tokio::sync::RwLock;
 
 // TODO(port): Go keeps buckets/trash as fields guarded by mu; here mu owns them.
 pub(crate) struct MetacacheManagerInner {
-    pub buckets: HashMap<String, Arc<BucketMetacache>>,
+    // One slot per bucket; the index of a bucket is created once, by whoever asks first.
+    pub buckets: HashMap<String, Arc<tokio::sync::OnceCell<Arc<BucketMetacache>>>>,
     pub trash: HashMap<String, Metacache>, // Recently deleted lists.
 }
 
@@ -69,18 +69,18 @@ impl MetacacheManager {
         let first = tokio::time::Instant::now() + Duration::from_mins(1);
         let mut ticker = tokio::time::interval_at(first, Duration::from_mins(1));
 
-        let mut exit = false;
-        while !exit {
-            tokio::select! {
-                _ = ticker.tick() => {}
-                _ = GLOBAL_CONTEXT.cancelled() => {
-                    exit = true;
-                }
-            }
-            if !exit {
+        loop {
+            let stopping = tokio::select! {
+                _ = ticker.tick() => false,
+                _ = GLOBAL_CONTEXT.cancelled() => true,
+            };
+            if !stopping {
                 self.cleanup_buckets().await;
             }
             self.purge_trash().await;
+            if stopping {
+                return;
+            }
         }
     }
 
@@ -93,8 +93,8 @@ impl MetacacheManager {
 
     // cleanupBuckets removes redundant and outdated caches of all buckets.
     async fn cleanup_buckets(&self) {
-        let guard = self.mu.read().await;
-        for (_, bucket_cache) in guard.buckets.iter() {
+        let bucket_caches: Vec<Arc<BucketMetacache>> = self.mu.read().await.buckets.values().filter_map(|slot| slot.get().cloned()).collect();
+        for bucket_cache in bucket_caches {
             bucket_cache.cleanup().await;
         }
     }
@@ -102,13 +102,15 @@ impl MetacacheManager {
     // purgeTrash deletes the recently deleted lists that were not updated for too long.
     async fn purge_trash(&self) {
         let mut guard = self.mu.write().await;
-        let keys: Vec<String> = guard.trash.keys().cloned().collect();
-        for k in keys {
-            let trashed = guard.trash.get(&k).unwrap().clone();
-            if trashed.last_update.elapsed() > METACACHE_MAX_RUNNING_AGE {
-                trashed.delete(&Ctx::background(), &*self.host).await;
-                guard.trash.remove(&k);
-            }
+        let expired: Vec<(String, Metacache)> = guard
+            .trash
+            .iter()
+            .filter(|(_, trashed)| trashed.last_update.elapsed() > METACACHE_MAX_RUNNING_AGE)
+            .map(|(key, trashed)| (key.clone(), trashed.clone()))
+            .collect();
+        for (key, trashed) in expired {
+            trashed.delete(&Ctx::background(), &*self.host).await;
+            guard.trash.remove(&key);
         }
     }
 
@@ -119,7 +121,7 @@ impl MetacacheManager {
             return Ok(metadata.clone());
         }
 
-        let cache = guard.buckets.get(&update.bucket).cloned();
+        let cache = guard.buckets.get(&update.bucket).and_then(|slot| slot.get().cloned());
         drop(guard);
         if let Some(cache) = cache {
             return cache.update_cache_entry(update);
@@ -133,41 +135,24 @@ impl MetacacheManager {
     pub async fn get_bucket(self: &Arc<Self>, _ctx: &Ctx, bucket: &str) -> Arc<BucketMetacache> {
         self.init.call_once(|| self.init_manager());
 
-        // Return a transient bucket for invalid or system buckets.
-        let guard = self.mu.read().await;
-        let cache = guard.buckets.get(bucket).cloned();
-        if let Some(cache) = cache {
-            drop(guard);
-            if cache.bucket != bucket {
-                logger::info("getBucket: cached bucket %s does not match this bucket %s", &[&cache.bucket, &bucket]);
-                eprintln!("{}", std::backtrace::Backtrace::force_capture());
-            }
-            return cache;
-        }
+        let slot = self.bucket_slot(bucket).await;
+        // The first caller creates the index (and wipes the old blocks of the bucket), the others wait for it.
+        slot.get_or_init(|| async { Arc::new(new_bucket_metacache(bucket, true, self.host.clone()).await) }).await.clone()
+    }
 
-        drop(guard);
-        let mut guard = self.mu.write().await;
-        // See if someone else fetched it while we waited for the lock.
-        let cache = guard.buckets.get(bucket).cloned();
-        if let Some(cache) = cache {
-            if cache.bucket != bucket {
-                logger::info("getBucket: newly cached bucket %s does not match this bucket %s", &[&cache.bucket, &bucket]);
-                eprintln!("{}", std::backtrace::Backtrace::force_capture());
-            }
-            return cache;
+    // bucketSlot is the slot of the bucket's index, added when the bucket is not known yet.
+    async fn bucket_slot(&self, bucket: &str) -> Arc<tokio::sync::OnceCell<Arc<BucketMetacache>>> {
+        if let Some(slot) = self.mu.read().await.buckets.get(bucket) {
+            return slot.clone();
         }
-
-        // New bucket. If we fail return the transient bucket.
-        let cache = Arc::new(new_bucket_metacache(bucket, true, self.host.clone()).await);
-        guard.buckets.insert(bucket.to_string(), cache.clone());
-        cache
+        self.mu.write().await.buckets.entry(bucket.to_string()).or_default().clone()
     }
 
     // deleteBucketCache will delete the bucket cache if it exists.
     pub async fn delete_bucket_cache(self: &Arc<Self>, bucket: &str) {
         self.init.call_once(|| self.init_manager());
         let mut guard = self.mu.write().await;
-        let Some(cache) = guard.buckets.remove(bucket) else {
+        let Some(cache) = guard.buckets.remove(bucket).and_then(|slot| slot.get().cloned()) else {
             return;
         };
         drop(guard);
@@ -175,10 +160,8 @@ impl MetacacheManager {
         // Since deletes may take some time we try to do it without
         // holding lock to m all the time.
         // TODO(port): Go holds b.mu across this loop; the guard cannot be held across await here.
-        let (caches, _) = cache.clone_caches();
-        let keys: Vec<String> = caches.keys().cloned().collect();
-        for k in keys {
-            let mut cache = caches.get(&k).unwrap().clone();
+        let caches = cache.clone_caches();
+        for (key, mut cache) in caches {
             if cache.last_update.elapsed() > METACACHE_MAX_RUNNING_AGE {
                 cache.delete(&Ctx::background(), &*self.host).await;
                 continue;
@@ -186,7 +169,7 @@ impl MetacacheManager {
             cache.error = "Bucket deleted".to_string();
             cache.status = SCAN_STATE_ERROR;
             let mut guard = self.mu.write().await;
-            guard.trash.insert(k, cache);
+            guard.trash.insert(key, cache);
         }
     }
 
@@ -194,11 +177,9 @@ impl MetacacheManager {
     pub async fn delete_all(self: &Arc<Self>) {
         self.init.call_once(|| self.init_manager());
         let mut guard = self.mu.write().await;
-        let buckets: Vec<String> = guard.buckets.keys().cloned().collect();
-        for bucket in buckets {
-            let cache = guard.buckets.get(&bucket).unwrap().clone();
+        let bucket_caches: Vec<Arc<BucketMetacache>> = guard.buckets.drain().filter_map(|(_, slot)| slot.get().cloned()).collect();
+        for cache in bucket_caches {
             cache.delete_all().await;
-            guard.buckets.remove(&bucket);
         }
     }
 }
@@ -211,8 +192,7 @@ impl ListPathOptions {
         // We operate on a copy...
         let mut options = self.clone();
         options.create = false;
-        let cache = rpc.get_metacache_listing(ctx, options).await?;
-        let mut cache = cache.clone();
+        let mut cache = rpc.get_metacache_listing(ctx, options).await?;
 
         if cache.status == SCAN_STATE_NONE || cache.file_not_found {
             return Err(anyhow::Error::new(StorageError::FileNotFound));

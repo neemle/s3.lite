@@ -92,11 +92,6 @@ fn every_prefix_of_an_encoded_cache_state_is_an_error_and_no_corruption_panics()
 #[test]
 fn the_scan_status_codec_is_a_msgp_uint8() {
     assert_eq!(scan_status_marshal_msg(&SCAN_STATE_SUCCESS, vec![9]).unwrap(), [9, 2], "appends");
-    let mut s: ScanStatus = 0;
-    let rest = scan_status_unmarshal_msg(&mut s, &[3, 0xaa]).unwrap();
-    assert_eq!((s, rest), (SCAN_STATE_ERROR, &[0xaau8][..]));
-    assert!(scan_status_unmarshal_msg(&mut s, &[]).is_err());
-    assert!(scan_status_unmarshal_msg(&mut s, &[0xa1, b'x']).is_err(), "a string is not a status");
 }
 
 #[test]
@@ -200,4 +195,18 @@ fn the_display_of_list_options_is_the_go_percent_sharp_v_stand_in() {
     let s = options().to_string();
     assert!(s.starts_with("cmd.listPathOptions{ID:\"id1\", Bucket:\"bkt\""), "{}", s);
     assert!(s.ends_with("pool:3, set:9}"), "{}", s);
+}
+
+#[test]
+fn an_unknown_key_whose_value_is_cut_is_an_error_for_both_maps() {
+    let cut_value = [&[0xa6][..], b"future", &[0xa9, b'x']].concat();
+    let mut cache = sample().marshal_msg(Vec::new()).unwrap();
+    cache[0] = 0x8e; // fourteen entries: the thirteen known ones and one more
+    cache.extend(&cut_value);
+    assert!(Metacache::default().unmarshal_msg(&cache).is_err());
+
+    let mut list_options = options().marshal_msg(Vec::new()).unwrap();
+    list_options[2] = 20;
+    list_options.extend(&cut_value);
+    assert!(ListPathOptions::default().unmarshal_msg(&list_options).is_err());
 }

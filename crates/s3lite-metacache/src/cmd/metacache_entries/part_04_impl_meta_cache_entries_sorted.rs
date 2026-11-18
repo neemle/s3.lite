@@ -52,34 +52,6 @@ impl MetaCacheEntriesSorted {
         }
     }
 
-    // filterObjectsOnly will remove prefix directories.
-    // Order is preserved, but the underlying slice is modified.
-    pub fn filter_objects_only(&mut self) {
-        self.entries.0.retain(|entry| !entry.is_dir());
-    }
-
-    // filterPrefixesOnly will remove objects.
-    // Order is preserved, but the underlying slice is modified.
-    pub fn filter_prefixes_only(&mut self) {
-        self.entries.0.retain(super::part_01_os_mode_dir::MetaCacheEntry::is_dir);
-    }
-
-    // filterRecursiveEntries will keep entries only with the prefix that doesn't contain separator.
-    // This can be used to remove recursive listings.
-    // To return root elements only set prefix to an empty string.
-    // Order is preserved, but the underlying slice is modified.
-    pub fn filter_recursive_entries(&mut self, prefix: &str, separator: &str) {
-        self.forward_to(prefix);
-        let destination: Vec<MetaCacheEntry> = self
-            .entries
-            .0
-            .iter()
-            .filter(|entry| entry.name.strip_prefix(prefix).is_some_and(|ext| !ext.contains(separator)))
-            .cloned()
-            .collect();
-        self.entries = MetaCacheEntries(destination);
-    }
-
     // truncate the number of entries to maximum n.
     pub fn truncate(&mut self, n: usize) {
         if self.entries.len() <= n {

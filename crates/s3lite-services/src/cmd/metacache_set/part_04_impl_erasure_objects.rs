@@ -287,7 +287,7 @@ impl BlockSaver {
         let reader = hash::new_reader(&self.ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(block.data.clone())))), hash::Options { size, actual_size: size, ..Default::default() });
         bug_log_if(&self.ctx, reader.as_ref().err(), &[]);
         let mut put_reader = new_put_obj_reader(Arc::new(reader?));
-        let object_options = ObjectOptions { user_defined: block.header_kv().unwrap_or_default(), ..Default::default() };
+        let object_options = ObjectOptions { user_defined: block.header_kv(), ..Default::default() };
         let put = self.set.put_metacache_object(&self.listing.options.object_path(block.n), &mut put_reader, object_options).await;
         if let Err(err) = put {
             self.listing.set_err(&err.to_string()).await;
@@ -302,7 +302,7 @@ impl BlockSaver {
         let set = &self.set;
         let mut retries: i32 = 0;
         loop {
-            let file_info = FileInfo { metadata: block.header_kv().unwrap_or_default().into_iter().collect(), ..Default::default() };
+            let file_info = FileInfo { metadata: block.header_kv().into_iter().collect(), ..Default::default() };
             let updated = set.update_object_meta_with_opts(ObjectRef::new(set.sys().meta(), &self.listing.options.object_path(0)), &file_info, &set.get_disks(), UpdateMetadataOpts { no_persistence: true, ..Default::default() }).await;
             let Err(err) = updated else {
                 return Ok(());

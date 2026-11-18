@@ -14,6 +14,7 @@ async fn the_default_host_answers_safe_defaults_and_the_cache_survives_it() {
     let host: Arc<dyn MetacacheHost> = Arc::new(DefaultMetacacheHost);
     let options = |b: &str| ListPathOptions { bucket: b.to_string(), recursive: true, host: Some(host.clone()), ..Default::default() };
     assert!(!e.debug_log());
+    assert_eq!(e.sys_dirs().meta(), s3lite_kernel::domain::kernel::sysdirs::SysDirs::standard().meta());
     assert!(!e.object_layer_ready());
     assert_eq!(e.delete_all_support(), DeleteAllSupport::NoObjectLayer);
     let metadata = e.bucket_listing_meta(&ctx(), "b").await;

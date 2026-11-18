@@ -4,11 +4,15 @@
 mod cache;
 mod codecs;
 mod common;
+mod drives;
 mod entries;
 mod host_hooks;
 mod listing;
 mod markers;
 mod merge;
 mod options;
+mod raw;
+mod reader_faults;
 mod reader_filter;
 mod stream;
+mod writer_faults;

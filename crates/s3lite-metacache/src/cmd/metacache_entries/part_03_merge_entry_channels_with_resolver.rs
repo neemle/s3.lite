@@ -346,9 +346,7 @@ impl<'a, 'r> Merger<'a, 'r> {
             self.merge_candidate(plan, index, &mut acc).await?;
         }
 
-        if let Some(xl) = acc.xl
-            && !acc.versions.is_empty()
-        {
+        if let Some(xl) = acc.xl {
             self.store_merged(plan.best_idx, xl, &acc.versions);
         }
         plan.to_merge.clear();
@@ -358,9 +356,6 @@ impl<'a, 'r> Merger<'a, 'r> {
     // mergeCandidate adds the versions of the entry at idx to acc, and advances its input unless the entry became
     // the best.
     async fn merge_candidate(&mut self, plan: &mut MergePlan, index: usize, acc: &mut DuplicateVersions) -> Result<()> {
-        if self.top[index].is_none() {
-            return Ok(());
-        }
         let Some(xl2) = self.decoded_copy(index) else { return self.select_from(index).await };
         acc.versions.push(xl2.versions.clone());
         if acc.xl.is_some() {
@@ -378,7 +373,7 @@ impl<'a, 'r> Merger<'a, 'r> {
     fn store_merged(&mut self, best_idx: usize, mut xl: XlMetaV2, versions: &[Vec<XlMetaV2ShallowVersion>]) {
         // Merge all versions. 'strict' doesn't matter since we only need one.
         xl.versions = merge_xlv2_versions(self.read_quorum as usize, true, 0, versions);
-        let Ok(meta) = xl.append_to(meta_data_pool_get()) else { return };
+        let Some(meta) = reserialize(&xl) else { return };
         let best = self.top[best_idx].as_mut().unwrap();
         if best.reusable {
             meta_data_pool_put(std::mem::take(&mut best.metadata));

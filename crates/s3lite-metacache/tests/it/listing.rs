@@ -109,3 +109,58 @@ async fn the_version_marker_resumes_after_that_version_of_the_first_object_only(
     let got = t.file_info_versions(&ListScope { host: env(), bucket: "bkt", prefix: "", delimiter: "" }, &vid(99)).await;
     assert_eq!(got.len(), 2);
 }
+
+#[tokio::test]
+async fn an_undecodable_object_has_no_versions_to_list() {
+    env();
+    let mut bad = live("bad");
+    bad.metadata.truncate(6);
+    let mut t = sorted(vec![live("a"), bad]);
+    let got = t.file_info_versions(&ListScope { host: env(), bucket: "bkt", prefix: "", delimiter: "" }, "").await;
+    assert_eq!(got.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), ["a"]);
+}
+
+fn purge_pending(name: &str) -> MetaCacheEntry {
+    obj_with_info(name, (1, 100, false), |info| {
+        info.metadata.insert(s3lite_types::reloc::erasure::VERSION_PURGE_STATUS_KEY.to_string(), "PENDING".to_string());
+    })
+}
+
+#[tokio::test]
+async fn versions_that_wait_for_their_replicated_purge_are_not_listed() {
+    env();
+    let scope = ListScope { host: env(), bucket: "bkt", prefix: "", delimiter: "" };
+    let mut flat = sorted(vec![live("a"), purge_pending("b"), live("c")]);
+    assert_eq!(flat.file_infos(&scope).await.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), ["a", "c"]);
+    let mut versions = sorted(vec![live("a"), purge_pending("b"), live("c")]);
+    assert_eq!(versions.file_info_versions(&scope, "").await.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), ["a", "c"]);
+}
+
+#[tokio::test]
+async fn an_entry_that_is_neither_an_object_nor_a_directory_is_not_listed() {
+    env();
+    let plain = MetaCacheEntry { name: "plain".to_string(), ..Default::default() };
+    let mut t = sorted(vec![live("a"), plain]);
+    let got = t.file_infos(&ListScope { host: env(), bucket: "bkt", prefix: "", delimiter: "" }).await;
+    assert_eq!(got.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), ["a"]);
+}
+
+/// A host whose buckets are all versioned.
+struct VersionedHost;
+
+#[async_trait::async_trait]
+impl s3lite_metacache::MetacacheHost for VersionedHost {
+    async fn bucket_versioning(&self, _bucket: &str) -> Option<s3lite_bucket_rules::internal::bucket::versioning::Versioning> {
+        Some(s3lite_bucket_rules::internal::bucket::versioning::Versioning { status: "Enabled".to_string(), ..Default::default() })
+    }
+}
+
+#[tokio::test]
+async fn the_versioning_of_the_bucket_decides_how_an_object_without_a_version_id_is_listed() {
+    env();
+    let without_id = || sorted(vec![obj_with_info("a", (1, 100, false), |info| info.version_id = String::new())]);
+    let versioned = without_id().file_infos(&ListScope { host: &VersionedHost, bucket: "bkt", prefix: "", delimiter: "" }).await;
+    assert_eq!(versioned[0].version_id, "null", "a versioned bucket names the version that has no id");
+    let unversioned = without_id().file_infos(&ListScope { host: env(), bucket: "bkt", prefix: "", delimiter: "" }).await;
+    assert_eq!(unversioned[0].version_id, "");
+}

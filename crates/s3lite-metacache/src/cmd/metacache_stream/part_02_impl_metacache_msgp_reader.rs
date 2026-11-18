@@ -4,6 +4,9 @@ use crate::prelude::*;
 use std::io::Read;
 use super::*;
 
+// SKIP_DEPTH is what the decoder needs for a scalar, a string or a blob (it counts the element, its text and its bytes).
+const SKIP_DEPTH: usize = 3;
+
 impl MetacacheMsgpReader {
     pub fn read_byte(&mut self) -> Result<u8> {
         rmp::decode::read_int::<u8, _>(&mut self.reader).map_err(|error| match error {
@@ -65,9 +68,10 @@ impl MetacacheMsgpReader {
         (scratch, None)
     }
 
-    // Skip skips the next msgpack object.
+    // Skip skips the next msgpack element of an entry: a name or a metadata blob. Nothing in a cache stream is nested, so
+    // a container is refused instead of being followed (a hostile stream could nest it until the stack is gone).
     pub fn skip(&mut self) -> Result<()> {
-        match rmpv::decode::read_value(&mut self.reader) {
+        match rmpv::decode::read_value_with_max_depth(&mut self.reader, SKIP_DEPTH) {
             Ok(_) => Ok(()),
             Err(rmpv::decode::Error::InvalidMarkerRead(ioe)) | Err(rmpv::decode::Error::InvalidDataRead(ioe)) => Err(mcs_io_err(&ioe)),
             Err(error) => Err(anyhow!(error.to_string())),

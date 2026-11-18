@@ -9,15 +9,9 @@ use crate::prelude::*;
 
 // ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
 
-// PORTED(msgp): scanStatus is a Go uint8 type, an alias of u8 here: free functions.
+// PORTED(msgp): scanStatus is a Go uint8 type, an alias of u8 here: a free function.
 pub fn scan_status_marshal_msg(scan_status: &ScanStatus, bytes: Vec<u8>) -> Result<Vec<u8>> {
     Ok(msgp::append_uint8(bytes, *scan_status))
-}
-
-pub fn scan_status_unmarshal_msg<'a>(scan_status: &mut ScanStatus, bytes: &'a [u8]) -> Result<&'a [u8]> {
-    let (value, rest) = msgp::wrap(msgp::read_uint8_bytes(bytes), &[])?;
-    *scan_status = value;
-    Ok(rest)
 }
 
 // PORTED(msgp): metacache (Go: map of 13, -unexported; short keys). The Rust type lives in the module of the same
@@ -81,63 +75,5 @@ impl crate::cmd::metacache::Metacache {
             }
         }
         Ok(bytes)
-    }
-}
-
-#[cfg(test)]
-mod hand_port_tests {
-    
-
-    fn msgp_string(text: &str) -> Vec<u8> {
-        let mut out = Vec::new();
-        if text.len() < 32 {
-            out.push(0xa0 | text.len() as u8);
-        } else {
-            out.push(0xd9);
-            out.push(text.len() as u8);
-        }
-        out.extend_from_slice(text.as_bytes());
-        out
-    }
-
-    /// Go's zero time.Time{}: msgp time extension 5, year 1
-    fn zero_t() -> Vec<u8> {
-        let mut out = vec![0xc7, 12, 5];
-        out.extend_from_slice(&(-62135596800i64).to_be_bytes());
-        out.extend_from_slice(&0u32.to_be_bytes());
-        out
-    }
-
-    fn cat(parts: &[&[u8]]) -> Vec<u8> {
-        parts.iter().flat_map(|part| part.iter().copied()).collect()
-    }
-
-    /// The expected bytes are DERIVED from the Go metacache_gen.go MarshalMsg body (map of 13, key order), not
-    /// captured from a Go server.
-    #[test]
-    fn metacache_bytes_follow_the_go_body() {
-        let mut cache = crate::cmd::metacache::Metacache::default();
-        cache.bucket = "b".into();
-        cache.id = "i".into();
-        cache.root = "r/".into();
-        cache.status = 2;
-        cache.data_version = 2;
-        cache.recursive = true;
-        let got = cache.marshal_msg(Vec::new()).unwrap();
-        let want = cat(&[
-            &[0x8d],
-            &msgp_string("end"), &zero_t(), &msgp_string("st"), &zero_t(), &msgp_string("lh"), &zero_t(), &msgp_string("u"), &zero_t(),
-            &msgp_string("b"), &msgp_string("b"), &msgp_string("flt"), &msgp_string(""), &msgp_string("id"), &msgp_string("i"), &msgp_string("err"), &msgp_string(""), &msgp_string("root"), &msgp_string("r/"),
-            &msgp_string("fnf"), &[0xc2], &msgp_string("stat"), &[0x02], &msgp_string("rec"), &[0xc3], &msgp_string("v"), &[0x02],
-        ]);
-        assert_eq!(got, want);
-        let mut back = crate::cmd::metacache::Metacache::default();
-        assert!(back.unmarshal_msg(&got).unwrap().is_empty());
-        assert_eq!((back.bucket.as_str(), back.id.as_str(), back.root.as_str(), back.status, back.recursive), ("b", "i", "r/", 2, true));
-        assert_eq!(back.marshal_msg(Vec::new()).unwrap(), want);
-        // damaged input is an error
-        for cut in 0..got.len() {
-            let _ = crate::cmd::metacache::Metacache::default().unmarshal_msg(&got[..cut]);
-        }
     }
 }

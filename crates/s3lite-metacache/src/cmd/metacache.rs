@@ -23,12 +23,6 @@ pub const METACACHE_MAX_CLIENT_WAIT: Duration = Duration::from_mins(3);
 // metacacheBlockSize is the number of file/directory entries to have in each block.
 pub const METACACHE_BLOCK_SIZE: usize = 5000;
 
-// metacacheSharePrefix controls whether prefixes on dirty paths are always shared.
-// This will make `test/a` and `test/b` share listings if they are concurrent.
-// Enabling this will make cache sharing more likely and cause less IO,
-// but may cause additional latency to some calls.
-pub const METACACHE_SHARE_PREFIX: bool = false;
-
 //go:generate msgp -file $GOFILE -unexported
 
 // metacache contains a tracked cache entry.
@@ -139,17 +133,12 @@ impl Metacache {
 // baseDirFromPrefix will return the base directory given an object path.
 // For example an object with name prefix/folder/object.ext will return `prefix/folder/`.
 pub fn base_dir_from_prefix(prefix: &str) -> String {
-    let mut directory = pathx::dir(prefix);
-    if directory == "." || directory == "./" || directory == "/" {
-        directory = String::new();
+    // `pathx::dir` cleans its result, so it never ends in a slash unless it is the root.
+    let directory = pathx::dir(prefix);
+    if directory == "/" || !prefix.contains(SLASH_PATH_SEPARATOR) {
+        return String::new();
     }
-    if !prefix.contains(SLASH_PATH_SEPARATOR) {
-        directory = String::new();
-    }
-    if !directory.is_empty() && !directory.ends_with(SLASH_PATH_SEPARATOR) {
-        directory += SLASH_PATH_SEPARATOR;
-    }
-    directory
+    directory + SLASH_PATH_SEPARATOR
 }
 
 impl Metacache {
@@ -195,7 +184,7 @@ impl Metacache {
         }
         match host.delete_all_support() {
             DeleteAllSupport::NoObjectLayer => {
-                internal_log_if(ctx, Some(&anyhow!("metacache.delete: no object layer")), &[]);
+                bug_log_if(ctx, Some(&anyhow!("metacache.delete: no object layer")), &[]);
             }
             DeleteAllSupport::Unsupported => {
                 bug_log_if(ctx, Some(&anyhow!("metacache.delete: expected objAPI to be 'deleteAllStorager'")), &[]);
