@@ -124,7 +124,6 @@ fn trace_type_names() {
         (TraceRebalance, "rebalance"),
         (TraceReplicationResync, "replication-resync"),
         (TraceBootstrap, "bootstrap"),
-        (TraceFTP, "ftp"),
         (TraceILM, "ilm"),
         (TraceKMS, "kms"),
     ];
@@ -152,13 +151,19 @@ fn trace_options_map_to_types_and_query_parameters() {
         Rebalance: true,
         ReplicationResync: true,
         Bootstrap: true,
-        FTP: true,
         ILM: true,
         KMS: true,
         OnlyErrors: true,
         Threshold: Duration::from_millis(1500),
     };
-    assert_eq!(opts.TraceTypes(), TraceAll);
+    assert_eq!(opts.TraceTypes().0, TraceAll.0 & !(1 << 13), "bit 13 (the removed FTP trace) is reserved");
+    let mut legacy_ftp = ServiceTraceOpts::default();
+    legacy_ftp.ParseParams(&{
+        let mut form = s3lite_urlkit::Values::new();
+        form.Set("ftp", "true");
+        form
+    }).unwrap();
+    assert_eq!(legacy_ftp, ServiceTraceOpts::default(), "the ftp query parameter is ignored");
     assert_eq!(ServiceTraceOpts::default().TraceTypes(), TraceType(0));
     let mut q = s3lite_urlkit::Values::new();
     opts.AddParams(&mut q);

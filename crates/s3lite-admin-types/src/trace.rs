@@ -110,8 +110,7 @@ pub const TraceRebalance: TraceType = TraceType(1 << 10);
 pub const TraceReplicationResync: TraceType = TraceType(1 << 11);
 // TraceBootstrap will trace bootstrap operations.
 pub const TraceBootstrap: TraceType = TraceType(1 << 12);
-// TraceFTP will trace ftp access calls.
-pub const TraceFTP: TraceType = TraceType(1 << 13);
+// Bit 13 was TraceFTP (FTP access calls); the FTP server is gone, the bit stays reserved so the other bits keep their wire values.
 // TraceILM will trace ILM operations.
 pub const TraceILM: TraceType = TraceType(1 << 14);
 // TraceKMS will trace KMS operations.
@@ -123,7 +122,7 @@ const traceMax: TraceType = TraceType(1 << 16);
 // TraceBatch traces all batch operations.
 pub const TraceBatch: TraceType = TraceType(TraceBatchReplication.0 | TraceBatchKeyRotation.0 | TraceBatchExpire.0);
 
-// TraceAll contains all valid trace modes.
+// TraceAll contains all valid trace modes (including the reserved bit 13, as on the wire).
 // This *may* change as new types are added.
 pub const TraceAll: TraceType = TraceType(traceMax.0 - 1);
 
@@ -214,7 +213,6 @@ impl TraceType {
             TraceRebalance => "rebalance",
             TraceReplicationResync => "replication-resync",
             TraceBootstrap => "bootstrap",
-            TraceFTP => "ftp",
             TraceILM => "ilm",
             TraceKMS => "kms",
             _ => "",
@@ -359,7 +357,6 @@ pub struct ServiceTraceOpts {
     pub Rebalance: bool,
     pub ReplicationResync: bool,
     pub Bootstrap: bool,
-    pub FTP: bool,
     pub ILM: bool,
     pub KMS: bool,
 
@@ -386,7 +383,6 @@ impl ServiceTraceOpts {
         t.SetIf(self.Rebalance, TraceRebalance);
         t.SetIf(self.ReplicationResync, TraceReplicationResync);
         t.SetIf(self.Bootstrap, TraceBootstrap);
-        t.SetIf(self.FTP, TraceFTP);
         t.SetIf(self.ILM, TraceILM);
         t.SetIf(self.KMS, TraceKMS);
         t
@@ -408,7 +404,6 @@ impl ServiceTraceOpts {
         u.Set("rebalance", &self.Rebalance.to_string());
         u.Set("replication-resync", &self.ReplicationResync.to_string());
         u.Set("bootstrap", &self.Bootstrap.to_string());
-        u.Set("ftp", &self.FTP.to_string());
         u.Set("ilm", &self.ILM.to_string());
         u.Set("kms", &self.KMS.to_string());
         if self.Threshold > std::time::Duration::ZERO {
@@ -437,7 +432,6 @@ impl ServiceTraceOpts {
         self.OnlyErrors = form("err") == "true";
         self.ReplicationResync = form("replication-resync") == "true";
         self.Bootstrap = form("bootstrap") == "true";
-        self.FTP = form("ftp") == "true";
         self.ILM = form("ilm") == "true";
         self.KMS = form("kms") == "true";
 
