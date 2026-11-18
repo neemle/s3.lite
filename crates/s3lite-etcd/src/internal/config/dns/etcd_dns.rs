@@ -7,14 +7,6 @@ use crate::client::{EtcdClient, EtcdConfig};
 
 pub const ETCD_PATH_SEPARATOR: &str = "/";
 
-// stands in for context.WithTimeout(context.Background(), defaultContextTimeout) + cancel()
-async fn with_default_timeout<T>(fut: impl std::future::Future<Output = Result<T>>) -> Result<T> {
-    match tokio::time::timeout(DEFAULT_CONTEXT_TIMEOUT, fut).await {
-        Ok(value) => value,
-        Err(_) => Err(anyhow!("context deadline exceeded")),
-    }
-}
-
 // create a new coredns service record for the bucket.
 pub fn new_core_dns_msg(ip: &str, port: &str, ttl: u32, timestamp: Timestamp) -> Result<Vec<u8>> {
     Ok(serde_json::to_vec(&SrvRecord {
@@ -32,7 +24,7 @@ pub struct CoreDNS {
     pub domain_i_ps: HashSet<String>, // set.StringSet
     pub domain_port: String,
     pub prefix_path: String,
-    pub etcd_client: Option<EtcdClient>,
+    pub etcd_client: EtcdClient,
 }
 
 impl CoreDNS {
@@ -40,12 +32,12 @@ impl CoreDNS {
     // Note that this method fetches entries upto only two levels deep.
     pub async fn list(&self, key: &str, domain: bool) -> Result<Vec<SrvRecord>> {
         let mut key = key.to_string();
-        let etcd_client = self.etcd_client.as_ref().ok_or_else(|| anyhow!("etcd client is nil"))?;
-        let mut kvs = with_default_timeout(etcd_client.get_prefix(&key, false)).await?;
+        let etcd_client = &self.etcd_client;
+        let mut kvs = etcd_client.get_prefix(&key, false).await?;
 
         if kvs.is_empty() {
             key = key.strip_suffix(ETCD_PATH_SEPARATOR).unwrap_or(&key).to_string();
-            kvs = with_default_timeout(etcd_client.get(&key))
+            kvs = etcd_client.get(&key)
                 .await?
                 .map(|value| vec![crate::client::KeyValue { key: key.clone(), value }])
                 .unwrap_or_default();
@@ -130,16 +122,16 @@ impl Store for CoreDNS {
     async fn put(&self, bucket: &str) -> Result<()> {
         let _ = self.delete(bucket).await; // delete any existing entries.
 
-        let etcd_client = self.etcd_client.as_ref().ok_or_else(|| anyhow!("etcd client is nil"))?;
+        let etcd_client = &self.etcd_client;
         let timestamp = Timestamp::now();
         for ip in &self.domain_i_ps {
             let bucket_msg = new_core_dns_msg(ip, &self.domain_port, DEFAULT_TTL, timestamp)?;
             for domain_name in &self.domain_names {
                 let mut key = msg_path(&format!("{bucket}.{domain_name}"), &self.prefix_path);
                 key = key + ETCD_PATH_SEPARATOR + ip;
-                let res = with_default_timeout(etcd_client.put(&key, &bucket_msg, None)).await;
+                let res = etcd_client.put(&key, &bucket_msg, None).await;
                 if let Err(error) = res {
-                    let _ = with_default_timeout(etcd_client.delete(&key)).await;
+                    let _ = etcd_client.delete(&key).await;
                     return Err(error);
                 }
             }
@@ -149,21 +141,21 @@ impl Store for CoreDNS {
 
     // Delete - Removes DNS entries added in Put().
     async fn delete(&self, bucket: &str) -> Result<()> {
-        let etcd_client = self.etcd_client.as_ref().ok_or_else(|| anyhow!("etcd client is nil"))?;
+        let etcd_client = &self.etcd_client;
         for domain_name in &self.domain_names {
             let key = msg_path(&format!("{bucket}.{domain_name}."), &self.prefix_path);
-            with_default_timeout(etcd_client.delete_prefix(&(key + ETCD_PATH_SEPARATOR))).await?;
+            etcd_client.delete_prefix(&(key + ETCD_PATH_SEPARATOR)).await?;
         }
         Ok(())
     }
 
     // DeleteRecord - Removes a specific DNS entry
     async fn delete_record(&self, record: SrvRecord) -> Result<()> {
-        let etcd_client = self.etcd_client.as_ref().ok_or_else(|| anyhow!("etcd client is nil"))?;
+        let etcd_client = &self.etcd_client;
         for domain_name in &self.domain_names {
             let key = msg_path(&format!("{}.{}.", record.key, domain_name), &self.prefix_path);
 
-            with_default_timeout(etcd_client.delete(&(key + ETCD_PATH_SEPARATOR + &record.host))).await?;
+            etcd_client.delete(&(key + ETCD_PATH_SEPARATOR + &record.host)).await?;
         }
         Ok(())
     }
@@ -225,7 +217,7 @@ pub fn new_core_dns_with(etcd_client: EtcdClient, setters: Vec<EtcdOption>) -> R
         domain_i_ps: HashSet::new(),
         domain_port: String::new(),
         prefix_path: String::new(),
-        etcd_client: Some(etcd_client),
+        etcd_client,
     };
 
     for setter in &setters {

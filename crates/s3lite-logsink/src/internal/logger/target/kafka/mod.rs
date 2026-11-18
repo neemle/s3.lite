@@ -3,5 +3,3 @@
 
 mod kafka;
 pub use kafka::*;
-mod kafka_settings;
-pub use kafka_settings::*;

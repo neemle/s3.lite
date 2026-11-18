@@ -17,6 +17,11 @@ fn dial(srv: &Server) -> g::Conn {
     c
 }
 
+/// The first value of the named attribute of an entry, "" when it has none.
+fn attribute(entry: &g::Entry, name: &str) -> String {
+    entry.attributes.iter().find(|candidate| candidate.name == name).and_then(|found| found.values.first().cloned()).unwrap_or_default()
+}
+
 fn closed_port() -> u16 {
     TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
 }
@@ -159,7 +164,7 @@ fn paging_walks_every_page() {
     let mut c = dial(&srv);
     let request = search_all(PEOPLE, "(objectClass=inetOrgPerson)", &["uid"]);
     let res = c.search_with_paging(&request, 2).unwrap();
-    let uids: Vec<String> = res.entries.iter().map(|e| e.get_attribute_value("uid")).collect();
+    let uids: Vec<String> = res.entries.iter().map(|entry| attribute(entry, "uid")).collect();
     assert_eq!(uids, vec!["alice", "bob", "carol", "dave", "erin"]);
 
     let reqs = srv.requests();
@@ -213,7 +218,7 @@ fn referrals_are_collected() {
         vec![
             entry(r.id, ALICE, &[("uid", vec!["alice"])]),
             Out::Frame(reference(r.id)),
-            Out::Frame(msg(r.id, tlv(0x65, &cat(&[int(0x0a, 0), oct(0x04, b""), oct(0x04, b""), tlv(0xa3, &oct(0x04, b"ldap://fourth/"))])))),
+            Out::Frame(msg(r.id, tlv(0x65, &cat(&[int(0x0a, 0), oct(0x04, b""), oct(0x04, b""), tlv(0x87, b"credentials"), tlv(0xa3, &oct(0x04, b"ldap://fourth/"))])))),
         ]
     });
     let res = dial(&srv).search_entries(&search_all(BASE, "(a=b)", &[])).unwrap();
@@ -303,7 +308,7 @@ fn malformed_search_responses() {
     let res = one(vec![msg(1, tlv(0x64, &cat(&[oct(0x04, b"cn=x"), attrs]))), msg(1, result_op(0x65, 0, "", ""))]).unwrap();
     assert_eq!(res.entries.len(), 1);
     assert_eq!(res.entries[0].attributes.len(), 1);
-    assert_eq!(res.entries[0].get_attribute_value("cn"), "v");
+    assert_eq!(attribute(&res.entries[0], "cn"), "v");
     // an entry with a broken attribute encoding
     let e = one(vec![msg(1, tlv(0x64, &cat(&[oct(0x04, b"cn=x"), tlv(0x30, &[0x30, 0x05, 0x04])])))]).unwrap_err();
     assert_eq!(e.to_string(), "ber: truncated element");
@@ -499,7 +504,7 @@ fn ldaps_with_a_trusted_certificate() {
     c.set_timeout(T5);
     c.bind(SVC_DN, SVC_PW).unwrap();
     let res = c.search_entries(&search_all(PEOPLE, "(uid=alice)", &["cn"])).unwrap();
-    assert_eq!(res.entries[0].get_attribute_value("cn"), "Alice A");
+    assert_eq!(attribute(&res.entries[0], "cn"), "Alice A");
     let e = c.start_tls(tls::client_config()).unwrap_err();
     assert!(e.to_string().ends_with("ldap: already encrypted"), "{}", e);
     c.close().unwrap();
@@ -569,7 +574,7 @@ fn start_tls_upgrades_the_connection() {
     c.start_tls(tls::client_config()).expect("trusted CA, SAN 127.0.0.1");
     c.bind(SVC_DN, SVC_PW).unwrap();
     let res = c.search_entries(&search_all(PEOPLE, "(uid=bob)", &["cn"])).unwrap();
-    assert_eq!(res.entries[0].get_attribute_value("cn"), "Bob B");
+    assert_eq!(attribute(&res.entries[0], "cn"), "Bob B");
     let e = c.start_tls(tls::client_config()).unwrap_err();
     assert!(e.to_string().ends_with("ldap: already encrypted"), "{}", e);
     c.close().unwrap();

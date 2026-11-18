@@ -170,3 +170,23 @@ async fn an_unreachable_endpoint_is_an_error_not_a_hang() {
     let error = EtcdClient::connect(&cfg_for(&dead_endpoint()), "").await.err().expect("no member answers");
     assert!(!error.to_string().is_empty());
 }
+
+#[tokio::test]
+async fn the_client_is_the_config_store_of_the_quick_config() {
+    use s3lite_config::pkg::quick::ConfigStore;
+    let gw = Gateway::start().await;
+    let c = gw.client("/p/");
+    ConfigStore::put(&c, "config.json", b"{}").await.unwrap();
+    assert_eq!(gw.get("/p/config.json").as_deref(), Some("{}"));
+    assert_eq!(ConfigStore::get(&c, "config.json").await.unwrap().as_deref(), Some(&b"{}"[..]));
+    assert_eq!(ConfigStore::endpoints(&c), c.endpoints());
+}
+
+#[test]
+fn dropping_a_lock_outside_a_runtime_leaves_the_lease_to_expire() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let gw = runtime.block_on(Gateway::start());
+    let lock = runtime.block_on(gw.client("").lock("locks/c", 30)).unwrap();
+    drop(lock);
+    assert_eq!(gw.state.lock().leases.len(), 1, "there is no runtime to revoke on");
+}

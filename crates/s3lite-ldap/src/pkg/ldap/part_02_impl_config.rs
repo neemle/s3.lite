@@ -11,7 +11,7 @@ fn dial_start_tls(ldap_addr: &str, options: Vec<goldap::DialOpt>, tls_config: &T
     let mut connection = goldap::dial_url(&format!("ldap://{}", ldap_addr), options)?;
     // The timeout has to be armed before StartTLS, not after (see pkg).
     connection.set_timeout(Duration::from_secs(30));
-    if let Err(error) = connection.start_tls(tls_config.to_rustls()?) {
+    if let Err(error) = connection.start_tls(tls_config.to_rustls()) {
         // A failed upgrade has to be closed here or the socket is left behind on every attempt.
         let _ = connection.close();
         return Err(error);
@@ -19,12 +19,12 @@ fn dial_start_tls(ldap_addr: &str, options: Vec<goldap::DialOpt>, tls_config: &T
     Ok(connection)
 }
 
-// addrWithDefaultPort - `addr`, with the default LDAP port "636" if it has none.
-fn addr_with_default_port(address: &str) -> Result<String> {
+// The host of `address` and `address` with the default LDAP port "636" when it has none.
+fn host_and_address(address: &str) -> Result<(String, String)> {
     match crate::domain::kernel::net::split_host_and_port(address) {
-        Ok(_) => Ok(address.to_string()),
+        Ok((host, _)) => Ok((host, address.to_string())),
         Err(error) if error.to_string().contains("missing port in address") => {
-            Ok(crate::domain::kernel::net::join_host_and_port(address, "636"))
+            Ok((address.to_string(), crate::domain::kernel::net::join_host_and_port(address, "636")))
         }
         Err(error) => Err(error),
     }
@@ -64,7 +64,7 @@ impl Config {
         self.clone()
     }
 
-    fn connect(&self, ldap_addr: &str) -> Result<goldap::Conn> {
+    fn connect(&self, host: &str, ldap_addr: &str) -> Result<goldap::Conn> {
         let mut options: Vec<goldap::DialOpt> = vec![goldap::DialOpt::Timeout(Duration::from_secs(30))];
         // StartTLS wins over ServerInsecure when both are set. Both settings dial plain either way; the difference
         // is whether the connection is then upgraded.
@@ -74,17 +74,16 @@ impl Config {
             // We need to fix up the ServerName in the TLS config to match the host name to which we are actually
             // connecting - this may be different from the originally configured host name if this ldapAddr was
             // derived from an SRV lookup.
-            let (host, _) = crate::domain::kernel::net::split_host_and_port(ldap_addr)?;
             // A Config that leaves TLS unset uses an empty tls.Config.
             let mut tls_config = self.tls.clone().unwrap_or_default();
-            tls_config.server_name = host;
+            tls_config.server_name = host.to_string();
             if tls_config.insecure_skip_verify {
                 options.push(goldap::DialOpt::InsecureSkipVerify(true));
             }
             if self.server_start_tls {
                 dial_start_tls(ldap_addr, options, &tls_config)?
             } else {
-                options.push(goldap::DialOpt::TLSConfig(tls_config.to_rustls()?));
+                options.push(goldap::DialOpt::TLSConfig(tls_config.to_rustls()));
                 goldap::dial_url(&format!("ldaps://{}", ldap_addr), options)?
             }
         };
@@ -106,7 +105,8 @@ impl Config {
 
         if srv_name == "" {
             // No SRV Record lookup case.
-            return self.connect(&addr_with_default_port(&self.server_addr)?);
+            let (host, address) = host_and_address(&self.server_addr)?;
+            return self.connect(&host, &address);
         }
 
         // SRV Record lookup is enabled.
@@ -132,7 +132,8 @@ impl Config {
         for address in &addrs {
             // SRV targets are rooted ("ldap1.example.com."); dial and verify the TLS name without the root dot, as written
             // in certificates and in the hosts file.
-            match self.connect(&format!("{}:{}", address.target.trim_end_matches('.'), address.port)) {
+            let host = address.target.trim_end_matches('.');
+            match self.connect(host, &format!("{}:{}", host, address.port)) {
                 Ok(connection) => return Ok(connection),
                 Err(err) => errs.push(err),
             }
@@ -568,10 +569,7 @@ fn validate_and_parse_base_dn_list(connection: &mut goldap::Conn, base_dn_list: 
         let Some(lookup_result) = lookup_result else {
             return Err(anyhow!("base DN `{}` not found in the LDAP server", dn));
         };
-        let server_dn = lookup_result.norm_dn;
-        // NormDN is the output of ParseDN().String(), so it parses again.
-        let parsed = goldap::parse_dn(&server_dn)?;
-        res.push(BaseDNInfo { original: dn.clone(), server_dn: server_dn, parsed: parsed });
+        res.push(BaseDNInfo { original: dn.clone(), server_dn: lookup_result.norm_dn, parsed: lookup_result.parsed });
     }
     Ok(res)
 }

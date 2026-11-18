@@ -4,11 +4,22 @@
 //! `common::clean()` first. HTTP-backed tests run on a multi-thread runtime (the targets bridge their async clients
 //! with `block_on`).
 #![expect(clippy::cognitive_complexity, reason = "assertion tables: every assert! macro counts as a branch")]
+mod amqp_target;
 mod args_validation;
 mod common;
+mod config_errors;
 mod config_parse;
 mod disabled_kinds;
+mod es_target;
 mod hostile_wire;
+mod legacy_config;
+mod kafka_target;
+mod mqtt_target;
+mod mysql_target;
+mod nats_target;
+mod nsq_target;
 mod panics;
+mod pg_target;
+mod redis_target;
 mod target_list;
 mod webhook_target;

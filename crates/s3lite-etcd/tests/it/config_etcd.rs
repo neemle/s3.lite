@@ -233,3 +233,12 @@ fn client_certificate_variables_come_from_the_environment_too() {
 async fn new_of_a_disabled_config_is_no_client() {
     assert!(etcd::new(Config::default()).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn new_of_an_enabled_config_connects_below_the_path_prefix() {
+    let fake = crate::fake_etcd::FakeEtcd::start().await;
+    let config = s3lite_etcd::EtcdConfig { endpoints: vec![fake.endpoint().to_string()], dial_timeout: std::time::Duration::from_secs(5), ..Default::default() };
+    let client = etcd::new(Config { enabled: true, path_prefix: "ns/".into(), config, ..Default::default() }).await.unwrap().expect("an enabled etcd is a client");
+    client.put("k", b"v", None).await.unwrap();
+    assert_eq!(fake.value("ns/k").as_deref(), Some(&b"v"[..]));
+}

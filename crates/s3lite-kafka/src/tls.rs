@@ -1,7 +1,7 @@
 //! The rustls client configuration of the `tls_*` settings.
 use crate::{KafkaError, Result, TlsSettings};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::crypto::{aws_lc_rs, WebPkiSupportedAlgorithms};
+use rustls::crypto::{aws_lc_rs, CryptoProvider, WebPkiSupportedAlgorithms};
 use rustls::pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme};
 use std::sync::Arc;
@@ -13,17 +13,9 @@ fn tls_err(error: impl std::fmt::Display) -> KafkaError {
 fn root_store(pem: &Option<Vec<u8>>) -> RootCertStore {
     let mut roots = RootCertStore::empty();
     match pem {
-        Some(pem) => {
-            for certificate in CertificateDer::pem_slice_iter(pem).flatten() {
-                let _ = roots.add(certificate);
-            }
-        }
-        None => {
-            for certificate in rustls_native_certs::load_native_certs().certs {
-                let _ = roots.add(certificate);
-            }
-        }
-    }
+        Some(pem) => roots.add_parsable_certificates(CertificateDer::pem_slice_iter(pem).flatten()),
+        None => roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs),
+    };
     roots
 }
 
@@ -43,7 +35,11 @@ fn client_identity(settings: &TlsSettings) -> Result<Option<Identity>> {
 /// Builds the client configuration: server verification against the given roots (or the system roots), no verification
 /// at all with `skip_verify`, and the client certificate when both files are set.
 pub(crate) fn client_config(settings: &TlsSettings) -> Result<Arc<ClientConfig>> {
-    let provider = Arc::new(aws_lc_rs::default_provider());
+    client_config_with(settings, Arc::new(aws_lc_rs::default_provider()))
+}
+
+/// [`client_config`] over the given crypto provider (one without usable cipher suites is an error).
+fn client_config_with(settings: &TlsSettings, provider: Arc<CryptoProvider>) -> Result<Arc<ClientConfig>> {
     let builder = ClientConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions().map_err(tls_err)?;
     let builder = if settings.skip_verify {
         let verifier = NoVerify(provider.signature_verification_algorithms);
@@ -86,3 +82,6 @@ impl ServerCertVerifier for NoVerify {
         self.0.supported_schemes()
     }
 }
+
+#[cfg(test)]
+mod tests;

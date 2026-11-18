@@ -68,20 +68,3 @@ fn the_log_sink_interface_rejects_foreign_entries() {
     let error = sink.deliver_entry(&ctx(), &42u8).unwrap_err();
     assert!(error.to_string().contains("unexpected log entry structure"), "{error}");
 }
-
-#[test]
-fn the_sasl_mechanism_selects_the_scram_client_and_defaults_to_plain() {
-    use s3lite_kafka::SaslMechanism;
-    assert_eq!(kafka::sasl_mechanism("SHA512"), SaslMechanism::ScramSha512);
-    assert_eq!(kafka::sasl_mechanism("sha256"), SaslMechanism::ScramSha256);
-    assert_eq!(kafka::sasl_mechanism("plain"), SaslMechanism::Plain);
-    assert_eq!(kafka::sasl_mechanism(""), SaslMechanism::Plain);
-}
-
-#[test]
-fn the_version_setting_is_validated() {
-    kafka::validate_kafka_version("2.1.0").unwrap();
-    kafka::validate_kafka_version("3.6.1.2").unwrap();
-    assert!(kafka::validate_kafka_version("3.6").is_err());
-    assert!(kafka::validate_kafka_version("a.b.c").is_err());
-}

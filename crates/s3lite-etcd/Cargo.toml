@@ -33,7 +33,14 @@ url = { workspace = true }
 
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit" }
+etcd-client = { workspace = true, features = ["build-server"] }
+futures = { workspace = true }
 hmac = { workspace = true }
+http = { workspace = true }
+prost = { workspace = true }
+tonic = { workspace = true }
+tonic-prost = { workspace = true }
+tower = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 sha2 = { workspace = true }
 tokio = { workspace = true, features = ["full", "test-util"] }

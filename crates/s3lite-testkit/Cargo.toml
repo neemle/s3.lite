@@ -7,7 +7,14 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[features]
+# An in-process Kafka broker (src/kafka_broker.rs) for the producer tests of s3lite-kafka, s3lite-notify and s3lite-logsink.
+kafka-broker = ["dep:tokio", "dep:rustls", "dep:tokio-rustls"]
+
 [dependencies]
+tokio = { workspace = true, features = ["net", "io-util", "rt", "macros"], optional = true }
+rustls = { workspace = true, optional = true }
+tokio-rustls = { workspace = true, optional = true }
 
 [lints]
 workspace = true

@@ -264,3 +264,22 @@ async fn concurrent_puts_do_not_lose_records() {
     }
     assert_eq!(s.list_all().await.unwrap().len(), 12);
 }
+
+#[tokio::test]
+async fn a_domain_that_holds_only_its_own_record_has_no_buckets_but_exists() {
+    let gw = Gateway::start().await;
+    let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
+    assert_eq!(s.list_all().await.unwrap_err().to_string(), dns::DnsError::DomainMissing.to_string());
+    gw.put("/skydns/com/example", r#"{"host":"10.0.0.9","port":9000}"#);
+    assert!(s.list_all().await.unwrap().is_empty(), "the record of the server itself is no bucket");
+}
+
+#[tokio::test]
+async fn a_port_that_is_no_number_cannot_be_written() {
+    let gw = Gateway::start().await;
+    let mut setters = opts(&["example.com"], &["10.0.0.1"], "/skydns");
+    setters.push(domain_port("http".to_string()));
+    let s = core_dns(&gw, setters).await.unwrap();
+    assert!(s.put("b").await.is_err());
+    assert!(gw.keys().is_empty(), "nothing is written for a record that cannot be encoded");
+}

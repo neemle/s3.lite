@@ -82,6 +82,14 @@ fn connect_plain_and_address_forms() {
 }
 
 #[test]
+fn connect_reports_a_refused_dial_and_a_malformed_address() {
+    let mut c = Config { enabled: true, server_start_tls: true, server_addr: closed_addr(), ..Default::default() };
+    assert!(c.open_connection().is_err(), "nobody listens: the StartTLS dial fails");
+    c.server_addr = "[::1".into();
+    assert!(c.open_connection().is_err(), "an address that cannot be split");
+}
+
+#[test]
 fn connect_without_a_port_uses_636() {
     let c = Config { enabled: true, server_addr: "127.0.0.1".into(), server_insecure: true, ..Default::default() };
     match Server::dir_on(636, testdir::standard()) {
@@ -141,8 +149,8 @@ fn connect_with_start_tls() {
 
 #[test]
 fn tls_config_converts_to_rustls() {
-    assert!(TlsConfig::default().to_rustls().is_ok(), "no roots: an empty store");
-    assert!(trusting().to_rustls().is_ok());
+    assert!(TlsConfig::default().to_rustls().alpn_protocols.is_empty(), "no roots: an empty store");
+    assert!(trusting().to_rustls().alpn_protocols.is_empty());
     let c = Config::default().duplicate();
     assert!(!c.enabled && c.server_addr.is_empty() && c.tls.is_none());
     let srv = Server::dir(testdir::standard());
@@ -215,6 +223,16 @@ fn srv_failover_and_failures() {
     let stub = dnsstub::stub(vec![], 3);
     let e = with_resolver(stub.clone(), |r| srv_cfg("ldap", &r).open_connection().unwrap_err());
     assert_eq!(e.to_string(), format!("DNS SRV Record lookup error: lookup _ldap._tcp.example.com on {}: no such host", stub));
+}
+
+#[test]
+fn the_system_resolver_is_used_without_a_configured_one() {
+    // A name longer than a DNS name can be has no candidate to ask for: the lookup fails before any server is asked.
+    let mut c = srv_cfg("ldap", &None);
+    c.server_addr = format!("{}.example.com", "a".repeat(260));
+    let e = c.open_connection().unwrap_err();
+    assert!(e.to_string().starts_with("DNS SRV Record lookup error: lookup "), "{e}");
+    assert!(e.to_string().ends_with("no such host"), "{e}");
 }
 
 // ------------------------------------------------------------------------------------------------

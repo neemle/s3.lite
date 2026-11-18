@@ -2,6 +2,7 @@
 #![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::internal::event;
+use super::log_message;
 use crate::internal::logger;
 use crate::internal::once;
 use crate::internal::store;
@@ -153,10 +154,7 @@ impl MQTTTarget {
 
     // send - sends an event to the mqtt.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
-        let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
-
-        let data = serde_json::to_vec(&event::Log { event_name: event_data.event_name, key: key, records: vec![event_data] })?;
+        let (_, data) = log_message(event_data)?;
 
         let client = self.client.lock().unwrap().clone().unwrap();
         let qos = match self.args.qo_s {

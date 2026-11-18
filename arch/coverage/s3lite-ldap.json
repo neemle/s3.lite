@@ -3,22 +3,22 @@
  "crate": "s3lite-ldap",
  "gate": null,
  "lines": {
-  "covered": 2201,
-  "total": 2202,
-  "percent": 99.9546,
+  "covered": 1958,
+  "total": 1959,
+  "percent": 99.949,
   "uncovered": 1
  },
  "functions": {
-  "covered": 220,
-  "total": 220,
+  "covered": 271,
+  "total": 271,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 1870,
-  "total": 1906,
-  "percent": 98.1112,
-  "uncovered": 36
+  "covered": 2849,
+  "total": 2869,
+  "percent": 99.3029,
+  "uncovered": 20
  },
  "branches": {
   "covered": 0,
@@ -28,52 +28,52 @@
  },
  "files": {
   "crates/s3lite-ldap/src/pkg/go_ldap/part_01_scope_base_object.rs": {
-   "lines": [233, 233],
-   "functions": [32, 32],
-   "regions": [202, 202],
+   "lines": [145, 145],
+   "functions": [30, 30],
+   "regions": [189, 189],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/part_02_encode_string.rs": {
-   "lines": [315, 315],
-   "functions": [27, 27],
-   "regions": [227, 227],
+   "lines": [242, 242],
+   "functions": [31, 31],
+   "regions": [336, 336],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/part_03_dial_url.rs": {
-   "lines": [445, 446],
-   "functions": [60, 60],
-   "regions": [470, 486],
+   "lines": [453, 454],
+   "functions": [72, 72],
+   "regions": [712, 720],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/go_ldap/part_04_ber.rs": {
-   "lines": [283, 283],
-   "functions": [22, 22],
-   "regions": [228, 228],
+   "lines": [257, 257],
+   "functions": [34, 34],
+   "regions": [386, 386],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/ldap/dns_srv.rs": {
-   "lines": [315, 315],
-   "functions": [36, 36],
-   "regions": [336, 349],
+   "lines": [304, 304],
+   "functions": [35, 35],
+   "regions": [496, 508],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/ldap/part_01_dn_search_result.rs": {
-   "lines": [140, 140],
-   "functions": [14, 14],
-   "regions": [101, 102],
+   "lines": [130, 130],
+   "functions": [19, 19],
+   "regions": [187, 187],
    "branches": [0, 0]
   },
   "crates/s3lite-ldap/src/pkg/ldap/part_02_impl_config.rs": {
-   "lines": [470, 470],
-   "functions": [29, 29],
-   "regions": [306, 312],
+   "lines": [427, 427],
+   "functions": [50, 50],
+   "regions": [543, 543],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 8,
+ "unwrap_expect": 7,
  "tool": "cargo-llvm-cov 0.9.1 (stable)",
  "mode": "pkg",
- "measured": "2026-11-15"
+ "measured": "2026-11-18"
 }

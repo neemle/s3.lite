@@ -38,7 +38,7 @@
 //!   containing "invalid bucket name" is `ErrInvalidBucketName`, anything else but 200 is `Error`. `Authentication`
 //!   adds an HS512 bearer token (issuer = user name, subject = `S3LITE_DNS_WEBHOOK_ENDPOINT`, signed with the password);
 //!   `RootCAs` sets the trust anchors. `Get` / `List` / `DeleteRecord` are not implemented by design.
-//! * `msgPath` / `msgUnPath` / `dnsJoin`: the key layout helpers.
+//! * `msgPath` / `msgUnPath`: the key layout helpers.
 //!
 //! ## `cmd` (the etcd stem of the `cmd` package)
 //! `saveKeyEtcd` (with an optional `options { ttl }`: a lease is granted and the key bound to it),

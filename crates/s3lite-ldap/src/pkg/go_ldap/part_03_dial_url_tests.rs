@@ -127,7 +127,7 @@ fn bind_search_paging() {
     let result = connection.search_with_paging(&request, 1).unwrap();
     assert_eq!(result.entries.len(), 2);
     assert_eq!(result.entries[0].dn, "uid=a,dc=example,dc=org");
-    assert_eq!(result.entries[1].get_attribute_value("cn"), "Name");
+    assert_eq!(result.entries[1].attributes.iter().find(|attribute| attribute.name == "cn").and_then(|found| found.values.first().cloned()).unwrap_or_default(), "Name");
     connection.close().unwrap();
     assert!(connection.is_closing());
 }
@@ -235,7 +235,7 @@ fn start_tls_insecure_skip_verify() {
     connection.start_tls(Arc::new(unused)).unwrap();
     assert!(connection.is_tls);
     connection.bind("cn=admin", "secret").unwrap();
-    assert!(connection.start_tls(insecure_tls_config().unwrap()).is_err()); // already encrypted
+    assert!(connection.start_tls(insecure_tls_config()).is_err()); // already encrypted
 }
 
 #[test]

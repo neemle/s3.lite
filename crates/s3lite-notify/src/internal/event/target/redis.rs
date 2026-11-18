@@ -143,12 +143,7 @@ impl RedisArgs {
             return Ok(());
         }
 
-        if self.format != "" {
-            let f = self.format.to_lowercase();
-            if f != event::NAMESPACE_FORMAT && f != event::ACCESS_FORMAT {
-                return Err(anyhow!("unrecognized format"));
-            }
-        }
+        EventFormat::parse(&self.format)?;
 
         if self.key == "" {
             return Err(anyhow!("empty key"));
@@ -167,10 +162,10 @@ impl RedisArgs {
         let type_available: String = ::redis::cmd("TYPE").arg(&self.key).query(connection)?;
 
         if type_available != "none" {
-            let mut expected_type = "hash";
-            if self.format == event::ACCESS_FORMAT {
-                expected_type = "list";
-            }
+            let expected_type = match EventFormat::parse(&self.format)? {
+                EventFormat::Namespace => "hash",
+                EventFormat::Access => "list",
+            };
 
             if type_available != expected_type {
                 return Err(anyhow!("expected type {expected_type} does not match with available type {type_available}"));
@@ -242,13 +237,12 @@ impl RedisTarget {
     pub fn send(&self, event_data: event::Event) -> Result<()> {
         let mut connection = self.pool.as_ref().unwrap().get_value()?;
 
-        if self.args.format == event::NAMESPACE_FORMAT {
-            self.send_namespace(&mut connection, &event_data)?;
-        }
-
-        if self.args.format == event::ACCESS_FORMAT {
-            let data = serde_json::to_vec(&vec![RedisAccessEvent { event: vec![event_data.clone()], event_time: event_data.event_time }])?;
-            ::redis::cmd("RPUSH").arg(&self.args.key).arg(data).query::<()>(&mut connection)?;
+        match EventFormat::parse(&self.args.format)? {
+            EventFormat::Namespace => self.send_namespace(&mut connection, &event_data)?,
+            EventFormat::Access => {
+                let data = serde_json::to_vec(&vec![RedisAccessEvent { event: vec![event_data.clone()], event_time: event_data.event_time }])?;
+                ::redis::cmd("RPUSH").arg(&self.args.key).arg(data).query::<()>(&mut connection)?;
+            }
         }
 
         self.pool.as_ref().unwrap().put(connection);

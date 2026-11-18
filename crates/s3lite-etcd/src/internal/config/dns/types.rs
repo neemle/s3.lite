@@ -4,7 +4,6 @@ use s3lite_time::Timestamp;
 use crate::prelude::*;
 
 pub const DEFAULT_TTL: u32 = 30;
-pub const DEFAULT_CONTEXT_TIMEOUT: Duration = Duration::from_mins(5);
 
 // helper for serde: Go's `omitempty`
 pub fn omitempty<T: Default + PartialEq>(value: &T) -> bool {

@@ -46,56 +46,21 @@ pub const ENV_ELASTIC_PASSWORD: &str = "S3LITE_NOTIFY_ELASTICSEARCH_PASSWORD";
 
 // ESSupportStatus is a typed string representing the support status for
 // Elasticsearch
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct ESSupportStatus(pub &'static str);
+/// Servers older than this major version are refused.
+const OLDEST_SUPPORTED_MAJOR_VERSION: i64 = 7;
 
-// ESSUnknown is default value
-pub const ESS_UNKNOWN: ESSupportStatus = ESSupportStatus("ESSUnknown");
-// ESSDeprecated -> support will be removed in future
-pub const ESS_DEPRECATED: ESSupportStatus = ESSupportStatus("ESSDeprecated");
-// ESSUnsupported -> we won't work with this ES server
-pub const ESS_UNSUPPORTED: ESSupportStatus = ESSupportStatus("ESSUnsupported");
-// ESSSupported -> all good!
-pub const ESS_SUPPORTED: ESSupportStatus = ESSupportStatus("ESSSupported");
-
-pub fn get_es_version_support_status(version: &str) -> Result<ESSupportStatus> {
-    let parts: Vec<&str> = version.split('.').collect();
-    if parts.is_empty() {
-        return Err(anyhow!("bad ES version string: {version}"));
+/// Whether the version string the server reports (`7.17.3`) names a supported release.
+fn check_server_version(version: &str) -> Result<()> {
+    let major: i64 = version.split('.').next().and_then(|major| major.parse().ok()).ok_or_else(|| anyhow!("bad ES version string: {version}"))?;
+    if major < OLDEST_SUPPORTED_MAJOR_VERSION {
+        return Err(anyhow!("Elasticsearch version '{version}' is not supported! Please use at least version {OLDEST_SUPPORTED_MAJOR_VERSION}.x."));
     }
-
-    let major_version: i64 = match parts[0].parse::<i64>() {
-        Ok(value) => value,
-        Err(_) => {
-            return Err(anyhow!("bad ES version string: {version}"));
-        }
-    };
-
-    let res;
-    if major_version <= 6 {
-        res = ESS_UNSUPPORTED;
-    } else {
-        res = ESS_SUPPORTED;
-    }
-    Ok(res)
+    Ok(())
 }
 
-// magic HH-256 key as HH-256 hash of the first 100 decimals of π as utf-8 string with a zero key.
 pub static MAGIC_HIGHWAY_HASH256_KEY: [u8; 32] = *b"\x4b\xe7\x34\xfa\x8e\x23\x8a\xcd\x26\x3e\x83\xe6\xbb\x96\x85\x52\x04\x0f\x93\x5d\xa3\x9f\x44\x14\x97\xe0\x9d\x13\x22\xde\x36\xa0";
 
 // Interface for elasticsearch client objects
-pub trait EsClient: Send + Sync {
-    fn is_atleast_v7(&self) -> bool;
-    fn create_index(&self, args: &ElasticsearchArgs) -> Result<()>;
-    fn ping(&self, ctx: Ctx, args: &ElasticsearchArgs) -> Result<bool>;
-    fn stop(&self);
-    fn entry_exists(&self, ctx: Ctx, index: &str, key: &str) -> Result<bool>;
-    fn remove_entry(&self, ctx: Ctx, index: &str, key: &str) -> Result<()>;
-    fn update_entry(&self, ctx: Ctx, index: &str, key: &str, event_data: event::Event) -> Result<()>;
-    fn add_entry(&self, ctx: Ctx, index: &str, event_data: event::Event) -> Result<()>;
-}
-
-// ElasticsearchArgs - Elasticsearch target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ElasticsearchArgs {
     #[serde(rename = "enable")]
@@ -127,12 +92,7 @@ impl ElasticsearchArgs {
         if self.url.is_blank() {
             return Err(anyhow!("empty URL"));
         }
-        if self.format != "" {
-            let f = self.format.to_lowercase();
-            if f != event::NAMESPACE_FORMAT && f != event::ACCESS_FORMAT {
-                return Err(anyhow!("format value unrecognized"));
-            }
-        }
+        EventFormat::parse(&self.format).map_err(|_| anyhow!("format value unrecognized"))?;
         if self.index == "" {
             return Err(anyhow!("empty index value"));
         }
@@ -152,7 +112,7 @@ pub struct ElasticsearchTarget {
 
     pub id: event::TargetID,
     pub args: ElasticsearchArgs,
-    pub client: std::sync::Mutex<Option<Arc<dyn EsClient>>>,
+    pub client: std::sync::Mutex<Option<Arc<EsClientV7>>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub logger_once: logger::LogOnce,
     pub quit_ch: tokio_util::sync::CancellationToken,
@@ -187,7 +147,7 @@ impl ElasticsearchTarget {
         self.check_and_init_client(ctx)?;
 
         let client = self.client.lock().unwrap().clone().unwrap();
-        client.ping(ctx, &self.args)
+        client.ping(ctx)
     }
 
     // Save - saves the events to the store if queuestore is configured, which will be replayed when the elasticsearch connection is active.
@@ -215,19 +175,16 @@ impl ElasticsearchTarget {
         let ctx = Duration::from_secs(5);
         let client = self.client.lock().unwrap().clone().unwrap();
 
-        if self.args.format == event::NAMESPACE_FORMAT {
-            let key_hash = document_id(client.is_atleast_v7(), &event_data)?;
-            if event_data.event_name == event::OBJECT_REMOVED_DELETE {
-                return client.remove_entry(ctx, &self.args.index, &key_hash);
+        match EventFormat::parse(&self.args.format)? {
+            EventFormat::Namespace => {
+                let key_hash = document_id(&event_data)?;
+                if event_data.event_name == event::OBJECT_REMOVED_DELETE {
+                    return client.remove_entry(ctx, &self.args.index, &key_hash);
+                }
+                client.update_entry(ctx, &self.args.index, &key_hash, event_data)
             }
-            return client.update_entry(ctx, &self.args.index, &key_hash, event_data);
+            EventFormat::Access => client.add_entry(ctx, &self.args.index, event_data),
         }
-
-        if self.args.format == event::ACCESS_FORMAT {
-            return client.add_entry(ctx, &self.args.index, event_data);
-        }
-
-        Ok(())
     }
 
     // SendFromStore - reads an event from store and sends it to Elasticsearch.
@@ -260,10 +217,6 @@ impl ElasticsearchTarget {
     // Close - does nothing and available for interface compatibility.
     pub fn close(&self) -> Result<()> {
         let _ = self.quit_ch.cancel(); // close(target.quitCh)
-        if let Some(client) = self.client.lock().unwrap().as_ref() {
-            // Stops the background processes that the client is running.
-            client.stop();
-        }
         Ok(())
     }
 
@@ -272,31 +225,13 @@ impl ElasticsearchTarget {
             return Ok(());
         }
 
-        let client_v7 = new_client_v7(&self.args)?;
+        let client = new_client_v7(&self.args)?;
 
         // Check es version to confirm if it is supported.
-        let (server_support_status, version) = client_v7.get_server_support_status(ctx)?;
+        check_server_version(&client.server_version(ctx)?)?;
 
-        match server_support_status {
-            ESS_UNKNOWN => {
-                return Err(anyhow!("unable to determine support status of ES (should not happen)"));
-            }
-
-            ESS_DEPRECATED => {
-                return Err(anyhow!("there is no currently deprecated version of ES in s3.lite"));
-            }
-
-            ESS_SUPPORTED => {
-                *self.client.lock().unwrap() = Some(Arc::new(client_v7));
-            }
-
-            _ => {
-                // ESSUnsupported case
-                return Err(anyhow!("Elasticsearch version '{version}' is not supported! Please use at least version 7.x."));
-            }
-        }
-
-        let client = self.client.lock().unwrap().clone().unwrap();
+        let client = Arc::new(client);
+        *self.client.lock().unwrap() = Some(client.clone());
         let _ = client.create_index(&self.args);
         Ok(())
     }
@@ -371,13 +306,10 @@ impl store::Target for ElasticsearchTarget {
     }
 }
 
-// The id of the ES document of an object event (namespace format): the object key, hashed on V7+.
-fn document_id(at_least_v7: bool, event_data: &event::Event) -> Result<String> {
+// The id of the ES document of an object event (namespace format): the hashed object key.
+fn document_id(event_data: &event::Event) -> Result<String> {
     let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
     let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
-    if !at_least_v7 {
-        return Ok(key);
-    }
     // Calculate a hash of the key for the id of the ES document.
     // Id's are limited to 512 bytes in V7+, so we need to do this.
     // New will never return error since key is 256 bit

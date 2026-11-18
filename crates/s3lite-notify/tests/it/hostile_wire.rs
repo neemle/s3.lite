@@ -23,7 +23,7 @@ fn fake_server(serve: impl FnOnce(std::net::TcpStream) + Send + 'static) -> Stri
 #[cfg(feature = "nsq")]
 mod nsq {
     use super::*;
-    use s3lite_notify::internal::event::target::{NSQConfig, NSQProducer, MAX_RESPONSE_FRAME};
+    use s3lite_notify::internal::event::target::{NSQProducer, MAX_RESPONSE_FRAME};
 
     /// An nsqd that answers the first PUB with a frame header of `size` bytes and then `sent` bytes.
     fn nsqd(size: u32, sent: usize) -> String {
@@ -49,7 +49,7 @@ mod nsq {
     }
 
     fn publish(address: String) -> anyhow::Result<()> {
-        NSQProducer::new_producer(&address, &NSQConfig::default())?.publish("t", b"hello")
+        NSQProducer::new(&address).publish("t", b"hello")
     }
 
     #[test]

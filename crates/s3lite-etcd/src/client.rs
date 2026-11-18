@@ -14,10 +14,10 @@ use std::time::Duration;
 pub use crate::grpc::{EtcdConfig, EtcdTls};
 
 /// How long a unary call may take before it fails like an unreachable cluster ("context deadline exceeded").
-const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+const DEFAULT_CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
-async fn bounded<T>(fut: impl std::future::Future<Output = Result<T>>) -> Result<T> {
-    match tokio::time::timeout(CALL_TIMEOUT, fut).await {
+async fn bounded<T>(limit: Duration, fut: impl std::future::Future<Output = Result<T>>) -> Result<T> {
+    match tokio::time::timeout(limit, fut).await {
         Ok(value) => value,
         Err(_) => Err(anyhow::Error::new(s3lite_ctx::CtxError::DeadlineExceeded)),
     }
@@ -73,17 +73,19 @@ pub enum WatchEvent {
 pub struct EtcdClient {
     backend: Arc<dyn KvBackend>,
     prefix: String,
+    call_timeout: Duration,
 }
 
 impl EtcdClient {
     /// Connects to the cluster; every key the client touches lives below `path_prefix`.
     pub async fn connect(config: &EtcdConfig, path_prefix: &str) -> Result<EtcdClient> {
-        Ok(EtcdClient::with_backend(Arc::new(crate::grpc::GrpcBackend::connect(config).await?), path_prefix))
+        let client = EtcdClient::with_backend(Arc::new(crate::grpc::GrpcBackend::connect(config).await?), path_prefix);
+        Ok(EtcdClient { call_timeout: if config.call_timeout.is_zero() { DEFAULT_CALL_TIMEOUT } else { config.call_timeout }, ..client })
     }
 
     /// A client over any backend (tests use an in-memory one).
     pub fn with_backend(backend: Arc<dyn KvBackend>, path_prefix: &str) -> EtcdClient {
-        EtcdClient { backend, prefix: path_prefix.to_string() }
+        EtcdClient { backend, prefix: path_prefix.to_string(), call_timeout: DEFAULT_CALL_TIMEOUT }
     }
 
     pub fn endpoints(&self) -> Vec<String> {
@@ -102,37 +104,37 @@ impl EtcdClient {
     /// The value of one key, `None` when it does not exist.
     pub async fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
         let full = self.full(key);
-        let kvs = bounded(self.backend.range(full.clone(), false, false)).await?;
+        let kvs = bounded(self.call_timeout, self.backend.range(full.clone(), false, false)).await?;
         Ok(kvs.into_iter().find(|(k, _)| *k == full).map(|(_, value)| value))
     }
 
     /// The keys below `prefix` with their values (empty values with `keys_only`).
     pub async fn get_prefix(&self, prefix: &str, keys_only: bool) -> Result<Vec<KeyValue>> {
-        let kvs = bounded(self.backend.range(self.full(prefix), true, keys_only)).await?;
+        let kvs = bounded(self.call_timeout, self.backend.range(self.full(prefix), true, keys_only)).await?;
         Ok(kvs.into_iter().map(|(k, value)| KeyValue { key: self.strip(&k), value }).collect())
     }
 
     /// Writes a key, attached to `lease` when given (the key goes away with the lease).
     pub async fn put(&self, key: &str, value: &[u8], lease: Option<i64>) -> Result<()> {
-        bounded(self.backend.put(self.full(key), value.to_vec(), lease.unwrap_or(0))).await
+        bounded(self.call_timeout, self.backend.put(self.full(key), value.to_vec(), lease.unwrap_or(0))).await
     }
 
     pub async fn delete(&self, key: &str) -> Result<()> {
-        bounded(self.backend.delete(self.full(key), false)).await
+        bounded(self.call_timeout, self.backend.delete(self.full(key), false)).await
     }
 
     /// Deletes every key below `prefix`.
     pub async fn delete_prefix(&self, prefix: &str) -> Result<()> {
-        bounded(self.backend.delete(self.full(prefix), true)).await
+        bounded(self.call_timeout, self.backend.delete(self.full(prefix), true)).await
     }
 
     /// A lease of `ttl` seconds; its id.
     pub async fn grant(&self, ttl: i64) -> Result<i64> {
-        bounded(self.backend.grant(ttl)).await
+        bounded(self.call_timeout, self.backend.grant(ttl)).await
     }
 
     pub async fn revoke(&self, lease: i64) -> Result<()> {
-        bounded(self.backend.revoke(lease)).await
+        bounded(self.call_timeout, self.backend.revoke(lease)).await
     }
 
     /// Starts watching the keys below `prefix`.
@@ -145,7 +147,7 @@ impl EtcdClient {
     pub async fn lock(&self, name: &str, ttl: i64) -> Result<EtcdLock> {
         let lease = self.grant(ttl).await?;
         let keepalive = tokio::spawn(keep_alive(self.backend.clone(), lease, ttl));
-        let lock = EtcdLock { client: self.clone(), lease, keepalive: Some(keepalive) };
+        let lock = EtcdLock { client: self.clone(), lease, keepalive };
         // an error (or the caller dropping this future while waiting) drops `lock`, which revokes the lease
         self.backend.lock(self.full(name), lease).await?;
         Ok(lock)
@@ -167,15 +169,13 @@ async fn keep_alive(backend: Arc<dyn KvBackend>, lease: i64, ttl: i64) {
 pub struct EtcdLock {
     client: EtcdClient,
     lease: i64,
-    keepalive: Option<tokio::task::JoinHandle<()>>,
+    keepalive: tokio::task::JoinHandle<()>,
 }
 
 impl EtcdLock {
     /// Revokes the lease, which releases the lock.
     pub async fn release(mut self) -> Result<()> {
-        if let Some(k) = self.keepalive.take() {
-            k.abort();
-        }
+        self.keepalive.abort();
         let lease = std::mem::take(&mut self.lease);
         self.client.revoke(lease).await
     }
@@ -183,9 +183,7 @@ impl EtcdLock {
 
 impl Drop for EtcdLock {
     fn drop(&mut self) {
-        if let Some(k) = self.keepalive.take() {
-            k.abort();
-        }
+        self.keepalive.abort();
         if self.lease == 0 {
             return;
         }

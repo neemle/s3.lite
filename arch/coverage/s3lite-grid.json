@@ -3,22 +3,22 @@
  "crate": "s3lite-grid",
  "gate": null,
  "lines": {
-  "covered": 3724,
-  "total": 5886,
-  "percent": 63.2688,
-  "uncovered": 2162
+  "covered": 3889,
+  "total": 5481,
+  "percent": 70.9542,
+  "uncovered": 1592
  },
  "functions": {
-  "covered": 446,
-  "total": 699,
-  "percent": 63.8054,
-  "uncovered": 253
+  "covered": 605,
+  "total": 819,
+  "percent": 73.8706,
+  "uncovered": 214
  },
  "regions": {
-  "covered": 2432,
-  "total": 4113,
-  "percent": 59.1296,
-  "uncovered": 1681
+  "covered": 4880,
+  "total": 7166,
+  "percent": 68.0994,
+  "uncovered": 2286
  },
  "branches": {
   "covered": 0,
@@ -28,214 +28,208 @@
  },
  "files": {
   "crates/s3lite-grid/src/internal/grid/connection/part_01_grid_err.rs": {
-   "lines": [138, 174],
-   "functions": [28, 32],
-   "regions": [73, 100],
+   "lines": [144, 176],
+   "functions": [31, 34],
+   "regions": [179, 226],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/connection/part_02_wsutil.rs": {
-   "lines": [96, 179],
-   "functions": [18, 29],
-   "regions": [70, 157],
+   "lines": [136, 227],
+   "functions": [25, 42],
+   "regions": [184, 339],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/connection/part_03_connection_params.rs": {
-   "lines": [170, 277],
-   "functions": [12, 24],
-   "regions": [88, 166],
+   "lines": [179, 244],
+   "functions": [24, 31],
+   "regions": [210, 316],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/connection/part_04_impl_connection.rs": {
-   "lines": [264, 309],
-   "functions": [25, 27],
-   "regions": [191, 250],
+   "lines": [237, 274],
+   "functions": [32, 33],
+   "regions": [290, 377],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/connection/part_05_impl_connection.rs": {
-   "lines": [230, 291],
-   "functions": [24, 26],
-   "regions": [149, 206],
+   "lines": [214, 271],
+   "functions": [33, 39],
+   "regions": [278, 376],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/connection/part_06_impl_connection.rs": {
-   "lines": [232, 322],
-   "functions": [15, 16],
-   "regions": [148, 235],
+   "lines": [273, 334],
+   "functions": [40, 40],
+   "regions": [369, 472],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/connection/part_07_impl_connection.rs": {
-   "lines": [236, 311],
-   "functions": [21, 22],
-   "regions": [178, 255],
+   "lines": [220, 293],
+   "functions": [29, 32],
+   "regions": [272, 390],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/connection/part_08_impl_ws_writer.rs": {
-   "lines": [48, 52],
-   "functions": [2, 3],
-   "regions": [22, 25],
+   "lines": [39, 44],
+   "functions": [3, 4],
+   "regions": [53, 59],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/debug.rs": {
-   "lines": [186, 206],
-   "functions": [24, 27],
-   "regions": [120, 152],
+   "lines": [189, 197],
+   "functions": [31, 32],
+   "regions": [214, 234],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/debugmsg_string.rs": {
    "lines": [0, 11],
    "functions": [0, 2],
-   "regions": [0, 6],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-grid/src/internal/grid/errors.rs": {
-   "lines": [0, 6],
-   "functions": [0, 2],
-   "regions": [0, 2],
+   "regions": [0, 16],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/grid.rs": {
-   "lines": [119, 194],
-   "functions": [18, 30],
-   "regions": [70, 142],
+   "lines": [71, 146],
+   "functions": [12, 25],
+   "regions": [106, 209],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/handlers/part_01_context_canceled.rs": {
-   "lines": [32, 89],
-   "functions": [8, 19],
-   "regions": [18, 51],
+   "lines": [41, 77],
+   "functions": [11, 18],
+   "regions": [44, 84],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/handlers/part_02_handlers.rs": {
-   "lines": [155, 254],
-   "functions": [22, 33],
-   "regions": [73, 124],
+   "lines": [163, 227],
+   "functions": [26, 32],
+   "regions": [167, 227],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/handlers/part_03_impl_stream_type_handler.rs": {
-   "lines": [0, 249],
-   "functions": [0, 31],
-   "regions": [0, 154],
+   "lines": [0, 220],
+   "functions": [0, 40],
+   "regions": [0, 263],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/handlers_string.rs": {
    "lines": [11, 11],
    "functions": [2, 2],
-   "regions": [5, 5],
+   "regions": [15, 15],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/manager/part_01_api_version.rs": {
-   "lines": [155, 187],
-   "functions": [14, 16],
-   "regions": [111, 143],
+   "lines": [151, 172],
+   "functions": [22, 26],
+   "regions": [197, 244],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/manager/part_02_impl_manager.rs": {
-   "lines": [57, 77],
+   "lines": [53, 71],
    "functions": [6, 7],
-   "regions": [36, 47],
+   "regions": [64, 89],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/msg/part_01_macro_impl_receiver_sender.rs": {
-   "lines": [26, 79],
-   "functions": [12, 17],
-   "regions": [12, 54],
+   "lines": [26, 78],
+   "functions": [12, 16],
+   "regions": [38, 100],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/msg/part_02_impl_message.rs": {
-   "lines": [66, 75],
-   "functions": [11, 13],
-   "regions": [41, 47],
+   "lines": [67, 77],
+   "functions": [12, 15],
+   "regions": [83, 96],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/msg_gen.rs": {
-   "lines": [364, 404],
-   "functions": [51, 59],
-   "regions": [260, 330],
+   "lines": [347, 383],
+   "functions": [52, 60],
+   "regions": [540, 640],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/msg_string.rs": {
    "lines": [0, 11],
    "functions": [0, 2],
-   "regions": [0, 6],
+   "regions": [0, 16],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/muxclient/part_01_chan_tx.rs": {
-   "lines": [67, 96],
-   "functions": [12, 18],
-   "regions": [30, 48],
+   "lines": [66, 90],
+   "functions": [12, 17],
+   "regions": [70, 96],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/muxclient/part_02_impl_mux_client.rs": {
-   "lines": [257, 337],
-   "functions": [20, 25],
-   "regions": [151, 216],
+   "lines": [278, 321],
+   "functions": [36, 39],
+   "regions": [342, 419],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/muxclient/part_03_impl_mux_client.rs": {
-   "lines": [157, 232],
-   "functions": [13, 17],
-   "regions": [108, 167],
+   "lines": [175, 241],
+   "functions": [22, 23],
+   "regions": [174, 270],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/muxserver/part_01_mux_server.rs": {
-   "lines": [134, 169],
-   "functions": [8, 10],
-   "regions": [58, 69],
+   "lines": [137, 138],
+   "functions": [17, 17],
+   "regions": [173, 177],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/muxserver/part_02_impl_mux_server.rs": {
-   "lines": [169, 227],
-   "functions": [15, 20],
-   "regions": [102, 143],
+   "lines": [163, 215],
+   "functions": [19, 22],
+   "regions": [168, 260],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/panics.rs": {
    "lines": [9, 9],
    "functions": [1, 1],
-   "regions": [10, 10],
+   "regions": [9, 9],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/stream.rs": {
-   "lines": [35, 71],
-   "functions": [6, 12],
-   "regions": [34, 73],
+   "lines": [33, 66],
+   "functions": [7, 14],
+   "regions": [36, 76],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/trace.rs": {
-   "lines": [4, 121],
-   "functions": [2, 5],
-   "regions": [4, 53],
+   "lines": [5, 98],
+   "functions": [2, 10],
+   "regions": [7, 105],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/types/part_01_macro_impl_round_tripper_inherent.rs": {
-   "lines": [74, 263],
-   "functions": [16, 44],
-   "regions": [67, 220],
+   "lines": [150, 239],
+   "functions": [30, 45],
+   "regions": [194, 309],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/types/part_02_new_json_pool.rs": {
-   "lines": [35, 256],
-   "functions": [9, 42],
-   "regions": [25, 183],
+   "lines": [131, 240],
+   "functions": [26, 42],
+   "regions": [150, 272],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/types/part_03_url_query_escape.rs": {
-   "lines": [19, 114],
-   "functions": [7, 32],
-   "regions": [17, 78],
+   "lines": [31, 86],
+   "functions": [11, 28],
+   "regions": [44, 110],
    "branches": [0, 0]
   },
   "crates/s3lite-grid/src/internal/grid/wshandshake.rs": {
-   "lines": [153, 197],
+   "lines": [150, 194],
    "functions": [19, 29],
-   "regions": [146, 181],
+   "regions": [210, 275],
    "branches": [0, 0]
   }
  },
  "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 40,
+ "unwrap_expect": 34,
  "tool": "cargo-llvm-cov 0.9.1 (stable)",
  "mode": "pkg",
- "measured": "2026-11-15"
+ "measured": "2026-11-18"
 }

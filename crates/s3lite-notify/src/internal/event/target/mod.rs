@@ -5,6 +5,8 @@ mod amqp;
 pub use amqp::*;
 mod elasticsearch;
 pub use elasticsearch::*;
+mod format;
+pub use format::*;
 mod kafka;
 pub use kafka::*;
 mod mqtt;

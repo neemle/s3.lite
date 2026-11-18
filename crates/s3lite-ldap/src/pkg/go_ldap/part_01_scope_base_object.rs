@@ -273,13 +273,13 @@ fn fold_rune(character: char) -> char {
         _ => {}
     }
     let mut best = character;
-    let mut lower = character.to_lowercase();
-    if lower.len() == 1 {
-        best = best.min(lower.next().unwrap());
+    let lower: Vec<char> = character.to_lowercase().collect();
+    if let [single] = lower[..] {
+        best = best.min(single);
     }
-    let mut upper = character.to_uppercase();
-    if upper.len() == 1 {
-        best = best.min(upper.next().unwrap());
+    let upper: Vec<char> = character.to_uppercase().collect();
+    if let [single] = upper[..] {
+        best = best.min(single);
     }
     best
 }

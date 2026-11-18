@@ -198,3 +198,14 @@ fn new_error_classifies_by_message() {
     assert!(s3lite_errkit::find::<_, dns::Error>(&plain).is_some());
     assert!(s3lite_errkit::find::<_, ErrInvalidBucketName>(&plain).is_none());
 }
+
+#[tokio::test]
+async fn a_put_that_gets_no_answer_is_undone_and_reports_the_original_error() {
+    let wh = Webhook::start().await;
+    *wh.drop_next.lock() = 1;
+    let s = dns::new_operator_dns(&wh.endpoint, vec![]).unwrap();
+    let err = s.put("b").await.unwrap_err();
+    assert!(!err.to_string().contains("failed with status"), "the removal worked, so its error is not the one reported: {err}");
+    let seen = wh.requests.lock().clone();
+    assert_eq!(seen.len(), 1, "the clean-up delete reached the server once: {seen:?}");
+}

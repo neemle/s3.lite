@@ -23,6 +23,8 @@ pub(super) fn no_attrs_spec() -> Vec<String> {
 pub struct DNSearchResult {
     /// Normalized DN of the user.
     pub norm_dn: String,
+    /// The parsed form of the DN (what `norm_dn` is the string of).
+    pub parsed: goldap::DN,
     /// Actual DN of the user.
     pub actual_dn: String,
     /// Attributes of the user.
@@ -176,12 +178,12 @@ pub fn lookup_dn(connection: &mut goldap::Conn, dn: &str, attrs: &[String]) -> R
 
 // dnSearchResultOf - the normalized DN and the attributes of a search result entry.
 pub(super) fn dn_search_result_of(entry: &goldap::Entry) -> Result<DNSearchResult> {
-    let norm_dn = normalize_dn(&entry.dn)?;
+    let parsed = goldap::parse_dn(&entry.dn).map_err(|error| anyhow!("DN ({}) parse failure: {}", entry.dn, error))?;
     let mut attrs: HashMap<String, Vec<String>> = HashMap::with_capacity(entry.attributes.len());
     for attribute in entry.attributes.iter() {
         attrs.insert(attribute.name.clone(), attribute.values.clone());
     }
-    Ok(DNSearchResult { norm_dn: norm_dn, actual_dn: entry.dn.clone(), attributes: attrs })
+    Ok(DNSearchResult { norm_dn: parsed.string(), parsed, actual_dn: entry.dn.clone(), attributes: attrs })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -287,11 +289,9 @@ impl TlsConfig {
     /// ToRustls - builds the rustls client configuration.
     // TODO(port): CipherSuites / MinVersion / session cache / ALPN are not mapped; InsecureSkipVerify is passed
     // to the dialer as `DialOpt::InsecureSkipVerify` instead of being handled here.
-    pub fn to_rustls(&self) -> Result<Arc<rustls::ClientConfig>> {
-        let roots: rustls::RootCertStore =
-            self.root_c_as.as_ref().map_or_else(rustls::RootCertStore::empty, |roots| (**roots).clone());
-        let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).with_safe_default_protocol_versions()?.with_root_certificates(roots).with_no_client_auth();
-        Ok(Arc::new(config))
+    pub fn to_rustls(&self) -> Arc<rustls::ClientConfig> {
+        let roots: rustls::RootCertStore = self.root_c_as.as_ref().map_or_else(rustls::RootCertStore::empty, |roots| (**roots).clone());
+        goldap::tls_config_with_roots(roots)
     }
 }
 

@@ -2,6 +2,9 @@
 //! `s3lite-testkit = { path = "../s3lite-testkit" }` under `[dev-dependencies]` only; it must never
 //! appear in a normal `[dependencies]` table (archlint --cargo rejects that).
 
+#[cfg(feature = "kafka-broker")]
+pub mod kafka_broker;
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// Runs `f` and turns a panic into `Err(message)`.  Used by the panic-path tests of every crate that

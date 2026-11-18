@@ -82,28 +82,27 @@ impl ServerCertVerifier for NoVerify {
     }
 }
 
-fn insecure_tls_config() -> Result<Arc<rustls::ClientConfig>> {
+/// The client configuration builder over the aws-lc provider; that provider supports the safe default protocol versions.
+fn tls_builder() -> rustls::ConfigBuilder<rustls::ClientConfig, rustls::WantsVerifier> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let config = rustls::ClientConfig::builder_with_provider(provider.clone())
-        .with_safe_default_protocol_versions()?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(NoVerify(provider.signature_verification_algorithms)))
-        .with_no_client_auth();
-    Ok(Arc::new(config))
+    rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().expect("the aws-lc-rs provider supports the safe default protocol versions")
 }
 
-fn default_tls_config() -> Result<Arc<rustls::ClientConfig>> {
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+pub(crate) fn insecure_tls_config() -> Arc<rustls::ClientConfig> {
+    let verifier = NoVerify(rustls::crypto::aws_lc_rs::default_provider().signature_verification_algorithms);
+    Arc::new(tls_builder().dangerous().with_custom_certificate_verifier(Arc::new(verifier)).with_no_client_auth())
+}
+
+fn default_tls_config() -> Arc<rustls::ClientConfig> {
     // system trust store (Go: nil tls.Config.RootCAs)
     let mut roots = rustls::RootCertStore::empty();
-    for certificate in rustls_native_certs::load_native_certs().certs {
-        let _ = roots.add(certificate);
-    }
-    let config = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Ok(Arc::new(config))
+    roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+    Arc::new(tls_builder().with_root_certificates(roots).with_no_client_auth())
+}
+
+/// The client configuration that trusts `roots` and sends no client certificate.
+pub(crate) fn tls_config_with_roots(roots: rustls::RootCertStore) -> Arc<rustls::ClientConfig> {
+    Arc::new(tls_builder().with_root_certificates(roots).with_no_client_auth())
 }
 
 // splitURL - "scheme://host[:port]" -> (scheme, host, port).  IPv6 hosts are written "[::1]".
@@ -172,7 +171,7 @@ fn take_plain(stream: Option<ConnStream>) -> Result<TcpStream> {
 
 fn tls_wrap(tcp: TcpStream, host: &str, config: Arc<rustls::ClientConfig>) -> Result<ConnStream> {
     let name = ServerName::try_from(host.to_string()).map_err(|error| new_error(ERROR_NETWORK, format!("ldap: invalid TLS server name {:?}: {}", host, error)))?;
-    let connection = rustls::ClientConnection::new(config, name)?;
+    let connection = rustls::ClientConnection::new(config, name).expect("a client configuration of this crate accepts a valid server name");
     let mut stream = rustls::StreamOwned::new(connection, tcp);
     // complete the handshake eagerly so certificate errors surface from Dial / StartTLS
     while stream.conn.is_handshaking() {
@@ -195,14 +194,7 @@ fn dial_opts(address: &str, options: &[DialOpt]) -> Result<Conn> {
     }
     let tcp = tcp_connect(&host, port, timeout)?;
     let (stream, is_tls) = if scheme == "ldaps" {
-        let config = if insecure {
-            insecure_tls_config()?
-        } else {
-            match tls_cfg {
-                Some(value) => value,
-                None => default_tls_config()?,
-            }
-        };
+        let config = if insecure { insecure_tls_config() } else { tls_cfg.unwrap_or_else(default_tls_config) };
         (tls_wrap(tcp, &host, config)?, true)
     } else {
         (ConnStream::Plain(tcp), false)
@@ -504,9 +496,9 @@ impl Conn {
                 stream.conn.send_close_notify();
                 let _ = stream.conn.write_tls(&mut stream.sock);
             }
-            if let Some(stream) = self.stream.take() {
-                let _ = stream.tcp().shutdown(std::net::Shutdown::Both);
-            }
+        }
+        if let Some(stream) = self.stream.take() {
+            let _ = stream.tcp().shutdown(std::net::Shutdown::Both);
         }
         Ok(())
     }
@@ -526,7 +518,7 @@ impl Conn {
         let message = self.expect(id, APPLICATION_EXTENDED_RESPONSE)?;
         let res = LDAPResult::parse(&Elem { tag: message.op_tag, content: &message.op_content })?;
         res.check()?;
-        let cfg = if self.insecure_skip_verify { insecure_tls_config()? } else { config };
+        let cfg = if self.insecure_skip_verify { insecure_tls_config() } else { config };
         let tcp = take_plain(self.stream.take())?;
         let host = self.host.clone();
         self.stream = Some(tls_wrap(tcp, &host, cfg)?);

@@ -96,10 +96,7 @@ impl NATSTarget {
 
     // send - sends an event to the Nats.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
-        let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
-
-        let data = serde_json::to_vec(&event::Log { event_name: event_data.event_name, key: key, records: vec![event_data] })?;
+        let (_, data) = log_message(event_data)?;
 
         let subject = self.args.subject.clone();
         if let Some(stan_conn) = self.stan_conn.lock().unwrap().as_ref() {
@@ -148,13 +145,13 @@ impl NATSTarget {
         if let Some(stan_conn) = self.stan_conn.lock().unwrap().as_ref() {
             // closing the streaming connection does not close the provided NATS connection.
             if let Some(nc) = stan_conn.nats_conn() {
-                let _ = nats_block(nc.flush()); // NatsConn().Close()
+                flush_for_close(&nc); // NatsConn().Close()
             }
             return stan_conn.close();
         }
 
         if let Some(nats_conn) = self.nats_conn.lock().unwrap().as_ref() {
-            let _ = nats_block(nats_conn.flush()); // natsConn.Close()
+            flush_for_close(nats_conn); // natsConn.Close()
         }
 
         Ok(())
@@ -194,6 +191,15 @@ impl NATSTarget {
 }
 
 // Keeps a freshly dialed connection in its slot; a failed dial empties the slot and returns the error.
+/// How long closing a target waits for a connection to flush its buffer: a server that is gone never lets it finish.
+#[cfg(feature = "nats")]
+const FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
+
+#[cfg(feature = "nats")]
+fn flush_for_close(connection: &NatsConn) {
+    let _ = nats_block(tokio::time::timeout(FLUSH_TIMEOUT, connection.flush()));
+}
+
 #[cfg(feature = "nats")]
 fn store_dialed<C>(slot: &mut Option<C>, dialed: Result<C>) -> Option<Error> {
     match dialed {

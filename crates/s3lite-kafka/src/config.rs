@@ -76,3 +76,14 @@ impl KafkaConfig {
         KafkaConfig { brokers, tls: None, sasl: None, compression: Compression::None, deadline: Duration::from_secs(10) }
     }
 }
+
+/// The `version` setting (`major.minor.patch[.build]`) is only validated: the producer negotiates the protocol versions with
+/// the broker.
+pub fn validate_version(text: &str) -> crate::Result<()> {
+    let parts: Vec<&str> = text.split('.').collect();
+    let digits = |part: &&str| !part.is_empty() && part.chars().all(|character| character.is_ascii_digit());
+    if (parts.len() != 3 && parts.len() != 4) || !parts.iter().all(digits) {
+        return Err(crate::KafkaError::Config(format!("invalid version `{text}`")));
+    }
+    Ok(())
+}

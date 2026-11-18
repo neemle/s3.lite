@@ -5,4 +5,3 @@ pub use s3lite_logger::internal::logger::target::loggertypes;
 pub mod console;
 pub mod http;
 pub mod kafka;
-pub mod testlogger;

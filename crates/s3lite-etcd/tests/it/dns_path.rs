@@ -58,22 +58,8 @@ fn msg_un_path_is_the_inverse_for_bucket_keys() {
 }
 
 #[test]
-fn dns_join_builds_a_fully_qualified_name() {
-    assert_eq!(dns::dns_join(&[]), "");
-    assert_eq!(dns::dns_join(&["a", "b"]), "a.b.");
-    assert_eq!(dns::dns_join(&["a", "b", "."]), "a.b.");
-    assert_eq!(
-        dns::dns_join(&["a."]),
-        "a.",
-        "an already rooted name is not rooted twice"
-    );
-    assert_eq!(dns::dns_join(&["."]), ".");
-}
-
-#[test]
 fn the_constants_keep_their_documented_values() {
     assert_eq!(dns::DEFAULT_TTL, 30);
-    assert_eq!(dns::DEFAULT_CONTEXT_TIMEOUT.as_secs(), 300);
     assert_eq!(dns::ETCD_PATH_SEPARATOR, "/");
     assert_eq!(dns::DnsError::NoEntriesFound.to_string(), "No entries found for this key");
     assert_eq!(dns::DnsError::DomainMissing.to_string(), "domain is missing");
@@ -151,3 +137,17 @@ fn the_error_types_read_like_the_go_ones() {
     });
     assert_eq!(i.to_string(), "b invalid bucket name error: bad");
 }
+
+#[test]
+fn msg_path_cleans_the_path_like_go_does() {
+    assert_eq!(dns::msg_path("b.example.com.", "/a/./b/../c"), "/a/c/com/example/b");
+    assert_eq!(dns::msg_path("b.example.com.", "../.."), "/com/example/b", "the root has no parent");
+    assert_eq!(dns::msg_path("", ""), "/");
+}
+
+#[test]
+fn msg_path_keeps_an_escaped_dot_inside_its_label() {
+    assert_eq!(dns::msg_path(r"a\.", "/p"), r"/p/a\.", "an escaped trailing dot is no root label");
+    assert_eq!(dns::msg_path(r"a\.b.example.", "/p"), r"/p/example/a\.b");
+}
+

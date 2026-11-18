@@ -35,7 +35,9 @@ pub fn dial(host_port: &str, secure: bool, tls: Option<Arc<rustls::ClientConfig>
         let (address, name, tls) = (address.clone(), name.clone(), tls.clone());
         async move { connect(&address, name, tls).await.map(TokioIo::new) }
     });
-    Ok(typed(endpoint(&format!("http://{host_port}"))?.connect_with_connector_lazy(connector), key, secret))
+    // the authority parsed above makes a valid URI; the connector ignores it, the server sees it as the host
+    let uri = Endpoint::from_shared(format!("http://{host_port}")).expect("a parsed authority is a valid URI");
+    typed(tuned(uri).connect_with_connector_lazy(connector), key, secret)
 }
 
 /// A client over an already made stream (a test pipe): the channel uses it for its one connection.
@@ -45,15 +47,16 @@ pub fn over<IO: Stream>(io: IO, key: &str, secret: &str) -> anyhow::Result<Rpc> 
         let io = slot.lock().ok().and_then(|mut slot| slot.take());
         std::future::ready(io.map(TokioIo::new).ok_or_else(|| std::io::Error::other("the stream was used already")))
     });
-    Ok(typed(endpoint("http://site.test")?.connect_with_connector_lazy(connector), key, secret))
+    typed(tuned(Endpoint::from_static("http://site.test")).connect_with_connector_lazy(connector), key, secret)
 }
 
-fn endpoint(uri: &str) -> anyhow::Result<Endpoint> {
-    Ok(Endpoint::from_shared(uri.to_string())?.connect_timeout(CONNECT_TIMEOUT).timeout(CALL_TIMEOUT).tcp_nodelay(true))
+fn tuned(endpoint: Endpoint) -> Endpoint {
+    endpoint.connect_timeout(CONNECT_TIMEOUT).timeout(CALL_TIMEOUT).tcp_nodelay(true)
 }
 
-fn typed(channel: Channel, key: &str, secret: &str) -> Rpc {
-    SiteClient::new(Signed::new(channel, key, secret)).max_decoding_message_size(MAX_MESSAGE).max_encoding_message_size(MAX_MESSAGE)
+fn typed(channel: Channel, key: &str, secret: &str) -> anyhow::Result<Rpc> {
+    let signed = Signed::new(channel, key, secret).with_context(|| format!("bad account name {key}"))?;
+    Ok(SiteClient::new(signed).max_decoding_message_size(MAX_MESSAGE).max_encoding_message_size(MAX_MESSAGE))
 }
 
 fn with_h2(config: Arc<rustls::ClientConfig>) -> Arc<rustls::ClientConfig> {
@@ -67,7 +70,8 @@ fn with_h2(config: Arc<rustls::ClientConfig>) -> Arc<rustls::ClientConfig> {
 
 async fn connect(address: &str, name: rustls::pki_types::ServerName<'static>, tls: Option<tokio_rustls::TlsConnector>) -> std::io::Result<Box<dyn Stream>> {
     let tcp = tokio::net::TcpStream::connect(address).await?;
-    tcp.set_nodelay(true)?;
+    // best effort: a socket that is already broken fails the handshake that follows
+    let _ = tcp.set_nodelay(true);
     match tls {
         Some(tls) => Ok(Box::new(tls.connect(name, tcp).await?)),
         None => Ok(Box::new(tcp)),

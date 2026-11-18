@@ -159,10 +159,7 @@ impl WebhookTarget {
 
     // send - sends an event to the webhook.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
-        let key = format!("{}{}{}", event_data.s3.bucket.name, "/", object_name);
-
-        let data = serde_json::to_vec(&event::Log { event_name: event_data.event_name.clone(), key: key, records: vec![event_data] })?;
+        let (_, data) = log_message(event_data)?;
 
         // TODO(port): http.NewRequest + httpClient.Do is async in reqwest; using blocking bridge
         let client = self.http_client.read().clone().unwrap();

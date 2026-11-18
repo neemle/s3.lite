@@ -373,24 +373,6 @@ pub struct Entry {
     pub attributes: Vec<EntryAttribute>,
 }
 
-impl Entry {
-    /// GetAttributeValues returns the values for the named attribute, or an empty list.
-    pub(crate) fn get_attribute_values(&self, attribute: &str) -> Vec<String> {
-        for attr in &self.attributes {
-            if attr.name == attribute {
-                return attr.values.clone();
-            }
-        }
-        vec![]
-    }
-
-    /// GetAttributeValue returns the first value for the named attribute, or "".
-    pub fn get_attribute_value(&self, attribute: &str) -> String {
-        self.get_attribute_values(attribute).into_iter().next().unwrap_or_default()
-    }
-
-}
-
 /// SearchResult - holds the server's response to a search request.
 #[derive(Default)]
 pub struct SearchResult {

@@ -308,10 +308,7 @@ impl AMQPTarget {
 
     // send - sends an event to the AMQP091.
     pub fn send(&self, event_data: event::Event, ch: &AmqpChannel, _confirms: bool) -> Result<()> {
-        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
-        let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
-
-        let data = serde_json::to_vec(&event::Log { event_name: event_data.event_name, key: key, records: vec![event_data.clone()] })?;
+        let (_, data) = log_message(event_data.clone())?;
 
         self.declare_exchange(ch)?;
 

@@ -8,6 +8,8 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+# the record timestamp is `chrono::Utc::now()`: the `clock` feature is what rskafka's re-exported chrono is used with
+chrono = { workspace = true, features = ["clock"] }
 rskafka = { workspace = true }
 rustls = { workspace = true }
 rustls-native-certs = { workspace = true }
@@ -15,6 +17,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time"] }
 
 [dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit", features = ["kafka-broker"] }
 tokio = { workspace = true, features = ["rt", "macros", "net", "io-util", "time"] }
 
 [lints]

@@ -2,6 +2,7 @@
 use s3lite_ctx::Ctx;
 use crate::prelude::*;
 use crate::internal::event;
+use super::super::EventFormat;
 use crate::internal::logger;
 use crate::internal::once;
 use crate::internal::store;
@@ -99,12 +100,7 @@ impl PostgreSQLArgs {
         }
         validate_psql_table_name(&self.table)?;
 
-        if self.format != "" {
-            let f = self.format.to_lowercase();
-            if f != event::NAMESPACE_FORMAT && f != event::ACCESS_FORMAT {
-                return Err(anyhow!("unrecognized format value"));
-            }
-        }
+        EventFormat::parse(&self.format).map_err(|_| anyhow!("unrecognized format value"))?;
 
         self.validate_connection()?;
 
@@ -224,35 +220,41 @@ impl PostgreSQLTarget {
 
     // send - sends an event to the PostgreSQL.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        if self.args.format == event::NAMESPACE_FORMAT {
-            let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
-            let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
-
-            let client = self.db_client()?;
-            if event_data.event_name == event::OBJECT_REMOVED_DELETE {
-                let stmt = self.delete_stmt.lock().unwrap().clone().unwrap();
-                psql_block(client.execute(stmt.as_str(), &[&key]))?;
-            } else {
-                let data = serde_json::json!({ "Records": vec![event_data] });
-
-                let stmt = self.update_stmt.lock().unwrap().clone().unwrap();
-                psql_block(client.execute(stmt.as_str(), &[&key, &data]))?;
-            }
-            return Ok(());
+        match EventFormat::parse(&self.args.format)? {
+            EventFormat::Namespace => self.send_namespace(event_data),
+            EventFormat::Access => self.send_access(event_data),
         }
+    }
 
-        if self.args.format == event::ACCESS_FORMAT {
-            // time.Parse(event.AMZTimeFormat, ...)
-            let event_time = chrono::NaiveDateTime::parse_from_str(&event_data.event_time, "%Y-%m-%dT%H:%M:%S%.3fZ")?;
-            let event_time = chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(event_time, chrono::Utc);
+    // The namespace format: a row per object, deleted with the object.
+    fn send_namespace(&self, event_data: event::Event) -> Result<()> {
+        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
+        let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
 
+        let client = self.db_client()?;
+        if event_data.event_name == event::OBJECT_REMOVED_DELETE {
+            let stmt = self.delete_stmt.lock().unwrap().clone().unwrap();
+            psql_block(client.execute(stmt.as_str(), &[&key]))?;
+        } else {
             let data = serde_json::json!({ "Records": vec![event_data] });
 
-            let client = self.db_client()?;
-            let stmt = self.insert_stmt.lock().unwrap().clone().unwrap();
-            psql_block(client.execute(stmt.as_str(), &[&event_time, &data]))?;
+            let stmt = self.update_stmt.lock().unwrap().clone().unwrap();
+            psql_block(client.execute(stmt.as_str(), &[&key, &data]))?;
         }
+        Ok(())
+    }
 
+    // The access format: a row per event.
+    fn send_access(&self, event_data: event::Event) -> Result<()> {
+        // time.Parse(event.AMZTimeFormat, ...)
+        let event_time = chrono::NaiveDateTime::parse_from_str(&event_data.event_time, "%Y-%m-%dT%H:%M:%S%.3fZ")?;
+        let event_time = chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(event_time, chrono::Utc);
+
+        let data = serde_json::json!({ "Records": vec![event_data] });
+
+        let client = self.db_client()?;
+        let stmt = self.insert_stmt.lock().unwrap().clone().unwrap();
+        psql_block(client.execute(stmt.as_str(), &[&event_time, &data]))?;
         Ok(())
     }
 
@@ -321,27 +323,27 @@ impl PostgreSQLTarget {
     pub fn execute_stmts(&self) -> Result<()> {
         let client = self.db_client()?;
         let result = psql_block(client.execute(psql_fmt(PSQL_TABLE_EXISTS, &self.args.table).as_str(), &[]));
+        let format = EventFormat::parse(&self.args.format)?;
         if result.is_err() {
-            let mut create_stmt = PSQL_CREATE_NAMESPACE_TABLE;
-            if self.args.format == event::ACCESS_FORMAT {
-                create_stmt = PSQL_CREATE_ACCESS_TABLE;
-            }
+            let create_stmt = match format {
+                EventFormat::Namespace => PSQL_CREATE_NAMESPACE_TABLE,
+                EventFormat::Access => PSQL_CREATE_ACCESS_TABLE,
+            };
 
             psql_block(client.execute(psql_fmt(create_stmt, &self.args.table).as_str(), &[]))?;
         }
 
-        match self.args.format.as_str() {
-            event::NAMESPACE_FORMAT => {
+        match format {
+            EventFormat::Namespace => {
                 // insert or update statement
                 *self.update_stmt.lock().unwrap() = Some(psql_fmt(PSQL_UPDATE_ROW, &self.args.table)); // db.Prepare
                 // delete statement
                 *self.delete_stmt.lock().unwrap() = Some(psql_fmt(PSQL_DELETE_ROW, &self.args.table)); // db.Prepare
             }
-            event::ACCESS_FORMAT => {
+            EventFormat::Access => {
                 // insert statement
                 *self.insert_stmt.lock().unwrap() = Some(psql_fmt(PSQL_INSERT_ROW, &self.args.table)); // db.Prepare
             }
-            _ => {}
         }
 
         Ok(())

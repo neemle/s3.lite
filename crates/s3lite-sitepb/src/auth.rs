@@ -47,14 +47,14 @@ pub fn skew_ok(time_nanos: i64, now_nanos: i64) -> bool {
 #[derive(Clone)]
 pub struct Signed<S> {
     inner: S,
-    key: Arc<str>,
+    key: http::HeaderValue,
     secret: Arc<str>,
 }
 
 impl<S> Signed<S> {
-    /// Wraps `inner` so that its calls carry the token of `key` and `secret`.
-    pub fn new(inner: S, key: &str, secret: &str) -> Signed<S> {
-        Signed { inner, key: key.into(), secret: secret.into() }
+    /// Wraps `inner` so that its calls carry the token of `key` and `secret`; a key that is no header value is an error.
+    pub fn new(inner: S, key: &str, secret: &str) -> Result<Signed<S>, http::header::InvalidHeaderValue> {
+        Ok(Signed { inner, key: http::HeaderValue::from_str(key)?, secret: secret.into() })
     }
 }
 
@@ -72,13 +72,11 @@ where
 
     fn call(&mut self, mut req: http::Request<B>) -> Self::Future {
         let time = now_nanos();
-        let token = token(&self.secret, req.uri().path(), time);
+        let token = http::HeaderValue::from_str(&token(&self.secret, req.uri().path(), time)).expect("a hex digest is a header value");
         let headers = req.headers_mut();
-        for (name, value) in [(KEY_HEADER, self.key.to_string()), (TIME_HEADER, time.to_string()), (TOKEN_HEADER, token)] {
-            if let Ok(value) = http::HeaderValue::from_str(&value) {
-                headers.insert(name, value);
-            }
-        }
+        headers.insert(KEY_HEADER, self.key.clone());
+        headers.insert(TIME_HEADER, http::HeaderValue::from(time));
+        headers.insert(TOKEN_HEADER, token);
         self.inner.call(req)
     }
 }

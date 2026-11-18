@@ -159,6 +159,16 @@ pub struct Server {
     pub url: String,
     pub reqs: Arc<Mutex<Vec<Req>>>,
     pub status: Arc<AtomicU16>,
+    /// `(request line prefix, status, body)`: the first entry a request line starts with decides the answer; a request
+    /// that matches none gets `status` and no body.
+    pub answers: Arc<Mutex<Vec<(String, u16, String)>>>,
+}
+
+impl Server {
+    /// Requests whose line starts with `prefix` (`GET /index`) are answered with `status` and `body`.
+    pub fn answer(&self, prefix: &str, status: u16, body: &str) {
+        self.answers.lock().push((prefix.to_string(), status, body.to_string()));
+    }
 }
 
 pub fn server(status: u16) -> Server {
@@ -166,14 +176,15 @@ pub fn server(status: u16) -> Server {
     let url = format!("http://{}/hook", l.local_addr().unwrap());
     let reqs = Arc::new(Mutex::new(Vec::new()));
     let state = Arc::new(AtomicU16::new(status));
-    let (r2, s2) = (reqs.clone(), state.clone());
+    let answers: Arc<Mutex<Vec<(String, u16, String)>>> = Arc::default();
+    let (r2, s2, a2) = (reqs.clone(), state.clone(), answers.clone());
     std::thread::spawn(move || {
         for connection in l.incoming().flatten() {
-            let (r3, s3) = (r2.clone(), s2.clone());
-            std::thread::spawn(move || serve(connection, r3, s3));
+            let (r3, s3, a3) = (r2.clone(), s2.clone(), a2.clone());
+            std::thread::spawn(move || serve(connection, r3, s3, a3));
         }
     });
-    Server { url, reqs, status: state }
+    Server { url, reqs, status: state, answers }
 }
 
 /// A local address nothing listens on (the listener is closed again).
@@ -184,7 +195,7 @@ pub fn dead_addr() -> String {
     a
 }
 
-fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: Arc<AtomicU16>) {
+fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status: Arc<AtomicU16>, answers: Arc<Mutex<Vec<(String, u16, String)>>>) {
     let mut buffer: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
@@ -207,8 +218,11 @@ fn serve(mut connection: std::net::TcpStream, reqs: Arc<Mutex<Vec<Req>>>, status
         }
         let body = String::from_utf8_lossy(&buffer[split + 4..split + 4 + len]).to_string();
         buffer.drain(..split + 4 + len);
+        let request_line = head.lines().next().unwrap_or_default().to_string();
         reqs.lock().push(Req { head, body });
-        let response = format!("HTTP/1.1 {} X\r\nContent-Length: 0\r\n\r\n", status.load(Ordering::SeqCst));
+        let found = answers.lock().iter().find(|(prefix, _, _)| request_line.starts_with(prefix.as_str())).map(|(_, code, text)| (*code, text.clone()));
+        let (code, text) = found.unwrap_or_else(|| (status.load(Ordering::SeqCst), String::new()));
+        let response = format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{text}", text.len());
         if connection.write_all(response.as_bytes()).is_err() {
             return;
         }
@@ -230,4 +244,9 @@ pub fn wait_for(what: &str, cond: impl Fn() -> bool) {
 
 pub fn is_not_connected(err: &anyhow::Error) -> bool {
     err.to_string().contains("not connected to target server/service")
+}
+
+/// The process-wide TLS provider the server installs at start-up; the TLS clients of the broker crates need one.
+pub fn install_crypto_provider() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }

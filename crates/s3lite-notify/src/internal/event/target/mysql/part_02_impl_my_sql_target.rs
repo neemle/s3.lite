@@ -75,32 +75,36 @@ impl MySQLTarget {
 
     // send - sends an event to the mysql.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        if self.args.format == event::NAMESPACE_FORMAT {
-            let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
-            let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
-
-            if event_data.event_name == event::OBJECT_REMOVED_DELETE {
-                let stmt = self.delete_stmt.lock().unwrap().clone().unwrap();
-                return self.db_exec(&stmt, (key,));
-            } else {
-                let data = serde_json::to_vec(&serde_json::json!({ "Records": vec![event_data] }))?;
-
-                let stmt = self.update_stmt.lock().unwrap().clone().unwrap();
-                return self.db_exec(&stmt, (key, data));
-            }
+        match EventFormat::parse(&self.args.format)? {
+            EventFormat::Namespace => self.send_namespace(event_data),
+            EventFormat::Access => self.send_access(event_data),
         }
+    }
 
-        if self.args.format == event::ACCESS_FORMAT {
-            // time.Parse(event.AMZTimeFormat, ...)
-            let event_time = chrono::NaiveDateTime::parse_from_str(&event_data.event_time, "%Y-%m-%dT%H:%M:%S%.3fZ")?;
+    // The namespace format: a row per object, deleted with the object.
+    fn send_namespace(&self, event_data: event::Event) -> Result<()> {
+        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
+        let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
 
-            let data = serde_json::to_vec(&serde_json::json!({ "Records": vec![event_data] }))?;
-
-            let stmt = self.insert_stmt.lock().unwrap().clone().unwrap();
-            return self.db_exec(&stmt, (event_time.format("%Y-%m-%d %H:%M:%S%.6f").to_string(), data));
+        if event_data.event_name == event::OBJECT_REMOVED_DELETE {
+            let stmt = self.delete_stmt.lock().unwrap().clone().unwrap();
+            return self.db_exec(&stmt, (key,));
         }
+        let data = serde_json::to_vec(&serde_json::json!({ "Records": vec![event_data] }))?;
 
-        Ok(())
+        let stmt = self.update_stmt.lock().unwrap().clone().unwrap();
+        self.db_exec(&stmt, (key, data))
+    }
+
+    // The access format: a row per event.
+    fn send_access(&self, event_data: event::Event) -> Result<()> {
+        // time.Parse(event.AMZTimeFormat, ...)
+        let event_time = chrono::NaiveDateTime::parse_from_str(&event_data.event_time, "%Y-%m-%dT%H:%M:%S%.3fZ")?;
+
+        let data = serde_json::to_vec(&serde_json::json!({ "Records": vec![event_data] }))?;
+
+        let stmt = self.insert_stmt.lock().unwrap().clone().unwrap();
+        self.db_exec(&stmt, (event_time.format("%Y-%m-%d %H:%M:%S%.6f").to_string(), data))
     }
 
     // SendFromStore - reads an event from store and sends it to MySQL.
@@ -169,27 +173,27 @@ impl MySQLTarget {
     // Executes the table creation statements.
     pub fn execute_stmts(&self) -> Result<()> {
         let result = self.db_exec(&mysql_fmt(MYSQL_TABLE_EXISTS, &self.args.table), ());
+        let format = EventFormat::parse(&self.args.format)?;
         if result.is_err() {
-            let mut create_stmt = MYSQL_CREATE_NAMESPACE_TABLE;
-            if self.args.format == event::ACCESS_FORMAT {
-                create_stmt = MYSQL_CREATE_ACCESS_TABLE;
-            }
+            let create_stmt = match format {
+                EventFormat::Namespace => MYSQL_CREATE_NAMESPACE_TABLE,
+                EventFormat::Access => MYSQL_CREATE_ACCESS_TABLE,
+            };
 
             self.db_exec(&mysql_fmt(create_stmt, &self.args.table), ())?;
         }
 
-        match self.args.format.as_str() {
-            event::NAMESPACE_FORMAT => {
+        match format {
+            EventFormat::Namespace => {
                 // insert or update statement
                 *self.update_stmt.lock().unwrap() = Some(mysql_fmt(MYSQL_UPDATE_ROW, &self.args.table)); // db.Prepare
                 // delete statement
                 *self.delete_stmt.lock().unwrap() = Some(mysql_fmt(MYSQL_DELETE_ROW, &self.args.table)); // db.Prepare
             }
-            event::ACCESS_FORMAT => {
+            EventFormat::Access => {
                 // insert statement
                 *self.insert_stmt.lock().unwrap() = Some(mysql_fmt(MYSQL_INSERT_ROW, &self.args.table)); // db.Prepare
             }
-            _ => {}
         }
 
         Ok(())

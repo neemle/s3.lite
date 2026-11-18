@@ -1547,6 +1547,7 @@ dependencies = [
  "tonic-prost-build",
  "tower",
  "tower-service",
+ "visible",
 ]
 
 [[package]]
@@ -4936,9 +4937,12 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "etcd-client",
+ "futures",
  "hmac 0.13.0",
+ "http",
  "jsonwebtoken",
  "parking_lot 0.13.0",
+ "prost",
  "reqwest",
  "rustls",
  "s3lite-config",
@@ -4955,6 +4959,9 @@ dependencies = [
  "sha2 0.11.1",
  "thiserror 2.0.21",
  "tokio",
+ "tonic",
+ "tonic-prost",
+ "tower",
  "url",
 ]
 
@@ -5122,9 +5129,11 @@ dependencies = [
 name = "s3lite-kafka"
 version = "0.0.1"
 dependencies = [
+ "chrono",
  "rskafka",
  "rustls",
  "rustls-native-certs",
+ "s3lite-testkit",
  "thiserror 2.0.21",
  "tokio",
 ]
@@ -5304,6 +5313,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rumqttc",
+ "rustls",
  "s3lite-bucket-rules",
  "s3lite-config",
  "s3lite-ctx",
@@ -5729,6 +5739,11 @@ dependencies = [
 [[package]]
 name = "s3lite-testkit"
 version = "0.0.1"
+dependencies = [
+ "rustls",
+ "tokio",
+ "tokio-rustls",
+]
 
 [[package]]
 name = "s3lite-time"
@@ -6476,6 +6491,17 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "syn"
+version = "1.0.109"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b64191b275b66ffe2469e8af2c1cfe3bafa67b529ead792a6d0160888b4237"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "unicode-ident",
+]
+
+[[package]]
+name = "syn"
 version = "2.0.119"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297"
@@ -7168,6 +7194,16 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "visible"
+version = "0.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a044005fd5c0fc1ebd79c622e5606431c6b879a6a19acafb754be9926a2de73e"
+dependencies = [
+ "quote",
+ "syn 1.0.109",
+]
 
 [[package]]
 name = "vsimd"

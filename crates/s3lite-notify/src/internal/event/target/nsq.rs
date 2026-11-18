@@ -70,6 +70,9 @@ impl NSQArgs {
         if self.topic == "" {
             return Err(anyhow!("empty topic"));
         }
+        if self.tls.enable {
+            return Err(anyhow!("nsq: TLS to nsqd is not supported, the target speaks plain TCP"));
+        }
         if self.queue_dir != ""
             && !Path::new(&self.queue_dir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
@@ -79,28 +82,20 @@ impl NSQArgs {
     }
 }
 
-// nsq.Config (the part used here)
-#[derive(Clone, Default)]
-pub struct NSQConfig {
-    pub tls_v1: bool,
-    pub tls_config_insecure_skip_verify: bool, // TlsConfig: &tls.Config{InsecureSkipVerify: ...}
-}
-
 // nsq.Producer
-// TODO(port): github.com/nsqio/go-nsq has no Rust client; a minimal TCP (V2 protocol) producer is
-// implemented here (PUB / NOP). TLS upgrade (IDENTIFY tls_v1) is not implemented.
+// github.com/nsqio/go-nsq has no Rust client: a minimal TCP (V2 protocol) producer is implemented here (PUB / NOP).
+// There is no TLS upgrade (IDENTIFY tls_v1), so `NSQArgs::ensure_valid` refuses `tls`.
 #[cfg(feature = "nsq")]
 pub struct NSQProducer {
     pub addr: String,
-    pub config: NSQConfig,
     pub conn: std::sync::Mutex<Option<std::net::TcpStream>>,
 }
 
 #[cfg(feature = "nsq")]
 impl NSQProducer {
-    // nsq.NewProducer(addr, config)
-    pub fn new_producer(address: &str, config: &NSQConfig) -> Result<NSQProducer> {
-        Ok(NSQProducer { addr: address.to_string(), config: config.clone(), conn: std::sync::Mutex::new(None) })
+    // nsq.NewProducer(addr, config): the connection is made with the first command
+    pub fn new(address: &str) -> NSQProducer {
+        NSQProducer { addr: address.to_string(), conn: std::sync::Mutex::new(None) }
     }
 
     fn connect(&self, slot: &mut Option<std::net::TcpStream>) -> Result<()> {
@@ -179,7 +174,6 @@ pub struct NSQTarget {
     pub args: NSQArgs,
     pub producer: std::sync::Mutex<Option<Arc<NSQProducer>>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
-    pub config: std::sync::Mutex<Option<NSQConfig>>,
     pub logger_once: logger::LogOnce,
     pub quit_ch: tokio_util::sync::CancellationToken,
 }
@@ -210,9 +204,7 @@ impl NSQTarget {
     pub fn check_active(&self) -> Result<bool> {
         let mut pg = self.producer.lock().unwrap();
         if pg.is_none() {
-            let config = self.config.lock().unwrap().clone().unwrap_or_default();
-            let producer = NSQProducer::new_producer(&self.args.nsqd_address.string(), &config)?;
-            *pg = Some(Arc::new(producer));
+            *pg = Some(Arc::new(NSQProducer::new(&self.args.nsqd_address.string())));
         }
         let producer = pg.clone().unwrap();
         drop(pg);
@@ -242,10 +234,7 @@ impl NSQTarget {
 
     // send - sends an event to the NSQ.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
-        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
-        let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
-
-        let data = serde_json::to_vec(&event::Log { event_name: event_data.event_name, key: key, records: vec![event_data] })?;
+        let (_, data) = log_message(event_data)?;
 
         let producer = self.producer.lock().unwrap().clone().unwrap();
         producer.publish(&self.args.topic, &data)
@@ -290,22 +279,7 @@ impl NSQTarget {
     }
 
     pub fn init_nsq(&self) -> Result<()> {
-        let args = &self.args;
-
-        let mut config = NSQConfig::default(); // nsq.NewConfig()
-        if args.tls.enable {
-            config.tls_v1 = true;
-            config.tls_config_insecure_skip_verify = args.tls.skip_verify;
-        }
-        *self.config.lock().unwrap() = Some(config.clone());
-
-        let producer = match NSQProducer::new_producer(&args.nsqd_address.string(), &config) {
-            Ok(value) => Arc::new(value),
-            Err(error) => {
-                (self.logger_once)(&Ctx::background(), Some(&error), &self.id().string(), &[]);
-                return Err(error);
-            }
-        };
+        let producer = Arc::new(NSQProducer::new(&self.args.nsqd_address.string()));
         *self.producer.lock().unwrap() = Some(producer.clone());
 
         if let Err(error) = producer.ping() {
@@ -317,11 +291,7 @@ impl NSQTarget {
             return Err(error);
         }
 
-        let yes = self.check_active()?;
-        if !yes {
-            return Err(store::StoreError::NotConnected.into());
-        }
-
+        self.check_active()?;
         Ok(())
     }
 }
@@ -345,7 +315,6 @@ pub fn new_nsq_target(id: &str, args: NSQArgs, logger_once: logger::LogOnce) -> 
         id: event::TargetID { id: id.to_string(), name: "nsq".to_string() },
         args,
         producer: std::sync::Mutex::new(None),
-        config: std::sync::Mutex::new(None),
         logger_once,
         store: queue_store,
         quit_ch,

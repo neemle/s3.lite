@@ -188,3 +188,31 @@ fn a_queue_directory_that_cannot_be_created_fails_the_construction() {
     let error = target::new_webhook_target(CancellationToken::new(), "1", a, quiet(), None).err().expect("a path below a file cannot be a directory");
     assert!(error.to_string().starts_with("unable to initialize the queue store of Webhook `1`: "), "{error}");
 }
+
+const CLIENT_CERTIFICATE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.crt");
+const CLIENT_KEY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.key");
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_client_certificate_is_loaded_when_the_target_starts() {
+    let _e = clean();
+    let srv = server(200);
+    let t = target_for(&srv.url, |a| {
+        a.client_cert = CLIENT_CERTIFICATE.to_string();
+        a.client_key = CLIENT_KEY.to_string();
+    });
+    assert!(t.is_active().unwrap());
+    t.save(ev("b", "k")).unwrap();
+    assert_eq!(srv.reqs.lock().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_client_certificate_that_cannot_be_read_fails_the_start() {
+    let _e = clean();
+    let srv = server(200);
+    let t = target_for(&srv.url, |a| {
+        a.client_cert = "/nonexistent/client.crt".to_string();
+        a.client_key = CLIENT_KEY.to_string();
+    });
+    assert!(t.is_active().is_err());
+    assert!(srv.reqs.lock().is_empty());
+}

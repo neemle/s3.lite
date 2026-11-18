@@ -4,46 +4,19 @@ use super::*;
 
 // ---- helpers standing in for Go stdlib / github.com/miekg/dns (not present in Cargo.toml) ----
 
-// Go path.Clean (lexical).
-fn path_clean(path: &str) -> String {
-    if path == "" {
-        return ".".to_string();
-    }
-    let rooted = path.starts_with('/');
-    let mut out: Vec<&str> = Vec::new();
-    for seg in path.split('/') {
-        match seg {
+// Go path.Clean of an absolute path: empty and `.` segments go, `..` removes the segment before it (at the root it goes nowhere).
+fn clean_absolute_path(path: &str) -> String {
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in path.split('/') {
+        match segment {
             "" | "." => {}
             ".." => {
-                if let Some(last) = out.last()
-                    && *last != ".." {
-                        out.pop();
-                        continue;
-                    }
-                if !rooted {
-                    out.push("..");
-                }
+                segments.pop();
             }
-            part => out.push(part),
+            name => segments.push(name),
         }
     }
-    let joined = out.join("/");
-    if rooted {
-        format!("/{joined}")
-    } else if joined.is_empty() {
-        ".".to_string()
-    } else {
-        joined
-    }
-}
-
-// Go path.Join
-fn path_join(elems: &[String]) -> String {
-    let non_empty: Vec<&str> = elems.iter().map(std::string::String::as_str).filter(|part| !part.is_empty()).collect();
-    if non_empty.is_empty() {
-        return String::new();
-    }
-    path_clean(&non_empty.join("/"))
+    format!("/{}", segments.join("/"))
 }
 
 // miekg/dns IsFqdn
@@ -59,14 +32,6 @@ fn dns_is_fqdn(text: &str) -> bool {
         i -= 1;
     }
     n % 2 == 0
-}
-
-// miekg/dns Fqdn
-fn dns_fqdn(text: &str) -> String {
-    if dns_is_fqdn(text) {
-        return text.to_string();
-    }
-    format!("{text}.")
 }
 
 // miekg/dns SplitDomainName
@@ -102,22 +67,7 @@ fn dns_split_domain_name(text: &str) -> Vec<String> {
 pub fn msg_path(text: &str, prefix: &str) -> String {
     let mut labels = dns_split_domain_name(text);
     labels.reverse();
-    let mut elems: Vec<String> = vec![ETCD_PATH_SEPARATOR.to_string() + prefix + ETCD_PATH_SEPARATOR];
-    elems.extend(labels);
-    path_join(&elems)
-}
-
-// dnsJoin joins labels to form a fully qualified domain name. If the last label is
-// the root label it is ignored. Not other syntax checks are performed.
-pub fn dns_join(labels: &[&str]) -> String {
-    if labels.is_empty() {
-        return String::new();
-    }
-    let ll = labels.len();
-    if labels[ll - 1] == "." {
-        return labels[..ll - 1].join(".") + ".";
-    }
-    dns_fqdn(&labels.join("."))
+    clean_absolute_path(&format!("{ETCD_PATH_SEPARATOR}{prefix}{ETCD_PATH_SEPARATOR}{}", labels.join(ETCD_PATH_SEPARATOR)))
 }
 
 // msgUnPath converts a etcd path to domainName.

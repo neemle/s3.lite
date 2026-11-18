@@ -97,16 +97,6 @@ async fn a_refused_connection_is_reported_as_peer_not_reachable() {
 }
 
 #[tokio::test]
-async fn a_missing_client_is_not_reachable_either() {
-    let error = PeerRESTClient::call_with_context_opt(None, &gctx(), PEER_REST_METHOD_HEALTH, PeerRequest::empty())
-        .await
-        .err()
-        .unwrap();
-
-    assert_eq!(error.to_string(), PeerReachError::PeerNotReachable.to_string());
-}
-
-#[tokio::test]
 async fn without_a_grid_host_the_peer_is_offline_and_grid_calls_are_skipped() {
     let server = FakeServer::start(|_| Reply::ok(b"")).await;
     let c = peer(&server.host());

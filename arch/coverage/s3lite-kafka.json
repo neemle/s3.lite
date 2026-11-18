@@ -1,0 +1,67 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-kafka",
+ "gate": null,
+ "lines": {
+  "covered": 168,
+  "total": 169,
+  "percent": 99.4083,
+  "uncovered": 1
+ },
+ "functions": {
+  "covered": 36,
+  "total": 36,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 233,
+  "total": 237,
+  "percent": 98.3122,
+  "uncovered": 4
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": null,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-kafka/src/config.rs": {
+   "lines": [27, 27],
+   "functions": [6, 6],
+   "regions": [34, 34],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-kafka/src/lib.rs": {
+   "lines": [3, 3],
+   "functions": [1, 1],
+   "regions": [4, 4],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-kafka/src/partitioner.rs": {
+   "lines": [8, 8],
+   "functions": [1, 1],
+   "regions": [10, 10],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-kafka/src/producer.rs": {
+   "lines": [77, 77],
+   "functions": [18, 18],
+   "regions": [120, 121],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-kafka/src/tls.rs": {
+   "lines": [53, 54],
+   "functions": [10, 10],
+   "regions": [65, 68],
+   "branches": [0, 0]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-11-18"
+}

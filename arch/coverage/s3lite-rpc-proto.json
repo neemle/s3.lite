@@ -3,22 +3,22 @@
  "crate": "s3lite-rpc-proto",
  "gate": null,
  "lines": {
-  "covered": 82,
-  "total": 82,
+  "covered": 62,
+  "total": 62,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 4,
-  "total": 4,
+  "covered": 7,
+  "total": 7,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 76,
-  "total": 82,
-  "percent": 92.6829,
-  "uncovered": 6
+  "covered": 125,
+  "total": 128,
+  "percent": 97.6562,
+  "uncovered": 3
  },
  "branches": {
   "covered": 0,
@@ -28,9 +28,9 @@
  },
  "files": {
   "crates/s3lite-rpc-proto/src/cmd/storage_rest_common_gen.rs": {
-   "lines": [82, 82],
-   "functions": [4, 4],
-   "regions": [76, 82],
+   "lines": [62, 62],
+   "functions": [7, 7],
+   "regions": [125, 128],
    "branches": [0, 0]
   }
  },
@@ -39,5 +39,5 @@
  "unwrap_expect": 0,
  "tool": "cargo-llvm-cov 0.9.1 (stable)",
  "mode": "pkg",
- "measured": "2026-11-15"
+ "measured": "2026-11-18"
 }

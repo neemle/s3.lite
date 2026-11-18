@@ -260,6 +260,8 @@ pub struct Webhook {
     pub endpoint: String,
     pub requests: Arc<Mutex<Vec<Seen>>>,
     pub reply: Arc<Mutex<(u16, String)>>,
+    /// the next this many connections are closed without an answer
+    pub drop_next: Arc<Mutex<usize>>,
 }
 
 impl Webhook {
@@ -268,10 +270,18 @@ impl Webhook {
         let endpoint = format!("http://{}/webhook?x=1", l.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
         let reply = Arc::new(Mutex::new((200u16, String::new())));
-        let (rq, rp) = (requests.clone(), reply.clone());
+        let drop_next = Arc::new(Mutex::new(0usize));
+        let (rq, rp, dropping) = (requests.clone(), reply.clone(), drop_next.clone());
         tokio::spawn(async move {
             loop {
                 let Ok((mut s, _)) = l.accept().await else { return };
+                {
+                    let mut remaining = dropping.lock();
+                    if *remaining > 0 {
+                        *remaining -= 1;
+                        continue;
+                    }
+                }
                 let (rq, rp) = (rq.clone(), rp.clone());
                 tokio::spawn(async move { serve_webhook(&mut s, &rq, &rp).await });
             }
@@ -280,6 +290,7 @@ impl Webhook {
             endpoint,
             requests,
             reply,
+            drop_next,
         }
     }
 

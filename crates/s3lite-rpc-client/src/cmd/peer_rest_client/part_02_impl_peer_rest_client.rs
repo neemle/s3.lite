@@ -65,14 +65,6 @@ impl PeerRESTClient {
         }
     }
 
-    // callWithContext on a possibly nil client (Go: nil *peerRESTClient receiver).
-    pub async fn call_with_context_opt(client: Option<&PeerRESTClient>, ctx: &grid::Ctx, method: &str, request: PeerRequest) -> Result<Box<dyn xioutil::IoReadCloser + Send>> {
-        match client {
-            None => Err(anyhow::Error::new(PeerReachError::PeerNotReachable)),
-            Some(connection) => connection.call_with_context(ctx, method, request).await,
-        }
-    }
-
     // Stringer provides a canonicalized representation of node.
     pub fn string(&self) -> String {
         self.host.string()

@@ -19,6 +19,8 @@ pub struct EtcdTls {
 pub struct EtcdConfig {
     pub endpoints: Vec<String>,
     pub dial_timeout: Duration,
+    /// How long a unary call may take before it fails like an unreachable cluster (30 s when zero).
+    pub call_timeout: Duration,
     pub keep_alive_time: Duration,
     pub keep_alive_timeout: Duration,
     pub username: String,
@@ -26,11 +28,13 @@ pub struct EtcdConfig {
     pub tls: Option<EtcdTls>,
 }
 
+/// How long the first contact with the cluster may take (30 s when the configuration names none).
+fn dial_timeout(config: &EtcdConfig) -> Duration {
+    if config.dial_timeout.is_zero() { Duration::from_secs(30) } else { config.dial_timeout }
+}
+
 fn connect_options(config: &EtcdConfig) -> Result<ConnectOptions> {
-    let mut options = ConnectOptions::new();
-    if !config.dial_timeout.is_zero() {
-        options = options.with_connect_timeout(config.dial_timeout);
-    }
+    let mut options = ConnectOptions::new().with_connect_timeout(dial_timeout(config));
     if !config.keep_alive_time.is_zero() && !config.keep_alive_timeout.is_zero() {
         options = options.with_keep_alive(config.keep_alive_time, config.keep_alive_timeout);
     }
@@ -66,16 +70,13 @@ impl GrpcBackend {
     /// Connects to the cluster. The channel connects lazily, so a member is asked for its status: a cluster nobody answers
     /// for is an error here, like clientv3.New with its dial timeout.
     pub async fn connect(config: &EtcdConfig) -> Result<GrpcBackend> {
-        let dial = if config.dial_timeout.is_zero() { Duration::from_secs(30) } else { config.dial_timeout };
-        let connect = Client::connect(&config.endpoints, Some(connect_options(config)?));
-        let client = match tokio::time::timeout(dial, connect).await {
-            Ok(value) => value?,
+        let client = Client::connect(&config.endpoints, Some(connect_options(config)?)).await?;
+        match tokio::time::timeout(dial_timeout(config), client.maintenance_client().status()).await {
+            Ok(status) => {
+                status?;
+            }
             Err(_) => return Err(anyhow::Error::new(s3lite_ctx::CtxError::DeadlineExceeded)),
         };
-        match tokio::time::timeout(dial, client.maintenance_client().status()).await {
-            Ok(value) => value.map(|_| ())?,
-            Err(_) => return Err(anyhow::Error::new(s3lite_ctx::CtxError::DeadlineExceeded)),
-        }
         Ok(GrpcBackend { client, endpoints: config.endpoints.clone() })
     }
 }

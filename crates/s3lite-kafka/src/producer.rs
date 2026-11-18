@@ -1,21 +1,45 @@
 //! The producer: bootstrap, per-topic partition clients and keyed produce.
 use crate::config::{Compression, KafkaConfig, SaslConfig, SaslMechanism};
-use crate::{hash_partition, tls, KafkaError, Result};
+use crate::partitioner::hash_partition;
+use crate::{tls, KafkaError, Result};
 use rskafka::client::partition::{Compression as WireCompression, PartitionClient, UnknownTopicHandling};
 use rskafka::client::{Client, ClientBuilder, Credentials, SaslConfig as WireSasl};
 use rskafka::record::Record;
-use rskafka::{chrono, BackoffConfig};
+use rskafka::BackoffConfig;
+use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, HashMap};
+use std::hash::BuildHasher as _;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-/// The partition clients of one topic, ordered by partition id.
-type TopicPartitions = Arc<Vec<Arc<PartitionClient>>>;
+/// The partition clients of one topic, ordered by partition id; a topic without partitions has no such object.
+struct TopicPartitions {
+    clients: Vec<PartitionClient>,
+    count: NonZeroUsize,
+}
+
+impl TopicPartitions {
+    fn new(topic: &str, clients: Vec<PartitionClient>) -> Result<TopicPartitions> {
+        let count = NonZeroUsize::new(clients.len()).ok_or_else(|| KafkaError::NoPartitions(topic.to_string()))?;
+        Ok(TopicPartitions { clients, count })
+    }
+
+    /// The partition a message with `key` goes to, like sarama's hash partitioner picks it.
+    fn for_key(&self, key: &[u8]) -> &PartitionClient {
+        &self.clients[hash_partition(key, self.count)]
+    }
+
+    /// A partition for a message without a key, like sarama's random partitioner picks it.
+    fn any(&self) -> &PartitionClient {
+        &self.clients[RandomState::new().hash_one(()) as usize % self.count]
+    }
+}
 
 pub struct Producer {
     client: Client,
     compression: WireCompression,
-    topics: Mutex<HashMap<String, TopicPartitions>>,
+    topics: Mutex<HashMap<String, Arc<TopicPartitions>>>,
 }
 
 fn wire_sasl(sasl: &SaslConfig) -> WireSasl {
@@ -67,7 +91,7 @@ impl Producer {
         Ok(Producer { client, compression: wire_compression(cfg.compression), topics: Mutex::new(HashMap::new()) })
     }
 
-    async fn partitions(&self, topic: &str) -> Result<TopicPartitions> {
+    async fn partitions(&self, topic: &str) -> Result<Arc<TopicPartitions>> {
         let mut topics = self.topics.lock().await;
         if let Some(partitions) = topics.get(topic) {
             return Ok(partitions.clone());
@@ -76,35 +100,24 @@ impl Producer {
         let ids = all.into_iter().find(|candidate| candidate.name == topic).map(|found| found.partitions).unwrap_or_default();
         let mut clients = Vec::with_capacity(ids.len());
         for id in ids {
-            clients.push(Arc::new(self.client.partition_client(topic, id, UnknownTopicHandling::Retry).await?));
+            clients.push(self.client.partition_client(topic, id, UnknownTopicHandling::Retry).await?);
         }
-        if clients.is_empty() {
-            return Err(KafkaError::NoPartitions(topic.to_string()));
-        }
-        let clients = Arc::new(clients);
-        topics.insert(topic.to_string(), clients.clone());
-        Ok(clients)
+        let partitions = Arc::new(TopicPartitions::new(topic, clients)?);
+        topics.insert(topic.to_string(), partitions.clone());
+        Ok(partitions)
     }
 
     /// Produces one message; the partition is chosen from `key` like sarama's hash partitioner does.
     pub async fn send(&self, topic: &str, key: &[u8], value: Vec<u8>) -> Result<()> {
-        let parts = self.partitions(topic).await?;
-        let part = &parts[hash_partition(key, parts.len())];
-        part.produce(vec![record(Some(key.to_vec()), value)], self.compression).await?;
+        let partitions = self.partitions(topic).await?;
+        partitions.for_key(key).produce(vec![record(Some(key.to_vec()), value)], self.compression).await?;
         Ok(())
     }
 
     /// Produces a message without a key; the partition is picked at random like sarama's random partitioner does.
     pub async fn send_unkeyed(&self, topic: &str, value: Vec<u8>) -> Result<()> {
-        let parts = self.partitions(topic).await?;
-        let part = &parts[random_index(parts.len())];
-        part.produce(vec![record(None, value)], self.compression).await?;
+        let partitions = self.partitions(topic).await?;
+        partitions.any().produce(vec![record(None, value)], self.compression).await?;
         Ok(())
     }
-}
-
-// the clock's nanoseconds spread key-less messages well enough
-fn random_index(n: usize) -> usize {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|elapsed| elapsed.subsec_nanos()).unwrap_or(0);
-    nanos as usize % n
 }

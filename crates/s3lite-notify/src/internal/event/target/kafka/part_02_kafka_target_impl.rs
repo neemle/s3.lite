@@ -94,7 +94,7 @@ impl KafkaTarget {
     // send - sends an event to the kafka.
     pub fn send(&self, event_data: event::Event) -> Result<()> {
         let producer = self.producer_or_offline()?;
-        let (key, data) = self.to_producer_message(event_data)?;
+        let (key, data) = log_message(event_data)?;
         kafka_block(producer.send(&self.args.topic, key.as_bytes(), data))?;
         Ok(())
     }
@@ -104,7 +104,7 @@ impl KafkaTarget {
         let producer = self.producer_or_offline()?;
         let mut msgs: Vec<(String, Vec<u8>)> = vec![];
         for event in events {
-            msgs.push(self.to_producer_message(event)?);
+            msgs.push(log_message(event)?);
         }
         for (key, data) in msgs {
             kafka_block(producer.send(&self.args.topic, key.as_bytes(), data))?;
@@ -131,16 +131,6 @@ impl KafkaTarget {
             return Err(err);
         }
         queue.delete_key(&key)
-    }
-
-    // the message key (bucket/object) and the JSON payload of an event
-    pub fn to_producer_message(&self, event_data: event::Event) -> Result<(String, Vec<u8>)> {
-        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
-
-        let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
-        let data = serde_json::to_vec(&event::Log { event_name: event_data.event_name, key: key.clone(), records: vec![event_data] })?;
-
-        Ok((key, data))
     }
 
     // Close - closes underneath kafka connection.

@@ -7,6 +7,7 @@ mod config_lookup;
 mod console_target;
 mod help_legacy;
 mod http_target;
+mod kafka_broker;
 mod kafka_target;
 mod panics;
 mod updates;
