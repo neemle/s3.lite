@@ -70,12 +70,12 @@ const AUDIT_WEBHOOK: WebhookSpec = WebhookSpec {
     },
 };
 
-pub fn lookupLoggerWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
+pub(crate) fn lookupLoggerWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
     lookupWebhookTargets(scfg, &LOGGER_WEBHOOK, &DefaultLoggerWebhookKVS, &mut cfg.HTTP)?;
     Ok(cfg)
 }
 
-pub fn lookupAuditWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
+pub(crate) fn lookupAuditWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
     lookupWebhookTargets(scfg, &AUDIT_WEBHOOK, &DefaultAuditWebhookKVS, &mut cfg.AuditWebhook)?;
     Ok(cfg)
 }

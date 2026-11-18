@@ -7,8 +7,8 @@ use crate::internal::config::{KV, KVS};
 use crate::internal::logger::target::http;
 
 // Legacy envs
-pub const legacyEnvAuditLoggerHTTPEndpoint: &str = "S3LITE_AUDIT_LOGGER_HTTP_ENDPOINT";
-pub const legacyEnvLoggerHTTPEndpoint: &str = "S3LITE_LOGGER_HTTP_ENDPOINT";
+pub(crate) const legacyEnvAuditLoggerHTTPEndpoint: &str = "S3LITE_AUDIT_LOGGER_HTTP_ENDPOINT";
+pub(crate) const legacyEnvLoggerHTTPEndpoint: &str = "S3LITE_LOGGER_HTTP_ENDPOINT";
 
 // SetLoggerHTTPAudit - helper for migrating older config to newer KV format.
 pub fn SetLoggerHTTPAudit(scfg: &mut config::Config, k: &str, args: http::Config) {

@@ -27,7 +27,7 @@ pub const QueueDir: &str = "queue_dir";
 pub const MaxRetry: &str = "max_retry";
 pub const RetryInterval: &str = "retry_interval";
 pub const Proxy: &str = "proxy";
-pub const httpTimeout: &str = "http_timeout";
+pub(crate) const httpTimeout: &str = "http_timeout";
 
 pub const KafkaBrokers: &str = "brokers";
 pub const KafkaTopic: &str = "topic";
@@ -42,32 +42,32 @@ pub const KafkaClientTLSCert: &str = "client_tls_cert";
 pub const KafkaClientTLSKey: &str = "client_tls_key";
 pub const KafkaVersion: &str = "version";
 pub const KafkaQueueDir: &str = "queue_dir";
-pub const KafkaQueueSize: &str = "queue_size";
+pub(crate) const KafkaQueueSize: &str = "queue_size";
 
-pub const EnvLoggerWebhookEnable: &str = "S3LITE_LOGGER_WEBHOOK_ENABLE";
-pub const EnvLoggerWebhookEndpoint: &str = "S3LITE_LOGGER_WEBHOOK_ENDPOINT";
-pub const EnvLoggerWebhookAuthToken: &str = "S3LITE_LOGGER_WEBHOOK_AUTH_TOKEN";
-pub const EnvLoggerWebhookClientCert: &str = "S3LITE_LOGGER_WEBHOOK_CLIENT_CERT";
-pub const EnvLoggerWebhookClientKey: &str = "S3LITE_LOGGER_WEBHOOK_CLIENT_KEY";
-pub const EnvLoggerWebhookProxy: &str = "S3LITE_LOGGER_WEBHOOK_PROXY";
-pub const EnvLoggerWebhookBatchSize: &str = "S3LITE_LOGGER_WEBHOOK_BATCH_SIZE";
-pub const EnvLoggerWebhookQueueSize: &str = "S3LITE_LOGGER_WEBHOOK_QUEUE_SIZE";
-pub const EnvLoggerWebhookQueueDir: &str = "S3LITE_LOGGER_WEBHOOK_QUEUE_DIR";
-pub const EnvLoggerWebhookMaxRetry: &str = "S3LITE_LOGGER_WEBHOOK_MAX_RETRY";
-pub const EnvLoggerWebhookRetryInterval: &str = "S3LITE_LOGGER_WEBHOOK_RETRY_INTERVAL";
-pub const EnvLoggerWebhookHTTPTimeout: &str = "S3LITE_LOGGER_WEBHOOK_HTTP_TIMEOUT";
+pub(crate) const EnvLoggerWebhookEnable: &str = "S3LITE_LOGGER_WEBHOOK_ENABLE";
+pub(crate) const EnvLoggerWebhookEndpoint: &str = "S3LITE_LOGGER_WEBHOOK_ENDPOINT";
+pub(crate) const EnvLoggerWebhookAuthToken: &str = "S3LITE_LOGGER_WEBHOOK_AUTH_TOKEN";
+pub(crate) const EnvLoggerWebhookClientCert: &str = "S3LITE_LOGGER_WEBHOOK_CLIENT_CERT";
+pub(crate) const EnvLoggerWebhookClientKey: &str = "S3LITE_LOGGER_WEBHOOK_CLIENT_KEY";
+pub(crate) const EnvLoggerWebhookProxy: &str = "S3LITE_LOGGER_WEBHOOK_PROXY";
+pub(crate) const EnvLoggerWebhookBatchSize: &str = "S3LITE_LOGGER_WEBHOOK_BATCH_SIZE";
+pub(crate) const EnvLoggerWebhookQueueSize: &str = "S3LITE_LOGGER_WEBHOOK_QUEUE_SIZE";
+pub(crate) const EnvLoggerWebhookQueueDir: &str = "S3LITE_LOGGER_WEBHOOK_QUEUE_DIR";
+pub(crate) const EnvLoggerWebhookMaxRetry: &str = "S3LITE_LOGGER_WEBHOOK_MAX_RETRY";
+pub(crate) const EnvLoggerWebhookRetryInterval: &str = "S3LITE_LOGGER_WEBHOOK_RETRY_INTERVAL";
+pub(crate) const EnvLoggerWebhookHTTPTimeout: &str = "S3LITE_LOGGER_WEBHOOK_HTTP_TIMEOUT";
 
-pub const EnvAuditWebhookEnable: &str = "S3LITE_AUDIT_WEBHOOK_ENABLE";
-pub const EnvAuditWebhookEndpoint: &str = "S3LITE_AUDIT_WEBHOOK_ENDPOINT";
-pub const EnvAuditWebhookAuthToken: &str = "S3LITE_AUDIT_WEBHOOK_AUTH_TOKEN";
-pub const EnvAuditWebhookClientCert: &str = "S3LITE_AUDIT_WEBHOOK_CLIENT_CERT";
-pub const EnvAuditWebhookClientKey: &str = "S3LITE_AUDIT_WEBHOOK_CLIENT_KEY";
-pub const EnvAuditWebhookBatchSize: &str = "S3LITE_AUDIT_WEBHOOK_BATCH_SIZE";
-pub const EnvAuditWebhookQueueSize: &str = "S3LITE_AUDIT_WEBHOOK_QUEUE_SIZE";
-pub const EnvAuditWebhookQueueDir: &str = "S3LITE_AUDIT_WEBHOOK_QUEUE_DIR";
-pub const EnvAuditWebhookMaxRetry: &str = "S3LITE_AUDIT_WEBHOOK_MAX_RETRY";
-pub const EnvAuditWebhookRetryInterval: &str = "S3LITE_AUDIT_WEBHOOK_RETRY_INTERVAL";
-pub const EnvAuditWebhookHTTPTimeout: &str = "S3LITE_AUDIT_WEBHOOK_HTTP_TIMEOUT";
+pub(crate) const EnvAuditWebhookEnable: &str = "S3LITE_AUDIT_WEBHOOK_ENABLE";
+pub(crate) const EnvAuditWebhookEndpoint: &str = "S3LITE_AUDIT_WEBHOOK_ENDPOINT";
+pub(crate) const EnvAuditWebhookAuthToken: &str = "S3LITE_AUDIT_WEBHOOK_AUTH_TOKEN";
+pub(crate) const EnvAuditWebhookClientCert: &str = "S3LITE_AUDIT_WEBHOOK_CLIENT_CERT";
+pub(crate) const EnvAuditWebhookClientKey: &str = "S3LITE_AUDIT_WEBHOOK_CLIENT_KEY";
+pub(crate) const EnvAuditWebhookBatchSize: &str = "S3LITE_AUDIT_WEBHOOK_BATCH_SIZE";
+pub(crate) const EnvAuditWebhookQueueSize: &str = "S3LITE_AUDIT_WEBHOOK_QUEUE_SIZE";
+pub(crate) const EnvAuditWebhookQueueDir: &str = "S3LITE_AUDIT_WEBHOOK_QUEUE_DIR";
+pub(crate) const EnvAuditWebhookMaxRetry: &str = "S3LITE_AUDIT_WEBHOOK_MAX_RETRY";
+pub(crate) const EnvAuditWebhookRetryInterval: &str = "S3LITE_AUDIT_WEBHOOK_RETRY_INTERVAL";
+pub(crate) const EnvAuditWebhookHTTPTimeout: &str = "S3LITE_AUDIT_WEBHOOK_HTTP_TIMEOUT";
 
 pub const EnvKafkaEnable: &str = "S3LITE_AUDIT_KAFKA_ENABLE";
 pub const EnvKafkaBrokers: &str = "S3LITE_AUDIT_KAFKA_BROKERS";
@@ -83,16 +83,16 @@ pub const EnvKafkaClientTLSCert: &str = "S3LITE_AUDIT_KAFKA_CLIENT_TLS_CERT";
 pub const EnvKafkaClientTLSKey: &str = "S3LITE_AUDIT_KAFKA_CLIENT_TLS_KEY";
 pub const EnvKafkaVersion: &str = "S3LITE_AUDIT_KAFKA_VERSION";
 pub const EnvKafkaQueueDir: &str = "S3LITE_AUDIT_KAFKA_QUEUE_DIR";
-pub const EnvKafkaQueueSize: &str = "S3LITE_AUDIT_KAFKA_QUEUE_SIZE";
+pub(crate) const EnvKafkaQueueSize: &str = "S3LITE_AUDIT_KAFKA_QUEUE_SIZE";
 
-pub const loggerTargetNamePrefix: &str = "logger-";
-pub const auditTargetNamePrefix: &str = "audit-";
+pub(crate) const loggerTargetNamePrefix: &str = "logger-";
+pub(crate) const auditTargetNamePrefix: &str = "audit-";
 
 
-pub fn errInvalidQueueSize() -> Error {
+pub(crate) fn errInvalidQueueSize() -> Error {
     anyhow!("invalid queue_size value")
 }
-pub fn errInvalidBatchSize() -> Error {
+pub(crate) fn errInvalidBatchSize() -> Error {
     anyhow!("invalid batch_size value")
 }
 
@@ -194,7 +194,7 @@ pub fn getCfgVal(envName: &str, key: &str, defaultValue: &str) -> String {
     env::Get(&envName, defaultValue)
 }
 
-pub fn lookupLegacyConfigForSubSys(ctx: &Ctx, subSys: &str) -> Config {
+pub(crate) fn lookupLegacyConfigForSubSys(ctx: &Ctx, subSys: &str) -> Config {
     let mut cfg = NewConfig();
     if subSys == config::LoggerWebhookSubSys {
         // Load HTTP logger from the environment if found
@@ -233,7 +233,7 @@ fn loadLegacyHTTPTargets(ctx: &Ctx, envName: &str, logIDPrefix: &str, targets: &
     }
 }
 
-pub fn lookupAuditKafkaConfig(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
+pub(crate) fn lookupAuditKafkaConfig(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
     let sub = scfg.get(config::AuditKafkaSubSys).cloned().unwrap_or_default();
     for (k, kv) in config::Merge(&sub, EnvKafkaEnable, &DefaultAuditKafkaKVS) {
         let enabledCfgVal = getCfgVal(EnvKafkaEnable, &k, &kv.Get(config::Enable));

@@ -8,7 +8,7 @@ use crate::internal::logger::target::http;
 use crate::internal::logger::target::kafka;
 use crate::internal::logger::target::loggertypes as types;
 
-pub async fn initKafkaTargets(ctx: &Ctx, cfgMap: &HashMap<String, kafka::Config>) -> (Vec<Arc<dyn Target>>, Vec<Error>) {
+pub(crate) async fn initKafkaTargets(ctx: &Ctx, cfgMap: &HashMap<String, kafka::Config>) -> (Vec<Arc<dyn Target>>, Vec<Error>) {
     let mut tgts: Vec<Arc<dyn Target>> = Vec::new();
     let mut errs: Vec<Error> = Vec::new();
     for (_, l) in cfgMap.iter() {
