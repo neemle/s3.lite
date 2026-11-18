@@ -268,3 +268,15 @@ async fn listing_keys_on_a_server_that_forbids_it_is_an_error() {
     let error = k.list_keys(&mut ListRequest::default()).await.unwrap_err();
     assert_eq!(api_error(&error).message, kes::ERR_NOT_ALLOWED.message);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_generated_data_key_with_bad_base64_in_either_member_is_an_error() {
+    for body in [json!({ "plaintext": "!!!" }), json!({ "plaintext": "", "ciphertext": "!!!" })] {
+        let answer = body.clone();
+        let router = Router::new().route("/v1/key/generate/{name}", post(move || async move { axum::Json(answer) }));
+        let k = connect(&serve(router).await).await;
+        let error = k.generate_key(&mut generate("my-key")).await.unwrap_err();
+        assert_eq!(kms_error(&error).api_code, "kms:KeyGenerationFailed", "{body}");
+        assert!(kms_error(&error).error().contains("invalid response encoding"), "{body}");
+    }
+}
