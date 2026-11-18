@@ -141,10 +141,6 @@ impl KeySet {
     pub fn string(&self) -> String {
         key_set_go_fmt(self)
     }
-
-    pub fn duplicate(&self) -> KeySet {
-        self.clone()
-    }
 }
 
 /// keySetGoFmt - Go's `%v` of a KeySet (slice form, sorted here since Go's map order is random).

@@ -95,7 +95,7 @@ fn admin_statements_ignore_resources_unless_bucket_scoped() {
 #[test]
 fn sts_statements_ignore_resources() {
     let sts = r#"{"Effect":"Allow","Action":["sts:AssumeRole"],"Resource":["arn:aws:s3:::x/*"]}"#;
-    assert!(allows(sts, &args(ASSUME_ROLE_ACTION, "other", "o")));
+    assert!(allows(sts, &args(Action("sts:AssumeRole"), "other", "o")));
 }
 
 #[test]
@@ -265,34 +265,11 @@ fn table_and_vectors_validation_errors() {
 }
 
 #[test]
-fn constructors_fill_the_matching_fields() {
-    let actions = new_action_set(GET_OBJECT_ACTION);
-    let resources = new_resource_strings(&["b/*"]);
-    let funcs = new_functions(());
-    let state = new_statement(ID::from("sid"), ALLOW, actions.clone(), resources.clone(), funcs.clone());
-    assert_eq!((state.sid.string(), state.effect), ("sid".to_string(), ALLOW));
-    assert_eq!(state.actions, actions);
-    assert_eq!(state.resources, resources);
-    assert!(state.not_actions.is_empty() && state.not_resources.is_empty() && state.conditions.is_empty());
-    assert!(state.ensure_valid().is_ok());
-    assert!(state.is_allowed(&args(GET_OBJECT_ACTION, "b", "o")));
-    assert!(state.is_allowed_ptr(&args(GET_OBJECT_ACTION, "b", "o")));
-
-    let nr = new_statement_with_not_resource(ID::default(), DENY, actions.clone(), resources.clone(), funcs.clone());
-    assert!(nr.not_resources == resources && nr.resources.is_empty());
-    assert!(nr.ensure_valid().is_ok());
-    let na = new_statement_with_not_action(ID::default(), ALLOW, actions.clone(), resources, funcs);
-    assert!(na.not_actions == actions && na.actions.is_empty());
-    assert!(na.ensure_valid().is_ok());
-}
-
-#[test]
 fn statement_equality_and_clone() {
     let a = statement(GET_IN_B);
     let b = statement(GET_IN_B);
     assert!(a.equals(&b));
     assert_eq!(a, b);
-    assert_eq!(a.duplicate(), a);
     let other = statement(r#"{"Effect":"Allow","Action":["s3:PutObject"],"Resource":["arn:aws:s3:::b/*"]}"#);
     assert!(!a.equals(&other));
     let deny = statement(r#"{"Effect":"Deny","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#);

@@ -3,7 +3,7 @@
 //! The engine runs on request threads with attacker influenced input (headers become condition values, policy
 //! documents come from the admin API), so a panic here is a remote crash of the request, or of the node when
 //! it happens inside a lock. Every case runs through `catch_panic` and has to come back `Ok`.
-use crate::common::{args_cv, cv};
+use crate::common::{args_cv, cv, resource_strings};
 use s3lite_policy::domain::policy::condition::*;
 use s3lite_policy::domain::policy::*;
 use s3lite_testkit::catch_panic;
@@ -72,7 +72,7 @@ fn empty_request_value_lists_do_not_panic_policy_variables() {
     let state = Statement {
         effect: ALLOW,
         actions: new_action_set(GET_OBJECT_ACTION),
-        resources: new_resource_strings(&["home/${aws:username}/*"]),
+        resources: resource_strings(&["home/${aws:username}/*"]),
         ..Default::default()
     };
     no_panic("statement", || {

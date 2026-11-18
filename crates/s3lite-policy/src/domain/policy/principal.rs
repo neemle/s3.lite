@@ -64,11 +64,6 @@ impl Principal {
         self.aws.to_slice().iter().any(|pattern| wildcard::match_simple(pattern, principal))
     }
 
-    /// Clone clones Principal structure
-    pub fn duplicate(&self) -> Principal {
-        self.clone()
-    }
-
     /// String - fmt.Sprintf("%v", principal): the struct with its set printed as a slice.
     pub fn string(&self) -> String {
         format!("{{[{}]}}", self.aws.0.iter().cloned().collect::<Vec<_>>().join(" "))

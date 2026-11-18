@@ -1,5 +1,5 @@
 //! Principal, Resource and ResourceSet.
-use crate::common::cv;
+use crate::common::{cv, resource_strings};
 use s3lite_policy::domain::policy::*;
 
 #[test]
@@ -14,7 +14,6 @@ fn principal_constructors_and_accessors() {
     assert!(!Principal::default().is_valid(), "a principal without members is invalid");
     assert_eq!(new_principal(["b", "a"]).string(), "{[a b]}");
     assert_eq!(Principal::default().string(), "{[]}");
-    assert_eq!(new_principal("a").duplicate(), new_principal("a"));
 }
 
 #[test]
@@ -130,19 +129,18 @@ fn resource_set_constructors_and_operations() {
     assert!(new_resource_set(()).is_blank());
     assert!(new_resource_set(()).is_empty());
 
-    let mut set = new_resource_strings(&["b/*", "a/*"]);
+    let mut set = resource_strings(&["b/*", "a/*"]);
     assert_eq!(set.string(), "[arn:aws:s3:::a/* arn:aws:s3:::b/*]");
     assert_eq!(set.to_slice().len(), 2);
     set.add_entry(new_resource("c/*"));
     assert_eq!(set.len(), 3);
-    assert_eq!(set.duplicate(), set);
-    assert!(set.equals(&new_resource_strings(&["a/*", "b/*", "c/*"])));
-    assert!(!set.equals(&new_resource_strings(&["a/*"])));
-    assert_eq!(set.intersection(&new_resource_strings(&["b/*", "z/*"])), new_resource_strings(&["b/*"]));
+    assert!(set.equals(&resource_strings(&["a/*", "b/*", "c/*"])));
+    assert!(!set.equals(&resource_strings(&["a/*"])));
+    assert_eq!(set.intersection(&resource_strings(&["b/*", "z/*"])), resource_strings(&["b/*"]));
 
     assert!(set.match_resource("b/x"));
     assert!(!set.match_resource("z/x"));
-    assert!(new_resource_strings(&["u/${aws:username}"]).match_("u/al", &cv(&[("username", &["al"])])));
+    assert!(resource_strings(&["u/${aws:username}"]).match_("u/al", &cv(&[("username", &["al"])])));
     assert!(!ResourceSet::default().match_resource("anything"));
 
     assert_eq!((&set).into_iter().count(), 3);
@@ -154,7 +152,7 @@ fn resource_set_constructors_and_operations() {
 
 #[test]
 fn resource_set_strict_validation_rejects_bare_arns() {
-    assert!(new_resource_strings(&["b/*"]).validate_strict().is_ok());
+    assert!(resource_strings(&["b/*"]).validate_strict().is_ok());
     let bare = new_resource_set(parse_resource("arn:aws:s3:::").unwrap());
     let message = bare.validate_strict().unwrap_err().to_string();
     assert!(message.starts_with("invalid resource 'arn:aws:s3:::' - an ARN prefix with no resource after it"), "{message}");

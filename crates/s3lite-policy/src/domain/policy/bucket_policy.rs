@@ -57,16 +57,13 @@ impl BPStatement {
     }
 
     fn check_action_resources(&self, action: Action) -> Result<()> {
-        let (what_res, what_not, exists): (&str, &str, fn(&ResourceSet) -> bool) = if action.is_object_action() {
-            ("Resource", "Resource", ResourceSet::object_resource_exists)
-        } else {
-            ("Resource", "Resource", ResourceSet::bucket_resource_exists)
-        };
+        let exists: fn(&ResourceSet) -> bool =
+            if action.is_object_action() { ResourceSet::object_resource_exists } else { ResourceSet::bucket_resource_exists };
         if !self.resources.is_empty() && !exists(&self.resources) {
-            return Err(perr!("unsupported {} found {} for action {}", what_res, self.resources.string(), action));
+            return Err(perr!("unsupported Resource found {} for action {}", self.resources.string(), action));
         }
         if !self.not_resources.is_empty() && !exists(&self.not_resources) {
-            return Err(perr!("unsupported {} found {} for action {}", what_not, self.not_resources.string(), action));
+            return Err(perr!("unsupported Resource found {} for action {}", self.not_resources.string(), action));
         }
         Ok(())
     }
@@ -123,11 +120,6 @@ impl BPStatement {
             && self.resources.equals(&state.resources)
             && self.not_resources.equals(&state.not_resources)
             && self.conditions.equals(&state.conditions)
-    }
-
-    /// Clone clones Statement structure
-    pub fn duplicate(&self) -> BPStatement {
-        self.clone()
     }
 }
 
@@ -198,10 +190,6 @@ impl BucketPolicy {
             return false;
         }
         self.statements.iter().zip(other.statements.iter()).all(|(ours, theirs)| theirs.equals(ours))
-    }
-
-    pub fn duplicate(&self) -> BucketPolicy {
-        self.clone()
     }
 
     /// MarshalJSON - encodes the bucket policy like Go's json.Marshal(BucketPolicy).

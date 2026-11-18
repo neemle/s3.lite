@@ -304,11 +304,6 @@ pub fn new_resource_set<T: IntoResourceList>(resources: T) -> ResourceSet {
     ResourceSet(resources.into_resource_list().into_iter().collect())
 }
 
-/// NewResourceStrings - creates new resource set from strings.
-pub fn new_resource_strings(resources: &[&str]) -> ResourceSet {
-    ResourceSet(resources.iter().map(|pattern| new_resource(pattern)).collect())
-}
-
 impl ResourceSet {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -362,11 +357,6 @@ impl ResourceSet {
     /// ToSlice - returns slice of resources from the resource set.
     pub fn to_slice(&self) -> Vec<Resource> {
         self.0.iter().cloned().collect()
-    }
-
-    /// Clone clones ResourceSet structure
-    pub fn duplicate(&self) -> ResourceSet {
-        self.clone()
     }
 
     /// ValidateStrict rejects resources tolerated only when loading existing policies.

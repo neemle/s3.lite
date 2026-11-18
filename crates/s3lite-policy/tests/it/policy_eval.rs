@@ -45,37 +45,14 @@ fn owner_and_deny_only_requests() {
 }
 
 #[test]
-fn serial_and_parallel_evaluation_agree() {
-    let policies = vec![policy(READ_B), policy(WRITE_B), policy(DENY_SECRET)];
-    for (action, object, want) in [
-        (GET_OBJECT_ACTION, "o", true),
-        (PUT_OBJECT_ACTION, "o", true),
-        (GET_OBJECT_ACTION, "secret/o", false),
-        (DELETE_OBJECT_ACTION, "o", false),
-    ] {
-        let a = args(action, "b", object);
-        assert_eq!(is_allowed_serial(&policies, &a), want, "serial {action} {object}");
-        assert_eq!(is_allowed_par(&policies, &a), want, "parallel {action} {object}");
-    }
-    let a = args(GET_OBJECT_ACTION, "b", "o");
-    assert!(!is_allowed_serial(&[], &a));
-    assert!(!is_allowed_par(&[], &a));
-    assert!(is_allowed_par(&policies[..1], &a), "a single policy is evaluated directly");
-    assert!(!is_allowed_par(&policies[1..2], &a));
-}
-
-#[test]
 fn policy_predicates() {
     let read = policy(READ_B);
     assert!(!read.is_blank());
     assert!(Policy::default().is_blank());
-    assert!(!read.has_deny_statement());
-    assert!(policy(DENY_SECRET).has_deny_statement());
     assert!(read.match_resource("b/object"));
     assert!(!read.match_resource("c/object"));
     assert!(read.ensure_valid().is_ok());
     assert!(read.validate_strict().is_ok());
-    assert_eq!(read.duplicate(), read);
 }
 
 #[test]
@@ -106,17 +83,13 @@ fn equality_considers_id_version_and_statements() {
 }
 
 #[test]
-fn drop_duplicate_statements_keeps_the_first() {
+fn removing_duplicate_statements_keeps_the_first() {
     let mut p = policy(READ_B);
     p.statements.push(p.statements[0].clone());
     p.statements.push(policy(WRITE_B).statements[0].clone());
     p.statements.push(p.statements[1].clone());
     p.remove_duplicate_statements();
     assert_eq!(p.statements.len(), 2);
-    let mut q = policy(READ_B);
-    q.statements.push(q.statements[0].clone());
-    q.drop_duplicate_statements();
-    assert_eq!(q.statements.len(), 1);
 }
 
 #[test]
@@ -202,25 +175,6 @@ fn args_serialise_with_the_go_field_names() {
             "claims": {"k": "v"}, "denyOnly": true
         })
     );
-}
-
-#[test]
-fn is_allowed_actions_lists_what_the_policy_grants() {
-    let read = policy(READ_B);
-    let granted = read.is_allowed_actions("b", "o", &cv(&[]));
-    assert!(granted.includes(GET_OBJECT_ACTION));
-    assert!(!granted.includes(PUT_OBJECT_ACTION));
-    assert!(!granted.includes(Action("admin:Heal")));
-    // admin and KMS actions are reported through the same Action type
-    let canned = DEFAULT_POLICIES.iter().find(|p| p.name == "consoleAdmin").expect("canned consoleAdmin");
-    let granted = canned.definition.is_allowed_actions("", "", &cv(&[]));
-    assert!(granted.includes(Action("admin:Heal")));
-    assert!(granted.includes(Action("kms:CreateKey")));
-    // self-service admin actions are implicitly granted to deny-only evaluation
-    let deny_only = policy(DENY_SECRET).is_allowed_actions("b", "o", &cv(&[]));
-    assert!(deny_only.includes(Action("admin:CreateServiceAccount")));
-    assert!(deny_only.includes(Action("admin:ChangeMyPassword")));
-    assert!(!deny_only.includes(Action("admin:Heal")));
 }
 
 #[test]

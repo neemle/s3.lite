@@ -228,8 +228,8 @@ fn op_policy(c: &Value, w: &Value) -> Res {
     expect_one_of("Validate", &outcome(&p.ensure_valid()), &w["validate"])?;
     expect_one_of("ValidateStrict", &outcome(&p.validate_strict()), &w["validateStrict"])?;
     check_marshal(w, p.marshal_json())?;
-    if w["empty"].as_bool() != Some(p.is_blank()) || w["hasDeny"].as_bool() != Some(p.has_deny_statement()) {
-        return Err("IsEmpty / HasDenyStatement differ".to_string());
+    if w["empty"].as_bool() != Some(p.is_blank()) {
+        return Err("IsEmpty differs".to_string());
     }
     let args: Vec<Option<bool>> = c["args"].as_array().unwrap().iter().map(|a| guard(|| p.is_allowed(&args_of(a)))).collect();
     check_decisions("IsAllowed", &w["allowed"], args)?;
@@ -237,19 +237,7 @@ fn op_policy(c: &Value, w: &Value) -> Res {
         && w["matchResource"].as_bool() != Some(p.match_resource(r)) {
             return Err("MatchResource differs".to_string());
         }
-    if let Some(af) = c.get("actionsFor").filter(|x| !x.is_null()) {
-        check_allowed_actions(af, &p, &w["allowedActions"])?;
-    }
     Ok(())
-}
-
-fn check_allowed_actions(af: &Value, p: &pol::Policy, want: &Value) -> Res {
-    let got = guard(|| p.is_allowed_actions(s(af, "bucket"), s(af, "object"), &cond_map(af.get("cond"))));
-    let text = match got {
-        Some(set) => set.iter().map(|a| a.0).collect::<Vec<_>>().join(","),
-        None => "panic".to_string(),
-    };
-    expect_one_of("IsAllowedActions", &text, want).map_err(|e| e.chars().take(600).collect::<String>())
 }
 
 fn op_merge(c: &Value, w: &Value) -> Res {
@@ -264,9 +252,7 @@ fn op_merge(c: &Value, w: &Value) -> Res {
     check_marshal(w, merged.marshal_json())?;
     let args = c["args"].as_array().unwrap();
     let got: Vec<Option<bool>> = args.iter().map(|a| guard(|| merged.is_allowed(&args_of(a)))).collect();
-    check_decisions("merged IsAllowed", &w["allowed"], got)?;
-    let got: Vec<Option<bool>> = args.iter().map(|a| guard(|| pol::is_allowed_serial(&ps, &args_of(a)))).collect();
-    check_decisions("IsAllowedSerial", &w["serial"], got)
+    check_decisions("merged IsAllowed", &w["allowed"], got)
 }
 
 fn op_bucketpolicy(c: &Value, w: &Value) -> Res {
@@ -407,14 +393,14 @@ fn keyset_strings(k: condition::KeySet) -> Vec<String> {
 }
 
 fn op_static(w: &Value) -> Res {
-    same("SupportedActions", names(pol::supported_actions().iter().map(|a| a.0)), &w["supportedActions"])?;
-    same("SupportedObjectActions", names(pol::supported_object_actions().iter().map(|a| a.0)), &w["supportedObjectActions"])?;
-    same("SupportedAdminActions", names(pol::supported_admin_actions().iter().map(|a| a.0)), &w["supportedAdminActions"])?;
-    same("AdminActionsWithResource", names(pol::admin_actions_with_resource().iter().map(|a| a.0)), &w["adminActionsWithResource"])?;
-    same("SupportedTableActions", names(pol::supported_table_actions().iter().map(|a| a.0)), &w["supportedTableActions"])?;
-    same("SupportedVectorsActions", names(pol::supported_vectors_actions().iter().map(|a| a.0)), &w["supportedVectorsActions"])?;
-    same("supportedKMSActions", names(pol::supported_kms_actions().iter().map(|a| a.0)), &w["kmsActions"])?;
-    same("supportedSTSActions", names(pol::supported_sts_actions().iter().map(|a| a.0)), &w["stsActions"])?;
+    same("SupportedActions", names(pol::SUPPORTED_ACTIONS.iter()), &w["supportedActions"])?;
+    same("SupportedObjectActions", names(pol::SUPPORTED_OBJECT_ACTIONS.iter()), &w["supportedObjectActions"])?;
+    same("SupportedAdminActions", names(pol::SUPPORTED_ADMIN_ACTIONS.iter()), &w["supportedAdminActions"])?;
+    same("AdminActionsWithResource", names(pol::ADMIN_ACTIONS_WITH_RESOURCE.iter()), &w["adminActionsWithResource"])?;
+    same("SupportedTableActions", names(pol::SUPPORTED_TABLE_ACTIONS.iter()), &w["supportedTableActions"])?;
+    same("SupportedVectorsActions", names(pol::SUPPORTED_VECTORS_ACTIONS.iter()), &w["supportedVectorsActions"])?;
+    same("supportedKMSActions", names(pol::SUPPORTED_KMS_ACTIONS.iter()), &w["kmsActions"])?;
+    same("supportedSTSActions", names(pol::SUPPORTED_STS_ACTIONS.iter()), &w["stsActions"])?;
     let ordered = |v: &Vec<condition::KeyName>| v.iter().map(s3lite_policy::domain::policy::condition::KeyName::string).collect::<Vec<_>>();
     for (what, got, want) in [
         ("AllSupportedKeys", ordered(&condition::ALL_SUPPORTED_KEYS), "allSupportedKeys"),
@@ -433,11 +419,11 @@ fn op_static(w: &Value) -> Res {
     key_map("IAMActionConditionKeyMap", iam, &w["iamKeyMap"])?;
     let vec: BTreeMap<String, Vec<String>> = pol::VECTORS_ACTION_CONDITION_KEY_MAP.iter().map(|(a, k)| (a.0.to_string(), names(keyset_strings(k.clone())))).collect();
     key_map("VectorsActionConditionKeyMap", vec, &w["vectorsKeyMap"])?;
-    let table: BTreeMap<String, Vec<String>> = pol::supported_table_actions().iter().map(|a| (a.0.to_string(), names(keyset_strings(pol::table_action_keys(*a))))).collect();
+    let table: BTreeMap<String, Vec<String>> = pol::SUPPORTED_TABLE_ACTIONS.iter().map(|name| (name.to_string(), names(keyset_strings(pol::table_action_keys(pol::Action(name)))))).collect();
     key_map("tableActionConditionKeyMap", table, &w["tableKeyMap"])?;
-    let admin: BTreeMap<String, Vec<String>> = pol::supported_admin_actions().iter().map(|a| (a.0.to_string(), names(keyset_strings(pol::admin_action_keys(a.0))))).collect();
+    let admin: BTreeMap<String, Vec<String>> = pol::SUPPORTED_ADMIN_ACTIONS.iter().map(|name| (name.to_string(), names(keyset_strings(pol::admin_action_keys(name))))).collect();
     key_map("adminActionConditionKeyMap", admin, &w["adminKeyMap"])?;
-    let sts: BTreeMap<String, Vec<String>> = pol::supported_sts_actions().iter().map(|a| (a.0.to_string(), names(keyset_strings(pol::sts_action_keys(a.0))))).collect();
+    let sts: BTreeMap<String, Vec<String>> = pol::SUPPORTED_STS_ACTIONS.iter().map(|name| (name.to_string(), names(keyset_strings(pol::sts_action_keys(name))))).collect();
     key_map("stsActionConditionKeyMap", sts, &w["stsKeyMap"])?;
     op_static_consts(w)?;
     op_static_implicit(w)?;
@@ -464,8 +450,7 @@ fn op_static_consts(w: &Value) -> Res {
 
 /// op_static_implicit - what an action of a statement implicitly allows (ActionSet.Match), checked on the universe.
 fn op_static_implicit(w: &Value) -> Res {
-    let mut universe: Vec<pol::Action> = pol::supported_actions();
-    universe.extend(pol::supported_table_actions());
+    let universe: Vec<pol::Action> = pol::SUPPORTED_ACTIONS.iter().chain(pol::SUPPORTED_TABLE_ACTIONS).map(|name| pol::Action(name)).collect();
     for (k, implied) in w["implicitActions"].as_object().unwrap() {
         let set = pol::new_action_set(pol::Action::from(k.as_str()));
         let implied = strings(implied);

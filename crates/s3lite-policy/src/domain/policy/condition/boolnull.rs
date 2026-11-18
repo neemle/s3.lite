@@ -63,11 +63,6 @@ pub fn new_boolean_func(key: Key, values: &ValueSet, _q: &str) -> std::result::R
     Ok(Function::Bool(BooleanFunc { k: key, value: value.string() }))
 }
 
-/// NewBoolFunc - returns new Bool function.
-pub fn new_bool_func(key: Key, value: bool) -> std::result::Result<Function, String> {
-    new_boolean_func(key, &new_value_set([new_bool_value(value)]), "")
-}
-
 /// NullFunc - Null condition function. It checks whether the key is not present in the given values.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NullFunc {

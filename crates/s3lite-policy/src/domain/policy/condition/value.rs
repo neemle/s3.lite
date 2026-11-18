@@ -33,14 +33,6 @@ pub enum Value {
 pub fn new_string_value(text: &str) -> Value {
     Value::Str(text.to_string())
 }
-/// NewIntValue - returns new int value.
-pub fn new_int_value(i: i64) -> Value {
-    Value::Int(i)
-}
-/// NewBoolValue - returns new bool value.
-pub fn new_bool_value(flag: bool) -> Value {
-    Value::Bool(flag)
-}
 
 impl Value {
     /// String - returns string representation of value.
@@ -169,11 +161,6 @@ impl ValueSet {
     pub fn to_slice(&self) -> Vec<Value> {
         self.0.iter().cloned().collect()
     }
-    /// Clone clones ValueSet structure
-    pub fn duplicate(&self) -> ValueSet {
-        self.clone()
-    }
-
     /// marshal - ValueSet.MarshalJSON: an empty set is an error.
     pub(crate) fn marshal(&self, out: &mut String) -> std::result::Result<(), String> {
         if self.0.is_empty() {

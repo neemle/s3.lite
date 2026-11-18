@@ -1,5 +1,5 @@
 //! Condition functions: construction, validation, evaluation, text and JSON forms.
-use crate::common::cv;
+use crate::common::{bool_func, cv};
 use s3lite_policy::domain::policy::condition::*;
 use std::collections::HashMap;
 
@@ -111,7 +111,7 @@ fn string_constructors_from_value_sets() {
     assert!(parse_string_not_equals_ignore_case_func(user(), &strs(&["a"]), "").is_ok());
     assert!(parse_string_like_func(user(), &strs(&["a"]), "").is_ok());
     assert!(parse_string_not_like_func(user(), &strs(&["a"]), "").is_ok());
-    let ints = new_value_set([new_int_value(1)]);
+    let ints = new_value_set([Value::Int(1)]);
     assert_eq!(rejected(parse_string_equals_func(user(), &ints, "")), "value must be a string for StringEquals condition");
     assert_eq!(rejected(parse_binary_equals_func(user(), &ints, "")), "value must be a string for BinaryEquals condition");
 }
@@ -211,7 +211,7 @@ fn ip_address_construction_errors() {
         "only aws:SourceIp key is allowed for NotIpAddress condition"
     );
     assert_eq!(
-        rejected(parse_ip_address_func(ip_key(), &new_value_set([new_int_value(5)]), "")),
+        rejected(parse_ip_address_func(ip_key(), &new_value_set([Value::Int(5)]), "")),
         "value 5 must be string representation of CIDR for IpAddress condition"
     );
     assert_eq!(rejected(parse_ip_address_func(ip_key(), &strs(&["zzz"]), "")), "value zzz/32 must be CIDR string for IpAddress condition");
@@ -270,7 +270,7 @@ fn max_keys() -> Key {
 
 #[test]
 fn numeric_values_from_value_sets() {
-    assert_eq!(func(new_numeric_equals_func(max_keys(), &new_value_set([new_int_value(7)]), "")).string(), "NumericEquals:false:s3:max-keys:7");
+    assert_eq!(func(new_numeric_equals_func(max_keys(), &new_value_set([Value::Int(7)]), "")).string(), "NumericEquals:false:s3:max-keys:7");
     assert_eq!(func(new_numeric_not_equals_func(max_keys(), &strs(&["-7"]), "")).string(), "NumericNotEquals:false:s3:max-keys:-7");
     assert!(new_numeric_less_than_func(max_keys(), &strs(&["1"]), "").is_ok());
     assert!(new_numeric_less_than_equals_func(max_keys(), &strs(&["1"]), "").is_ok());
@@ -281,11 +281,11 @@ fn numeric_values_from_value_sets() {
         r#"value x must be a int for NumericEquals condition: strconv.Atoi: parsing "x": invalid syntax"#
     );
     assert_eq!(
-        rejected(new_numeric_equals_func(max_keys(), &new_value_set([new_bool_value(true)]), "")),
+        rejected(new_numeric_equals_func(max_keys(), &new_value_set([Value::Bool(true)]), "")),
         "value true must be a int for NumericEquals condition"
     );
     assert_eq!(
-        rejected(new_numeric_equals_func(max_keys(), &new_value_set([new_int_value(1), new_int_value(2)]), "")),
+        rejected(new_numeric_equals_func(max_keys(), &new_value_set([Value::Int(1), Value::Int(2)]), "")),
         "only one value is allowed for NumericEquals condition"
     );
     assert_eq!(
@@ -401,7 +401,7 @@ fn date_parse_errors_use_go_wording() {
 #[test]
 fn date_construction_errors() {
     assert_eq!(
-        rejected(new_date_equals_func(now_key(), &new_value_set([new_int_value(5)]), "")),
+        rejected(new_date_equals_func(now_key(), &new_value_set([Value::Int(5)]), "")),
         "value 5 must be a time.Time for DateEquals condition"
     );
     assert_eq!(
@@ -419,7 +419,7 @@ fn secure() -> Key {
 
 #[test]
 fn bool_function_compares_the_first_request_value_textually() {
-    let f = func(new_bool_func(secure(), true));
+    let f = func(bool_func(secure(), true));
     assert!(ev(&f, &[("SecureTransport", &["true"])]));
     assert!(!ev(&f, &[("SecureTransport", &["false"])]));
     assert!(!ev(&f, &[("SecureTransport", &["TRUE"])]), "the text has to be identical");
@@ -440,9 +440,9 @@ fn bool_function_construction_errors() {
     assert_eq!(rejected(new_boolean_func(secure(), &strs(&["true", "false"]), "")), "only one value is allowed for boolean condition");
     assert_eq!(rejected(new_boolean_func(secure(), &ValueSet::default(), "")), "only one value is allowed for boolean condition");
     assert_eq!(rejected(new_boolean_func(secure(), &strs(&["yes"]), "")), "value must be a boolean string for boolean condition");
-    assert_eq!(rejected(new_boolean_func(secure(), &new_value_set([new_int_value(1)]), "")), "value must be a boolean for boolean condition");
-    assert!(new_boolean_func(secure(), &new_value_set([new_bool_value(false)]), "").is_ok());
-    assert!(new_bool_func(user(), true).is_err());
+    assert_eq!(rejected(new_boolean_func(secure(), &new_value_set([Value::Int(1)]), "")), "value must be a boolean for boolean condition");
+    assert!(new_boolean_func(secure(), &new_value_set([Value::Bool(false)]), "").is_ok());
+    assert!(bool_func(user(), true).is_err());
 }
 
 // ---- Functions -------------------------------------------------------------------------------------------
@@ -450,7 +450,7 @@ fn bool_function_construction_errors() {
 #[test]
 fn functions_are_a_conjunction() {
     let a = func(new_string_equals_func("", user(), &owned(&["alice"])));
-    let b = func(new_bool_func(secure(), true));
+    let b = func(bool_func(secure(), true));
     let all = new_functions([a, b]);
     assert!(all.evaluate(&cv(&[("username", &["alice"]), ("SecureTransport", &["true"])])));
     assert!(!all.evaluate(&cv(&[("username", &["alice"]), ("SecureTransport", &["false"])])));
@@ -463,7 +463,7 @@ fn functions_are_a_conjunction() {
 #[test]
 fn functions_constructors_and_collection_traits() {
     let a = func(new_string_equals_func("", user(), &owned(&["a"])));
-    let b = func(new_bool_func(secure(), true));
+    let b = func(bool_func(secure(), true));
     assert_eq!(new_functions(a.clone()).len(), 1);
     assert_eq!(new_functions(vec![a.clone(), b.clone()]).len(), 2);
     assert_eq!(new_functions(new_functions([a.clone(), b.clone()])).len(), 2);
@@ -475,7 +475,6 @@ fn functions_constructors_and_collection_traits() {
     assert_eq!((&fs).into_iter().count(), 2);
     let owned_fns: Vec<Function> = fs.clone().into_iter().collect();
     assert_eq!(owned_fns, vec![a, b]);
-    assert_eq!(fs.duplicate(), fs);
     fs.clear(); // DerefMut
     assert!(fs.is_empty());
 }
@@ -483,8 +482,8 @@ fn functions_constructors_and_collection_traits() {
 #[test]
 fn functions_equality_ignores_order() {
     let a = func(new_string_equals_func("", user(), &owned(&["a"])));
-    let b = func(new_bool_func(secure(), true));
-    let c = func(new_bool_func(secure(), false));
+    let b = func(bool_func(secure(), true));
+    let c = func(bool_func(secure(), false));
     assert!(new_functions([a.clone(), b.clone()]).equals(&new_functions([b.clone(), a.clone()])));
     assert!(!new_functions([a.clone(), b.clone()]).equals(&new_functions([a.clone(), c])));
     assert!(!new_functions([a.clone()]).equals(&new_functions([a.clone(), b.clone()])), "different sizes");

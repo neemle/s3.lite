@@ -103,11 +103,6 @@ impl ActionSet {
         self.0.is_empty()
     }
 
-    /// Clone clones ActionSet structure
-    pub fn duplicate(&self) -> ActionSet {
-        self.clone()
-    }
-
     /// Add - add action to the set.
     pub fn add_entry(&mut self, action: Action) {
         self.0.insert(action);

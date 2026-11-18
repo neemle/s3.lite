@@ -12,19 +12,18 @@
 //!
 //! * **Policies**: [`Policy`](domain::policy::Policy) (`Decide` -> `Decision`, `IsAllowed`, `IsAllowedActions`,
 //!   `Merge`, `MarshalJSON` / `UnmarshalJSON`, `Validate` / `ValidateStrict`), `MergePolicies`,
-//!   `IsAllowedSerial` / `IsAllowedPar`, `ParseConfig` / `ParseConfigStrict` (read, decode and validate a document),
+//!   `ParseConfig` / `ParseConfigStrict` (read, decode and validate a document),
 //!   `DefaultPolicies` (the canned policies), [`Args`](domain::policy::Args) (the request: account, groups, action,
 //!   bucket, object, condition values, claims, owner flag) with `GetValuesFromClaims` / `GetPoliciesFromClaims`
 //!   over the [`ClaimsLookup`](domain::policy::ClaimsLookup) trait.
-//! * **Statements**: `Statement` and the constructors `NewStatement`, `NewStatementWithNotResource`,
-//!   `NewStatementWithNotAction`; `SetLegacyBucketResourceMatch` is the one process-wide switch (also read once from
-//!   the environment variable named in its docs): with it off, an object-only grant such as `bucket/*` no longer
-//!   authorises sensitive bucket-level writes.
+//! * **Statements**: `Statement`; the legacy bucket-resource switch (environment variable
+//!   `S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH=on`, read once per process) is the one process-wide switch: with it
+//!   off, an object-only grant such as `bucket/*` no longer authorises sensitive bucket-level writes.
 //! * **Bucket policies**: `BucketPolicy`, `BPStatement`, `BucketPolicyArgs`, `Principal` / `NewPrincipal`,
 //!   `ParseBucketPolicyConfig`.
 //! * **Names and sets**: `Action`, `AdminAction`, `KMSAction`, `STSAction`, `TableAction`, `VectorsAction`
 //!   (`Copy` newtypes over `&'static str`; parsed strings are interned), the generated constants
-//!   (`GetObjectAction`, `HealAdminAction`, ...), the `Supported*Actions` lists, `ActionSet` / `NewActionSet`,
+//!   (`GetObjectAction`, `HealAdminAction`, ...), the `SUPPORTED_*_ACTIONS` tables, `ActionSet` / `NewActionSet`,
 //!   `Resource` / `ResourceSet` (`ParseResource`, `NewResource`, `NewResourceSet`, `${aws:username}` style
 //!   variables), `ID`, `Effect` (`Allow`, `Deny`), `IAMActionConditionKeyMap`.
 //! * **`condition`**: keys (`Key`, `KeyName`, `KeySet`, the key name constants), operator names, `Value` /
@@ -48,8 +47,8 @@
 //! once) and the legacy bucket-resource switch above.
 //!
 //! # Generated code
-//! `tables.rs`, `constants_gen.rs` and `condition/keynames_gen.rs` are generated from the Go constants by
-//! `scripts/go_policy/gen_rust_tables.py`; the differential test `tests/it/go_diff.rs` replays
+//! `tables.rs`, `constants_gen.rs` and `condition/keynames_gen.rs` were generated from the Go constants once and
+//! are plain source now (no generator): the differential test `tests/it/go_diff.rs` replays
 //! `tests/fixtures/go_policy` (cases and Go results) against them.
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]

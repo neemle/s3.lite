@@ -1,5 +1,5 @@
 //! JSON encoding and decoding of policies and their parts (Go encoding/json semantics).
-use crate::common::{policy, statement};
+use crate::common::{policy, resource_strings, statement};
 use s3lite_policy::domain::policy::condition::*;
 use s3lite_policy::domain::policy::*;
 use serde_json::json;
@@ -75,7 +75,7 @@ fn marshal_errors_are_wrapped_like_go() {
         statements: vec![Statement {
             effect: ALLOW,
             actions: new_action_set(GET_OBJECT_ACTION),
-            resources: new_resource_strings(&["b/*"]),
+            resources: resource_strings(&["b/*"]),
             conditions: new_functions(empty_values),
             ..Default::default()
         }],

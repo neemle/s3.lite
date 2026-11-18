@@ -1,5 +1,6 @@
 //! Shared builders of the integration tests.
-use s3lite_policy::domain::policy::{Action, Args, Policy, parse_config};
+use s3lite_policy::domain::policy::condition::{Function, Key, Value, new_boolean_func, new_value_set};
+use s3lite_policy::domain::policy::{Action, Args, Policy, ResourceSet, new_resource, parse_config};
 use std::collections::HashMap;
 
 /// Request condition values from `(key, values)` pairs.
@@ -43,4 +44,14 @@ pub fn invalid(body: &str) -> String {
         Ok(()) => panic!("statement accepted: {body}"),
         Err(e) => e.to_string(),
     }
+}
+
+/// A resource set from resource patterns.
+pub fn resource_strings(patterns: &[&str]) -> ResourceSet {
+    ResourceSet(patterns.iter().map(|pattern| new_resource(pattern)).collect())
+}
+
+/// A Bool condition function with one boolean value.
+pub fn bool_func(key: Key, value: bool) -> Result<Function, String> {
+    new_boolean_func(key, &new_value_set([Value::Bool(value)]), "")
 }

@@ -1,5 +1,5 @@
 //! Bucket policies: statements with principals, evaluation, validation and parsing.
-use crate::common::cv;
+use crate::common::{bool_func, cv, resource_strings};
 use s3lite_policy::domain::policy::*;
 
 fn bp_args(account: &str, action: Action, bucket: &str, object: &str) -> BucketPolicyArgs {
@@ -32,14 +32,14 @@ fn stmt(effect: Effect, principal: Principal, actions: ActionSet, resources: Res
 
 #[test]
 fn statement_checks_principal_action_resource_and_conditions() {
-    let s = stmt(ALLOW, new_principal("alice"), new_action_set(GET_OBJECT_ACTION), new_resource_strings(&["b/*"]));
+    let s = stmt(ALLOW, new_principal("alice"), new_action_set(GET_OBJECT_ACTION), resource_strings(&["b/*"]));
     assert!(s.is_allowed(&bp_args("alice", GET_OBJECT_ACTION, "b", "o")));
     assert!(s.is_allowed(&bp_args("alice", GET_OBJECT_ACTION, "b", "/o")), "a leading slash is kept as is");
     assert!(!s.is_allowed(&bp_args("bob", GET_OBJECT_ACTION, "b", "o")), "other principal");
     assert!(!s.is_allowed(&bp_args("alice", PUT_OBJECT_ACTION, "b", "o")), "other action");
     assert!(!s.is_allowed(&bp_args("alice", GET_OBJECT_ACTION, "c", "o")), "other bucket");
     // a bucket level request matches "b" against "b"
-    let bucket_level = stmt(ALLOW, new_principal("*"), new_action_set(LIST_BUCKET_ACTION), new_resource_strings(&["b"]));
+    let bucket_level = stmt(ALLOW, new_principal("*"), new_action_set(LIST_BUCKET_ACTION), resource_strings(&["b"]));
     assert!(bucket_level.is_allowed(&bp_args("x", LIST_BUCKET_ACTION, "b", "")));
 
     let deny = BPStatement { effect: DENY, ..s };
@@ -53,7 +53,7 @@ fn statement_not_action_not_resource_and_conditions() {
         effect: ALLOW,
         principal: new_principal("*"),
         not_actions: new_action_set(PUT_OBJECT_ACTION),
-        resources: new_resource_strings(&["b/*"]),
+        resources: resource_strings(&["b/*"]),
         ..Default::default()
     };
     assert!(not_action.is_allowed(&bp_args("x", GET_OBJECT_ACTION, "b", "o")));
@@ -63,13 +63,13 @@ fn statement_not_action_not_resource_and_conditions() {
         effect: ALLOW,
         principal: new_principal("*"),
         actions: new_action_set(GET_OBJECT_ACTION),
-        not_resources: new_resource_strings(&["b/private/*"]),
+        not_resources: resource_strings(&["b/private/*"]),
         ..Default::default()
     };
     assert!(not_resource.is_allowed(&bp_args("x", GET_OBJECT_ACTION, "b", "public/o")));
     assert!(!not_resource.is_allowed(&bp_args("x", GET_OBJECT_ACTION, "b", "private/o")));
 
-    let mut with_cond = stmt(ALLOW, new_principal("*"), new_action_set(GET_OBJECT_ACTION), new_resource_strings(&["b/*"]));
+    let mut with_cond = stmt(ALLOW, new_principal("*"), new_action_set(GET_OBJECT_ACTION), resource_strings(&["b/*"]));
     with_cond.conditions = condition::new_functions(condition::new_string_equals_func("", condition::new_key(condition::AWS_USERNAME, ""), &["al".to_string()]).unwrap());
     let mut a = bp_args("x", GET_OBJECT_ACTION, "b", "o");
     assert!(!with_cond.is_allowed(&a));
@@ -79,7 +79,7 @@ fn statement_not_action_not_resource_and_conditions() {
 
 #[test]
 fn statements_serialise_on_their_own() {
-    let mut s = stmt(ALLOW, new_principal("alice"), new_action_set(GET_OBJECT_ACTION), new_resource_strings(&["b/*"]));
+    let mut s = stmt(ALLOW, new_principal("alice"), new_action_set(GET_OBJECT_ACTION), resource_strings(&["b/*"]));
     assert_eq!(
         serde_json::to_string(&s).unwrap(),
         r#"{"Effect":"Allow","Principal":{"AWS":["alice"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#
@@ -128,7 +128,6 @@ fn parse_accepts_a_public_read_policy() {
     assert!(bp.is_allowed(&bp_args("anyone", GET_OBJECT_ACTION, "b", "o")));
     assert!(bp.ensure_valid("b").is_ok());
     assert!(bp.is_valid().is_ok());
-    assert_eq!(bp.duplicate(), bp);
 }
 
 #[test]
@@ -237,16 +236,16 @@ fn duplicate_statements_are_dropped_and_equality_is_structural() {
     assert!(!a.equals(&parse(&write, "b")));
 
     let s = a.statements[0].clone();
-    assert!(s.equals(&s.duplicate()));
+    assert!(s.equals(&s.clone()));
     for changed in [
         BPStatement { effect: DENY, ..s.clone() },
         BPStatement { principal: new_principal("x"), ..s.clone() },
         BPStatement { actions: new_action_set(PUT_OBJECT_ACTION), ..s.clone() },
         BPStatement { not_actions: new_action_set(PUT_OBJECT_ACTION), ..s.clone() },
-        BPStatement { resources: new_resource_strings(&["c/*"]), ..s.clone() },
-        BPStatement { not_resources: new_resource_strings(&["c/*"]), ..s.clone() },
+        BPStatement { resources: resource_strings(&["c/*"]), ..s.clone() },
+        BPStatement { not_resources: resource_strings(&["c/*"]), ..s.clone() },
         BPStatement {
-            conditions: condition::new_functions(condition::new_bool_func(condition::new_key(condition::AWS_SECURE_TRANSPORT, ""), true).unwrap()),
+            conditions: condition::new_functions(bool_func(condition::new_key(condition::AWS_SECURE_TRANSPORT, ""), true).unwrap()),
             ..s.clone()
         },
     ] {

@@ -141,73 +141,10 @@ pub enum Decision {
 }
 pub use Decision::*;
 
-/// IsAllowedSerial - checks if the given Args is allowed by any one of the given policies in serial.
-pub fn is_allowed_serial(policies: &[Policy], args: &Args) -> bool {
-    let mut got_allow = false;
-    for policy in policies.iter() {
-        match policy.decide(args) {
-            DenyDecision => return false,
-            AllowDecision => got_allow = true,
-            NoDecision => {}
-        }
-    }
-    got_allow
-}
-
-/// IsAllowedPar - checks if the given Args is allowed by any one of the given policies (the Go version fans out
-/// over workers when there are many policies; the decision is the same as the serial one).
-pub fn is_allowed_par(policies: &[Policy], args: &Args) -> bool {
-    if policies.is_empty() {
-        return false;
-    }
-    if policies.len() == 1 {
-        return policies[0].is_allowed(args);
-    }
-    is_allowed_serial(policies, args)
-}
-
 impl Policy {
-    /// HasDenyStatement returns if the policy has a deny statement.
-    pub fn has_deny_statement(&self) -> bool {
-        self.statements.iter().any(|statement| statement.effect == DENY)
-    }
-
     /// MatchResource matches resource with match resource patterns
     pub fn match_resource(&self, resource: &str) -> bool {
         self.statements.iter().any(|statement| statement.resources.match_resource(resource))
-    }
-
-    /// IsAllowedActions returns all supported actions for this policy.
-    pub fn is_allowed_actions(&self, bucket_name: &str, object_name: &str, condition_values: &HashMap<String, Vec<String>>) -> ActionSet {
-        let mut action_set = ActionSet::default();
-        let args = |action: Action, deny_only: bool| Args {
-            bucket_name: bucket_name.to_string(),
-            object_name: object_name.to_string(),
-            action: action,
-            condition_values: condition_values.clone(),
-            deny_only: deny_only,
-            ..Default::default()
-        };
-        for action in supported_actions() {
-            if self.is_allowed(&args(action, false)) {
-                action_set.add_entry(action);
-            }
-        }
-        for action in supported_admin_actions() {
-            // Match the server's implicit grants for self-service actions.
-            let deny_only = action == CREATE_SERVICE_ACCOUNT_ADMIN_ACTION || action == CHANGE_MY_PASSWORD_ADMIN_ACTION;
-            let adm_action = Action(action.0);
-            if self.is_allowed(&args(adm_action, deny_only)) {
-                action_set.add_entry(adm_action);
-            }
-        }
-        for action in supported_kms_actions() {
-            let kms_action = Action(action.0);
-            if self.is_allowed(&args(kms_action, false)) {
-                action_set.add_entry(kms_action);
-            }
-        }
-        action_set
     }
 
     /// Decide - decides whether the given args is allowed or not. If no policy statement explicitly allows or
@@ -215,7 +152,7 @@ impl Policy {
     pub fn decide(&self, args: &Args) -> Decision {
         // Check all deny statements. If any one statement denies, return false.
         for statement in self.statements.iter() {
-            if statement.effect == DENY && !statement.is_allowed_ptr(args) {
+            if statement.effect == DENY && !statement.is_allowed(args) {
                 return DenyDecision;
             }
         }
@@ -229,7 +166,7 @@ impl Policy {
         }
         // Check all allow statements. If any one statement allows, return true.
         for statement in self.statements.iter() {
-            if statement.effect == ALLOW && statement.is_allowed_ptr(args) {
+            if statement.effect == ALLOW && statement.is_allowed(args) {
                 return AllowDecision;
             }
         }
@@ -285,11 +222,6 @@ impl Policy {
         self.statements = kept;
     }
 
-    /// DropDuplicateStatements - dropDuplicateStatements (name of the earlier port).
-    pub fn drop_duplicate_statements(&mut self) {
-        self.remove_duplicate_statements();
-    }
-
     /// Equals returns true if the two policies are identical
     pub fn equals(&self, other: &Policy) -> bool {
         if self.id != other.id || self.version != other.version || self.statements.len() != other.statements.len() {
@@ -301,10 +233,6 @@ impl Policy {
     /// Merge merges two policies documents and drop duplicate statements if any.
     pub fn merge(&self, input: &Policy) -> Policy {
         merge_all_policies([self.clone(), input.clone()])
-    }
-
-    pub fn duplicate(&self) -> Policy {
-        self.clone()
     }
 
     /// MarshalJSON - encodes the policy like Go's json.Marshal(Policy).

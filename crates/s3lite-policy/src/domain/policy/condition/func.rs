@@ -171,11 +171,6 @@ impl Functions {
         set
     }
 
-    /// Clone clones Functions structure
-    pub fn duplicate(&self) -> Functions {
-        self.clone()
-    }
-
     /// Equals returns true if two Functions structures are equal
     pub fn equals(&self, funcs: &Functions) -> bool {
         if self.0.len() != funcs.0.len() {

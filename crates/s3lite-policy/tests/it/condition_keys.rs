@@ -78,8 +78,8 @@ fn operator_names_and_qualifiers() {
 #[test]
 fn values_serialise_by_type() {
     assert_eq!(serde_json::to_string(&new_string_value("a\"b")).unwrap(), r#""a\"b""#);
-    assert_eq!(serde_json::to_string(&new_int_value(5)).unwrap(), "5");
-    assert_eq!(serde_json::to_string(&new_bool_value(false)).unwrap(), "false");
+    assert_eq!(serde_json::to_string(&Value::Int(5)).unwrap(), "5");
+    assert_eq!(serde_json::to_string(&Value::Bool(false)).unwrap(), "false");
     assert_eq!(serde_json::from_str::<Value>("true").unwrap(), Value::Bool(true));
     assert_eq!(serde_json::from_str::<Value>("null").unwrap(), Value::Bool(false), "null is the zero bool, like Go");
     assert_eq!(serde_json::from_str::<Value>("12").unwrap(), Value::Int(12));
@@ -95,15 +95,14 @@ fn value_sets() {
     let mut s = new_value_set([new_string_value("b"), new_string_value("a"), new_string_value("a")]);
     assert_eq!(s.len(), 2);
     assert!(!s.is_blank());
-    s.add_entry(new_int_value(3));
+    s.add_entry(Value::Int(3));
     assert_eq!(s.to_slice(), vec![Value::Str("a".into()), Value::Str("b".into()), Value::Int(3)]);
-    assert_eq!(s.duplicate(), s);
 
     assert_eq!((&s).into_iter().count(), 3);
     s.clear(); // DerefMut
     assert!(s.is_blank());
     assert_eq!(serde_json::to_string(&s).unwrap_err().to_string(), "invalid value set map[]");
-    let two = new_value_set([new_string_value("a"), new_bool_value(true)]);
+    let two = new_value_set([new_string_value("a"), Value::Bool(true)]);
     assert_eq!(serde_json::to_string(&two).unwrap(), r#"["a",true]"#);
 }
 

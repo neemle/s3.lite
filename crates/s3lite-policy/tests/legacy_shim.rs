@@ -1,5 +1,5 @@
-//! The process-wide legacy bucket-resource switch of statement evaluation. It lives in its own test binary
-//! (one process) because the switch is global: the other tests rely on its default.
+//! The legacy bucket-resource switch of statement evaluation (environment variable, read once per process). It
+//! lives in its own test binary (one process) because the other tests rely on the default.
 use s3lite_policy::domain::policy::*;
 
 fn statement() -> Statement {
@@ -12,19 +12,13 @@ fn bucket_level() -> Args {
 }
 
 #[test]
-fn legacy_switch_restores_the_bucket_slash_form() {
+fn legacy_environment_switch_restores_the_bucket_slash_form() {
     // the environment variable is read once, at the first evaluation
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH", "on") };
     let state = statement();
     assert!(state.is_allowed(&bucket_level()), "with the variable set to on the historical match is active");
-    set_legacy_bucket_resource_match(false);
-    assert!(!state.is_allowed(&bucket_level()), "an object-only grant no longer covers the bucket write");
-    set_legacy_bucket_resource_match(true);
-    assert!(state.is_allowed(&bucket_level()));
-    // object requests are not affected either way
+    // object requests are not affected
     let object = Args { action: PUT_BUCKET_VERSIONING_ACTION, bucket_name: "b".into(), object_name: "o".into(), ..Default::default() };
-    assert!(state.is_allowed(&object));
-    set_legacy_bucket_resource_match(false);
     assert!(state.is_allowed(&object));
 }
