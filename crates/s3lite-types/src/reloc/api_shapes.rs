@@ -13,8 +13,6 @@ pub const maxPartsList: i64 = 10000;
 // mimeType represents various MIME type used API responses.
 pub(crate) type mimeType = &'static str;
 
-// Means no response type.
-pub const mimeNone: mimeType = "";
 // Means response type is JSON.
 pub const mimeJSON: mimeType = "application/json";
 // Means response type is XML.

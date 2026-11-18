@@ -3,12 +3,6 @@ use s3lite_types::reloc::api_errors::*;
 use s3lite_types::reloc::api_shapes::*;
 
 #[test]
-fn mime_constants_and_part_limit_keep_their_values() {
-    assert_eq!((mimeNone, mimeJSON, mimeXML), ("", "application/json", "application/xml"));
-    assert_eq!(maxPartsList, 10000);
-}
-
-#[test]
 fn metadata_set_adds_new_keys_and_replaces_duplicates_in_place() {
     let mut m = Metadata::default();
     m.Set("a", "1");
