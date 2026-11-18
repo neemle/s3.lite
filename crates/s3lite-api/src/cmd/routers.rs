@@ -8,6 +8,7 @@ use crate::internal::grid;
 use crate::internal::http as xhttp;
 use super::rest_kit::{self, RestReq};
 use axum::extract::State;
+use futures::TryFutureExt;
 use axum::response::{IntoResponse, Response};
 use ::http::StatusCode;
 
@@ -50,8 +51,11 @@ impl HandshakeReply {
         (HandshakeReply { sender: Arc::new(parking_lot::Mutex::new(Some(sender))) }, receiver)
     }
 
-    fn take(&self) -> Option<tokio::sync::oneshot::Sender<Response>> {
-        self.sender.lock().take()
+    /// Answers the request, unless it was answered already: the first answer is the only one.
+    fn answer(&self, response: Response) {
+        if let Some(sender) = self.sender.lock().take() {
+            let _ = sender.send(response);
+        }
     }
 
     fn response(status: u16, headers: &[(String, String)]) -> Response {
@@ -66,14 +70,14 @@ impl HandshakeReply {
     fn upgrade(&self, metadata: &xhttp::ConnMeta) -> grid::UpgradeFn {
         let (reply, connection_meta) = (self.clone(), metadata.clone());
         Box::new(move |headers: Vec<(String, String)>| {
-            let armed = connection_meta.take_upgrade();
-            if let (Ok(_), Some(sender)) = (&armed, reply.take()) {
-                let _ = sender.send(Self::response(101, &headers));
-            }
-            Box::pin(async move {
-                let upgraded = armed?.await.map_err(|_| anyhow!("http: connection closed before the upgrade completed"))?;
+            // The 101 is only sent when the connection can be switched; the grid answers a connection that cannot with the
+            // status of its own.
+            let armed = connection_meta.take_upgrade().inspect(|_| reply.answer(Self::response(101, &headers)));
+            // A connection that cannot be switched (HTTP/2) is the error of the future, the grid answers it with its own status.
+            Box::pin(futures::future::ready(armed).and_then(|receiver| async move {
+                let upgraded = receiver.await.map_err(|_| anyhow!("http: connection closed before the upgrade completed"))?;
                 Ok(Box::new(grid::PrefixedConn::new(upgraded.buffered, upgraded.io)) as grid::NetConn)
-            })
+            }))
         })
     }
 
@@ -112,15 +116,13 @@ async fn grid_upgrade(State(route): State<GridRoute>, req: axum::extract::Reques
     tokio::spawn(async move {
         let answer = handler(grid_request).await;
         // A request the grid refused is answered with the status it chose; an upgraded connection already got its 101.
-        if let Some(sender) = reply.take() {
-            let _ = sender.send(HandshakeReply::response(answer.status, &answer.header));
-        }
+        reply.answer(HandshakeReply::response(answer.status, &answer.header));
     });
     let response = head.await.unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
     rest_kit::named("grid.Upgrade", response)
 }
 
-fn grid_route(path: &str, handler: grid::HttpHandlerFunc) -> axum::Router {
+pub(crate) fn grid_route(path: &str, handler: grid::HttpHandlerFunc) -> axum::Router {
     axum::Router::new().route(path, axum::routing::any(grid_upgrade)).with_state(GridRoute { handler })
 }
 

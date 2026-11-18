@@ -61,16 +61,15 @@ impl BucketFederation {
             Ok(listed) => (listed, None),
             Err(error) => (HashMap::new(), Some(error)),
         };
-        // This means that domain is updated, we should update
-        // all bucket entries with new domain name.
-        let domain_missing = error.as_ref().is_some_and(|error| s3lite_errkit::has(error, &dns::DnsError::DomainMissing));
+        // A missing domain (the domain is updated) leaves no entries to compare with, so every bucket entry is written again
+        // with the new domain name.
         if let Some(error) = error
             && !is_err_ignored(&error, &[&dns::DnsError::NoEntriesFound, &dns::DnsError::NotImplemented, &dns::DnsError::DomainMissing])
         {
             dns_log_if(&GLOBAL_CONTEXT, error, &[]);
             return;
         }
-        let plan = self.plan(&dns_buckets, domain_missing);
+        let plan = self.plan(&dns_buckets);
         // Add/update buckets that are not registered with the DNS
         if !self.put_entries(&plan.to_update).await {
             return;
@@ -80,7 +79,7 @@ impl BucketFederation {
         self.remove_stale_entries(&dns_buckets).await;
     }
 
-    fn registration_of(&self, records: Option<&Vec<dns::SrvRecord>>, domain_missing: bool) -> DnsRegistration {
+    fn registration_of(&self, records: Option<&Vec<dns::SrvRecord>>) -> DnsRegistration {
         let Some(records) = records else {
             return DnsRegistration::Update;
         };
@@ -93,7 +92,7 @@ impl BucketFederation {
             // an error and continue.
             return DnsRegistration::Conflict;
         }
-        if domain_ips.difference(set::create_string_set(get_hosts_slice(records))).is_blank() && !domain_missing {
+        if domain_ips.difference(set::create_string_set(get_hosts_slice(records))).is_blank() {
             // No difference in terms of domainIPs and nothing
             // has changed so we don't change anything on the etcd.
             //
@@ -110,10 +109,10 @@ impl BucketFederation {
         DnsRegistration::Update
     }
 
-    fn plan(&self, dns_buckets: &HashMap<String, Vec<dns::SrvRecord>>, domain_missing: bool) -> RegistrationPlan {
+    fn plan(&self, dns_buckets: &HashMap<String, Vec<dns::SrvRecord>>) -> RegistrationPlan {
         let mut plan = RegistrationPlan::default();
         for bucket in self.buckets.iter() {
-            match self.registration_of(dns_buckets.get(bucket), domain_missing) {
+            match self.registration_of(dns_buckets.get(bucket)) {
                 DnsRegistration::Update => plan.to_update.push(bucket.clone()),
                 DnsRegistration::Conflict => plan.in_conflict.push(bucket.clone()),
                 DnsRegistration::Unchanged => {}

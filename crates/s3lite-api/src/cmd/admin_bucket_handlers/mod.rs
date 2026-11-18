@@ -6,7 +6,7 @@ mod part_02_impl_admin_api_handlers;
 mod part_03_impl_import_meta_report;
 mod part_04_impl_admin_api_handlers;
 mod part_05_impl_admin_api_handlers;
-mod part_06_replication_ops;
+pub(crate) mod part_06_replication_ops;
 pub use part_01_bucket_quota_config_file::*;
 pub use part_02_impl_admin_api_handlers::*;
 pub use part_05_impl_admin_api_handlers::*;

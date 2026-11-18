@@ -164,10 +164,12 @@ where
     T: Send + 'static,
     F: FnOnce(&idldap::Config) -> anyhow::Result<T> + Send + 'static,
 {
-    match tokio::task::spawn_blocking(move || f(&cfg.read())).await {
-        Ok(res) => res,
-        Err(join) => Err(anyhow::anyhow!("LDAP task failed: {}", join)),
-    }
+    tokio::task::spawn_blocking(move || f(&cfg.read())).await.map_err(ldap_task_failure).and_then(std::convert::identity)
+}
+
+/// The failure of the blocking task of an LDAP exchange (it panicked or was cancelled).
+fn ldap_task_failure(join: tokio::task::JoinError) -> anyhow::Error {
+    anyhow::anyhow!("LDAP task failed: {}", join)
 }
 
 pub fn get_stsldap_login_source_ip(iam: &IamState, rest_request: &RestReq) -> String {
