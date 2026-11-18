@@ -8,13 +8,7 @@ impl Connection {
     // WaitForConnect will block until a connection has been established or
     // the context is canceled, in which case the context error is returned.
     pub async fn wait_for_connect(&self, ctx: Ctx) -> Result<()> {
-        if DEBUG_PRINT {
-            println!("{} -> {} WaitForConnect", self.local, self.remote_host);
-        }
         let res = self.wait_until_connected(ctx).await;
-        if DEBUG_PRINT {
-            println!("{} -> {} WaitForConnect done", self.local, self.remote_host);
-        }
         res
     }
 
@@ -125,9 +119,6 @@ impl Connection {
             put_byte_buffer(payload); // defer PutByteBuffer(msg.Payload)
         }
         let destination = result?;
-        if DEBUG_PRINT {
-            println!("{} sendMsg: Sending {} as {} bytes", self.local, msg.op, destination.len());
-        }
         if let Some(f) = &self.outgoing_bytes {
             f(destination.len() as i64);
         }
@@ -146,25 +137,16 @@ impl Connection {
                 return;
             }
             let dial_started = tokio::time::Instant::now();
-            if DEBUG_PRINT {
-                println!("{} Connecting to  {}", self.local, self.remote_host);
-            }
             let Some((mut connection, closer, response)) = self.dial_and_handshake(dial_started).await else {
                 continue;
             };
             self.adopt_remote(response.id).await;
-            if DEBUG_PRINT {
-                println!("{} Connected Waiting for Messages", self.local);
-            }
             // Handle messages...
             self.handle_messages(self.ctx.clone(), &mut connection, closer.clone()).await;
             // Reconnect unless we are shutting down (debug only).
             if self.state() == STATE_SHUTDOWN {
                 closer.close();
                 return;
-            }
-            if DEBUG_PRINT {
-                println!("{} Disconnected. Attempting to reconnect.", self.local);
             }
         }
     }
@@ -206,13 +188,7 @@ impl Connection {
         // Wait for response
         let mut response = ConnectResp::default();
         if let Err(error) = self.receive(connection, &mut response).await {
-            if DEBUG_PRINT {
-                println!("{} receive err: {} side: {:?}", self.local, error, self.side);
-            }
             return Err(error);
-        }
-        if DEBUG_PRINT {
-            println!("{} Got connectResp: {:?}", self.local, response);
         }
         if !response.accepted {
             return Err(anyhow!("connection rejected: {}", response.rejected_reason));
@@ -235,9 +211,6 @@ impl Connection {
 
     // retry := func(err error) {...} from connect()
     pub(super) async fn connect_retry(&self, dial_started: tokio::time::Instant, err: Error) {
-        if DEBUG_PRINT {
-            println!("{} Connecting to {}: {}. Retrying.", self.local, self.remote_host, err);
-        }
         let sleep = DEFAULT_DIAL_TIMEOUT + Duration::from_nanos(rand::random::<u64>() % (DEFAULT_DIAL_TIMEOUT.as_nanos() as u64));
         let next = dial_started + sleep / 2;
         let sleep = std::cmp::max(next.saturating_duration_since(tokio::time::Instant::now()), Duration::ZERO);
@@ -262,9 +235,6 @@ impl Connection {
             }
             true
         });
-        if DEBUG_REQS {
-            println!("{} Disconnected. Clearing outgoing.", self.string());
-        }
         self.outgoing.clear();
         self.in_stream.range(|_key, client| {
             client.cancel();
@@ -300,9 +270,6 @@ impl Connection {
 
         let response = ConnectResp { id: *self.id.as_bytes(), accepted: true, ..Default::default() };
         let error = self.send_msg(connection, msg, Some(&response)).await;
-        if DEBUG_PRINT {
-            println!("grid: Queued Response {:?} Side: {:?}", response, self.side);
-        }
         error?;
         // Signal that we are reconnected, update state and handle messages.
         self.adopt_remote(request.id).await;
@@ -316,15 +283,9 @@ impl Connection {
     fn check_incoming_peer(&self, request: &ConnectReq) -> Result<()> {
         if request.host != self.remote_host {
             let error = anyhow!("expected remote '{}', got '{}'", self.remote_host, request.host);
-            if DEBUG_PRINT {
-                println!("{error}");
-            }
             return Err(error);
         }
         if self.should_connect() {
-            if DEBUG_PRINT {
-                println!("expected to be client side, not server side");
-            }
             return Err(anyhow!("grid: expected to be client side, not server side"));
         }
         Ok(())

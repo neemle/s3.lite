@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::pubsub;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use super::*;
 
@@ -40,7 +40,6 @@ pub(crate) fn new_connection(params: ConnectionParams) -> Arc<Connection> {
         dial: params.dialer.clone(),
         auth_fn: params.auth_fn.clone(),
         handlers: params.handlers.clone(),
-        remote: Arc::new(RemoteClient { name: params.remote.clone() }),
         block_connect: params.block_connect.clone(),
         incoming_bytes: None,
         outgoing_bytes: None,
@@ -69,10 +68,6 @@ impl ConnDebug {
 impl Connection {
     // Sets up what the parameters decide: stats hooks, checksums, tracing and the side of the connection.
     fn configure(&mut self, params: &ConnectionParams) {
-        if DEBUG_PRINT {
-            // Random Mux ID
-            self.runtime.next_id = AtomicU64::new(rand::random::<u64>());
-        }
 
         // Record per connection stats.
         self.outgoing_bytes = Some(counting_hook(params.outgoing_bytes.clone(), self.out_bytes.clone()));
@@ -124,12 +119,6 @@ fn start_connection(connection: Connection, params: &ConnectionParams) -> Arc<Co
             wait_until_true(block_connect).await;
             c2.connect().await;
         });
-    }
-    if DEBUG_PRINT {
-        println!("{} -> {} Should local connect: {} side: {:?}", shared.local, shared.remote_host, shared.should_connect(), shared.side);
-    }
-    if DEBUG_REQS {
-        println!("Created connection {}", shared.string());
     }
     shared
 }
@@ -189,18 +178,9 @@ impl Connection {
             let id = client.mux_id.load(Ordering::SeqCst);
             let (_, loaded) = self.outgoing.load_or_store(id, client.clone());
             if id != 0 && !loaded {
-                self.debug_mux_reloaded(id, loaded);
                 return Ok(client);
             }
             client.mux_id.store(self.next_id.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
-        }
-    }
-
-    fn debug_mux_reloaded(&self, id: u64, loaded: bool) {
-        if DEBUG_REQS {
-            let found = self.outgoing.load(&id).is_some();
-            let name = self.string();
-            println!("{} {} Connection.newMuxClient: RELOADED MUX. loaded: {} found: {}", id, name, loaded, found);
         }
     }
 }
@@ -239,10 +219,6 @@ impl Connection {
         let client = self.new_mux_client(ctx.clone())?;
         let res = client.trace_roundtrip(&ctx, self.trace.clone(), handler_id, req.to_vec()).await;
         // defer
-        if DEBUG_REQS {
-            let ok = self.outgoing.load(&client.mux_id.load(Ordering::SeqCst)).is_some();
-            println!("{} {} Connection.Request: DELETING MUX. Exists: {}", client.mux_id.load(Ordering::SeqCst), self.string(), ok);
-        }
         client.cancel_fn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));
         self.outgoing.delete(&client.mux_id.load(Ordering::SeqCst));
         res
@@ -264,9 +240,6 @@ impl Subroute {
         let client = self.new_mux_client(ctx.clone())?;
         *client.subroute.lock() = Some(self.sub_id);
         let res = client.trace_roundtrip(&ctx, self.trace.clone(), handler_id, req.to_vec()).await;
-        if DEBUG_REQS {
-            println!("{} {} Subroute.Request: DELETING MUX", client.mux_id.load(Ordering::SeqCst), self.string());
-        }
         client.cancel_fn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));
         self.outgoing.delete(&client.mux_id.load(Ordering::SeqCst));
         res
@@ -300,21 +273,9 @@ impl Connection {
         let handler = self.handlers.read().streams[handler_id.0 as usize].clone();
         let Some(handler) = handler else { return Err(MuxProtoError::UnknownHandler.to_string().into_err()) };
 
-        let mut requests: Option<(mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>, usize)> = None;
-        let responses: (mpsc::Sender<Response>, mpsc::Receiver<Response>);
-        if handler.in_capacity > 0 {
-            let (sender, receiver) = mpsc::channel::<Vec<u8>>(handler.in_capacity as usize);
-            requests = Some((sender, receiver, handler.in_capacity as usize));
-        }
-        if handler.out_capacity > 0 {
-            responses = mpsc::channel::<Response>(handler.out_capacity as usize);
-        } else {
-            responses = mpsc::channel::<Response>(1);
-        }
-
         let cl = self.new_mux_client(ctx)?;
 
-        cl.request_stream(handler_id, payload, requests, Some(responses)).await
+        cl.request_stream(handler_id, payload, handler.out_capacity).await
     }
 }
 
@@ -330,28 +291,13 @@ impl Subroute {
         }
         let handler = self.handlers.read().sub_streams.get(&make_zero_sub_handler_id(handler_id)).cloned();
         let Some(handler) = handler else {
-            if DEBUG_PRINT {
-                println!("want {:?} {} got {:?}", make_zero_sub_handler_id(handler_id), self.route, self.handlers.read().sub_streams.keys().collect::<Vec<_>>());
-            }
             return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         };
-
-        let mut requests: Option<(mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>, usize)> = None;
-        let responses: (mpsc::Sender<Response>, mpsc::Receiver<Response>);
-        if handler.in_capacity > 0 {
-            let (sender, receiver) = mpsc::channel::<Vec<u8>>(handler.in_capacity as usize);
-            requests = Some((sender, receiver, handler.in_capacity as usize));
-        }
-        if handler.out_capacity > 0 {
-            responses = mpsc::channel::<Response>(handler.out_capacity as usize);
-        } else {
-            responses = mpsc::channel::<Response>(1);
-        }
 
         let cl = self.new_mux_client(ctx)?;
         *cl.subroute.lock() = Some(self.sub_id);
 
-        cl.request_stream(handler_id, payload, requests, Some(responses)).await
+        cl.request_stream(handler_id, payload, handler.out_capacity).await
     }
 }
 

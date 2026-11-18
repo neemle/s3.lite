@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 
-// A Stream is a two-way stream.
+// A Stream is a stream of responses from a remote handler.
 // All responses *must* be read by the caller.
 // If the call is canceled through the context,
 // the appropriate error will be returned.
@@ -21,34 +21,11 @@ pub struct Stream {
     pub responses: mpsc::Receiver<Response>,
     pub cancel: Option<Ctx>, // context.Ctx
 
-    // Requests sent to the server.
-    // If the handler is defined with 0 incoming capacity this will be nil.
-    // Channel *must* be closed to signal the end of the stream.
-    // If the request context is canceled, the stream will no longer process requests.
-    // Requests sent cannot be used any further by the called.
-    pub requests: Option<mpsc::Sender<Vec<u8>>>,
-
     pub mux_id: u64,
     pub ctx: Ctx,
 }
 
 impl Stream {
-    // Send a payload to the remote server.
-    pub async fn deliver_entry(&self, bytes: Vec<u8>) -> Result<()> {
-        let Some(requests) = &self.requests else { return Err(anyhow!("stream does not accept requests")) };
-        tokio::select! {
-            result = requests.send(bytes) => {
-                match result {
-                    Ok(()) => Ok(()),
-                    Err(error) => Err(anyhow::Error::new(error)),
-                }
-            }
-            _ = self.ctx.cancelled() => {
-                Err(self.underlying_cause())
-            }
-        }
-    }
-
     // context.Cause(s.ctx)
     fn underlying_cause(&self) -> Error {
         self.ctx.cause_err().unwrap_or_else(|| anyhow!("context canceled"))

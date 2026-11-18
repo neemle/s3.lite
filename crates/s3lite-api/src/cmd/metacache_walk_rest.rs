@@ -2,11 +2,11 @@
 use super::*;
 use s3lite_ctx::Ctx;
 use crate::internal::grid;
-use tokio::sync::mpsc::{Receiver, Sender};
+use tokio::sync::mpsc::Sender;
 
 impl StorageRESTServer {
     // WalkDirHandler - remote caller to list files and folders in a requested directory path.
-    pub(crate) async fn walk_dir_handler(&self, ctx: Ctx, payload: Vec<u8>, _: Option<Receiver<Vec<u8>>>, out: Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
+    pub(crate) async fn walk_dir_handler(&self, ctx: Ctx, payload: Vec<u8>, out: Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
         let mut options = WalkDirOptions::default();
         if let Err(err) = options.unmarshal_msg(&payload) {
             return grid::new_remote_err(Some(&err));

@@ -41,7 +41,6 @@ impl Connection {
             OP_RESPONSE => self.handle_response(message),
             OP_MUX_CLIENT_MSG => self.handle_mux_client_msg(ctx, message).await,
             OP_UNBLOCK_SRV_MUX => self.handle_unblock_srv_mux(message),
-            OP_UNBLOCK_CL_MUX => self.handle_unblock_cl_mux(message),
             OP_DISCONNECT_SERVER_MUX => self.handle_disconnect_server_mux(message),
             OP_DISCONNECT_CLIENT_MUX => self.handle_disconnect_client_mux(message),
             OP_PING => self.handle_ping(ctx, message).await,
@@ -104,9 +103,6 @@ impl Connection {
             }
             return;
         };
-        if DEBUG_PRINT {
-            println!("{} Mux {} Acknowledged", self.local, message.mux_id);
-        }
         mux_client.ack(message.seq);
     }
 
@@ -114,9 +110,6 @@ impl Connection {
         if !message.handler.valid() {
             self.reject_mux(ctx, message, "Invalid Handler".to_string()).await;
             return;
-        }
-        if DEBUG_REQS {
-            println!("{} {} INCOMING", message.mux_id, self.string_reverse());
         }
         // Singleshot message
         let Some(handler) = self.single_handler(&message, &sub_id) else {
@@ -136,15 +129,11 @@ impl Connection {
 // handler is answered as an error (the connection keeps serving).
 type HandlerAnswer = (Option<Vec<u8>>, Option<RemoteErr>);
 
-async fn run_single_handler(connection: &Arc<Connection>, ctx: &Ctx, handler: SingleHandlerFn, payload: Vec<u8>) -> HandlerAnswer {
+async fn run_single_handler(ctx: &Ctx, handler: SingleHandlerFn, payload: Vec<u8>) -> HandlerAnswer {
     let call = move || std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(payload)));
     let joined = tokio::task::spawn_blocking(call).await;
     let rec = match joined {
         Ok(Ok(res)) => {
-            if DEBUG_PRINT {
-                let shown = bytes_or_length(res.0.as_deref().unwrap_or(&[]));
-                println!("{} Handler returned payload: {} err: {:?}", connection.local, shown, res.1);
-            }
             return res;
         }
         Ok(Err(rec)) => panic_text(rec.as_ref()),
@@ -300,9 +289,6 @@ impl Connection {
             if state == STATE_CONNECTED {
                 return true;
             }
-            if DEBUG_PRINT {
-                println!("{} Waiting for connection -> {} state:  {}", self.local, self.remote_host, state);
-            }
             if state == STATE_SHUTDOWN || state == STATE_CONNECTION_ERROR {
                 return false;
             }
@@ -335,9 +321,6 @@ impl Connection {
 
         // Merge entries and send
         state.queue.push(to_send);
-        if DEBUG_PRINT {
-            println!("Merging {} messages", state.queue.len());
-        }
         if !state.merge_queued(ctx) {
             return false;
         }
@@ -423,20 +406,14 @@ fn invalid_handler_text(message: &Message, sub_id: &Option<SubHandlerID>) -> Str
 async fn answer_request(connection: Arc<Connection>, ctx: Ctx, mut message: Message, handler: SingleHandlerFn) {
     let start = tokio::time::Instant::now();
     let payload = message.payload.take().unwrap_or_default();
-    let (bytes, error) = run_single_handler(&connection, &ctx, handler, payload).await;
+    let (bytes, error) = run_single_handler(&ctx, handler, payload).await;
 
     if connection.deadline_exceeded(&message, start) {
-        if DEBUG_REQS {
-            println!("{} {} DEADLINE EXCEEDED", message.mux_id, connection.string_reverse());
-        }
         // No need to return result
         if let Some(bytes) = bytes {
             put_byte_buffer(bytes);
         }
         return;
-    }
-    if DEBUG_REQS {
-        println!("{} {} RESPONDING", message.mux_id, connection.string_reverse());
     }
     grid_log_if(&ctx, connection.queue_msg(single_response(&message, bytes, error), None).await);
 }

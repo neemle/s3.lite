@@ -280,57 +280,22 @@ pub trait Requester: Send + Sync {
     async fn request(&self, ctx: Ctx, handler_id: HandlerID, req: &[u8]) -> Result<Vec<u8>>;
 }
 
-// RemoteClient contains information about the caller.
-#[derive(Clone, Debug, Default)]
-pub struct RemoteClient {
-    pub name: String,
-}
-
-/// Context value: the route a handler was reached through.
-#[derive(Clone, Debug, Default)]
-struct SubrouteValue(#[expect(dead_code, reason = "context marker: stored by setSubroute, never read back")] String);
-
-// GetCaller returns caller information from contexts provided to handlers.
-pub fn get_caller(ctx: &Ctx) -> Option<Arc<RemoteClient>> {
-    ctx.value::<Arc<RemoteClient>>()
-}
-
-pub(crate) fn set_caller(ctx: &Ctx, cl: Option<Arc<RemoteClient>>) -> Ctx {
-    match cl {
-        Some(cl) => ctx.with_value(cl),
-        None => ctx.clone(),
-    }
-}
-
-pub(crate) fn set_subroute(ctx: &Ctx, text: &str) -> Ctx {
-    ctx.with_value(SubrouteValue(text.to_string()))
-}
-
-// StreamTypeHandler is a type safe handler for streaming requests.
-pub struct StreamTypeHandler<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> {
-    pub with_payload: bool,
-
+// StreamTypeHandler is a type safe handler for streaming requests: the caller sends a payload, the server answers with a
+// stream of responses.
+pub struct StreamTypeHandler<Payload: RoundTripper, Resp: RoundTripper> {
     // Override the default capacities (1)
     pub out_capacity: i32,
 
-    // Set to 0 if no input is expected.
-    // Will be 0 if newReq is nil.
-    pub in_capacity: i32,
-
-    pub req_pool: Arc<bpool::Pool<Req>>,
     pub resp_pool: Arc<bpool::Pool<Resp>>,
     pub id: HandlerID,
-    pub new_payload: Option<Arc<dyn Fn() -> Payload + Send + Sync>>,
+    pub new_payload: Arc<dyn Fn() -> Payload + Send + Sync>,
     pub shared_response: bool,
 }
 
-impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> Clone for StreamTypeHandler<Payload, Req, Resp> {
+impl<Payload: RoundTripper, Resp: RoundTripper> Clone for StreamTypeHandler<Payload, Resp> {
     fn clone(&self) -> Self {
         StreamTypeHandler {
-            with_payload: self.with_payload,
             out_capacity: self.out_capacity,
-            in_capacity: self.in_capacity,
-            req_pool: self.req_pool.clone(),
             resp_pool: self.resp_pool.clone(),
             id: self.id,
             new_payload: self.new_payload.clone(),
@@ -342,37 +307,12 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> Clone for Str
 // NewStream creates a typed handler that can provide Marshal/Unmarshal.
 // Use Register to register a server handler.
 // Use Call to initiate a clientside call.
-// newPayload can be nil. In that case payloads will always be nil.
-// newReq can be nil. In that case no input stream is expected and the handler will be called with nil 'in' channel.
-pub fn new_stream<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper>(
+pub fn new_stream<Payload: RoundTripper, Resp: RoundTripper>(
     handler_id: HandlerID,
-    new_payload: Option<Arc<dyn Fn() -> Payload + Send + Sync>>,
-    new_req: Option<Arc<dyn Fn() -> Req + Send + Sync>>,
-    new_resp: Option<Arc<dyn Fn() -> Resp + Send + Sync>>,
-) -> StreamTypeHandler<Payload, Req, Resp> {
-    let Some(new_resp) = new_resp else { panic!("newResp missing in NewStream") };
-
-    let mut handler = new_stream_handler::<Payload, Req, Resp>(handler_id);
-    if let Some(new_req) = new_req {
-        Arc::get_mut(&mut handler.req_pool).unwrap().new = Some(Box::new(move || new_req()));
-    } else {
-        handler.in_capacity = 0;
-    }
-    Arc::get_mut(&mut handler.resp_pool).unwrap().new = Some(Box::new(move || new_resp()));
-    handler.with_payload = new_payload.is_some();
-    handler.new_payload = new_payload;
-    handler
-}
-
-pub(crate) fn new_stream_handler<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper>(handler_id: HandlerID) -> StreamTypeHandler<Payload, Req, Resp> {
-    StreamTypeHandler {
-        with_payload: false,
-        out_capacity: 1,
-        in_capacity: 1,
-        req_pool: Arc::new(bpool::Pool::default()),
-        resp_pool: Arc::new(bpool::Pool::default()),
-        id: handler_id,
-        new_payload: None,
-        shared_response: false,
-    }
+    new_payload: Arc<dyn Fn() -> Payload + Send + Sync>,
+    new_resp: Arc<dyn Fn() -> Resp + Send + Sync>,
+) -> StreamTypeHandler<Payload, Resp> {
+    let mut resp_pool = bpool::Pool::default();
+    resp_pool.new = Some(Box::new(move || new_resp()));
+    StreamTypeHandler { out_capacity: 1, resp_pool: Arc::new(resp_pool), id: handler_id, new_payload, shared_response: false }
 }

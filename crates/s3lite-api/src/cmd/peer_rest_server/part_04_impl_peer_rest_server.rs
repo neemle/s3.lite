@@ -110,7 +110,7 @@ impl PeerRESTServer {
     }
 
     // TraceHandler sends http trace messages back to peer rest client
-    pub(crate) async fn trace_handler(&self, ctx: grid::Ctx, payload: Vec<u8>, _: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
+    pub(crate) async fn trace_handler(&self, ctx: grid::Ctx, payload: Vec<u8>, out: mpsc::Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
         let trace_opts: admin_types::ServiceTraceOpts = match serde_json::from_slice(&payload).map_err(anyhow::Error::from) {
             Ok(options) => options,
             Err(err) => {

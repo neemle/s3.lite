@@ -5,29 +5,12 @@ use futures::future::BoxFuture;
 use tokio::sync::mpsc;
 use super::*;
 
-impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHandler<Payload, Req, Resp> {
+impl<Payload: RoundTripper, Resp: RoundTripper> StreamTypeHandler<Payload, Resp> {
     // WithSharedResponse indicates it is unsafe to reuse the response.
     // Typically this is used when the response sharing part of its data structure.
     pub fn with_shared_response(mut self) -> Self {
         self.shared_response = true;
         self
-    }
-
-    // NewPayload creates a new payload.
-    pub(crate) fn new_payload(&self) -> Payload {
-        (self.new_payload.as_ref().unwrap())()
-    }
-
-    // NewRequest creates a new request.
-    // The struct may be reused, so caller should clear any fields.
-    pub fn new_request(&self) -> Req {
-        self.req_pool.get_value()
-    }
-
-    // PutRequest will accept a request for reuse.
-    // These should be returned by the handler.
-    pub(crate) fn put_request(&self, request: Req) {
-        self.req_pool.put(request);
     }
 
     // PutResponse will accept a response for reuse.
@@ -42,17 +25,6 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
         self.resp_pool.get_value()
     }
 
-    // Register a handler for two-way streaming with payload, input stream and output stream.
-    // An optional subroute can be given. Multiple entries are joined with '/'.
-    pub fn register_handler(
-        &self,
-        manager: &Manager,
-        handle: Arc<dyn Fn(Ctx, Payload, Option<mpsc::Receiver<Req>>, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
-        subroute: &[&str],
-    ) -> Result<()> {
-        self.register(manager, handle, subroute)
-    }
-
     // WithOutCapacity adjusts the output capacity from the handler perspective.
     // This must be done prior to registering the handler.
     pub fn with_out_capacity(mut self, out: i32) -> Self {
@@ -60,125 +32,56 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
         self
     }
 
-    // RegisterNoInput a handler for one-way streaming with payload and output stream.
+    // Register a handler that answers a payload with a stream of responses.
     // An optional subroute can be given. Multiple entries are joined with '/'.
-    pub fn register_no_input(
-        &mut self,
-        manager: &Manager,
-        handle: Arc<dyn Fn(Ctx, Payload, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
-        subroute: &[&str],
-    ) -> Result<()> {
-        self.in_capacity = 0;
-        self.register(
-            manager,
-            Arc::new(move |ctx: Ctx, payload: Payload, _in_: Option<mpsc::Receiver<Req>>, out: mpsc::Sender<Resp>| handle(ctx, payload, out)),
-            subroute,
-        )
-    }
-
-    // Register a handler for two-way streaming with optional payload and input stream.
     pub fn register(
         &self,
         manager: &Manager,
-        handle: Arc<dyn Fn(Ctx, Payload, Option<mpsc::Receiver<Req>>, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
+        handle: Arc<dyn Fn(Ctx, Payload, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>,
         subroute: &[&str],
     ) -> Result<()> {
         let handler = self.clone();
         manager.register_streaming_handler(
             self.id,
             StreamHandler {
-                handle: Arc::new(move |ctx: Ctx, payload: Vec<u8>, in_: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+                handle: Arc::new(move |ctx: Ctx, payload: Vec<u8>, out: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
                     let handler = handler.clone();
                     let handle = handle.clone();
                     Box::pin(async move {
-                        let pl_t = match handler.decode_payload(payload) {
-                            Ok(pl) => pl,
+                        let payload = match handler.decode_payload(payload) {
+                            Ok(payload) => payload,
                             Err(error) => return Some(error),
                         };
-                        let in_t = handler.spawn_input(&ctx, in_);
                         let (out_tx, out_done) = handler.spawn_output(&ctx, out);
-                        let r_err = handle(ctx, pl_t, in_t, out_tx).await;
-                        // xioutil.SafeClose(outT): outTx was moved into the handler and is dropped on return.
+                        let remote_err = handle(ctx, payload, out_tx).await;
+                        // The sender was moved into the handler and is dropped on return: the output task ends.
                         let _ = out_done.await;
-                        r_err
+                        remote_err
                     })
                 }),
                 out_capacity: self.out_capacity,
-                in_capacity: self.in_capacity,
                 subroute: subroute.join("/"),
             },
         )
     }
 
-    // The payload the handler is called with: decoded from the request, or empty for handlers without one.
+    // The payload the handler is called with, decoded from the request.
     fn decode_payload(&self, payload: Vec<u8>) -> std::result::Result<Payload, RemoteErr> {
-        if !self.with_payload {
-            return Ok(Payload::default());
-        }
-        let mut pl_t = self.new_payload();
-        let error = pl_t.unmarshal_msg(&payload).map(|_| ());
+        let mut decoded = (self.new_payload)();
+        let error = decoded.unmarshal_msg(&payload).map(|_| ());
         put_byte_buffer(payload);
-        error.map(|_| pl_t).map_err(|error| RemoteErr(error.to_string()))
-    }
-
-    // Decodes the input stream of the handler in a task; None when the handler takes no input.
-    fn spawn_input(&self, ctx: &Ctx, in_: Option<mpsc::Receiver<Vec<u8>>>) -> Option<mpsc::Receiver<Req>> {
-        if self.in_capacity <= 0 {
-            return None;
-        }
-        // Don't add extra buffering
-        let (in_tx, in_rx) = mpsc::channel::<Req>(1);
-        let (ctx2, h2) = (ctx.clone(), self.clone());
-        tokio::spawn(async move { h2.forward_input(ctx2, in_, in_tx).await });
-        Some(in_rx)
-    }
-
-    async fn forward_input(&self, ctx: Ctx, in_: Option<mpsc::Receiver<Vec<u8>>>, in_tx: mpsc::Sender<Req>) {
-        // defer xioutil.SafeClose(inT) => inTx dropped on exit
-        let Some(mut in_) = in_ else { return };
-        loop {
-            tokio::select! {
-                _ = ctx.cancelled() => {
-                    return;
-                }
-                received = in_.recv() => {
-                    let Some(value) = received else { return };
-                    let input = self.decode_request(&ctx, value);
-                    // Send input
-                    tokio::select! {
-                        _ = ctx.cancelled() => {
-                            return;
-                        }
-                        result = in_tx.send(input) => {
-                            if result.is_err() {
-                                return;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    fn decode_request(&self, ctx: &Ctx, bytes: Vec<u8>) -> Req {
-        let mut input = self.new_request();
-        if let Err(error) = input.unmarshal_msg(&bytes) {
-            grid_log_once_if(ctx, &error, &error.to_string());
-        }
-        put_byte_buffer(bytes);
-        input
+        error.map(|_| decoded).map_err(|error| RemoteErr(error.to_string()))
     }
 
     // Encodes the responses of the handler in a task; the task ends when the handler drops the sender.
     fn spawn_output(&self, ctx: &Ctx, out: mpsc::Sender<Vec<u8>>) -> (mpsc::Sender<Resp>, tokio::task::JoinHandle<()>) {
         let (out_tx, out_rx) = mpsc::channel::<Resp>(1);
-        let (ctx3, h3) = (ctx.clone(), self.clone());
-        let out_done = tokio::spawn(async move { h3.forward_output(ctx3, out_rx, out).await });
+        let (ctx, handler) = (ctx.clone(), self.clone());
+        let out_done = tokio::spawn(async move { handler.forward_output(ctx, out_rx, out).await });
         (out_tx, out_done)
     }
 
     async fn forward_output(&self, ctx: Ctx, mut out_rx: mpsc::Receiver<Resp>, out: mpsc::Sender<Vec<u8>>) {
-        // defer xioutil.SafeClose(outDone) => task completion
         let mut drop_output = false;
         while let Some(value) = out_rx.recv().await {
             if drop_output {
@@ -212,21 +115,15 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
 }
 
 // TypedStream is a stream with specific types.
-pub struct TypedStream<Req: RoundTripper, Resp: RoundTripper> {
+pub struct TypedStream<Resp: RoundTripper> {
     // responses from the remote server.
     // Channel will be closed after error or when remote closes.
     // responses *must* be read to either an error is returned or the channel is closed.
     pub responses: Stream,
     pub new_resp: Arc<dyn Fn() -> Resp + Send + Sync>,
-
-    // Requests sent to the server.
-    // If the handler is defined with 0 incoming capacity this will be nil.
-    // Channel *must* be closed to signal the end of the stream.
-    // If the request context is canceled, the stream will no longer process requests.
-    pub requests: Option<mpsc::Sender<Req>>,
 }
 
-impl<Req: RoundTripper, Resp: RoundTripper> TypedStream<Req, Resp> {
+impl<Resp: RoundTripper> TypedStream<Resp> {
     // Results returns the results from the remote server one by one.
     // If any error is returned by the callback, the stream will be canceled.
     // If the context is canceled, the stream will be canceled.
@@ -247,12 +144,12 @@ impl<Req: RoundTripper, Resp: RoundTripper> TypedStream<Req, Resp> {
         self.responses
             .results_async(move |bytes: Vec<u8>| {
                 let mut response = new_resp();
-                let un = response.unmarshal_msg(&bytes).map(|_| ());
-                let fut = un.is_ok().then(|| next(response));
+                let decoded = response.unmarshal_msg(&bytes).map(|_| ());
+                let pending = decoded.is_ok().then(|| next(response));
                 async move {
-                    un?;
-                    match fut {
-                        Some(f) => f.await,
+                    decoded?;
+                    match pending {
+                        Some(call) => call.await,
                         None => Ok(()),
                     }
                 }
@@ -267,57 +164,14 @@ pub trait Streamer: Send + Sync {
     async fn new_stream(&self, ctx: Ctx, handler_id: HandlerID, payload: &[u8]) -> Result<Stream>;
 }
 
-impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHandler<Payload, Req, Resp> {
-    // Call the remove with the request and
-    pub async fn call(&self, ctx: Ctx, streamer: Option<&dyn Streamer>, payload: Payload) -> Result<TypedStream<Req, Resp>> {
+impl<Payload: RoundTripper, Resp: RoundTripper> StreamTypeHandler<Payload, Resp> {
+    // Call the remote with the payload and stream back its responses.
+    pub async fn call(&self, ctx: Ctx, streamer: Option<&dyn Streamer>, payload: Payload) -> Result<TypedStream<Resp>> {
         let Some(streamer) = streamer else { return Err(ERR_DISCONNECTED.clone().into()) };
-        let mut payload_b: Vec<u8> = Vec::new();
-        if self.with_payload {
-            payload_b = payload.marshal_msg(get_byte_buffer_cap(payload.msgsize()))?;
-        }
-        let stream = streamer.new_stream(ctx.clone(), self.id, &payload_b).await;
-        put_byte_buffer(payload_b);
-        let mut stream = stream?;
-
-        // respT := make(chan TypedResponse[Resp])
-        let req_t = self.spawn_request_encoder(&ctx, &mut stream)?;
-
+        let payload_bytes = payload.marshal_msg(get_byte_buffer_cap(payload.msgsize()))?;
+        let stream = streamer.new_stream(ctx, self.id, &payload_bytes).await;
+        put_byte_buffer(payload_bytes);
         let handler = self.clone();
-        Ok(TypedStream { responses: stream, new_resp: Arc::new(move || handler.new_response()), requests: req_t })
-    }
-
-    // Encodes the typed requests of the caller in a task; None (and no request sender) without input capacity.
-    fn spawn_request_encoder(&self, ctx: &Ctx, stream: &mut Stream) -> Result<Option<mpsc::Sender<Req>>> {
-        if self.in_capacity <= 0 {
-            if stream.requests.is_some() {
-                stream.requests = None; // xioutil.SafeClose(stream.Requests)
-            }
-            return Ok(None);
-        }
-        let (req_tx, req_rx) = mpsc::channel::<Req>(1);
-        // Request handler
-        let Some(sreq) = stream.requests.take() else {
-            return Err(anyhow!("internal error: stream request channel nil"));
-        };
-        let (handler, ctx2) = (self.clone(), ctx.clone());
-        tokio::spawn(async move { handler.encode_requests(ctx2, req_rx, sreq).await });
-        Ok(Some(req_tx))
-    }
-
-    async fn encode_requests(&self, ctx: Ctx, mut req_rx: mpsc::Receiver<Req>, sreq: mpsc::Sender<Vec<u8>>) {
-        // defer xioutil.SafeClose(stream.Requests) => sreq dropped on exit
-        while let Some(request) = req_rx.recv().await {
-            let bytes = match request.marshal_msg(get_byte_buffer_cap(request.msgsize())) {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    grid_log_once_if(&ctx, &error, &error.to_string());
-                    Vec::new()
-                }
-            };
-            self.put_request(request);
-            if sreq.send(bytes).await.is_err() {
-                break;
-            }
-        }
+        Ok(TypedStream { responses: stream?, new_resp: Arc::new(move || handler.new_response()) })
     }
 }

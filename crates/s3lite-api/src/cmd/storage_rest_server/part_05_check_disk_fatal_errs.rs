@@ -226,7 +226,7 @@ impl GridRegistration<'_> {
 
     fn register_file_calls(&self) {
         let (manager, subroute) = (self.manager, self.subroute());
-        Self::registered(STORAGE_LIST_DIR_RPC.clone().register_no_input(manager, streaming_handler!(self.server, list_dir_handler), &subroute));
+        Self::registered(STORAGE_LIST_DIR_RPC.register(manager, streaming_handler!(self.server, list_dir_handler), &subroute));
         Self::registered(STORAGE_READ_ALL_RPC.register_handler(manager, unary_handler!(self.server, read_all_handler), &subroute));
         Self::registered(STORAGE_WRITE_ALL_RPC.register_handler(manager, unary_handler!(self.server, write_all_handler), &subroute));
         Self::registered(STORAGE_RENAME_FILE_RPC.register_handler(manager, unary_handler!(self.server, rename_file_handler), &subroute));
@@ -234,7 +234,7 @@ impl GridRegistration<'_> {
         Self::registered(STORAGE_RENAME_DATA_RPC.register_handler(manager, self.rename_data_adapter(), &subroute));
         Self::registered(STORAGE_RENAME_DATA_INLINE_RPC.register_handler(manager, unary_handler!(self.server, rename_data_inline_handler), &subroute));
         Self::registered(STORAGE_DELETE_FILE_RPC.register_handler(manager, unary_handler!(self.server, delete_file_handler), &subroute));
-        Self::registered(STORAGE_CHECK_PARTS_RPC.clone().register_no_input(manager, streaming_handler!(self.server, check_parts_handler), &subroute));
+        Self::registered(STORAGE_CHECK_PARTS_RPC.register(manager, streaming_handler!(self.server, check_parts_handler), &subroute));
     }
 
     fn register_metadata_calls(&self) {
@@ -248,7 +248,7 @@ impl GridRegistration<'_> {
 
     fn register_scan_calls(&self) {
         let (manager, subroute) = (self.manager, self.subroute());
-        Self::registered(STORAGE_NS_SCANNER_RPC.clone().register_no_input(manager, streaming_handler!(self.server, ns_scanner_handler), &subroute));
+        Self::registered(STORAGE_NS_SCANNER_RPC.register(manager, streaming_handler!(self.server, ns_scanner_handler), &subroute));
         Self::registered(STORAGE_DISK_INFO_RPC.register_handler(manager, unary_handler!(self.server, disk_info_handler), &subroute));
         Self::registered(STORAGE_STAT_VOL_RPC.register_handler(manager, unary_handler!(self.server, stat_vol_handler), &subroute));
         Self::registered(self.manager.register_streaming_handler(grid::HANDLER_WALK_DIR, self.walk_dir_handler()));
@@ -267,12 +267,11 @@ impl GridRegistration<'_> {
         let server = self.server.clone();
         grid::StreamHandler {
             subroute: self.server.endpoint.path.clone(),
-            handle: Arc::new(move |ctx, payload, input, out| -> BoxFuture<'static, _> {
+            handle: Arc::new(move |ctx, payload, out| -> BoxFuture<'static, _> {
                 let server = server.clone();
-                Box::pin(async move { server.walk_dir_handler(ctx, payload, input, out).await })
+                Box::pin(async move { server.walk_dir_handler(ctx, payload, out).await })
             }),
             out_capacity: 1,
-            in_capacity: 0,
         }
     }
 }

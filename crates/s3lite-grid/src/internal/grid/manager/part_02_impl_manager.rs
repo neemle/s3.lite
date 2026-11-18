@@ -18,9 +18,6 @@ impl Manager {
             return Err(anyhow::Error::new(MuxProtoError::UnknownHandler));
         }
         let route = subroute.join("/");
-        if DEBUG_PRINT {
-            println!("RegisterSingleHandler:  {} subroute: {}", id.string(), route);
-        }
 
         let mut hs = self.handlers.write();
         if subroute.is_empty() {
@@ -62,9 +59,6 @@ impl Manager {
     pub fn register_streaming_handler(&self, id: HandlerID, handler: StreamHandler) -> Result<()> {
         if !id.valid() {
             return Err(anyhow::Error::new(MuxProtoError::UnknownHandler));
-        }
-        if DEBUG_PRINT {
-            println!("RegisterStreamingHandler: subroute: {}", handler.subroute);
         }
         let mut hs = self.handlers.write();
         if handler.subroute == "" {

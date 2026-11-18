@@ -224,9 +224,6 @@ pub mod ws {
     pub const STATE_CLIENT_SIDE: State = State(0x2);
 
     impl State {
-        pub fn server_side(&self) -> bool {
-            self.0 & 0x1 != 0
-        }
         pub fn client_side(&self) -> bool {
             self.0 & 0x2 != 0
         }

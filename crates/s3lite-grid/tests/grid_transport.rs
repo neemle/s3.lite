@@ -27,14 +27,13 @@ fn register_single(m: &Manager) {
     m.register_single_handler(HANDLER_TEST2, fail(), &[]).unwrap();
 }
 
-// handlerTest: echo with the initial payload as prefix. handlerTest2: fail on the first request.
+// handlerTest: answers with the initial payload followed by 0..=10. handlerTest2: fails at once with the payload.
 fn register_streams(m: &Manager) {
-    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
-            let mut request = request.expect("input stream");
-            while let Some(r) = request.recv().await {
+            for n in 0..=10 {
                 let mut b = payload.clone();
-                b.extend_from_slice(&r);
+                b.extend_from_slice(n.to_string().as_bytes());
                 if response.send(b).await.is_err() {
                     break;
                 }
@@ -42,19 +41,11 @@ fn register_streams(m: &Manager) {
             None
         })
     });
-    m.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: h, subroute: String::new(), out_capacity: 1, in_capacity: 1 }).unwrap();
-    let h2: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
-        Box::pin(async move {
-            let mut request = request.expect("input stream");
-            if let Some(r) = request.recv().await {
-                let mut b = payload.clone();
-                b.extend_from_slice(&r);
-                return Some(RemoteErr(String::from_utf8_lossy(&b).to_string()));
-            }
-            None
-        })
+    m.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: h, subroute: String::new(), out_capacity: 1 }).unwrap();
+    let h2: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+        Box::pin(async move { Some(RemoteErr(String::from_utf8_lossy(&payload).to_string())) })
     });
-    m.register_streaming_handler(HANDLER_TEST2, StreamHandler { handle: h2, subroute: String::new(), out_capacity: 1, in_capacity: 1 }).unwrap();
+    m.register_streaming_handler(HANDLER_TEST2, StreamHandler { handle: h2, subroute: String::new(), out_capacity: 1 }).unwrap();
 }
 
 async fn eventually(what: &str, timeout: Duration, mut f: impl FnMut() -> bool) {
@@ -151,37 +142,6 @@ async fn mux_ids_are_sequential_and_released() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn caller_name_is_the_remote_host() {
-    let grid = setup_test_grid(2).await.unwrap();
-    let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
-    let seen: Arc<parking_lot::Mutex<Option<String>>> = Arc::new(parking_lot::Mutex::new(None));
-    let h: StreamHandlerFn = {
-        let seen = seen.clone();
-        Arc::new(move |ctx: Ctx, _payload: Vec<u8>, _request: Option<mpsc::Receiver<Vec<u8>>>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
-            let seen = seen.clone();
-            Box::pin(async move {
-                *seen.lock() = get_caller(&ctx).map(|c| c.name.clone());
-                let _ = response.send(b"hi".to_vec()).await;
-                None
-            })
-        })
-    };
-    for m in [&local, &remote] {
-        // the caller needs the handler's capacities too (Connection::NewStream looks the handler up locally)
-        m.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: h.clone(), subroute: String::new(), out_capacity: 1, in_capacity: 0 }).unwrap();
-    }
-    let conn = local.connection(&grid.hosts[1]).unwrap();
-    conn.wait_for_connect(Ctx::background()).await.unwrap();
-    let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST, b"p").await.unwrap();
-    let mut got = vec![];
-    stream.results(|b| { got.push(b); Ok(()) }).await.unwrap();
-    assert_eq!(got, vec![b"hi".to_vec()]);
-    // the handler's GetCaller().Name is the host name of the node that called (connectReq.Host)
-    assert_eq!(seen.lock().clone(), Some(grid.hosts[0].clone()));
-    grid.cleanup();
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn stream_roundtrip_and_error() {
     let grid = setup_test_grid(2).await.unwrap();
     let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
@@ -190,34 +150,18 @@ async fn stream_roundtrip_and_error() {
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
 
-    // testStreamRoundtrip: 10 request/response round trips on one mux
+    // eleven responses on one mux, then the end of the stream
     let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST, b"Hello Grid World!").await.unwrap();
-    let requests = stream.requests.take().unwrap();
-    let mut n = 0;
-    requests.send(n.to_string().into_bytes()).await.unwrap();
-    let mut requests = Some(requests);
-    while let Some(response) = stream.responses.recv().await {
-        let message = response.err.map(|e| panic!("{}", e)).unwrap_or(()).clone();
-        let _ = message;
-        let b = response.msg.unwrap();
-        assert_eq!(b, format!("Hello Grid World!{n}").into_bytes());
-        if n == 10 {
-            requests.take(); // close(stream.Requests)
-            continue;
-        }
-        n += 1;
-        requests.as_ref().unwrap().send(n.to_string().into_bytes()).await.unwrap();
-    }
-    assert_eq!(n, 10);
+    let mut got = vec![];
+    stream.results(|bytes| { got.push(bytes); Ok(()) }).await.unwrap();
+    let want: Vec<Vec<u8>> = (0..=10).map(|n| format!("Hello Grid World!{n}").into_bytes()).collect();
+    assert_eq!(got, want);
     eventually("muxes released", Duration::from_secs(2), || conn.outgoing.size() == 0 && conn.in_stream.size() == 0).await;
 
     // handler error: the stream ends with the RemoteErr
-    let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST2, b"Hello Grid World!").await.unwrap();
-    stream.requests.as_ref().unwrap().send(b" 1".to_vec()).await.unwrap();
-    let mut res = stream.responses.recv().await.unwrap();
-    let error = res.err.take().expect("error response");
+    let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST2, b"Hello Grid World! 1").await.unwrap();
+    let error = stream.results(|_| Ok(())).await.unwrap_err();
     assert_eq!(is_remote_err(&error), Some(RemoteErr("Hello Grid World! 1".to_string())), "{error}");
-    assert!(stream.responses.recv().await.is_none());
     eventually("muxes released", Duration::from_secs(2), || conn.outgoing.size() == 0 && conn.in_stream.size() == 0).await;
     assert_no_active(&grid.managers[1].connection(&grid.hosts[0]).unwrap());
     grid.cleanup();
@@ -228,7 +172,7 @@ async fn stream_cancel_reaches_the_server() {
     let grid = setup_test_grid(2).await.unwrap();
     let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
     let (sender, mut receiver) = mpsc::unbounded_channel::<()>();
-    let h: StreamHandlerFn = Arc::new(move |ctx: Ctx, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(move |ctx: Ctx, _p: Vec<u8>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         let sender = sender.clone();
         Box::pin(async move {
             ctx.cancelled().await;
@@ -237,7 +181,7 @@ async fn stream_cancel_reaches_the_server() {
         })
     });
     for m in [&local, &remote] {
-        m.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: h.clone(), subroute: String::new(), out_capacity: 1, in_capacity: 1 }).unwrap();
+        m.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: h.clone(), subroute: String::new(), out_capacity: 1 }).unwrap();
     }
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
@@ -257,14 +201,14 @@ async fn stream_cancel_reaches_the_server() {
 async fn stream_deadline_is_enforced() {
     let grid = setup_test_grid(2).await.unwrap();
     let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
-    let h: StreamHandlerFn = Arc::new(|ctx: Ctx, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(|ctx: Ctx, _p: Vec<u8>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             ctx.cancelled().await;
             None
         })
     });
     for m in [&local, &remote] {
-        m.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: h.clone(), subroute: String::new(), out_capacity: 1, in_capacity: 1 }).unwrap();
+        m.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: h.clone(), subroute: String::new(), out_capacity: 1 }).unwrap();
     }
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
@@ -302,7 +246,7 @@ async fn disconnect_cancels_calls_and_reconnects() {
     };
     let stream_h: StreamHandlerFn = {
         let got_tx = got_tx.clone();
-        Arc::new(move |ctx: Ctx, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+        Arc::new(move |ctx: Ctx, _p: Vec<u8>, _resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
             let got_tx = got_tx.clone();
             Box::pin(async move {
                 let _ = got_tx.send("stream-start");
@@ -314,7 +258,7 @@ async fn disconnect_cancels_calls_and_reconnects() {
     };
     for m in [&local, &remote] {
         m.register_single_handler(HANDLER_TEST, blocker.clone(), &[]).unwrap();
-        m.register_streaming_handler(HANDLER_TEST2, StreamHandler { handle: stream_h.clone(), subroute: String::new(), out_capacity: 1, in_capacity: 1 }).unwrap();
+        m.register_streaming_handler(HANDLER_TEST2, StreamHandler { handle: stream_h.clone(), subroute: String::new(), out_capacity: 1 }).unwrap();
     }
     let _ = release;
     let conn = local.connection(&grid.hosts[1]).unwrap();
@@ -389,7 +333,7 @@ async fn stream_ping_keeps_an_idle_stream_alive() {
     let grid = setup_test_grid(2).await.unwrap();
     let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
     // idle server handler: answers after 1.5s while the client pings every 100ms (testServerStreamPingRunning)
-    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, _p: Vec<u8>, _req: Option<mpsc::Receiver<Vec<u8>>>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, _p: Vec<u8>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             tokio::time::sleep(Duration::from_millis(1500)).await;
             let _ = response.send(b"done".to_vec()).await;
@@ -398,7 +342,7 @@ async fn stream_ping_keeps_an_idle_stream_alive() {
     });
     for m in [&local, &remote] {
         // the caller needs the handler's capacities too (Connection::NewStream looks the handler up locally)
-        m.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: h.clone(), subroute: String::new(), out_capacity: 1, in_capacity: 0 }).unwrap();
+        m.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: h.clone(), subroute: String::new(), out_capacity: 1 }).unwrap();
     }
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();

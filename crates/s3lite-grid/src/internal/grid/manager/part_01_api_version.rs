@@ -213,13 +213,8 @@ impl Manager {
     // handleHTTP, answering a panic with a 500.
     async fn handle_http_recovering(self: Arc<Self>, request: HttpRequest, auth_req: AuthReqFn) -> HttpResponse {
         use futures::FutureExt;
-        let method = request.method.clone();
-        let url = request.url.clone();
         // defer func() { ... recover() ... }()
         let result = std::panic::AssertUnwindSafe(self.handle_http(request, auth_req)).catch_unwind().await;
-        if DEBUG_PRINT {
-            println!("grid: Handler returning from: {method} {url}");
-        }
         match result {
             Ok(response) => response,
             Err(rec) => {
@@ -233,9 +228,6 @@ impl Manager {
 
     // body of the http.HandlerFunc returned by Handler
     pub(super) async fn handle_http(self: &Arc<Self>, request: HttpRequest, auth_req: AuthReqFn) -> HttpResponse {
-        if DEBUG_PRINT {
-            println!("grid: Got a {} request for: {}", request.method, request.url);
-        }
         let ctx = request.ctx.clone();
         if let Err(error) = auth_req(&request) {
             grid_log_once_if(&ctx, anyhow!("auth {}: {}", request.remote_addr, error), &request.remote_addr);
@@ -244,9 +236,6 @@ impl Manager {
         let connection = match upgrade_http(&request).await {
             Ok(value) => value,
             Err(error) => {
-                if DEBUG_PRINT {
-                    println!("grid: Unable to upgrade: {}. http.ResponseWriter is type {}", error, "ResponseWriter");
-                }
                 // gobwas answers a rejected handshake itself (405, 400 or 426 with Sec-WebSocket-Version); anything
                 // else (the connection could not be taken over) is the handler's http.StatusUpgradeRequired.
                 return match s3lite_errkit::find::<_, WsHandshakeError>(&error) {
@@ -284,9 +273,6 @@ impl Manager {
         // TODO(port): deadlineconn::Unwrap -- grid::NetConn is an async stream that is never a (sync) DeadlineConn wrapper.
         let mut connection = connection;
         // defer conn.Close() => dropped on return
-        if DEBUG_PRINT {
-            println!("grid: Upgraded request: {remote_addr}");
-        }
 
         let (remote, c_req) = match self.read_connect(&mut connection).await {
             Ok(value) => value,
@@ -295,9 +281,6 @@ impl Manager {
                 return;
             }
         };
-        if DEBUG_PRINT {
-            println!("handler: Got Connect Req {c_req:?}");
-        }
         let result = remote.handle_incoming(ctx.clone(), &mut connection, c_req).await;
         self.write_err(&ctx, &remote_addr, &mut connection, result.err()).await;
     }
@@ -305,9 +288,6 @@ impl Manager {
     // Reads the connect request of an incoming connection and checks who sends it.
     async fn read_connect(&self, conn: &mut NetConn) -> Result<(Arc<Connection>, ConnectReq)> {
         let (msg, _) = wsutil::read_client_data(conn).await.map_err(|error| anyhow!("reading connect: {error}"))?;
-        if DEBUG_PRINT {
-            println!("{} handler: Got message, length {}", self.local, msg.len());
-        }
 
         let mut message_ = Message::default();
         message_.parse(&msg).map_err(|error| anyhow!("error parsing grid connect: {error}"))?;

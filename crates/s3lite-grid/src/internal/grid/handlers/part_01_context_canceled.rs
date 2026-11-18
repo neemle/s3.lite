@@ -287,22 +287,17 @@ pub fn is_remote_err(err: &Error) -> Option<RemoteErr> {
 // Payload should be recycled with PutByteBuffer if not needed after the call.
 pub type SingleHandlerFn = Arc<dyn Fn(Vec<u8>) -> (Option<Vec<u8>>, Option<RemoteErr>) + Send + Sync>;
 
-// StreamHandlerFn must process a request with an optional initial payload.
-// It must keep consuming from 'in' until it returns.
-// 'in' and 'out' are independent.
+// StreamHandlerFn must process a request with its initial payload and answer on 'out'.
 // The handler should never close out.
-// Buffers received from 'in'  can be recycled with PutByteBuffer.
 // Buffers sent on out can not be referenced once sent.
-// ('in' is None when the handler has no input stream.)
-pub type StreamHandlerFn = Arc<dyn Fn(Ctx, Vec<u8>, Option<mpsc::Receiver<Vec<u8>>>, mpsc::Sender<Vec<u8>>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>;
+// Streams only carry data from the server to the caller: no node sends input messages on a stream.
+pub type StreamHandlerFn = Arc<dyn Fn(Ctx, Vec<u8>, mpsc::Sender<Vec<u8>>) -> BoxFuture<'static, Option<RemoteErr>> + Send + Sync>;
 
-// StreamHandler handles fully bidirectional streams,
-// There is flow control in both directions.
+// StreamHandler handles server to caller streams, with flow control: the caller releases the output capacity
+// as it takes the responses.
 #[derive(Clone)]
 pub struct StreamHandler {
     // Handle an incoming request. Initial payload is sent.
-    // Additional input packets (if any) are streamed to request.
-    // Upstream will block when request channel is full.
     // Response packets can be sent at any time.
     // Any non-nil error sent as response means no more responses are sent.
     pub handle: StreamHandlerFn,
@@ -314,10 +309,6 @@ pub struct StreamHandler {
 
     // OutCapacity is the output capacity. If <= 0 capacity will be 1.
     pub out_capacity: i32,
-
-    // InCapacity is the output capacity.
-    // If == 0 no input is expected
-    pub in_capacity: i32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

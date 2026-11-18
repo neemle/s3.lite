@@ -184,10 +184,9 @@ async fn registration_rejects_unknown_ids_and_duplicates_but_allows_distinct_sub
 
     // streaming handlers follow the same rules
     let stream = || StreamHandler {
-        handle: Arc::new(|_ctx: Ctx, _p: Vec<u8>, _in, _out| Box::pin(async { None })),
+        handle: Arc::new(|_ctx: Ctx, _p: Vec<u8>, _out| Box::pin(async { None })),
         subroute: String::new(),
         out_capacity: 1,
-        in_capacity: 1,
     };
     m.register_streaming_handler(HANDLER_TRACE, stream()).unwrap();
     let error = m.register_streaming_handler(HANDLER_TRACE, stream()).unwrap_err();
@@ -217,10 +216,9 @@ async fn an_unregistered_handler_is_refused_by_the_remote_and_the_connection_sur
         Ok(_) => panic!("a stream to a handler nobody registered must not open"),
     }
     let stream = || StreamHandler {
-        handle: Arc::new(|_ctx: Ctx, _p: Vec<u8>, _in, _out| Box::pin(async { None })),
+        handle: Arc::new(|_ctx: Ctx, _p: Vec<u8>, _out| Box::pin(async { None })),
         subroute: String::new(),
         out_capacity: 1,
-        in_capacity: 1,
     };
     local.register_streaming_handler(HANDLER_TRACE, stream()).unwrap();
     match conn.new_stream(Ctx::background(), HANDLER_TRACE, b"x").await {

@@ -17,7 +17,7 @@ fn register_panicking(m: &Manager) {
         (Some(payload), None)
     });
     m.register_single_handler(HANDLER_TEST, single, &[]).unwrap();
-    let stream: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, _in: Option<mpsc::Receiver<Vec<u8>>>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let stream: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             if payload == b"panic" {
                 panic!("boom: grid stream handler");
@@ -26,7 +26,7 @@ fn register_panicking(m: &Manager) {
             None
         })
     });
-    m.register_streaming_handler(HANDLER_TEST2, StreamHandler { handle: stream, subroute: String::new(), out_capacity: 1, in_capacity: 1 }).unwrap();
+    m.register_streaming_handler(HANDLER_TEST2, StreamHandler { handle: stream, subroute: String::new(), out_capacity: 1 }).unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -46,8 +46,7 @@ async fn grid_handler_panics_are_answered_and_the_grid_keeps_serving() {
     // a streaming handler that panics: the stream ends with an error, the connection stays up
     for _ in 0..2 {
         let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST2, b"panic").await.unwrap();
-        let mut res = stream.responses.recv().await.unwrap();
-        let error = res.err.take().expect("error response");
+        let error = stream.results(|_| Ok(())).await.unwrap_err();
         assert!(error.to_string().contains("panic"), "{}", error);
         let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST2, b"fine").await.unwrap();
         let res = stream.responses.recv().await.unwrap();

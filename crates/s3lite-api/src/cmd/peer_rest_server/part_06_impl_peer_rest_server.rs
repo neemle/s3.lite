@@ -142,13 +142,12 @@ impl PeerRegistration<'_> {
 
     /// The calls that stream (console log, trace) and the one that needs no server.
     fn register_streams(&self) {
-        let mut console_log = grid::StreamTypeHandler::clone(&*CONSOLE_LOG_RPC);
         let server = self.server.clone();
         let console_log_handler = Arc::new(move |ctx: grid::Ctx, parameters: grid::MSS, out: mpsc::Sender<grid::Bytes>| {
             let server = server.clone();
             async move { server.console_log_handler(ctx, parameters, out).await }.boxed()
         });
-        logger::fatal_if(console_log.register_no_input(self.manager, console_log_handler, &[]).err().as_ref(), "unable to register handler", &[]);
+        logger::fatal_if(CONSOLE_LOG_RPC.register(self.manager, console_log_handler, &[]).err().as_ref(), "unable to register handler", &[]);
         logger::fatal_if(
             RESTORE_CAPABILITY_RPC.register_handler(self.manager, Arc::new(|params: &mut grid::MSS| restore_capability_handler(params)), &[]).err().as_ref(),
             "unable to register handler",
@@ -156,13 +155,12 @@ impl PeerRegistration<'_> {
         );
         let server = self.server.clone();
         let trace = grid::StreamHandler {
-            handle: Arc::new(move |ctx: grid::Ctx, payload: Vec<u8>, input: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>| {
+            handle: Arc::new(move |ctx: grid::Ctx, payload: Vec<u8>, out: mpsc::Sender<Vec<u8>>| {
                 let server = server.clone();
-                async move { server.trace_handler(ctx, payload, input, out).await }.boxed()
+                async move { server.trace_handler(ctx, payload, out).await }.boxed()
             }),
             subroute: "".to_string(),
             out_capacity: 100000,
-            in_capacity: 0,
         };
         logger::fatal_if(self.manager.register_streaming_handler(grid::HANDLER_TRACE, trace).err().as_ref(), "unable to register handler", &[]);
     }

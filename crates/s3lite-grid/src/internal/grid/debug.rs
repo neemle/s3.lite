@@ -28,8 +28,6 @@ use s3lite_ctx::Ctx;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub struct DebugMsg(pub i32);
 
-pub(crate) const DEBUG_PRINT: bool = false;
-pub(crate) const DEBUG_REQS: bool = false;
 
 pub const DEBUG_SHUTDOWN: DebugMsg = DebugMsg(0);
 pub const DEBUG_KILL_INBOUND: DebugMsg = DebugMsg(1);

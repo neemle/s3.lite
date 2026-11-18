@@ -74,9 +74,6 @@ impl Connection {
     }
 
     pub(crate) fn handle_disconnect_server_mux(&self, mut message: Message) {
-        if DEBUG_PRINT {
-            println!("{} Disconnect server mux: {}", self.local, message.mux_id);
-        }
         if let Some(payload) = message.payload.take() {
             put_byte_buffer(payload);
         }
@@ -84,21 +81,6 @@ impl Connection {
         if let Some(mux_server) = self.in_stream.load(&message.mux_id) {
             mux_server.close();
         }
-    }
-
-    pub(crate) fn handle_unblock_cl_mux(&self, mut message: Message) {
-        if let Some(payload) = message.payload.take() {
-            put_byte_buffer(payload);
-        }
-        message.payload = None;
-        let Some(mux_client) = self.outgoing.load(&message.mux_id) else {
-            if DEBUG_PRINT {
-                println!("{} Unblock: Unknown Mux: {}", self.local, message.mux_id);
-            }
-            // We can expect to receive unblocks for closed muxes
-            return;
-        };
-        mux_client.unblock_send(message.seq);
     }
 
     pub(crate) fn handle_unblock_srv_mux(&self, mut message: Message) {
@@ -111,16 +93,10 @@ impl Connection {
             return;
         }
         // We can expect to receive unblocks for closed muxes
-        if DEBUG_PRINT {
-            println!("{} Unblock: Unknown Mux: {}", self.local, message.mux_id);
-        }
     }
 
     pub(crate) async fn handle_mux_client_msg(&self, ctx: &Ctx, mut message: Message) {
         let Some(mux_server) = self.in_stream.load(&message.mux_id) else {
-            if DEBUG_PRINT {
-                println!("{} OpMuxClientMsg: Unknown Mux: {}", self.local, message.mux_id);
-            }
             grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: message.mux_id, ..Default::default() }, None).await);
             if let Some(payload) = message.payload.take() {
                 put_byte_buffer(payload);
@@ -131,13 +107,7 @@ impl Connection {
     }
 
     pub(crate) fn handle_response(&self, mut message: Message) {
-        if DEBUG_PRINT {
-            println!("{} Got mux response: {}", self.local, message);
-        }
         let Some(mux_client) = self.outgoing.load(&message.mux_id) else {
-            if DEBUG_REQS {
-                println!("{} {} Got response for unknown mux", message.mux_id, self.string());
-            }
             if let Some(payload) = message.payload.take() {
                 put_byte_buffer(payload);
             }
@@ -152,15 +122,9 @@ impl Connection {
             mux_client.response(message.seq, Response { msg: message.payload.take(), err: None });
         }
         mux_client.close();
-        if DEBUG_REQS {
-            println!("{} {} handleResponse: closing mux", message.mux_id, self.string());
-        }
     }
 
     pub(crate) async fn handle_mux_server_msg(&self, ctx: &Ctx, mut message: Message) {
-        if DEBUG_PRINT {
-            println!("{} Got mux msg: {}", self.local, message);
-        }
         let Some(mux_client) = self.outgoing.load(&message.mux_id) else {
             if message.flags & FLAG_EOF == Flags(0) {
                 grid_log_if(ctx, self.queue_msg(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: message.mux_id, ..Default::default() }, None).await);
@@ -203,9 +167,6 @@ impl Connection {
             let mut state = mux_client.resp_mu.lock();
             mux_client.close_locked(&mut state);
         }
-        if DEBUG_REQS {
-            println!("{} {} handleMuxServerMsg: DELETING MUX", mux_id, self.string());
-        }
         self.outgoing.delete(&mux_id);
     }
 
@@ -218,9 +179,6 @@ impl Connection {
     }
 
     async fn delete_incoming_mux(&self, mux_id: u64) {
-        if DEBUG_PRINT {
-            println!("deleteMux: disconnect incoming mux {mux_id}");
-        }
         let (mux_server, loaded) = self.in_stream.load_and_delete(&mux_id);
         let Some(mux_server) = mux_server.filter(|_| loaded) else {
             return;
@@ -235,16 +193,10 @@ impl Connection {
     }
 
     async fn delete_outgoing_mux(&self, mux_id: u64) {
-        if DEBUG_PRINT {
-            println!("deleteMux: disconnect outgoing mux {mux_id}");
-        }
         let (mux_client, loaded) = self.outgoing.load_and_delete(&mux_id);
         let Some(mux_client) = mux_client.filter(|_| loaded) else {
             return;
         };
-        if DEBUG_REQS {
-            println!("{} {} deleteMux: DELETING MUX", mux_id, self.string());
-        }
         mux_client.close();
         self.queue_mux_op(&self.ctx, OP_DISCONNECT_SERVER_MUX, mux_id).await;
     }
@@ -283,16 +235,13 @@ impl Connection {
     }
 
     pub fn debug_msg(&self, debug_message: DebugMsg, args: &[DebugArg]) {
-        if DEBUG_PRINT {
-            println!("debug: sending message {} {:?}", debug_message, args.len());
-        }
 
         match debug_message {
             DEBUG_SHUTDOWN => {
                 self.update_state(STATE_SHUTDOWN);
             }
-            DEBUG_KILL_INBOUND => self.debug_kill_conn("inbound"),
-            DEBUG_KILL_OUTBOUND => self.debug_kill_conn("outgoing"),
+            DEBUG_KILL_INBOUND => self.debug_kill_conn(true),
+            DEBUG_KILL_OUTBOUND => self.debug_kill_conn(false),
             DEBUG_WAIT_FOR_EXIT => self.debug_wait_for_exit(),
             DEBUG_SET_CONN_PING_DURATION => self.debug_set_conn_ping(args),
             DEBUG_SET_CLIENT_PING_DURATION => {
@@ -312,12 +261,11 @@ impl Connection {
         }
     }
 
-    fn debug_kill_conn(&self, which: &str) {
+    // Closes the connection the remote dialled (inbound) or the one this side dialled.
+    fn debug_kill_conn(&self, inbound: bool) {
         let connection_state = self.conn_mu.lock();
-        if let Some(connection) = &connection_state.debug_in_conn {
-            if DEBUG_PRINT {
-                println!("debug: closing {which} connection");
-            }
+        let connection = if inbound { &connection_state.debug_in_conn } else { &connection_state.debug_out_conn };
+        if let Some(connection) = connection {
             connection.close();
         }
     }

@@ -294,7 +294,6 @@ pub struct Connection {
 
     pub handlers: Arc<parking_lot::RwLock<super::super::handlers::Handlers>>,
 
-    pub remote: Arc<RemoteClient>,
     // clientPingInterval / connPingInterval / debug*Conn / blockMessages live under connMu (see connDebug).
     pub block_connect: Option<tokio::sync::watch::Receiver<bool>>,
 
@@ -410,11 +409,6 @@ impl Connection {
     // String returns a string representation of the connection.
     pub fn string(&self) -> String {
         format!("{}->{}", self.local, self.remote_host)
-    }
-
-    // StringReverse returns a string representation of the reverse connection.
-    pub(crate) fn string_reverse(&self) -> String {
-        format!("{}->{}", self.remote_host, self.local)
     }
 
     pub fn arc(&self) -> Arc<Connection> {

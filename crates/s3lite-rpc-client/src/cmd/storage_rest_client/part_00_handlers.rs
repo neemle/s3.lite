@@ -3,13 +3,8 @@ use super::super::*;
 use std::sync::{Arc, LazyLock};
 use crate::internal::grid;
 
-pub static STORAGE_CHECK_PARTS_RPC: LazyLock<grid::StreamTypeHandler<CheckPartsHandlerParams, grid::NoPayload, CheckPartsResp>> = LazyLock::new(|| {
-    grid::new_stream::<CheckPartsHandlerParams, grid::NoPayload, CheckPartsResp>(
-        grid::HANDLER_CHECK_PARTS3,
-        Some(Arc::new(CheckPartsHandlerParams::default)),
-        None,
-        Some(Arc::new(CheckPartsResp::default)),
-    )
+pub static STORAGE_CHECK_PARTS_RPC: LazyLock<grid::StreamTypeHandler<CheckPartsHandlerParams, CheckPartsResp>> = LazyLock::new(|| {
+    grid::new_stream::<CheckPartsHandlerParams, CheckPartsResp>(grid::HANDLER_CHECK_PARTS3, Arc::new(CheckPartsHandlerParams::default), Arc::new(CheckPartsResp::default))
 });
 pub static STORAGE_DELETE_FILE_RPC: LazyLock<grid::SingleHandler<DeleteFileHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
     grid::new_single_handler::<DeleteFileHandlerParams, grid::NoPayload>(grid::HANDLER_DELETE_FILE, Arc::new(DeleteFileHandlerParams::default), Arc::new(grid::new_no_payload))
@@ -23,13 +18,8 @@ pub static STORAGE_DISK_INFO_RPC: LazyLock<grid::SingleHandler<DiskInfoOptions, 
         .with_shared_response()
         .allow_call_request_pool(true)
 });
-pub static STORAGE_NS_SCANNER_RPC: LazyLock<grid::StreamTypeHandler<NsScannerOptions, grid::NoPayload, NsScannerResp>> = LazyLock::new(|| {
-    grid::new_stream::<NsScannerOptions, grid::NoPayload, NsScannerResp>(
-        grid::HANDLER_NS_SCANNER,
-        Some(Arc::new(NsScannerOptions::default)),
-        None,
-        Some(Arc::new(NsScannerResp::default)),
-    )
+pub static STORAGE_NS_SCANNER_RPC: LazyLock<grid::StreamTypeHandler<NsScannerOptions, NsScannerResp>> = LazyLock::new(|| {
+    grid::new_stream::<NsScannerOptions, NsScannerResp>(grid::HANDLER_NS_SCANNER, Arc::new(NsScannerOptions::default), Arc::new(NsScannerResp::default))
 });
 pub static STORAGE_READ_ALL_RPC: LazyLock<grid::SingleHandler<ReadAllHandlerParams, grid::Bytes>> = LazyLock::new(|| {
     grid::new_single_handler::<ReadAllHandlerParams, grid::Bytes>(grid::HANDLER_READ_ALL, Arc::new(ReadAllHandlerParams::default), Arc::new(grid::new_bytes)).allow_call_request_pool(true)
@@ -70,6 +60,6 @@ pub static STORAGE_UPDATE_METADATA_RPC: LazyLock<grid::SingleHandler<MetadataHan
 pub static STORAGE_WRITE_METADATA_RPC: LazyLock<grid::SingleHandler<MetadataHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
     grid::new_single_handler::<MetadataHandlerParams, grid::NoPayload>(grid::HANDLER_WRITE_METADATA, Arc::new(MetadataHandlerParams::default), Arc::new(grid::new_no_payload))
 });
-pub static STORAGE_LIST_DIR_RPC: LazyLock<grid::StreamTypeHandler<grid::MSS, grid::NoPayload, ListDirResult>> = LazyLock::new(|| {
-    grid::new_stream::<grid::MSS, grid::NoPayload, ListDirResult>(grid::HANDLER_LIST_DIR, Some(Arc::new(grid::new_mss)), None, Some(Arc::new(ListDirResult::default))).with_out_capacity(1)
+pub static STORAGE_LIST_DIR_RPC: LazyLock<grid::StreamTypeHandler<grid::MSS, ListDirResult>> = LazyLock::new(|| {
+    grid::new_stream::<grid::MSS, ListDirResult>(grid::HANDLER_LIST_DIR, Arc::new(grid::new_mss), Arc::new(ListDirResult::default)).with_out_capacity(1)
 });

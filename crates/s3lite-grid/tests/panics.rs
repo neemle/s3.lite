@@ -102,7 +102,7 @@ async fn concurrent_panicking_and_healthy_calls_do_not_disturb_each_other() {
 async fn a_stream_handler_panic_ends_the_stream_with_its_message() {
     let grid = setup_test_grid(2).await.unwrap();
     let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
-    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, _in: Option<mpsc::Receiver<Vec<u8>>>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, response: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             if payload == b"panic" {
                 panic!("boom: stream message");
@@ -113,7 +113,7 @@ async fn a_stream_handler_panic_ends_the_stream_with_its_message() {
     });
     // the caller needs the registration too: it takes the channel capacities of the stream from its own manager
     for m in [&local, &remote] {
-        m.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: h.clone(), subroute: String::new(), out_capacity: 1, in_capacity: 1 }).unwrap();
+        m.register_streaming_handler(HANDLER_TEST, StreamHandler { handle: h.clone(), subroute: String::new(), out_capacity: 1 }).unwrap();
     }
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();

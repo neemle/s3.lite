@@ -21,9 +21,6 @@ impl Connection {
         let stop_draining = CancellationToken::new();
         let drain = tokio::spawn(drain_out_queue(self.clone(), stop_draining.clone()));
         // Close all active requests.
-        if DEBUG_REQS {
-            println!("{} Reconnected. Clearing outgoing.", self.string());
-        }
         self.outgoing.range(|_key, client| {
             client.close();
             true
@@ -56,9 +53,6 @@ impl Connection {
             self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
         }
         self.state.store(state, Ordering::SeqCst);
-        if DEBUG_PRINT {
-            println!("{} updateState: {} -> {}", self.local, got_state, state);
-        }
         self.conn_change.notify_waiters();
     }
 
@@ -227,9 +221,6 @@ impl Connection {
         let Ok((sub_id, remain)) = message.parse(msg).inspect_err(|error| log_unless_net_down(ctx, "ws parse package", error)) else {
             return false;
         };
-        if DEBUG_PRINT {
-            println!("{} Got msg: {}", self.local, message);
-        }
         if message.op != OP_MERGED {
             self.in_messages.fetch_add(1, Ordering::SeqCst);
             self.handle_msg(ctx, message, sub_id).await;
@@ -278,9 +269,6 @@ impl Connection {
         if let Err(rec) = result {
             grid_log_if(&ctx, anyhow!("handleMessages: panic recovered: {}", panic_text(rec.as_ref())));
             // debug.PrintStack()
-        }
-        if DEBUG_PRINT {
-            println!("handleMessages: write goroutine exited");
         }
         ctx.cancel_with_cause(Some(err_disconnected()));
         {

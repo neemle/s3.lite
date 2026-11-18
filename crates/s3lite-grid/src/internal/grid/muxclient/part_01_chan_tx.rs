@@ -88,12 +88,6 @@ pub(crate) async fn tick_opt(interval: &mut Option<tokio::time::Interval>) {
     }
 }
 
-// counting semaphore with fixed capacity (chan struct{} with cap)
-pub(crate) struct OutBlock {
-    pub sem: tokio::sync::Semaphore,
-    pub cap: usize,
-}
-
 // State guarded by respMu.
 pub(crate) struct MuxClientResp {
     pub resp_wait: Option<ChanTx<Response>>,
@@ -113,10 +107,8 @@ pub struct MuxClient {
     pub(crate) resp_mu: parking_lot::Mutex<MuxClientResp>, // guards respWait + closed
     pub single_resp: AtomicBool,
     pub stateless: AtomicBool,
-    pub acked: AtomicBool,
     pub init: AtomicBool,
     pub deadline: parking_lot::Mutex<Duration>,
-    pub(crate) out_block: parking_lot::Mutex<Option<Arc<OutBlock>>>,
     pub subroute: parking_lot::Mutex<Option<SubHandlerID>>,
     pub resp_err: parking_lot::Mutex<Option<Arc<Error>>>,
     pub client_ping_interval: Duration,
@@ -149,10 +141,8 @@ pub fn new_mux_client(ctx: Ctx, mux_id: u64, parent: Arc<Connection>) -> Arc<Mux
         resp_mu: parking_lot::Mutex::new(MuxClientResp { resp_wait: None, closed: false }),
         single_resp: AtomicBool::new(false),
         stateless: AtomicBool::new(false),
-        acked: AtomicBool::new(false),
         init: AtomicBool::new(false),
         deadline: parking_lot::Mutex::new(Duration::ZERO),
-        out_block: parking_lot::Mutex::new(None),
         subroute: parking_lot::Mutex::new(None),
         resp_err: parking_lot::Mutex::new(None),
         client_ping_interval: cpi,
