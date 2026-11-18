@@ -105,16 +105,6 @@ pub struct ServerUpdateStatusV2 {
     pub results: Vec<ServerPeerUpdateStatus>,
 }
 
-/// ServerUpdateStatus - contains the response of service update API
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ServerUpdateStatus {
-    #[serde(rename = "currentVersion")]
-    pub current_version: String,
-    #[serde(rename = "updatedVersion")]
-    pub updated_version: String,
-}
-
 // ---------------------------------------------------------------------------------------------
 // Bucket metadata import report
 // ---------------------------------------------------------------------------------------------

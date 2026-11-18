@@ -40,9 +40,7 @@ fn heal_result_counts_drives_by_state() {
         ..Default::default()
     };
     assert_eq!(r.get_missing_counts(), (1, 0));
-    assert_eq!(r.get_offline_counts(), (1, 2));
     assert_eq!(r.get_corrupted_counts(), (1, 0));
-    assert_eq!(r.get_online_counts(), (2, 3));
 }
 
 fn disk(endpoint: &str) -> Disk {

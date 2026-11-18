@@ -478,11 +478,9 @@ fn process_count() -> u64 {
 
 fn kernel_arch() -> String {
     let mut uts: libc::utsname = unsafe { std::mem::zeroed() };
-    if unsafe { libc::uname(&mut uts) } == 0 {
-        unsafe { std::ffi::CStr::from_ptr(uts.machine.as_ptr()) }.to_string_lossy().to_string()
-    } else {
-        String::new()
-    }
+    // uname(2) fails only for a pointer outside the address space; the zeroed structure then names no machine.
+    let _status = unsafe { libc::uname(&mut uts) };
+    unsafe { std::ffi::CStr::from_ptr(uts.machine.as_ptr()) }.to_string_lossy().to_string()
 }
 
 /// GetMemInfo returns system's RAM and swap information.

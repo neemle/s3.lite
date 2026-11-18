@@ -405,34 +405,6 @@ impl ServiceTraceOpts {
         trace_type
     }
 
-    // AddParams will add parameters to a URL.
-    pub fn add_params(&self, values: &mut s3lite_urlkit::Values) {
-        values.set("err", &self.only_errors.to_string());
-        values.set("s3", &self.s3.to_string());
-        values.set("internal", &self.internal.to_string());
-        values.set("storage", &self.storage.to_string());
-        values.set("os", &self.os.to_string());
-        values.set("scanner", &self.scanner.to_string());
-        values.set("decom", &self.decommission.to_string());
-        values.set("healing", &self.healing.to_string());
-        values.set("batch-replication", &self.batch_replication.to_string());
-        values.set("batch-keyrotation", &self.batch_key_rotation.to_string());
-        values.set("batch-expire", &self.batch_expire.to_string());
-        values.set("rebalance", &self.rebalance.to_string());
-        values.set("replication-resync", &self.replication_resync.to_string());
-        values.set("bootstrap", &self.bootstrap.to_string());
-        values.set("ilm", &self.ilm.to_string());
-        values.set("kms", &self.kms.to_string());
-        if self.threshold > std::time::Duration::ZERO {
-            values.set("threshold", &format!("{}ns", self.threshold.as_nanos()));
-        }
-    }
-
-    // ParseParams will parse parameters from the form values of a request.
-    pub fn parse_params(&mut self, form: &s3lite_urlkit::Values) -> Result<()> {
-        self.parse_form(&|key: &str| form.get_value(key))
-    }
-
     // ParseForm parses the parameters with the lookup of a query value ("" when absent).
     pub fn parse_form(&mut self, form: &dyn Fn(&str) -> String) -> Result<()> {
         self.s3 = form("s3") == "true";

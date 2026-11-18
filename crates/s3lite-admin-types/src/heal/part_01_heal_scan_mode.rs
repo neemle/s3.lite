@@ -84,22 +84,6 @@ pub struct HealStartSuccess {
 // heal operation.
 pub type HealStopSuccess = HealStartSuccess;
 
-// HealTaskStatus - status struct for a heal task
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct HealTaskStatus {
-    #[serde(rename = "summary", default)]
-    pub summary: String,
-    #[serde(rename = "detail", default)]
-    pub failure_detail: String,
-    #[serde(rename = "startTime", default)]
-    pub start_time: Timestamp,
-    #[serde(rename = "settings", default)]
-    pub heal_settings: HealOpts,
-
-    #[serde(rename = "items", default, skip_serializing_if = "Vec::is_empty")]
-    pub items: Vec<HealResultItem>,
-}
-
 // HealItemType - specify the type of heal operation in a healing result
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -215,23 +199,12 @@ impl HealResultItem {
         (count_state(&self.before.drives, DRIVE_STATE_MISSING), count_state(&self.after.drives, DRIVE_STATE_MISSING))
     }
 
-    // GetOfflineCounts - returns the number of offline disks before
-    // and after heal
-    pub fn get_offline_counts(&self) -> (i32, i32) {
-        (count_state(&self.before.drives, DRIVE_STATE_OFFLINE), count_state(&self.after.drives, DRIVE_STATE_OFFLINE))
-    }
-
     // GetCorruptedCounts - returns the number of corrupted disks before
     // and after heal
     pub fn get_corrupted_counts(&self) -> (i32, i32) {
         (count_state(&self.before.drives, DRIVE_STATE_CORRUPT), count_state(&self.after.drives, DRIVE_STATE_CORRUPT))
     }
 
-    // GetOnlineCounts - returns the number of online disks before
-    // and after heal
-    pub fn get_online_counts(&self) -> (i32, i32) {
-        (count_state(&self.before.drives, DRIVE_STATE_OK), count_state(&self.after.drives, DRIVE_STATE_OK))
-    }
 }
 
 // HealingDisk contains information about a drive being healed

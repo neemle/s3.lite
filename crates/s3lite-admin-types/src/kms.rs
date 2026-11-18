@@ -63,40 +63,6 @@ pub struct KMSKeyStatus {
     pub decryption_err: String, // An empty error == success
 }
 
-/// KMSMetrics contains metrics about the KMS.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct KMSMetrics {
-    #[serde(rename = "kes_req_success")]
-    pub req_ok: i64,
-    #[serde(rename = "kes_req_error")]
-    pub req_err: i64,
-    #[serde(rename = "kes_req_failure")]
-    pub req_fail: i64,
-    #[serde(rename = "kes_system_num_cpu")]
-    pub cp_us: i32,
-    #[serde(rename = "kes_system_num_cpu_used")]
-    pub usable_cp_us: i32,
-    #[serde(rename = "kes_system_mem_heap_used")]
-    pub heap_alloc: i64,
-    #[serde(rename = "kes_system_mem_stack_used")]
-    pub stack_alloc: i64,
-    #[serde(rename = "kes_system_up_time")]
-    pub up_time: i64,
-    #[serde(rename = "kes_http_response_time")]
-    pub latency_histogram: Vec<KMSLatencyHistogram>,
-}
-
-/// KMSLatencyHistogram is a bucket of the KMS latency histogram.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct KMSLatencyHistogram {
-    #[serde(rename = "duration")]
-    pub duration: Duration,
-    #[serde(rename = "total")]
-    pub total: i64,
-}
-
 /// KMSAPI describes a KMS API.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -109,14 +75,6 @@ pub struct KMSAPI {
     pub max_body: i64,
     #[serde(rename = "Timeout")]
     pub timeout: i64,
-}
-
-/// KMSVersion contains version information about the KMS.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct KMSVersion {
-    #[serde(rename = "version")]
-    pub version: String,
 }
 
 /// KMSKeyInfo contains key metadata

@@ -124,7 +124,7 @@ pub struct PageFaultsStat {
 
 fn clock_ticks() -> f64 {
     let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
-    if ticks > 0 { ticks as f64 } else { 100.0 }
+    ticks.max(1) as f64
 }
 
 fn stat_u64(f: &[String], field: usize) -> u64 {
@@ -146,7 +146,7 @@ fn parse_ids(value: Option<&String>) -> Vec<i32> {
 
 fn page_size() -> u64 {
     let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    if page_size > 0 { page_size as u64 } else { 4096 }
+    page_size.max(1) as u64
 }
 
 fn mem_total() -> u64 {

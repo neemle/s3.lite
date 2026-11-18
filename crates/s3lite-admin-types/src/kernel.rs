@@ -26,12 +26,6 @@ fn kernel_version_at(path: &str) -> u32 {
     std::fs::read_to_string(path).map_or(0, |text| version_from_release(text.trim()))
 }
 
-// OldKernelVersion returns true when the running kernel is older than the given version string.
-pub fn old_kernel_version(release: &str) -> bool {
-    let current = current_kernel_version();
-    current != 0 && current < version_from_release(release)
-}
-
 #[cfg(test)]
 #[path = "kernel_tests.rs"]
 mod tests;

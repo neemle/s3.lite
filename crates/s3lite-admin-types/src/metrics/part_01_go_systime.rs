@@ -78,20 +78,6 @@ impl MetricType {
     }
 }
 
-// MetricsOptions are options provided to Metrics call.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct MetricsOptions {
-    pub type_: MetricType,                 // Return only these metric types. Several types can be combined using |. Leave at 0 to return all.
-    pub n: i32,                           // Maximum number of samples to return. 0 will return endless stream.
-    pub interval: std::time::Duration,    // Interval between samples. Will be rounded up to 1s.
-    pub hosts: Vec<String>,               // Leave empty for all
-    pub by_host: bool,                     // Return metrics by host.
-    pub disks: Vec<String>,
-    pub by_disk: bool,
-    pub by_job_id: String,
-    pub by_dep_id: String,
-}
-
 // Metrics contains all metric types.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Metrics {

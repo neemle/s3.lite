@@ -191,7 +191,7 @@ impl BucketTarget {
 
     /// Empty returns true if struct is empty.
     pub fn empty(&self) -> bool {
-        self.string() == "" || self.credentials == Credentials::default()
+        self.credentials == Credentials::default()
     }
 }
 
@@ -218,15 +218,7 @@ fn targets_from_json<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::
 impl BucketTargets {
     /// Empty returns true if struct is empty.
     pub fn empty(&self) -> bool {
-        if self.targets.is_empty() || (self.targets.len() == 1 && self.targets[0].empty()) {
-            return true;
-        }
-        for text in self.targets.iter() {
-            if !text.empty() {
-                return false;
-            }
-        }
-        true
+        self.targets.iter().all(BucketTarget::empty)
     }
 }
 

@@ -20,9 +20,6 @@ fn kernel_versions_pack_major_minor_patch() {
     assert_eq!(version_from_release(""), 0);
     {
         assert!(current_kernel_version() > 0);
-        assert!(old_kernel_version("255.0.0"));
-        assert!(!old_kernel_version("0.0.1"));
-        assert!(!old_kernel_version("nonsense"));
     }
 }
 
@@ -151,26 +148,18 @@ fn trace_options_map_to_types_and_query_parameters() {
     };
     assert_eq!(options.trace_types().0, TRACE_ALL.0 & !(1 << 13), "bit 13 (the removed FTP trace) is reserved");
     let mut legacy_ftp = ServiceTraceOpts::default();
-    legacy_ftp.parse_params(&{
-        let mut form = s3lite_urlkit::Values::new();
-        form.set("ftp", "true");
-        form
-    }).unwrap();
+    legacy_ftp.parse_form(&|key| if key == "ftp" { "true".to_string() } else { String::new() }).unwrap();
     assert_eq!(legacy_ftp, ServiceTraceOpts::default(), "the ftp query parameter is ignored");
     assert_eq!(ServiceTraceOpts::default().trace_types(), TraceType(0));
-    let mut q = s3lite_urlkit::Values::new();
-    options.add_params(&mut q);
-    assert_eq!(q.get_value("threshold"), "1500000000ns");
-    assert_eq!(q.get_value("batch-keyrotation"), "true");
-    let mut none = s3lite_urlkit::Values::new();
-    ServiceTraceOpts::default().add_params(&mut none);
-    assert_eq!((none.get_value("s3"), none.get_value("threshold")), ("false".to_string(), String::new()));
     let mut back = ServiceTraceOpts::default();
-    back.parse_params(&q).unwrap();
-    assert_eq!(back, options);
-    let mut bogus = s3lite_urlkit::Values::new();
-    bogus.set("threshold", "bogus");
-    assert!(ServiceTraceOpts::default().parse_params(&bogus).is_err());
+    back.parse_form(&|key| match key {
+        "threshold" => "1500ms".to_string(),
+        "batch-keyrotation" => "true".to_string(),
+        _ => String::new(),
+    })
+    .unwrap();
+    assert_eq!((back.batch_key_rotation, back.threshold), (true, Duration::from_millis(1500)));
+    assert!(ServiceTraceOpts::default().parse_form(&|key| if key == "threshold" { "bogus".to_string() } else { String::new() }).is_err());
 }
 
 #[test]
@@ -394,7 +383,6 @@ fn batch_job_types_intern_known_names() {
     assert_eq!(BatchJobType::default().as_str(), "");
     assert_eq!(BatchJobType::from("").as_str(), "");
     assert_eq!(BatchJobType::from("custom").as_str(), "custom");
-    assert!(SUPPORTED_JOB_TYPES.contains(&BATCH_JOB_EXPIRE));
     let r: ListBatchJobsResult = serde_json::from_str(r#"{"jobs":null}"#).unwrap();
     assert_eq!(json(&r), r#"{"jobs":null}"#);
 }

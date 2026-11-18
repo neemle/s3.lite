@@ -29,10 +29,6 @@ pub struct TimesStat {
 }
 
 impl TimesStat {
-    /// Total returns the total number of seconds in a CPUTimesStat.
-    pub fn total(&self) -> f64 {
-        self.user + self.system + self.nice + self.iowait + self.irq + self.softirq + self.steal
-    }
 }
 
 /// AvgStat contains the load averages.

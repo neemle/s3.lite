@@ -98,14 +98,16 @@ fn tier_credentials_carry_base64_json() {
 
 #[test]
 fn trace_threshold_parameter_is_parsed_like_a_go_duration() {
-    let mut form = s3lite_urlkit::Values::new();
-    form.set("threshold", "1500ms");
-    form.set("s3", "true");
     let mut o = ServiceTraceOpts::default();
-    o.parse_params(&form).unwrap();
+    o.parse_form(&|key| match key {
+        "threshold" => "1500ms".to_string(),
+        "s3" => "true".to_string(),
+        _ => String::new(),
+    })
+    .unwrap();
     assert!(o.s3);
     assert_eq!(o.threshold, Duration::from_millis(1500));
     let mut none = ServiceTraceOpts::default();
-    none.parse_params(&s3lite_urlkit::Values::new()).unwrap();
+    none.parse_form(&|_| String::new()).unwrap();
     assert_eq!(none.threshold, Duration::ZERO);
 }
