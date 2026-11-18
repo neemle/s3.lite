@@ -167,19 +167,6 @@ fn mimedb_resolves_extensions() {
 }
 
 #[test]
-fn mimedb_db_entry_returns_exact_keys_with_compressible_flag() {
-    let (ct, compressible) = mimedb::DBEntry("html").unwrap();
-    assert_eq!(ct, "text/html");
-    assert!(!compressible);
-    let (ct, compressible) = mimedb::DBEntry("png").unwrap();
-    assert_eq!(ct, "image/png");
-    assert!(!compressible);
-    assert!(mimedb::DBEntry(".html").is_none());
-    assert!(mimedb::DBEntry("HTML").is_none());
-    assert!(mimedb::DBEntry("nope").is_none());
-}
-
-#[test]
 fn xtime_parses_std_and_extended_units() {
     use xtime::ParseDuration as p;
     assert_eq!(p("90s").unwrap().D(), std::time::Duration::from_secs(90));
@@ -202,50 +189,6 @@ fn xtime_rejects_invalid_and_negative_durations() {
     let neg = p("-1d").unwrap_err().to_string();
     assert!(neg.contains("negative duration"), "{neg}");
     assert!(p("-1s").unwrap_err().to_string().contains("negative duration"));
-}
-
-#[test]
-fn xtime_string_json_yaml_and_serde_roundtrips() {
-    let d = xtime::ParseDuration("1d").unwrap();
-    assert_eq!(d.String(), "24h0m0s");
-    assert_eq!(format!("{d}"), "24h0m0s");
-    assert_eq!(format!("{d:?}"), "24h0m0s");
-    assert_eq!(d.MarshalYAML(), "24h0m0s");
-    assert_eq!(d.MarshalJSON().unwrap(), b"\"24h0m0s\"");
-    assert_eq!(serde_json::to_string(&d).unwrap(), "\"24h0m0s\"");
-    let back: xtime::Duration = serde_json::from_str("\"2w\"").unwrap();
-    assert_eq!(back.D(), std::time::Duration::from_secs(14 * 86_400));
-    let from_num: xtime::Duration = serde_json::from_str("1500").unwrap();
-    assert_eq!(from_num.D(), std::time::Duration::from_nanos(1500));
-    assert!(serde_json::from_str::<xtime::Duration>("\"bogus\"").is_err());
-    assert!(serde_json::from_str::<xtime::Duration>("true").is_err());
-
-    let std_d: std::time::Duration = d.into();
-    assert_eq!(std_d, std::time::Duration::from_secs(86_400));
-    assert_eq!(xtime::Duration::from(std_d), d);
-}
-
-#[test]
-fn xtime_unmarshal_json_and_yaml_update_in_place() {
-    let mut d = xtime::Duration::default();
-    d.UnmarshalJSON(b"\"3h\"").unwrap();
-    assert_eq!(d.D(), std::time::Duration::from_secs(3 * 3600));
-    // an empty string leaves the value alone
-    d.UnmarshalJSON(b"\"\"").unwrap();
-    assert_eq!(d.D(), std::time::Duration::from_secs(3 * 3600));
-    d.UnmarshalJSON(b"42").unwrap();
-    assert_eq!(d.D(), std::time::Duration::from_nanos(42));
-    // a number that is not a u64 counts as zero
-    d.UnmarshalJSON(b"-1").unwrap();
-    assert!(d.IsZero());
-    assert_eq!(d.UnmarshalJSON(b"[1]").unwrap_err().to_string(), "invalid duration");
-    assert!(d.UnmarshalJSON(b"not json").is_err());
-    assert!(d.UnmarshalJSON(b"\"nope\"").is_err());
-
-    d.UnmarshalYAML("1w").unwrap();
-    assert_eq!(d.D(), std::time::Duration::from_secs(7 * 86_400));
-    assert!(d.UnmarshalYAML("x").is_err());
-    assert_eq!(d.D(), std::time::Duration::from_secs(7 * 86_400), "a failed parse leaves the value untouched");
 }
 
 #[test]

@@ -226,55 +226,6 @@ impl URL {
         Ok(())
     }
 
-    /// JoinPath returns a new URL with the provided path elements joined to any existing path.
-    pub fn JoinPath(&self, elem: &[&str]) -> URL {
-        let mut u = self.clone();
-        let mut parts: Vec<&str> = vec![self.Path.as_str()];
-        parts.extend_from_slice(elem);
-        let joined = parts
-            .iter()
-            .filter(|s| !s.is_empty())
-            .copied()
-            .collect::<Vec<_>>()
-            .join("/");
-        let mut cleaned = cleanPath(&joined);
-        if self.Path.is_empty() && !self.Host.is_empty() && !cleaned.starts_with('/') {
-            cleaned = format!("/{}", cleaned);
-        }
-        u.Path = cleaned;
-        u.RawPath = String::new();
-        u
-    }
-}
-
-pub(super) fn cleanPath(p: &str) -> String {
-    if p.is_empty() {
-        return String::new();
-    }
-    let rooted = p.starts_with('/');
-    let trailing = p.ends_with('/');
-    let mut out: Vec<&str> = Vec::new();
-    for seg in p.split('/') {
-        match seg {
-            "" | "." => {}
-            ".." => {
-                if !out.is_empty() && *out.last().unwrap() != ".." {
-                    out.pop();
-                } else if !rooted {
-                    out.push("..");
-                }
-            }
-            s => out.push(s),
-        }
-    }
-    let mut r = out.join("/");
-    if rooted {
-        r = format!("/{}", r);
-    }
-    if trailing && !r.ends_with('/') {
-        r.push('/');
-    }
-    r
 }
 
 impl fmt::Display for URL {

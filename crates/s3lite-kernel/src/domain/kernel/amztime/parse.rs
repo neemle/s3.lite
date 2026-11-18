@@ -112,11 +112,3 @@ pub fn ParseReplicationTS(str: &str) -> Result<Timestamp> {
         }
     }
 }
-
-// Failures of the amz date parser.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum AmzTimeError {
-    /// ErrMalformedDate always returned for dates that cannot be parsed.
-    #[error("malformed date")]
-    MalformedDate,
-}

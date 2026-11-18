@@ -130,11 +130,6 @@ pub fn ParseHTTPURL(s: &str) -> Result<URL> {
     Ok(u)
 }
 
-/// MustParseHTTPURL - panics on error.
-pub fn MustParseHTTPURL(s: &str) -> URL {
-    ParseHTTPURL(s).unwrap_or_else(|e| panic!("{}", e))
-}
-
 /// IsNetworkError / IsHostDown helpers ----------------------------------------------------------------
 
 pub(super) fn ioErrorOf<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a std::io::Error> {

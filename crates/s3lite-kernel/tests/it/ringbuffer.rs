@@ -62,47 +62,6 @@ fn writing_more_than_the_free_space_is_partial() {
 }
 
 #[test]
-fn single_byte_operations() {
-    let rb = New(2);
-    assert_eq!(rb.ReadByte(), (0, Some(ErrIsEmpty)));
-    assert_eq!(rb.WriteByte(1), None);
-    assert_eq!(rb.TryWriteByte(2), None);
-    assert!(rb.IsFull());
-    assert_eq!(rb.TryWriteByte(3), Some(ErrIsFull));
-    assert_eq!(rb.ReadByte(), (1, None));
-    assert_eq!(rb.ReadByte(), (2, None));
-    assert_eq!(rb.ReadByte(), (0, Some(ErrIsEmpty)));
-    // wraps
-    assert_eq!(rb.WriteByte(9), None);
-    assert_eq!(rb.ReadByte(), (9, None));
-}
-
-#[test]
-fn empty_slices_are_no_ops() {
-    let rb = New(4);
-    assert_eq!(rb.Write(b""), (0, None));
-    assert_eq!(rb.TryWrite(b""), (0, None));
-    let mut none: [u8; 0] = [];
-    assert_eq!(rb.Read(&mut none), (0, None));
-    assert_eq!(rb.TryRead(&mut none), (0, None));
-    assert_eq!(rb.WriteString(""), (0, None));
-    assert_eq!(rb.WriteString("hi"), (2, None));
-    assert_eq!(rb.Bytes(Vec::new()), b"hi");
-}
-
-#[test]
-fn try_variants_do_not_block() {
-    let rb = New(4);
-    assert_eq!(rb.TryWrite(b"abc"), (3, None));
-    let mut buf = [0u8; 8];
-    assert_eq!(rb.TryRead(&mut buf), (3, None));
-    assert_eq!(&buf[..3], b"abc");
-    assert_eq!(rb.TryRead(&mut buf), (0, Some(ErrIsEmpty)));
-    assert_eq!(rb.TryWrite(b"12345"), (4, Some(ErrTooMuchDataToWrite)));
-    assert_eq!(rb.TryWrite(b"x"), (0, Some(ErrIsFull)));
-}
-
-#[test]
 fn bytes_reuses_a_large_enough_destination_and_does_not_consume() {
     let rb = NewBuffer(vec![0u8; 6]);
     assert_eq!(rb.Capacity(), 6);
@@ -116,23 +75,6 @@ fn bytes_reuses_a_large_enough_destination_and_does_not_consume() {
     assert_eq!(rb.Length(), 6, "Bytes does not consume");
     // too small a destination is replaced
     assert_eq!(rb.Bytes(Vec::with_capacity(1)), b"abcdef");
-}
-
-#[test]
-fn close_writer_lets_the_reader_drain_then_reports_eof() {
-    let rb = New(8);
-    rb.Write(b"tail");
-    rb.CloseWriter();
-    assert_eq!(rb.Write(b"more"), (0, Some(ErrWriteOnClosed)));
-    assert_eq!(rb.TryWrite(b"more"), (0, Some(ErrWriteOnClosed)));
-    assert_eq!(rb.WriteByte(1), Some(ErrWriteOnClosed));
-    assert_eq!(rb.TryWriteByte(1), Some(ErrWriteOnClosed));
-    assert_eq!(read_all(&rb, 8), (b"tail".to_vec(), None));
-    assert_eq!(read_all(&rb, 8), (vec![], Some(io_EOF)));
-    let mut b = [0u8; 1];
-    assert_eq!(rb.TryRead(&mut b), (0, Some(io_EOF)));
-    assert_eq!(rb.ReadByte(), (0, Some(io_EOF)));
-    assert_eq!(rb.Read(&mut []), (0, Some(io_EOF)));
 }
 
 #[test]
@@ -385,40 +327,6 @@ fn two_threads_move_a_megabyte_through_a_small_blocking_buffer() {
     writer.join().unwrap();
     assert_eq!(got.len(), data.len());
     assert!(got == data, "stream corrupted");
-}
-
-#[test]
-fn try_variants_wake_blocked_peers_in_blocking_mode() {
-    let rb = New(2).SetBlocking(true);
-    let reader = {
-        let rb = rb.clone();
-        std::thread::spawn(move || read_all(&rb, 4))
-    };
-    std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(rb.TryWrite(b"ab"), (2, None));
-    assert_eq!(reader.join().unwrap(), (b"ab".to_vec(), None));
-
-    let rb = New(1).SetBlocking(true);
-    let byte_reader = {
-        let rb = rb.clone();
-        std::thread::spawn(move || rb.ReadByte())
-    };
-    std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(rb.TryWriteByte(5), None);
-    assert_eq!(byte_reader.join().unwrap(), (5, None));
-
-    // TryRead on a full blocking buffer wakes the writer waiting for space
-    let rb = New(2).SetBlocking(true);
-    rb.Write(b"xy");
-    let writer = {
-        let rb = rb.clone();
-        std::thread::spawn(move || rb.Write(b"z"))
-    };
-    std::thread::sleep(Duration::from_millis(50));
-    assert!(!writer.is_finished());
-    let mut buf = [0u8; 1];
-    assert_eq!(rb.TryRead(&mut buf), (1, None));
-    assert_eq!(writer.join().unwrap(), (1, None));
 }
 
 #[test]

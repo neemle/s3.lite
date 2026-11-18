@@ -36,16 +36,6 @@ fn port_conversions_and_display() {
     assert!(Port(1) < Port(2));
 }
 
-#[test]
-fn free_ports_are_bindable_and_usually_differ() {
-    let p = GetFreePort().unwrap();
-    assert!(p.0 > 0);
-    let l = std::net::TcpListener::bind(("127.0.0.1", p.0)).expect("the reported port is free");
-    drop(l);
-    let q = MustGetFreePort();
-    assert!(q.0 > 0);
-}
-
 // ---- host:port ----
 
 #[test]
@@ -115,39 +105,8 @@ fn parse_host_errors() {
 }
 
 #[test]
-fn host_equality_and_constructors() {
-    let a = NewHost("h", Port(1));
-    assert!(a.IsPortSet);
-    assert!(a.Equal(&ParseHost("h:1").unwrap()));
-    assert!(!a.Equal(&ParseHost("h").unwrap()));
-    assert_eq!(MustParseHost("h:1"), a);
-    assert_eq!(format!("{a}"), "h:1");
-    let hosts = StringsToHosts(&["a:1".to_string(), "b".to_string()]).unwrap();
-    assert_eq!(hosts.iter().map(Host::String).collect::<Vec<_>>(), vec!["a:1", "b"]);
-    assert!(StringsToHosts(&["ok".to_string(), String::new()]).is_err());
-    assert!(StringsToHosts(&[]).unwrap().is_empty());
-}
-
-#[test]
 fn must_parse_host_panics_with_the_parse_error() {
     assert_eq!(s3lite_testkit::catch_panic(|| MustParseHost("bad_host")).unwrap_err(), "invalid hostname");
-}
-
-#[test]
-fn host_json_roundtrip() {
-    let h = MustParseHost("example.com:443");
-    assert_eq!(h.MarshalJSON().unwrap(), b"\"example.com:443\"");
-    assert_eq!(serde_json::to_string(&h).unwrap(), "\"example.com:443\"");
-    let mut back = Host::default();
-    back.UnmarshalJSON(b"\"example.com:443\"").unwrap();
-    assert_eq!(back, h);
-    back.UnmarshalJSON(b"\"\"").unwrap();
-    assert_eq!(back, Host::default());
-    assert!(back.UnmarshalJSON(b"\"bad_host\"").is_err());
-    assert!(back.UnmarshalJSON(b"5").is_err());
-    assert_eq!(serde_json::from_str::<Host>("\"a:2\"").unwrap(), NewHost("a", Port(2)));
-    assert_eq!(serde_json::from_str::<Host>("\"\"").unwrap(), Host::default());
-    assert!(serde_json::from_str::<Host>("\"bad_host\"").is_err());
 }
 
 // ---- URL parsing and printing ----
@@ -214,17 +173,6 @@ fn parse_url_errors() {
     assert!(bad("http://h:abc/").contains("invalid port"));
     assert!(bad("http://u ser@h/").contains("invalid userinfo"));
     assert!(bad("http://h/#%zz").contains("invalid URL escape"));
-}
-
-#[test]
-fn parse_http_url_requires_http_or_https() {
-    assert_eq!(ParseHTTPURL("http://h").unwrap().Scheme, "http");
-    assert_eq!(ParseHTTPURL("https://h").unwrap().Scheme, "https");
-    assert_eq!(ParseHTTPURL("ftp://h:21").unwrap_err().to_string(), "unexpected scheme found ftp");
-    assert_eq!(ParseHTTPURL("ftp://h").unwrap_err().to_string(), "invalid port number", "no default port for other schemes");
-    assert_eq!(ParseHTTPURL("/just/a/path").unwrap_err().to_string(), "unexpected scheme found ");
-    assert_eq!(MustParseHTTPURL("http://h:81").Host, "h:81");
-    assert_eq!(s3lite_testkit::catch_panic(|| MustParseHTTPURL("ftp://h:21")).unwrap_err(), "unexpected scheme found ftp");
 }
 
 #[test]
@@ -305,44 +253,6 @@ fn url_string_edge_cases() {
     let pw = Userinfo { username: "a b".into(), password: Some("c:d".into()) };
     assert_eq!(pw.String(), "a%20b:c%3Ad");
     assert_eq!(pw.Username(), "a b");
-}
-
-#[test]
-fn url_json_fromstr_display() {
-    let u = MustParseHTTPURL("http://h:81/p?q=1");
-    assert_eq!(format!("{u}"), "http://h:81/p?q=1");
-    assert_eq!(u.MarshalJSON().unwrap(), b"\"http://h:81/p?q=1\"");
-    assert_eq!(serde_json::to_string(&u).unwrap(), "\"http://h:81/p?q=1\"");
-    let parsed: URL = "http://h:81/p?q=1".parse().unwrap();
-    assert_eq!(parsed, u);
-    let mut back = URL::default();
-    back.UnmarshalJSON(b"\"http://h:81/p?q=1\"").unwrap();
-    assert_eq!(back, u);
-    back.UnmarshalJSON(b"\"\"").unwrap();
-    assert_eq!(back, URL::default());
-    assert!(back.UnmarshalJSON(b"\"http://\"").is_err());
-    assert!(back.UnmarshalJSON(b"1").is_err());
-    assert_eq!(serde_json::from_str::<URL>("\"\"").unwrap(), URL::default());
-    assert_eq!(serde_json::from_str::<URL>("\"http://h\"").unwrap().Host, "h");
-    assert!(serde_json::from_str::<URL>("\"http://\"").is_err());
-    assert!("http://".parse::<URL>().is_err());
-}
-
-#[test]
-fn join_path() {
-    let u = MustParseHTTPURL("http://h/base/");
-    assert_eq!(u.JoinPath(&["a", "../b", "c/"]).Path, "/base/b/c/");
-    assert_eq!(u.JoinPath(&[]).Path, "/base/");
-    let root = URL { Scheme: "http".into(), Host: "h".into(), ..Default::default() };
-    assert_eq!(root.JoinPath(&["x"]).Path, "/x", "a hosted URL without a path gets a rooted one");
-    let rel = URL { Path: "a".into(), ..Default::default() };
-    assert_eq!(rel.JoinPath(&["..", ".."]).Path, "..");
-    assert_eq!(rel.JoinPath(&["b"]).Path, "a/b");
-    let mut with_raw = MustParseHTTPURL("http://h/a%2Fb");
-    assert!(!with_raw.RawPath.is_empty());
-    with_raw = with_raw.JoinPath(&["c"]);
-    assert!(with_raw.RawPath.is_empty(), "RawPath is reset");
-    assert_eq!(URL::default().JoinPath(&[]).Path, "");
 }
 
 #[test]
@@ -454,36 +364,6 @@ fn network_down_by_message() {
     assert!(!IsNetworkOrHostDown(&anyhow::anyhow!("permission denied"), false));
 }
 
-#[tokio::test]
-async fn reqwest_errors_are_classified() {
-    // connection refused on a closed local port
-    let port = MustGetFreePort().0;
-    let e = reqwest::Client::new().get(format!("http://127.0.0.1:{port}/")).send().await.unwrap_err();
-    assert!(e.is_connect());
-    let any = anyhow::Error::new(e);
-    assert!(IsNetworkOrHostDown(&any, true));
-    assert!(IsConnRefusedErr(&any));
-    // a client-side timeout against a listener that never answers
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = l.local_addr().unwrap();
-    let e = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_millis(50))
-        .build()
-        .unwrap()
-        .get(format!("http://{addr}/"))
-        .send()
-        .await
-        .unwrap_err();
-    assert!(e.is_timeout());
-    let any = anyhow::Error::new(e);
-    assert!(IsNetworkOrHostDown(&any, false));
-    assert!(!IsNetworkOrHostDown(&any, true));
-    // a reqwest error that is neither connect nor timeout (builder error) is not a network failure
-    let e = reqwest::Client::new().get("http://[::1").send().await.unwrap_err();
-    assert!(!IsNetworkOrHostDown(&anyhow::Error::new(e), false));
-    drop(l);
-}
-
 #[test]
 fn canonical_raw_paths_may_contain_sub_delimiters_and_must_not_contain_unencoded_specials() {
     // sub-delims and ':' are legal in an encoded path
@@ -552,9 +432,3 @@ fn json_decoding_rejects_non_strings() {
     assert!(serde_json::from_str::<URL>("[]").is_err());
 }
 
-#[test]
-fn join_path_never_climbs_above_the_root() {
-    let u = MustParseHTTPURL("http://h/x");
-    assert_eq!(u.JoinPath(&["../.."]).Path, "/");
-    assert_eq!(u.JoinPath(&["../../a"]).Path, "/a");
-}

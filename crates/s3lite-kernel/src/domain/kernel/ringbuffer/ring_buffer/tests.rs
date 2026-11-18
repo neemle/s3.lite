@@ -1,17 +1,6 @@
 use super::*;
 
 #[test]
-fn try_operations_report_a_busy_lock_instead_of_waiting() {
-    let rb = New(4);
-    let held = rb.mu.lock();
-    assert_eq!(rb.TryRead(&mut [0u8; 2]), (0, Some(ErrAcquireLock)));
-    assert_eq!(rb.TryWrite(b"x"), (0, Some(ErrAcquireLock)));
-    assert_eq!(rb.TryWriteByte(1), Some(ErrAcquireLock));
-    drop(held);
-    assert_eq!(rb.TryWrite(b"x"), (1, None), "usable again once the lock is free");
-}
-
-#[test]
 fn the_free_helpers_copy_and_report_readable_bytes() {
     let mut dst = [0u8; 3];
     assert_eq!(copy(&mut dst, b"abcdef"), 3);

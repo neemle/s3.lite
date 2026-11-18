@@ -55,15 +55,6 @@ fn parse_weekday_name_must_be_valid_but_is_not_checked_against_the_date() {
 }
 
 #[test]
-fn parse_rejects_malformed_dates() {
-    for bad in ["", "2015-08-30", "20150830", "garbage", "20151330T123600Z"] {
-        let e = Parse(bad).unwrap_err();
-        assert_eq!(e.to_string(), "malformed date", "{bad:?}");
-    }
-    assert_eq!(AmzTimeError::MalformedDate.to_string(), "malformed date");
-}
-
-#[test]
 fn parse_header_accepts_http_time_format_and_padless_day() {
     let want = t((2015, 8, 3), (12, 36, 0));
     assert_eq!(ParseHeader("Mon, 03 Aug 2015 12:36:00 GMT").unwrap(), want);

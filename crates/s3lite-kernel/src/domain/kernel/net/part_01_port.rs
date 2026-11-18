@@ -68,11 +68,6 @@ pub(super) fn freePortOn(addr: &str) -> Result<Port> {
     bound.map(|a| Port(a.port())).map_err(anyhow::Error::from)
 }
 
-/// MustGetFreePort gets a free port, panics on failure.
-pub fn MustGetFreePort() -> Port {
-    GetFreePort().expect("unable to get a free port")
-}
-
 // ------------------------------------------------------------------------------------------------
 // Go net.SplitHostPort / JoinHostPort
 // ------------------------------------------------------------------------------------------------
@@ -236,24 +231,6 @@ pub fn ParseHost(s: &str) -> Result<Host> {
 /// MustParseHost - parses given string to Host, panics on error.
 pub fn MustParseHost(s: &str) -> Host {
     ParseHost(s).unwrap_or_else(|e| panic!("{}", e))
-}
-
-/// NewHost - creates new Host from name and port.
-pub fn NewHost(name: &str, port: Port) -> Host {
-    Host {
-        Name: name.to_string(),
-        Port: port,
-        IsPortSet: true,
-    }
-}
-
-/// StringsToHosts - converts a list of strings into a list of Host.
-pub fn StringsToHosts(strs: &[String]) -> Result<Vec<Host>> {
-    let mut hosts = Vec::with_capacity(strs.len());
-    for s in strs {
-        hosts.push(ParseHost(s)?);
-    }
-    Ok(hosts)
 }
 
 // ------------------------------------------------------------------------------------------------

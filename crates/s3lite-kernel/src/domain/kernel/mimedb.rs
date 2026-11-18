@@ -22,8 +22,3 @@ pub fn TypeByExtension(ext: &str) -> String {
     }
     contentType.to_string()
 }
-
-/// DBEntry returns the (ContentType, Compressible) entry of `mimedb.DB` for an extension (no dot, exact key).
-pub fn DBEntry(ext: &str) -> Option<(String, bool)> {
-    DB.get(ext).map(|(ct, c)| (ct.to_string(), *c))
-}

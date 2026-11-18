@@ -45,15 +45,6 @@ impl Duration {
         self.0.is_zero()
     }
 
-    pub fn MarshalYAML(&self) -> String {
-        self.String()
-    }
-
-    pub fn UnmarshalYAML(&mut self, s: &str) -> Result<()> {
-        *self = ParseDuration(s)?;
-        Ok(())
-    }
-
     pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
         Ok(serde_json::to_vec(&self.String()).unwrap_or_default())
     }
