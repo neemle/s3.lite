@@ -13,14 +13,10 @@ s3lite-rt = { path = "../s3lite-rt" }
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-errkit = { path = "../s3lite-errkit" }
-s3lite-msgp = { path = "../s3lite-msgp" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 const_format = { workspace = true }
-s3lite-sysio = { path = "../s3lite-sysio" }
-s3lite-dsync = { path = "../s3lite-dsync" }
 s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-config = { path = "../s3lite-config" }
-s3lite-http = { path = "../s3lite-http" }
 s3lite-hash = { path = "../s3lite-hash" }
 s3lite-logger = { path = "../s3lite-logger" }
 s3lite-crypto = { path = "../s3lite-crypto" }
@@ -29,17 +25,12 @@ s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
 
 anyhow = { workspace = true }
-arc-swap = { workspace = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
 chrono = { workspace = true }
-digest = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
-libc = { workspace = true }
-parking_lot = { workspace = true }
-rand = { workspace = true }
 reed-solomon-erasure = { workspace = true }
 scopeguard = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
@@ -47,7 +38,6 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time", "io-util", "fs", "rt"] }
 tokio-util = { workspace = true }
-uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 xxhash-rust = { workspace = true, features = ["xxh64"] }
 
 [dev-dependencies]

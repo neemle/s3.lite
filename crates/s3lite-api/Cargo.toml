@@ -41,7 +41,6 @@ async-trait = { workspace = true }
 tonic = { workspace = true }
 bytes = { workspace = true }
 anyhow = { workspace = true }
-dashmap = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
@@ -55,7 +54,6 @@ percent-encoding = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
 rustls = { workspace = true }
 url = { workspace = true }
-mime = { workspace = true }
 minisign-verify = { workspace = true }
 self-replace = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
@@ -65,23 +63,13 @@ xxhash-rust = { workspace = true, features = ["xxh64", "xxh3"] }
 rand = { workspace = true }
 base64 = { workspace = true }
 hex = { workspace = true }
-uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 chrono = { workspace = true, features = ["serde"] }
 regex = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-tracing = { workspace = true }
 zstd = { workspace = true }
-flate2 = { workspace = true }
-glob = { workspace = true }
 scopeguard = { workspace = true }
-rmp = { workspace = true }
-which = { workspace = true }
 subtle = { workspace = true }
-digest = { workspace = true }
-rsa = { workspace = true }
-pem = { workspace = true }
 terminal_size = { workspace = true }
-procfs = { workspace = true }
 
 [dev-dependencies]
 blake2 = { workspace = true }

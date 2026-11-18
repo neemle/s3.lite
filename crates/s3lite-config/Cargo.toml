@@ -31,7 +31,6 @@ md-5 = { workspace = true }
 pem = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 regex = { workspace = true }
-reqwest = { workspace = true, features = ["rustls"] }
 rustls = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_yaml_ng = { workspace = true }

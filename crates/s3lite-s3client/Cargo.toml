@@ -40,7 +40,6 @@ serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 sha1 = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 tokio = { workspace = true, features = ["full"] }
-tokio-util = { workspace = true, features = ["io"] }
 url = { workspace = true }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 

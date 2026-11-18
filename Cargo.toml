@@ -60,7 +60,6 @@ regex = "1"
 parking_lot = "0.13"
 dashmap = "6"
 arc-swap = "1"
-tracing = "0.1"
 clap = { version = "4", features = ["derive", "env", "string"] }
 reed-solomon-erasure = "6"
 zstd = "0.14"
@@ -141,53 +140,36 @@ path = "src/main.rs"
 
 [dependencies]
 # workspace crates (rank order: arch/modules.toml [cargo.ranks]); archlint --cargo checks the edges
-s3lite-sysio = { path = "crates/s3lite-sysio" }
-s3lite-rt = { path = "crates/s3lite-rt" }
 s3lite-errkit = { path = "crates/s3lite-errkit" }
 s3lite-ctx = { path = "crates/s3lite-ctx" }
 s3lite-time = { path = "crates/s3lite-time" }
 s3lite-xmlio = { path = "crates/s3lite-xmlio" }
-s3lite-promkit = { path = "crates/s3lite-promkit" }
-s3lite-urlkit = { path = "crates/s3lite-urlkit" }
-s3lite-tlskit = { path = "crates/s3lite-tlskit" }
 s3lite-sio = { path = "crates/s3lite-sio" }
 s3lite-s2 = { path = "crates/s3lite-s2" }
 s3lite-msgp = { path = "crates/s3lite-msgp" }
 s3lite-kernel = { path = "crates/s3lite-kernel" }
 s3lite-s3client = { path = "crates/s3lite-s3client" }
-s3lite-ldap = { path = "crates/s3lite-ldap" }
-s3lite-auth = { path = "crates/s3lite-auth" }
 s3lite-admin-types = { path = "crates/s3lite-admin-types" }
-s3lite-etcd = { path = "crates/s3lite-etcd" }
 s3lite-hash = { path = "crates/s3lite-hash" }
-s3lite-http = { path = "crates/s3lite-http" }
 s3lite-rpc-proto = { path = "crates/s3lite-rpc-proto" }
 s3lite-types = { path = "crates/s3lite-types" }
 s3lite-ports = { path = "crates/s3lite-ports" }
 s3lite-rpc-client = { path = "crates/s3lite-rpc-client" }
 s3lite-metacache = { path = "crates/s3lite-metacache" }
-s3lite-xl-storage = { path = "crates/s3lite-xl-storage" }
 s3lite-erasure = { path = "crates/s3lite-erasure" }
 s3lite-services = { path = "crates/s3lite-services" }
 s3lite-api = { path = "crates/s3lite-api" }
 s3lite-app = { path = "crates/s3lite-app" }
 
 tokio = { workspace = true, features = ["full"] }
-tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
-async-trait = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 rmpv = { workspace = true }
-quick-xml = { workspace = true, features = ["serialize"] }
 http = { workspace = true }
-reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
-rustls = { workspace = true }
-url = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 xxhash-rust = { workspace = true, features = ["xxh64", "xxh3"] }
 highway = { workspace = true }
-rand = { workspace = true }
 base64 = { workspace = true }
 hex = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
@@ -196,11 +178,10 @@ parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 zstd = { workspace = true }
 flate2 = { workspace = true }
 indexmap = { workspace = true, features = ["serde"] }
-scopeguard = { workspace = true }
-bzip2 = { workspace = true }
-if-addrs = { workspace = true }
 md-5 = { workspace = true }
-sd-notify = { workspace = true }
+
+[dev-dependencies]
+bzip2 = { workspace = true }
 
 [features]
 default = []

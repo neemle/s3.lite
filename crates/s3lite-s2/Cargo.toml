@@ -13,9 +13,9 @@ crc32c = { workspace = true }
 rand = { workspace = true }
 tokio = { workspace = true, features = ["io-util"] }
 s3lite-errkit = { path = "../s3lite-errkit" }
-s3lite-rt = { path = "../s3lite-rt" }
 
 [dev-dependencies]
+s3lite-rt = { path = "../s3lite-rt" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

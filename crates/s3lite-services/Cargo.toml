@@ -63,15 +63,11 @@ serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 quick-xml = { workspace = true, features = ["serialize"] }
 http = { workspace = true }
-axum = { workspace = true, default-features = false, features = ["http1", "tokio"] }
-tower = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
 rustls = { workspace = true }
 url = { workspace = true }
-sha1 = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 s3s-sigv4 = "=0.17.0"
-md-5 = { workspace = true }
 hmac = { workspace = true }
 jsonwebtoken = { workspace = true }
 crc32fast = { workspace = true }
@@ -85,21 +81,15 @@ regex = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 dashmap = { workspace = true }
 arc-swap = { workspace = true }
-tracing = { workspace = true }
-zstd = { workspace = true }
-flate2 = { workspace = true }
 zip = { workspace = true }
 glob = { workspace = true }
-parquet = { workspace = true, features = ["snap", "zstd", "flate2-rust_backend"] }
 scopeguard = { workspace = true }
 const_format = { workspace = true }
-rmp = { workspace = true }
 siphasher = { workspace = true }
 dirs = { workspace = true }
 num_cpus = { workspace = true }
 which = { workspace = true }
 subtle = { workspace = true }
-digest = { workspace = true }
 sysinfo = { workspace = true }
 procfs = { workspace = true }
 

@@ -8,7 +8,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-s3lite-rt = { path = "../s3lite-rt" }
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-msgp = { path = "../s3lite-msgp" }
@@ -17,10 +16,7 @@ s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-s3client = { path = "../s3lite-s3client" }
 s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-auth = { path = "../s3lite-auth" }
-s3lite-policy = { path = "../s3lite-policy" }
-s3lite-config = { path = "../s3lite-config" }
 s3lite-dsync = { path = "../s3lite-dsync" }
-s3lite-http = { path = "../s3lite-http" }
 s3lite-hash = { path = "../s3lite-hash" }
 s3lite-logger = { path = "../s3lite-logger" }
 s3lite-crypto = { path = "../s3lite-crypto" }
@@ -31,11 +27,9 @@ s3lite-types = { path = "../s3lite-types" }
 
 anyhow = { workspace = true }
 http = { workspace = true }
-dashmap = { workspace = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
-chrono = { workspace = true, features = ["serde"] }
 futures = { workspace = true }
 parking_lot = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }

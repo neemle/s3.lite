@@ -51,7 +51,6 @@ regex = { workspace = true }
 parking_lot = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time", "io-util"] }
-tokio-util = { workspace = true }
 xxhash-rust = { workspace = true, features = ["xxh64"] }
 zstd = { workspace = true }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
@@ -62,7 +61,6 @@ md-5 = { workspace = true }
 bytes = { workspace = true }
 
 [dev-dependencies]
-s3lite-testkit = { path = "../s3lite-testkit" }
 flate2 = { workspace = true }
 
 [lints]
