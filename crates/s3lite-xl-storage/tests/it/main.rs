@@ -3,12 +3,15 @@
 //! (`common`), which records the engine hooks the drive calls.
 mod bitrot;
 mod common;
+mod decorator;
 mod diskid;
 mod environment;
 mod files;
 mod healing;
 mod hostile;
+mod legacy;
 mod oshelpers;
 mod purged_markers;
+mod renames;
 mod versions;
 mod volumes;

@@ -251,7 +251,7 @@ impl XlStorage {
         if format_legacy {
             state.legacy_data_path = path_join(&[&state.dst_volume_dir, &state.mv.dst.path, LEGACY_DATA_DIR]);
             if state.legacy_preserved {
-                self.move_legacy_entries(ctx, state).await?;
+                self.move_legacy_entries(state).await?;
             }
         }
         Ok(xl_meta)
@@ -320,10 +320,7 @@ impl XlStorage {
     }
 
     /// moveLegacyEntries moves the legacy data of the destination into its legacy data dir.
-    async fn move_legacy_entries(&self, ctx: &Ctx, state: &RenameState<'_>) -> Result<()> {
-        if context_canceled(ctx) {
-            return Err(ctx_canceled_err(ctx));
-        }
+    async fn move_legacy_entries(&self, state: &RenameState<'_>) -> Result<()> {
         if state.legacy_entries.is_empty() {
             return Ok(());
         }
@@ -375,10 +372,6 @@ impl XlStorage {
             self.backup_old_meta(ctx, state).await?;
         }
 
-        if context_canceled(ctx) {
-            return Err(ctx_canceled_err(ctx));
-        }
-
         // Commit meta-file
         self.commit_meta_file(state).await?;
 
@@ -419,9 +412,6 @@ impl XlStorage {
             // on a versioned bucket.
             let _ = self.move_to_trash(&state.legacy_data_path, true, false).await;
         }
-        if context_canceled(ctx) {
-            return Err(ctx_canceled_err(ctx));
-        }
         if let Err(error) = rename_all(&*self.host, &state.src_data_path, &state.dst_data_path, &state.skip_parent) {
             // renameAll() creates the object directory before the rename; if the
             // staged data was already gone, drop it and its parents while empty,
@@ -436,10 +426,6 @@ impl XlStorage {
 
     /// backupOldMeta preserves the current xl.meta inside the oldDataDir.
     async fn backup_old_meta(&self, ctx: &Ctx, state: &RenameState<'_>) -> Result<()> {
-        if context_canceled(ctx) {
-            return Err(ctx_canceled_err(ctx));
-        }
-
         let backup_path = path_join(&[&state.mv.dst.path, &state.old_data_dir, XL_STORAGE_FORMAT_FILE_BACKUP]);
         let w = WriteSpec { data: &state.dst_buf, sync: true, skip_parent: &state.skip_parent };
         if let Err(error) = self.write_whole_file(ctx, &state.mv.dst.volume, &backup_path, w).await {

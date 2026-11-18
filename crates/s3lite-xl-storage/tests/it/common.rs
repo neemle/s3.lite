@@ -234,3 +234,73 @@ pub fn open_formatted_on(host: &Arc<TestEnv>, tag: &str, format: &str, pool: i64
 pub fn is_storage_err(err: &anyhow::Error, want: &s3lite_types::cmd::StorageError) -> bool {
     s3lite_errkit::has(err, want)
 }
+
+// ---- objects: versions and staged data on a drive with one volume ----
+
+pub const BUCKET: &str = "bucket-a";
+
+/// An opened drive that has the volume [`BUCKET`].
+pub async fn bucket_drive(tag: &str) -> Drive {
+    let d = open_drive(tag);
+    d.api().make_vol(&ctx(), BUCKET.to_string()).await.unwrap();
+    d
+}
+
+/// A version of `object` with one 1000-byte part (not inline), written at `secs` seconds after the epoch.
+pub fn object_version(object: &str, version_id: &str, secs: i64) -> s3lite_types::cmd::FileInfo {
+    let mut file_info = s3lite_types::cmd::new_file_info(object, 2, 2);
+    file_info.volume = BUCKET.to_string();
+    file_info.name = object.to_string();
+    file_info.version_id = version_id.to_string();
+    file_info.data_dir = uuid::Uuid::new_v4().to_string();
+    file_info.size = 1000;
+    file_info.mod_time = s3lite_time::Timestamp::from_secs_nanos(secs, 0);
+    file_info.erasure.index = 1;
+    file_info.parts = vec![s3lite_types::cmd::ObjectPartInfo {
+        number: 1,
+        size: 1000,
+        actual_size: 1000,
+        e_tag: "etag".into(),
+        ..Default::default()
+    }];
+    file_info.metadata.insert("etag".to_string(), "0123456789abcdef".to_string());
+    file_info
+}
+
+/// Writes the version through `WriteMetadata`.
+pub async fn put_version(d: &Drive, object: &str, file_info: s3lite_types::cmd::FileInfo) {
+    d.api()
+        .write_metadata(&ctx(), String::new(), s3lite_ports::ports::storage::StoragePath::new(BUCKET, object), file_info)
+        .await
+        .unwrap();
+}
+
+/// Reads a version of `object` (empty ID: the latest) through `ReadVersion`.
+pub async fn get_version(d: &Drive, object: &str, version_id: &str) -> anyhow::Result<s3lite_types::cmd::FileInfo> {
+    let loc = s3lite_ports::ports::storage::VersionLoc {
+        origvolume: String::new(),
+        path: s3lite_ports::ports::storage::StoragePath::new(BUCKET, object),
+        version_id: version_id.to_string(),
+    };
+    d.api().read_version(&ctx(), loc, s3lite_types::reloc::xl_consts::ReadOptions::default()).await
+}
+
+/// Stages `bytes` as part 1 of the data dir of `file_info` below `.minio.sys/tmp/<stage>`.
+pub async fn stage_data(d: &Drive, stage: &str, file_info: &s3lite_types::cmd::FileInfo, bytes: &[u8]) {
+    let mut reader = bytes;
+    let source = s3lite_ports::ports::storage::FileSource { size: bytes.len() as i64, reader: &mut reader };
+    let path = s3lite_ports::ports::storage::StoragePath::new(".minio.sys/tmp", format!("{stage}/{}/part.1", file_info.data_dir));
+    d.api().create_file(&ctx(), String::new(), path, source).await.unwrap();
+}
+
+/// The move of the staged object `stage` to `object` of [`BUCKET`].
+pub fn staged_move(stage: &str, object: &str) -> s3lite_ports::ports::storage::RenameMove {
+    use s3lite_ports::ports::storage::{RenameMove, StoragePath};
+    RenameMove { src: StoragePath::new(".minio.sys/tmp", stage), dst: StoragePath::new(BUCKET, object) }
+}
+
+/// Stages and commits `file_info` (with 1000 bytes of data) as `object`.
+pub async fn rename_in(d: &Drive, stage: &str, object: &str, file_info: &s3lite_types::cmd::FileInfo) -> anyhow::Result<s3lite_types::cmd::RenameDataResp> {
+    stage_data(d, stage, file_info, &[7u8; 1000]).await;
+    d.api().rename_data(&ctx(), staged_move(stage, object), file_info.clone(), Default::default()).await
+}
