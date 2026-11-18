@@ -36,7 +36,7 @@ fn fields_line(fields: &Fields, rs: Option<Rule>, rd: Option<Rule>, out: &mut St
                 let a: SerdeAttr = parse_serde(&f.attrs);
                 let name = f.ident.as_ref().map(nm).unwrap_or_default();
                 if a.skip {
-                    let _ = write!(out, " {name}:skip");
+                    let _ = write!(out, " skip");
                 } else if a.flatten {
                     let _ = write!(out, " flatten");
                 } else {

@@ -600,6 +600,12 @@ impl<'s> V<'s> {
     }
 
     fn put(&mut self, s: usize, e: usize, old: &str, new: String, g: u8) {
+        // a raw identifier (`r#use`) is replaced as a whole
+        if self.src.get(s..e) == Some(format!("r#{old}").as_str()) {
+            *self.sh.stats.entry((g, old.to_string())).or_default() += 1;
+            self.edits.push(Edit { start: s, end: e, text: new });
+            return;
+        }
         if self.src.get(s..e) != Some(old) {
             self.sh.notes.insert(format!("{}: span mismatch for `{old}` at {s}..{e}", self.file));
             return;
@@ -804,6 +810,7 @@ impl<'s> V<'s> {
                 (self.krate.clone(), p)
             }
             n if n.starts_with("s3lite_") => (n.to_string(), Vec::new()),
+            n if self.sh.crate_alias.contains_key(&(self.krate.clone(), n.to_string())) => (self.sh.crate_alias[&(self.krate.clone(), n.to_string())].clone(), Vec::new()),
             n if self.file_mod_target(n).is_some() => {
                 // a module this file imported (directly or through re-exports)
                 let (c, p) = self.file_mod_target(n).unwrap();
@@ -924,7 +931,8 @@ impl<'s> V<'s> {
             None => vec![self.krate.as_str()],
         };
         if let Some(a) = parent.and_then(|p| self.sh.crate_alias.get(&(self.krate.clone(), p.to_string()))) {
-            crates.push(a.as_str());
+            // `admin_types::LogMask` with `use s3lite_admin_types as admin_types;`: only that crate
+            crates = vec![a.as_str()];
         }
         if root.is_none() {
             crates.extend(self.import_crates.iter().map(String::as_str));
@@ -1223,6 +1231,31 @@ impl<'s> V<'s> {
                 }
             }
         }
+        // patterns of `let` / `if let` / `while let` inside macro tokens: `let Some(result) = ..`
+        for (i, t) in toks.iter().enumerate() {
+            if matches!(t, TokenTree::Ident(l) if l == "let") {
+                let mut j = i + 1;
+                while let Some(tj) = toks.get(j) {
+                    match tj {
+                        TokenTree::Punct(p) if matches!(p.as_char(), '=' | ';') => break,
+                        // the type annotation of the binding is not part of the pattern
+                        TokenTree::Punct(p) if p.as_char() == ':' && !matches!(toks.get(j + 1), Some(TokenTree::Punct(q)) if q.as_char() == ':') && !matches!(j.checked_sub(1).and_then(|k| toks.get(k)), Some(TokenTree::Punct(q)) if q.as_char() == ':') => break,
+                        TokenTree::Ident(id) => {
+                            let n = nm(id);
+                            let next_path = matches!((toks.get(j + 1), toks.get(j + 2)), (Some(TokenTree::Punct(a)), Some(TokenTree::Punct(b))) if a.as_char() == ':' && b.as_char() == ':');
+                            if n.starts_with(|c: char| c.is_lowercase() || c == '_') && !names::KEYWORDS.contains(&n.as_str()) && !next_path {
+                                set.insert(n);
+                            }
+                        }
+                        _ => {}
+                    }
+                    j += 1;
+                    if j > i + 40 {
+                        break;
+                    }
+                }
+            }
+        }
         let r = node.span().byte_range();
         if let Some(vs) = self.sh.var_pos.get(&self.file) {
             for (pos, name) in vs {
@@ -1377,6 +1410,9 @@ impl<'s> V<'s> {
                     if names::KEYWORDS.contains(&name.as_str()) {
                         continue;
                     }
+                    if PRELUDE.contains(&name.as_str()) && !punct(i - 1, '.') && !punct(i + 1, ':') | (punct(i + 1, ':') && punct(i + 2, ':')) && !self.binds.contains_key(&name) {
+                        continue;
+                    }
                     // a path rooted in an external crate (`::core::default::Default`, `std::io::Write`) is not ours
                     {
                         let mut j = i;
@@ -1386,7 +1422,7 @@ impl<'s> V<'s> {
                         let leading = punct(j - 1, ':') && punct(j - 2, ':');
                         if j != i || leading {
                             if let Some(root) = ident_at(j) {
-                                if self.sh.ext_crates.contains(&root) && !root.starts_with("s3lite") {
+                                if (self.sh.ext_crates.contains(&root) || self.ext_names.contains(&root)) && !root.starts_with("s3lite") && !self.int_alias.contains(&root) {
                                     continue;
                                 }
                             }
@@ -2232,7 +2268,7 @@ impl<'ast, 's> Visit<'ast> for V<'s> {
             self.use_(&p.ident, &[VAR], false);
         } else if self.sh.const_pat_at.get(&self.file).is_some_and(|v| v.contains(&st)) {
             self.use_(&p.ident, &[CONST], false);
-        } else if lower && !always_binding && self.sh.ctor_names.contains(&name) {
+        } else if lower && !always_binding && !names::is_snake(&name) && self.sh.ctor_names.contains(&name) {
             // a lower case enum variant or unit struct used as a pattern (`authTypeSigned | authTypePresigned =>`), not a binding
             self.use_(&p.ident, &[TY, CONST], true);
         } else if lower {
@@ -2247,7 +2283,16 @@ impl<'ast, 's> Visit<'ast> for V<'s> {
         if let Member::Named(id) = &f.member {
             if f.colon_token.is_none() {
                 // shorthand `Foo { name }`: field name and binding in one token
-                self.shorthand(id);
+                if !self.apply {
+                    let n = nm(id);
+                    if !names::is_snake(&n) {
+                        // the binding is a variable of that spelling too (rustc reports only the field)
+                        *self.sh.d.entry(n.clone()).or_default() |= VAR;
+                        let scope = self.scopes.last().cloned().unwrap_or_default();
+                        self.sh.scoped.push((VAR, scope, n));
+                    }
+                }
+                self.shorthand(id, true);
                 if let Pat::Ident(pi) = &*f.pat {
                     self.mark(&pi.ident);
                 }
@@ -2260,7 +2305,7 @@ impl<'ast, 's> Visit<'ast> for V<'s> {
     fn visit_field_value(&mut self, f: &'ast FieldValue) {
         if let Member::Named(id) = &f.member {
             if f.colon_token.is_none() {
-                self.shorthand(id);
+                self.shorthand(id, false);
                 if let Expr::Path(ep) = &f.expr {
                     if let Some(s) = ep.path.segments.first() {
                         self.mark(&s.ident);
@@ -2477,7 +2522,7 @@ impl<'s> V<'s> {
         self.sh.notes.insert(format!("{}: invocation of macro {name}! does not match any arm (arguments left to the generic rules)", self.file));
     }
 
-    fn shorthand(&mut self, id: &Ident) {
+    fn shorthand(&mut self, id: &Ident, pattern: bool) {
         self.why = "shorthand";
         let name = nm(id);
         let (s, e) = rg(id);
@@ -2487,6 +2532,11 @@ impl<'s> V<'s> {
         let field = self.lookup(FIELD, &name);
         // the value is a binding (or, in a const context, an upper case constant)
         let local = if self.is_local_const(&name) { self.lookup(CONST, &name) } else if self.is_local(&name) || name.starts_with(|c: char| c.is_lowercase() || c == '_') { self.lookup(VAR, &name) } else { self.lookup(CONST, &name).or_else(|| self.lookup(VAR, &name)) };
+        // a binding introduced by the pattern keeps its own conformity: `Foo { subSystem }` binds a variable `subSystem` too
+        let local = match local {
+            None if pattern && !names::is_snake(&name) => Some(names::snake(&name)),
+            l => l,
+        };
         match (field, local) {
             (Some(f), Some(l)) if f == l => self.put(s, e, &name, f, FIELD),
             (Some(f), Some(l)) => self.put(s, e, &name, format!("{f}: {l}"), FIELD),

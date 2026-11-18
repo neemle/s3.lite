@@ -93,7 +93,7 @@ pub fn plan(sh: &mut Shared, d: &Dict) -> Plan {
             match e.as_str() {
                 "@skip" | "@keep" => continue,
                 "@type" => match ty {
-                    Some(t) if t.chars().any(char::is_alphabetic) && !matches!(t.as_str(), "?" | "[]" | "()" | "impl" | "dyn" | "fn" | "[;]") => e = names::snake(t),
+                    Some(t) if t.chars().any(char::is_alphabetic) && !matches!(t.as_str(), "?" | "[]" | "()" | "impl" | "dyn" | "fn" | "[;]" | "Arc" | "Rc" | "Box" | "Vec" | "Option" | "Result" | "Cow" | "Mutex" | "RwLock" | "HashMap" | "HashSet" | "BTreeMap" | "String" | "str" | "Self") && t.len() > 2 => e = names::snake(t),
                     _ => continue,
                 },
                 _ => {}

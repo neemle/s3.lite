@@ -512,7 +512,7 @@ fn real_main() {
     let mut t = Instant::now();
 
     // overrides: overrides.toml (`[rename.<group>] Old = "new"`, `[[patch]] file/old/new`) or the line format `<group> <old> <new>`
-    let mut patches: Vec<(String, String, String)> = Vec::new();
+    let mut patches: Vec<(String, String, String, bool)> = Vec::new();
     if let Some(p) = get("--overrides") {
         if let Ok(s) = std::fs::read_to_string(&p) {
             if p.ends_with(".toml") {
@@ -535,7 +535,8 @@ fn real_main() {
                         if let Some(toml::Value::Array(ps)) = t.get("patch") {
                             for pt in ps {
                                 let f = |k: &str| pt.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
-                                patches.push((f("file"), f("old"), f("new")));
+                                let all = pt.get("all").and_then(|v| v.as_bool()).unwrap_or(false);
+                                patches.push((f("file"), f("old"), f("new"), all));
                             }
                         }
                     }
@@ -684,7 +685,7 @@ fn real_main() {
         }
     }
     // hand patches that cannot be generalised (overrides.toml `[[patch]]`), applied to the renamed text
-    for (file, old, new) in &patches {
+    for (file, old, new, all) in &patches {
         let cur = results.iter().position(|(r, _, _)| r == file);
         let text = match cur {
             Some(i) => results[i].2.clone(),
@@ -703,7 +704,7 @@ fn real_main() {
             eprintln!("patch: text not found in {file}: {old:?}");
             continue;
         }
-        let patched = text.replacen(old.as_str(), &new, 1);
+        let patched = if *all { text.replace(old.as_str(), &new) } else { text.replacen(old.as_str(), &new, 1) };
         match cur {
             Some(i) => results[i].2 = patched,
             None => {
