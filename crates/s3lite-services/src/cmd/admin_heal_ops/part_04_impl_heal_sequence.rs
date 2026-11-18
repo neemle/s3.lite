@@ -9,32 +9,32 @@ impl HealSequence {
     // getScannedItemsCount - returns a count of all scanned items
     pub(crate) fn get_scanned_items_count(&self) -> i64 {
         let mut count: i64 = 0;
-        let h = self.mutex.read();
+        let state = self.mutex.read();
 
-        for (_, v) in h.scanned_items_map.iter() {
-            count += *v;
+        for (_, items) in state.scanned_items_map.iter() {
+            count += *items;
         }
         count
     }
 
     // getScannedItemsMap - returns map of all scanned items against type
     pub(crate) fn get_scanned_items_map(&self) -> HashMap<admin_types::HealItemType, i64> {
-        let h = self.mutex.read();
+        let state = self.mutex.read();
 
         // Make a copy before returning the value
-        let mut ret_map: HashMap<admin_types::HealItemType, i64> = HashMap::with_capacity(h.scanned_items_map.len());
-        ret_map.extend(h.scanned_items_map.iter().map(|(k, v)| (k.clone(), *v)));
+        let mut ret_map: HashMap<admin_types::HealItemType, i64> = HashMap::with_capacity(state.scanned_items_map.len());
+        ret_map.extend(state.scanned_items_map.iter().map(|(k, count)| (k.clone(), *count)));
 
         ret_map
     }
 
     // getHealedItemsMap - returns the map of all healed items against type
     pub(crate) fn get_healed_items_map(&self) -> HashMap<admin_types::HealItemType, i64> {
-        let h = self.mutex.read();
+        let state = self.mutex.read();
 
         // Make a copy before returning the value
-        let mut ret_map: HashMap<admin_types::HealItemType, i64> = HashMap::with_capacity(h.healed_items_map.len());
-        ret_map.extend(h.healed_items_map.iter().map(|(k, v)| (k.clone(), *v)));
+        let mut ret_map: HashMap<admin_types::HealItemType, i64> = HashMap::with_capacity(state.healed_items_map.len());
+        ret_map.extend(state.healed_items_map.iter().map(|(k, count)| (k.clone(), *count)));
 
         ret_map
     }
@@ -42,34 +42,34 @@ impl HealSequence {
     // getHealFailedItemsMap - returns map of all items where heal failed against
     // drive endpoint and status
     pub(crate) fn get_heal_failed_items_map(&self) -> HashMap<admin_types::HealItemType, i64> {
-        let h = self.mutex.read();
+        let state = self.mutex.read();
 
         // Make a copy before returning the value
-        let mut ret_map: HashMap<admin_types::HealItemType, i64> = HashMap::with_capacity(h.heal_failed_items_map.len());
-        ret_map.extend(h.heal_failed_items_map.iter().map(|(k, v)| (k.clone(), *v)));
+        let mut ret_map: HashMap<admin_types::HealItemType, i64> = HashMap::with_capacity(state.heal_failed_items_map.len());
+        ret_map.extend(state.heal_failed_items_map.iter().map(|(k, count)| (k.clone(), *count)));
 
         ret_map
     }
 
     pub(crate) fn count_failed(&self, heal_type: admin_types::HealItemType) {
-        let mut h = self.mutex.write();
+        let mut state = self.mutex.write();
 
-        *h.heal_failed_items_map.entry(heal_type).or_insert(0) += 1;
-        h.last_heal_activity = Some(utc_now());
+        *state.heal_failed_items_map.entry(heal_type).or_insert(0) += 1;
+        state.last_heal_activity = Some(utc_now());
     }
 
     pub(crate) fn count_scanned(&self, heal_type: admin_types::HealItemType) {
-        let mut h = self.mutex.write();
+        let mut state = self.mutex.write();
 
-        *h.scanned_items_map.entry(heal_type).or_insert(0) += 1;
-        h.last_heal_activity = Some(utc_now());
+        *state.scanned_items_map.entry(heal_type).or_insert(0) += 1;
+        state.last_heal_activity = Some(utc_now());
     }
 
     pub(crate) fn count_healed(&self, heal_type: admin_types::HealItemType) {
-        let mut h = self.mutex.write();
+        let mut state = self.mutex.write();
 
-        *h.healed_items_map.entry(heal_type).or_insert(0) += 1;
-        h.last_heal_activity = Some(utc_now());
+        *state.healed_items_map.entry(heal_type).or_insert(0) += 1;
+        state.last_heal_activity = Some(utc_now());
     }
 
     // isQuitting - determines if the heal sequence is quitting (due to an
@@ -81,12 +81,12 @@ impl HealSequence {
 
     // check if the heal sequence has ended
     pub fn has_ended(&self) -> bool {
-        let h = self.mutex.read();
+        let state = self.mutex.read();
         // background heal never ends
         if self.client_token == BG_HEALING_UUID {
             return false;
         }
-        h.end_time.is_some()
+        state.end_time.is_some()
     }
 
     // stops the heal sequence - safe to call multiple times.

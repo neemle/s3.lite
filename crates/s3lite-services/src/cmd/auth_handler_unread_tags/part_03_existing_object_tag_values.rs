@@ -26,18 +26,29 @@ fn tag_values_to_try(tests: &condition::Functions, values: &HashMap<String, Vec<
     Some(tried)
 }
 
-// The tag `tag_key` = `value`, when it is a valid tag and the tests evaluate to `want` with it.
-fn passing_tag(key: &str, tag_key: &str, value: &str, tests: &condition::Functions, values: &mut HashMap<String, Vec<String>>, want: bool) -> Option<HashMap<String, String>> {
-    let tag = HashMap::from([(tag_key.to_string(), value.to_string())]);
-    tags::map_to_object_tags(&tag).ok()?;
-    values.insert(key.to_string(), vec![value.to_string()]);
-    (tests.evaluate(values) == want).then_some(tag)
+// The search for the values of one tag: the condition key it is tested under, the tests, and the outcome they must have.
+struct TagSearch<'a> {
+    key: &'a str,
+    tag_key: &'a str,
+    tests: &'a condition::Functions,
+    want: bool,
+}
+
+impl TagSearch<'_> {
+    // The tag `tag_key` = `value`, when it is a valid tag and the tests evaluate to `want` with it.
+    fn passing_tag(&self, value: &str, values: &mut HashMap<String, Vec<String>>) -> Option<HashMap<String, String>> {
+        let tag = HashMap::from([(self.tag_key.to_string(), value.to_string())]);
+        tags::map_to_object_tags(&tag).ok()?;
+        values.insert(self.key.to_string(), vec![value.to_string()]);
+        (self.tests.evaluate(values) == self.want).then_some(tag)
+    }
 }
 
 // existingObjectTagValues looks for values of tag tagKey, or its absence,
 // under which the functions that test the condition key key evaluate to want.
 pub(crate) fn existing_object_tag_values(key: &str, tag_key: &str, tests: &condition::Functions, values: &mut HashMap<String, Vec<String>>, want: bool) -> Vec<HashMap<String, String>> {
     values.remove(key);
+    let search = TagSearch { key, tag_key, tests, want };
     let mut candidates: Vec<HashMap<String, String>> = Vec::new();
     if tests.evaluate(values) == want {
         candidates.push(HashMap::new());
@@ -46,7 +57,7 @@ pub(crate) fn existing_object_tag_values(key: &str, tag_key: &str, tests: &condi
         None => candidates,
         Some(tried) => {
             for value in tried.iter() {
-                let Some(tag) = passing_tag(key, tag_key, value, tests, values, want) else {
+                let Some(tag) = search.passing_tag(value, values) else {
                     continue;
                 };
                 candidates.push(tag);

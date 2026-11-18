@@ -30,32 +30,36 @@ impl BatchJobInfo {
         refusal.or_else(|| (job.job_sections() != 1).then(|| (*ERR_BATCH_JOB_SECTIONS).clone().into()))
     }
 
+    // The submitter is allowed: the job is no longer paused, and the report version is persisted before acting. Older
+    // binaries must not resume an authorization-bearing job with server authority.
+    async fn record_authorized(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
+        {
+            let _guard = self.mu.write();
+            self.paused_reason = String::new();
+        }
+        if let Err(err) = self.update_after(ctx, api, Duration::ZERO, job).await {
+            return (true, batch_unavailable("saving job progress", Some(err)));
+        }
+        (false, None)
+    }
+
     // startAuthorized checks the submitter of a job that is about to run. It
     // returns done for a job that must not run now: one refused before, which
     // stays refused, or one refused now, which is persisted as failed first.
     // An error that is not a decision leaves the job to a later start.
     pub(crate) async fn start_authorized(&mut self, app: &'static AppState, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
         if !self.refused() {
-            let Some(err) = Self::submitter_error(app, ctx, job).await else {
-                {
-                    let _guard = self.mu.write();
-                    self.paused_reason = String::new();
+            match Self::submitter_error(app, ctx, job).await {
+                None => return self.record_authorized(ctx, api, job).await,
+                Some(err) if is_batch_job_unavailable(&err) => {
+                    return (true, self.save_paused(app, BatchRun { ctx, api, job }, err).await.err());
                 }
-                // Persist the report version before acting. Older binaries must not
-                // resume an authorization-bearing job with server authority.
-                if let Err(err) = self.update_after(ctx, api, Duration::ZERO, job).await {
-                    return (true, batch_unavailable("saving job progress", Some(err)));
+                Some(err) if !is_batch_job_authz_error(&err) => return (true, Some(err)),
+                Some(err) => {
+                    self.refuse(&err);
+                    batch_log_if(ctx, anyhow!("batch job {} refused: {}", job.id, err), &[]);
                 }
-                return (false, None);
-            };
-            if is_batch_job_unavailable(&err) {
-                return (true, self.save_paused(app, BatchRun { ctx, api, job }, err).await.err());
             }
-            if !is_batch_job_authz_error(&err) {
-                return (true, Some(err));
-            }
-            self.refuse(&err);
-            batch_log_if(ctx, anyhow!("batch job {} refused: {}", job.id, err), &[]);
         }
         app.batch.batch_jobs_metrics.save(&job.id, self);
         if let Err(err) = self.update_after(ctx, api, Duration::ZERO, job).await {

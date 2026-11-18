@@ -148,38 +148,38 @@ pub(crate) struct BatchJobOwner {
 impl BatchJobPool {
     pub(crate) fn begin_job(&self, job: &Arc<BatchJobRequest>) -> bool {
         let mut st = self.jmu.lock();
-        let Some(o) = st.job_owners.get_mut(&job.id) else {
+        let Some(owner) = st.job_owners.get_mut(&job.id) else {
             return false;
         };
-        let same = match &o.req {
+        let same = match &owner.req {
             Some(request) => Arc::ptr_eq(request, job),
             None => false,
         };
-        if !same || o.state != "queued" || job.ctx.err().is_some() || self.ctx.err().is_some() {
+        if !same || owner.state != "queued" || job.ctx.err().is_some() || self.ctx.err().is_some() {
             return false;
         }
-        o.state = "running".to_string();
+        owner.state = "running".to_string();
         true
     }
 
     pub(crate) fn finish_job(&self, job: &Arc<BatchJobRequest>, err: Option<&Error>) {
         let mut st = self.jmu.lock();
         let discovery_done = st.discovery_done;
-        let Some(o) = st.job_owners.get_mut(&job.id) else { return };
-        let same = match &o.req {
+        let Some(owner) = st.job_owners.get_mut(&job.id) else { return };
+        let same = match &owner.req {
             Some(request) => Arc::ptr_eq(request, job),
             None => false,
         };
-        if !same || o.state != "running" {
+        if !same || owner.state != "running" {
             return;
         }
         if err.is_some_and(is_batch_job_unavailable) && job.ctx.err().is_none() && self.ctx.err().is_none() {
-            o.due = Some(Instant::now() + batch_job_retry_delay(o.retries));
-            o.retries += 1;
-            o.state = "paused".to_string();
+            owner.due = Some(Instant::now() + batch_job_retry_delay(owner.retries));
+            owner.retries += 1;
+            owner.state = "paused".to_string();
             return;
         }
-        if let Some(cancel) = &o.cancel {
+        if let Some(cancel) = &owner.cancel {
             cancel.cancel();
         }
         if discovery_done {
@@ -212,13 +212,13 @@ impl BatchJobPool {
         if self.ctx.err().is_some() {
             return;
         }
-        for (_, o) in st.job_owners.iter_mut() {
-            if o.state != "paused" || now < o.due.unwrap_or(now) || o.req.as_ref().unwrap().ctx.err().is_some() {
+        for (_, owner) in st.job_owners.iter_mut() {
+            if owner.state != "paused" || now < owner.due.unwrap_or(now) || owner.req.as_ref().unwrap().ctx.err().is_some() {
                 continue;
             }
             // select { case j.jobCh <- o.req: ... default: }
-            if let Ok(()) = self.job_ch.try_send(o.req.clone().unwrap()) {
-                o.state = "queued".to_string();
+            if let Ok(()) = self.job_ch.try_send(owner.req.clone().unwrap()) {
+                owner.state = "queued".to_string();
             }
         }
     }

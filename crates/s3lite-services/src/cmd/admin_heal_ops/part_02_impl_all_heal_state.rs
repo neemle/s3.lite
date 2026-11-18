@@ -13,8 +13,8 @@ impl AllHealState {
     pub(crate) fn get_local_healing_disks(&self) -> HashMap<String, admin_types::HealingDisk> {
         let ahs = self.rw_mutex.read();
         let mut destination: HashMap<String, admin_types::HealingDisk> = HashMap::with_capacity(ahs.heal_status.len());
-        for (_, v) in ahs.heal_status.iter() {
-            destination.insert(v.endpoint.clone(), v.to_healing_disk());
+        for (_, value) in ahs.heal_status.iter() {
+            destination.insert(value.endpoint.clone(), value.to_healing_disk());
         }
 
         destination
@@ -63,8 +63,8 @@ impl AllHealState {
                         let mut ahs = self.rw_mutex.write();
                         let paths: Vec<String> = ahs.heal_seq_map.keys().cloned().collect();
                         for path in paths {
-                            let h = &ahs.heal_seq_map[&path];
-                            if h.has_ended() && h.end_time().unwrap() + chrono::Duration::from_std(KEEP_HEAL_SEQ_STATE_DURATION).unwrap() < now {
+                            let candidate = &ahs.heal_seq_map[&path];
+                            if candidate.has_ended() && candidate.end_time().unwrap() + chrono::Duration::from_std(KEEP_HEAL_SEQ_STATE_DURATION).unwrap() < now {
                                 ahs.heal_seq_map.remove(&path);
                             }
                         }
@@ -97,9 +97,9 @@ impl AllHealState {
     // argument returns if a heal sequence actually exists.
     pub fn get_heal_sequence(&self, path: &str) -> (Option<Arc<HealSequence>>, bool) {
         let ahs = self.rw_mutex.read();
-        let h = ahs.heal_seq_map.get(path).cloned();
-        let exists = h.is_some();
-        (h, exists)
+        let found = ahs.heal_seq_map.get(path).cloned();
+        let exists = found.is_some();
+        (found, exists)
     }
 
     // The client token a client of a heal sequence presents: in a distributed setup it names the node that runs the sequence.

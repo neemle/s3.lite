@@ -31,7 +31,7 @@ pub fn new_bucket_quota_sys_over(metadata: BucketMetaSlot, usage: Arc<cachevalue
 
 // getBucketQuotaSize returns the effective enforced hard-quota size.
 pub(crate) fn get_bucket_quota_size(quota: Option<&admin_types::BucketQuota>) -> u64 {
-    let Some(quota) = quota.filter(|q| q.type_ == admin_types::HARD_QUOTA) else {
+    let Some(quota) = quota.filter(|candidate| candidate.type_ == admin_types::HARD_QUOTA) else {
         return 0;
     };
     if quota.size > 0 {
@@ -57,8 +57,8 @@ impl BucketQuotaSys {
 
         // TODO(port): Go returns (dui, err) with both populated (ReturnLastGood)
         let (dui, error) = match self.usage.get_async().await {
-            Ok(d) => (d, None),
-            Err(e) => (DataUsageInfo::default(), Some(e)),
+            Ok(usage_info) => (usage_info, None),
+            Err(load_error) => (DataUsageInfo::default(), Some(load_error)),
         };
         if let Some(error) = &error
             && !s3lite_ctx::is_deadline_exceeded(error) && s3lite_errkit::find::<_, OperationTimedOut>(&error).is_none() {
@@ -97,9 +97,9 @@ impl BucketQuotaSys {
             return Ok(());
         }
 
-        let q = self.get_value(ctx, bucket).await?;
+        let quota_config = self.get_value(ctx, bucket).await?;
 
-        let quota_size = get_bucket_quota_size(q.as_deref());
+        let quota_size = get_bucket_quota_size(quota_config.as_deref());
         if quota_size > 0 {
             if size as u64 >= quota_size { // check if file size already exceeds the quota
                 return Err(BucketQuotaExceeded { bucket: bucket.to_string(), ..Default::default() }.into());

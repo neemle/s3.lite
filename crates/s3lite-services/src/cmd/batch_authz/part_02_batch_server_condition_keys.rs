@@ -15,29 +15,29 @@ use super::*;
 // itself are provided only when the job sets them (see batchAuthzRequest
 // values); every other key is request context the job does not have.
 pub(crate) static BATCH_SERVER_CONDITION_KEYS: LazyLock<HashMap<String, bool>> = LazyLock::new(|| {
-    let mut m = HashMap::new();
-    m.insert(condition::AWS_CURRENT_TIME.to_key().string(), true);
-    m.insert(condition::AWS_EPOCH_TIME.to_key().string(), true);
-    m.insert(condition::AWS_PRINCIPAL_TYPE.to_key().string(), true);
-    m.insert(condition::AWS_USER_ID.to_key().string(), true);
-    m.insert(condition::AWS_USERNAME.to_key().string(), true);
-    m.insert(condition::AWS_GROUPS.to_key().string(), true);
-    m.insert(condition::S3_VERSION_ID.to_key().string(), true);
-    m.insert(condition::EXISTING_OBJECT_TAG.to_key().string(), true);
-    m
+    let mut keys = HashMap::new();
+    keys.insert(condition::AWS_CURRENT_TIME.to_key().string(), true);
+    keys.insert(condition::AWS_EPOCH_TIME.to_key().string(), true);
+    keys.insert(condition::AWS_PRINCIPAL_TYPE.to_key().string(), true);
+    keys.insert(condition::AWS_USER_ID.to_key().string(), true);
+    keys.insert(condition::AWS_USERNAME.to_key().string(), true);
+    keys.insert(condition::AWS_GROUPS.to_key().string(), true);
+    keys.insert(condition::S3_VERSION_ID.to_key().string(), true);
+    keys.insert(condition::EXISTING_OBJECT_TAG.to_key().string(), true);
+    keys
 });
 
 // Request keys a job may supply, by the name they have in condition values.
 pub(crate) static BATCH_REQUEST_CONDITION_KEYS: LazyLock<HashMap<String, condition::KeyName>> = LazyLock::new(|| {
-    let mut m = HashMap::new();
-    m.insert(condition::S3_PREFIX.name(), condition::S3_PREFIX);
-    m.insert(condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION.name(), condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION);
-    m.insert(condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION_AWS_KMS_KEY_ID.name(), condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION_AWS_KMS_KEY_ID);
-    m.insert(condition::S3_OBJECT_LOCK_MODE.name(), condition::S3_OBJECT_LOCK_MODE);
-    m.insert(condition::S3_OBJECT_LOCK_RETAIN_UNTIL_DATE.name(), condition::S3_OBJECT_LOCK_RETAIN_UNTIL_DATE);
-    m.insert(condition::S3_OBJECT_LOCK_LEGAL_HOLD.name(), condition::S3_OBJECT_LOCK_LEGAL_HOLD);
-    m.insert(condition::REQUEST_OBJECT_TAG_KEYS.name(), condition::REQUEST_OBJECT_TAG_KEYS);
-    m
+    let mut keys = HashMap::new();
+    keys.insert(condition::S3_PREFIX.name(), condition::S3_PREFIX);
+    keys.insert(condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION.name(), condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION);
+    keys.insert(condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION_AWS_KMS_KEY_ID.name(), condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION_AWS_KMS_KEY_ID);
+    keys.insert(condition::S3_OBJECT_LOCK_MODE.name(), condition::S3_OBJECT_LOCK_MODE);
+    keys.insert(condition::S3_OBJECT_LOCK_RETAIN_UNTIL_DATE.name(), condition::S3_OBJECT_LOCK_RETAIN_UNTIL_DATE);
+    keys.insert(condition::S3_OBJECT_LOCK_LEGAL_HOLD.name(), condition::S3_OBJECT_LOCK_LEGAL_HOLD);
+    keys.insert(condition::REQUEST_OBJECT_TAG_KEYS.name(), condition::REQUEST_OBJECT_TAG_KEYS);
+    keys
 });
 
 impl BatchAuthzRequest {
@@ -195,7 +195,7 @@ impl BatchJobPrincipal {
 
     // authorizeArgs uses the same policy snapshot for request-context checks and
     // the decision. No boolean IAM evaluator re-reads and silently drops policies.
-    pub(crate) async fn authorize_args(&self, mut args: policy::Args, request: Option<&BatchAuthzRequest>) -> Result<()> {
+    pub(crate) async fn authorize_args(&self, args: policy::Args, request: Option<&BatchAuthzRequest>) -> Result<()> {
         let denied = BatchJobAuthzError { reason: request.map_or_else(|| format!("the batch job submitter is not allowed {}", args.action), batch_denied_reason) };
         let ctx = self.ctx.clone().unwrap_or_else(|| GLOBAL_CONTEXT.clone());
         let auth = self.auth_ctx();
@@ -220,17 +220,22 @@ impl BatchJobPrincipal {
         if (self.service && !self.service_claims_valid()) || self.session_denies(&args, &session, session_narrowed) {
             return Err(denied.into());
         }
-        let owner_derived = (self.temp || self.service) && self.parent_user == auth.iam.active_cred.read().access_key;
-        if owner_derived {
+        if self.mapped_policy_allows(args, mapped.as_ref()) {
             return Ok(());
+        }
+        Err(denied.into())
+    }
+
+    // Do the mapped policies allow the action? A credential derived from the owner needs none.
+    fn mapped_policy_allows(&self, mut args: policy::Args, mapped: Option<&policy::Policy>) -> bool {
+        let owner_derived = (self.temp || self.service) && self.parent_user == self.auth_ctx().iam.active_cred.read().access_key;
+        if owner_derived {
+            return true;
         }
         if self.service {
             args.account_name = self.parent_user.clone();
         }
-        if mapped.as_ref().is_none_or(|policy| !policy.is_allowed(&args)) {
-            return Err(denied.into());
-        }
-        Ok(())
+        mapped.is_some_and(|policy| policy.is_allowed(&args))
     }
 
     // sessionPolicyDecision evaluates the session policy the way IsAllowed would
@@ -239,7 +244,7 @@ impl BatchJobPrincipal {
         if self.temp {
             return is_allowed_by_session_policy(args);
         } else if self.service {
-            if self.claims.get(&iam_policy_claim_name_sa()).and_then(|v| v.as_str()) == Some(INHERITED_POLICY_TYPE) {
+            if self.claims.get(&iam_policy_claim_name_sa()).and_then(|claim| claim.as_str()) == Some(INHERITED_POLICY_TYPE) {
                 return (false, false);
             }
             return is_allowed_by_session_policy_for_service_account(args);

@@ -123,7 +123,7 @@ impl BatchJobAuthzError {
 }
 
 pub fn is_batch_job_authz_error(err: &Error) -> bool {
-    err.chain().any(|e| s3lite_errkit::find::<_, BatchJobAuthzError>(&e).is_some())
+    err.chain().any(|cause| s3lite_errkit::find::<_, BatchJobAuthzError>(&cause).is_some())
 }
 
 pub(crate) static ERR_BATCH_JOB_RESUBMIT: LazyLock<BatchJobAuthzError> = LazyLock::new(|| BatchJobAuthzError { reason: "the batch job does not record who submitted it; submit it again".to_string() });
@@ -145,17 +145,17 @@ pub(crate) fn batch_submitter_type(cred: &auth::Credentials) -> String {
 // changes, and a new credential that reuses the access key does not have it.
 pub(crate) fn batch_submitter_binding(typ: &str, cred: &auth::Credentials) -> Vec<u8> {
     let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(cred.secret_key.as_bytes()).unwrap();
-    for s in ["s3.lite batch-job submitter v1", typ, &cred.access_key, &cred.parent_user, &cred.session_token] {
-        let n: [u8; 8] = (s.len() as u64).to_be_bytes();
+    for part in ["s3.lite batch-job submitter v1", typ, &cred.access_key, &cred.parent_user, &cred.session_token] {
+        let n: [u8; 8] = (part.len() as u64).to_be_bytes();
         mac.update(&n);
-        mac.update(s.as_bytes());
+        mac.update(part.as_bytes());
     }
     mac.finalize().into_bytes().to_vec()
 }
 
 // hmac.Equal
-pub(super) fn hmac_equal(a: &[u8], bytes: &[u8]) -> bool {
-    bool::from(a.ct_eq(bytes))
+pub(super) fn hmac_equal(expected: &[u8], bytes: &[u8]) -> bool {
+    bool::from(expected.ct_eq(bytes))
 }
 
 impl IAMSys {
@@ -164,8 +164,8 @@ impl IAMSys {
         if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
-        let (u, ok) = self.store().get_user(access_key);
-        Ok((u, ok))
+        let (identity, ok) = self.store().get_user(access_key);
+        Ok((identity, ok))
     }
 }
 
@@ -272,24 +272,35 @@ impl SubmitterResolution<'_> {
         if submitter.access_key == self.root.access_key {
             return Err(Self::changed());
         }
-        let (identity, active) = match self.auth.iam.iam_sys.check_key(&self.ctx, &submitter.access_key).await {
-            Ok(found) => found,
-            Err(error) => return Err(batch_unavailable("IAM credential lookup", Some(error)).unwrap()),
-        };
-        if !active {
-            // Deleted, disabled, expired or revoked.
-            return Err(Self::invalid());
-        }
+        let identity = self.load_active_identity().await?;
         let cred = identity.credentials.clone();
         let typ = batch_submitter_type(&cred);
         self.verify_binding(&typ, &cred, &identity)?;
         if cred.is_expired() || cred.status == auth::ACCOUNT_OFF {
             return Err(Self::invalid());
         }
+        self.principal_of(&typ, &cred, &identity)
+    }
+
+    // The identity record of the submitter's access key; an error when the credential is deleted, disabled, expired or
+    // revoked, or when IAM cannot say.
+    async fn load_active_identity(&self) -> Result<UserIdentity> {
+        let (identity, active) = match self.auth.iam.iam_sys.check_key(&self.ctx, &self.submitter.access_key).await {
+            Ok(found) => found,
+            Err(error) => return Err(batch_unavailable("IAM credential lookup", Some(error)).unwrap()),
+        };
+        if !active {
+            return Err(Self::invalid());
+        }
+        Ok(identity)
+    }
+
+    // The principal of a verified credential: its claims (for a derived credential) and whether it acts as the owner.
+    fn principal_of(&self, typ: &str, cred: &auth::Credentials, identity: &UserIdentity) -> Result<BatchJobPrincipal> {
         let mut principal = BatchJobPrincipal {
             ctx: Some(self.ctx.clone()),
             auth: Some(self.auth),
-            typ: typ.clone(),
+            typ: typ.to_string(),
             access_key: cred.access_key.clone(),
             parent_user: cred.parent_user.clone(),
             groups: cred.groups.clone(),
@@ -299,7 +310,7 @@ impl SubmitterResolution<'_> {
             owner: false,
         };
         if typ != BATCH_SUBMITTER_USER {
-            principal.claims = self.token_claims(&identity)?;
+            principal.claims = self.token_claims(identity)?;
         }
         principal.owner = cred.parent_user == self.root.access_key && cred.access_key != SITE_REPLICATOR_SVC_ACC;
         if principal.owner && !self.auth.cfg.api_config.permit_root_access() {
@@ -380,9 +391,9 @@ impl BatchJobSubmitterPtr for Option<BatchJobSubmitter> {
     // authorize resolves the submitter and evaluates each request.
     fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [BatchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
         Box::pin(async move {
-            let p = self.principal(auth, ctx).await?;
+            let resolved = self.principal(auth, ctx).await?;
             for request in reqs.iter() {
-                p.authorize(request.clone()).await?;
+                resolved.authorize(request.clone()).await?;
             }
             Ok(())
         })
@@ -394,12 +405,12 @@ impl BatchJobSubmitterPtr for Option<BatchJobSubmitter> {
 impl BatchJobSubmitterPtr for BatchJobSubmitter {
     fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<BatchJobPrincipal>> + Send + '_>> {
         let ctx = ctx.clone();
-        let o = Some(self.clone());
-        Box::pin(async move { o.principal(auth, &ctx).await })
+        let held = Some(self.clone());
+        Box::pin(async move { held.principal(auth, &ctx).await })
     }
     fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [BatchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
-        let o = Some(self.clone());
-        Box::pin(async move { o.authorize(auth, ctx, reqs).await })
+        let held = Some(self.clone());
+        Box::pin(async move { held.authorize(auth, ctx, reqs).await })
     }
 }
 
@@ -415,12 +426,12 @@ impl BatchJobSubmitterPtr for Arc<BatchJobSubmitter> {
 impl BatchJobSubmitterPtr for Option<Arc<BatchJobSubmitter>> {
     fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<BatchJobPrincipal>> + Send + '_>> {
         let ctx = ctx.clone();
-        let o: Option<BatchJobSubmitter> = self.as_ref().map(|a| (**a).clone());
-        Box::pin(async move { o.principal(auth, &ctx).await })
+        let held: Option<BatchJobSubmitter> = self.as_ref().map(|shared| (**shared).clone());
+        Box::pin(async move { held.principal(auth, &ctx).await })
     }
     fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [BatchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
-        let o: Option<BatchJobSubmitter> = self.as_ref().map(|a| (**a).clone());
-        Box::pin(async move { o.authorize(auth, ctx, reqs).await })
+        let held: Option<BatchJobSubmitter> = self.as_ref().map(|shared| (**shared).clone());
+        Box::pin(async move { held.authorize(auth, ctx, reqs).await })
     }
 }
 
@@ -433,15 +444,15 @@ pub(crate) fn decode_batch_session_policy(claims: &mut HashMap<String, serde_jso
         Some(sp) => sp.clone(),
         None => return Ok(()),
     };
-    let s = match sp.as_str() {
-        Some(s) => s.to_string(),
+    let claim_text = match sp.as_str() {
+        Some(claim_text) => claim_text.to_string(),
         None => return Err(AuthTokenError::Authentication.into()),
     };
-    let b = match base64::engine::general_purpose::STANDARD.decode(&s) {
-        Ok(b) => b,
+    let bytes = match base64::engine::general_purpose::STANDARD.decode(&claim_text) {
+        Ok(bytes) => bytes,
         Err(_err) => return Err(AuthTokenError::Authentication.into()),
     };
-    claims.insert(SESSION_POLICY_NAME_EXTRACTED.to_string(), serde_json::Value::String(String::from_utf8_lossy(&b).to_string()));
+    claims.insert(SESSION_POLICY_NAME_EXTRACTED.to_string(), serde_json::Value::String(String::from_utf8_lossy(&bytes).to_string()));
     Ok(())
 }
 

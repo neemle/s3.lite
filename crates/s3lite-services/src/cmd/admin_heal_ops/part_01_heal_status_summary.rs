@@ -125,14 +125,14 @@ impl AllHealState {
 
 // Sort by zone, set and disk index
 pub(crate) fn sort_disks(disks: &mut Vec<admin_types::Disk>) {
-    disks.sort_by(|a, b| {
-        if a.pool_index != b.pool_index {
-            return a.pool_index.cmp(&b.pool_index);
+    disks.sort_by(|left, right| {
+        if left.pool_index != right.pool_index {
+            return left.pool_index.cmp(&right.pool_index);
         }
-        if a.set_index != b.set_index {
-            return a.set_index.cmp(&b.set_index);
+        if left.set_index != right.set_index {
+            return left.set_index.cmp(&right.set_index);
         }
-        a.disk_index.cmp(&b.disk_index)
+        left.disk_index.cmp(&right.disk_index)
     });
 }
 

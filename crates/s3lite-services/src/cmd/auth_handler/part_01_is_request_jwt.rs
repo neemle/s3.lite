@@ -67,14 +67,14 @@ pub fn get_claims_from_token_with_secret_with(auth: &AuthCtx<'_>, token: &str, s
     // based on admin credential such that token cannot be decoded
     // on the client side and is treated like an opaque value.
     let mut claims = match auth::extract_claims(token, secret) {
-        Ok(c) => c,
+        Ok(extracted) => extracted,
         Err(_err) => {
             use subtle::ConstantTimeEq;
             if secret.as_bytes().ct_eq(auth.iam.active_cred.read().secret_key.as_bytes()).unwrap_u8() == 1 {
                 return Err(AuthTokenError::Authentication.into());
             }
             match auth::extract_claims(token, &auth.iam.active_cred.read().secret_key) {
-                Ok(c) => c,
+                Ok(extracted) => extracted,
                 Err(_err) => return Err(AuthTokenError::Authentication.into()),
             }
         }
@@ -92,7 +92,7 @@ pub fn get_claims_from_token_with_secret_with(auth: &AuthCtx<'_>, token: &str, s
         // base64 encoded, decode it. Decoding fails reject such
         // requests.
         let sp_bytes = match base64::engine::general_purpose::STANDARD.decode(sp) {
-            Ok(b) => b,
+            Ok(bytes) => bytes,
             Err(err) => {
                 // Base64 decoding fails, we should log to indicate
                 // something is malforming the request sent by client.

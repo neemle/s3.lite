@@ -33,8 +33,8 @@ impl BatchPolicySnapshot {
     pub(crate) async fn mapped_policies(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
         let cache = self.cache();
         let (mut names, _) = cache.policy_db_get(self, name, false, false).await?;
-        let g = cache.policy_db_get_groups(self, !names.is_empty(), groups).await?;
-        names.extend(g);
+        let group_policies = cache.policy_db_get_groups(self, !names.is_empty(), groups).await?;
+        names.extend(group_policies);
         Ok(names)
     }
 
@@ -81,6 +81,17 @@ async fn batch_policy_doc(snapshot: &BatchPolicySnapshot, name: &str) -> Result<
         Some(doc) => Ok(Some(doc.clone())),
         None => Err(anyhow!("load IAM policy {name:?} returned no document")),
     }
+}
+
+// The policies of the names that exist: a name whose document is confirmed absent takes no part.
+async fn batch_policies_named(snapshot: &BatchPolicySnapshot, names: &[String]) -> Result<Vec<policy::Policy>> {
+    let mut policies: Vec<policy::Policy> = Vec::new();
+    for name in names {
+        if let Some(doc) = batch_policy_doc(snapshot, name).await? {
+            policies.push(doc.policy);
+        }
+    }
+    Ok(policies)
 }
 
 // The session policy that the principal's claims carry, decoded; none without one.
@@ -136,13 +147,8 @@ impl IAMSys {
             // The caller holds the snapshot through evaluation. LazyLock mapping loads and
             // selected documents therefore belong to one cache revision.
             let snapshot = snapshot.unwrap();
-            let mut selected: Vec<policy::Policy> = Vec::new();
-            for name in self.batch_mapped_policy_names(principal, args, snapshot).await?.iter() {
-                if let Some(doc) = batch_policy_doc(snapshot, name).await? {
-                    selected.push(doc.policy);
-                }
-            }
-            mapped = Some(policy::merge_all_policies(&selected));
+            let names = self.batch_mapped_policy_names(principal, args, snapshot).await?;
+            mapped = Some(policy::merge_all_policies(&batch_policies_named(snapshot, &names).await?));
         }
         let inherits_parent_policy = principal.service && principal.claims.get(&iam_policy_claim_name_sa()).and_then(|claim| claim.as_str()) == Some(INHERITED_POLICY_TYPE);
         if (principal.temp || principal.service) && !inherits_parent_policy {
@@ -216,13 +222,16 @@ pub(crate) fn batch_conditions_need_variables(data: &[u8], supplied: &HashMap<St
     let Ok(conditions) = serde_json::from_slice::<HashMap<String, HashMap<String, condition::ValueSet>>>(data) else {
         return true;
     };
-    conditions.iter().any(|(operator, keys)| {
-        let operator = operator.strip_prefix("ForAnyValue:").unwrap_or(operator);
-        let operator = operator.strip_prefix("ForAllValues:").unwrap_or(operator);
-        let operator = operator.strip_suffix("IfExists").unwrap_or(operator);
-        let compares_strings = matches!(operator, "StringEquals" | "StringNotEquals" | "StringEqualsIgnoreCase" | "StringNotEqualsIgnoreCase" | "StringLike" | "StringNotLike" | "BinaryEquals");
-        compares_strings && keys.values().flat_map(|values| values.iter()).any(|value| batch_condition_value_needs_variables(operator, value, supplied))
-    })
+    conditions.iter().any(|(operator, keys)| batch_operator_needs_variables(operator, keys, supplied))
+}
+
+// Does a condition operator with its keys hold a string value with a variable that the job does not supply?
+fn batch_operator_needs_variables(operator: &str, keys: &HashMap<String, condition::ValueSet>, supplied: &HashMap<String, bool>) -> bool {
+    let operator = operator.strip_prefix("ForAnyValue:").unwrap_or(operator);
+    let operator = operator.strip_prefix("ForAllValues:").unwrap_or(operator);
+    let operator = operator.strip_suffix("IfExists").unwrap_or(operator);
+    let compares_strings = matches!(operator, "StringEquals" | "StringNotEquals" | "StringEqualsIgnoreCase" | "StringNotEqualsIgnoreCase" | "StringLike" | "StringNotLike" | "BinaryEquals");
+    compares_strings && keys.values().flat_map(|values| values.iter()).any(|value| batch_condition_value_needs_variables(operator, value, supplied))
 }
 
 // batchStatementMayApply matches the resources of a statement, in both forms

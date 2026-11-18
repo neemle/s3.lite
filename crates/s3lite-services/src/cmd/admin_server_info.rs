@@ -86,18 +86,8 @@ fn server_env_vars() -> HashMap<String, String> {
     env_vars
 }
 
-// getLocalServerProperty - returns admin_types.ServerProperties for only the
-// local endpoints from given list of endpoints
-pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: EndpointServerPools, host: Option<&str>, metrics: bool) -> admin_types::ServerProperties {
-    let mut address = app.rt.local_node_name.read().clone();
-    if let Some(host) = host {
-        address = host.to_string();
-    }
-    if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        address = app.rt.local_node_name.read().clone();
-    }
-    let node_states = LocalNodeStates::collect(app, &endpoint_server_pools, address.clone()).await;
-
+// The properties of this process: version, uptime, memory, environment, and the nodes and pools of the local endpoints.
+fn process_properties(app: &AppState, address: String, node_states: LocalNodeStates<'_>) -> admin_types::ServerProperties {
     // Rust has no allocator statistics like Go's MemStats: report the resident set size.
     let resident = resident_set_bytes();
     let cpus = std::thread::available_parallelism().map_or(1, |parallelism| parallelism.get() as isize);
@@ -106,7 +96,7 @@ pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: En
     pool_numbers.sort();
     // i64::MAX indicates that the pool number is unset.
     let pool_number = if pool_numbers.len() == 1 { pool_numbers[0] } else { i64::MAX };
-    let mut props = admin_types::ServerProperties {
+    admin_types::ServerProperties {
         endpoint: address,
         uptime: utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app.life.boot_time).timestamp(),
         version: VERSION.to_string(),
@@ -128,7 +118,21 @@ pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: En
         pool_numbers,
         pool_number,
         ..Default::default()
-    };
+    }
+}
+
+// getLocalServerProperty - returns admin_types.ServerProperties for only the
+// local endpoints from given list of endpoints
+pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: EndpointServerPools, host: Option<&str>, metrics: bool) -> admin_types::ServerProperties {
+    let mut address = app.rt.local_node_name.read().clone();
+    if let Some(host) = host {
+        address = host.to_string();
+    }
+    if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        address = app.rt.local_node_name.read().clone();
+    }
+    let node_states = LocalNodeStates::collect(app, &endpoint_server_pools, address.clone()).await;
+    let mut props = process_properties(app, address, node_states);
 
     if let Some(obj_layer) = app.infra.object_layer() {
         let storage_info = obj_layer.local_storage_info(&GLOBAL_CONTEXT, metrics).await;

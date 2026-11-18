@@ -17,12 +17,12 @@ pub(crate) struct BatchCounts {
 }
 
 impl BatchCounts {
-    pub fn add(&mut self, o: BatchCounts) {
-        self.objects += o.objects;
-        self.objects_failed += o.objects_failed;
-        self.delete_markers_failed += o.delete_markers_failed;
-        self.versions_skipped += o.versions_skipped;
-        self.keys_refused += o.keys_refused;
+    pub fn add(&mut self, counts: BatchCounts) {
+        self.objects += counts.objects;
+        self.objects_failed += counts.objects_failed;
+        self.delete_markers_failed += counts.delete_markers_failed;
+        self.versions_skipped += counts.versions_skipped;
+        self.keys_refused += counts.keys_refused;
     }
 }
 
@@ -78,57 +78,57 @@ pub(crate) fn new_batch_progress(ri: *mut BatchJobInfo, bucket: String) -> Batch
 impl BatchProgress {
     // begin numbers the next item of the walk.
     pub fn begin(&self) -> u64 {
-        let mut p = self.mu.lock();
-        let seq = p.issued;
-        p.issued += 1;
+        let mut progress = self.mu.lock();
+        let seq = progress.issued;
+        progress.issued += 1;
         seq
     }
 
     // done records item seq, of key, as done with counts.
     pub fn done(&self, seq: u64, key: String, counts: BatchCounts) {
-        let mut p = self.mu.lock();
-        p.pending.insert(seq, BatchProgressItem { key: key, counts: counts });
+        let mut progress = self.mu.lock();
+        progress.pending.insert(seq, BatchProgressItem { key: key, counts: counts });
         loop {
-            let next = p.next;
-            let item = match p.pending.get(&next) {
+            let next = progress.next;
+            let item = match progress.pending.get(&next) {
                 Some(item) => item.clone(),
                 None => return,
             };
-            p.pending.remove(&next);
-            p.next += 1;
-            if item.key != p.key {
-                self.commit_locked(&mut p);
-                p.key = item.key.clone();
+            progress.pending.remove(&next);
+            progress.next += 1;
+            if item.key != progress.key {
+                self.commit_locked(&mut progress);
+                progress.key = item.key.clone();
             }
-            p.held.add(item.counts);
+            progress.held.add(item.counts);
         }
     }
 
     // finish commits the last key if every item of the walk is done. Call it
     // once no item is in progress.
     pub fn finish(&self) {
-        let mut p = self.mu.lock();
-        if p.next == p.issued {
-            self.commit_locked(&mut p);
+        let mut progress = self.mu.lock();
+        if progress.next == progress.issued {
+            self.commit_locked(&mut progress);
         }
     }
 
-    pub(crate) fn commit_locked(&self, p: &mut BatchProgressInner) {
-        if p.key.is_empty() {
+    pub(crate) fn commit_locked(&self, progress: &mut BatchProgressInner) {
+        if progress.key.is_empty() {
             return;
         }
         // SAFETY: Go shares the pointer; guarded by ri.mu below
         let ri = unsafe { &mut *self.ri };
         let mu = ri.mu.write();
         ri.bucket = self.bucket.clone();
-        ri.object = p.key.clone();
-        ri.objects += p.held.objects;
-        ri.objects_failed += p.held.objects_failed;
-        ri.delete_markers_failed += p.held.delete_markers_failed;
-        ri.versions_skipped_locked += p.held.versions_skipped;
-        ri.keys_refused += p.held.keys_refused;
+        ri.object = progress.key.clone();
+        ri.objects += progress.held.objects;
+        ri.objects_failed += progress.held.objects_failed;
+        ri.delete_markers_failed += progress.held.delete_markers_failed;
+        ri.versions_skipped_locked += progress.held.versions_skipped;
+        ri.keys_refused += progress.held.keys_refused;
         drop(mu);
-        p.held = BatchCounts::default();
+        progress.held = BatchCounts::default();
     }
 }
 
@@ -160,11 +160,11 @@ pub(crate) fn batch_canonical_prefixes(prefixes: &[String]) -> Vec<String> {
     let mut sorted: Vec<String> = prefixes.to_vec();
     sorted.sort();
     let mut out: Vec<String> = Vec::new();
-    for p in sorted {
-        if !out.is_empty() && p.starts_with(out[out.len() - 1].as_str()) {
+    for prefix in sorted {
+        if !out.is_empty() && prefix.starts_with(out[out.len() - 1].as_str()) {
             continue;
         }
-        out.push(p);
+        out.push(prefix);
     }
     out
 }
@@ -202,8 +202,8 @@ pub struct BatchJobStatusMetric {
     pub paused_reason: String,
 }
 
-fn is_zero_i64(v: &i64) -> bool {
-    *v == 0
+fn is_zero_i64(value: &i64) -> bool {
+    *value == 0
 }
 
 impl BatchJobInfo {

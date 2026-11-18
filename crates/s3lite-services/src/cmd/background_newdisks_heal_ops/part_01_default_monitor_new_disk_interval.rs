@@ -129,8 +129,8 @@ impl SharedHealingTracker {
     // save will unconditionally save the tracker and will be created if not existing.
     pub async fn save(&self, ctx: &Ctx) -> Result<()> {
         let (htracker_bytes, snapshot) = {
-            let mut t = self.inner.write();
-            t.save_prepare(self.app)?
+            let mut tracker = self.inner.write();
+            tracker.save_prepare(self.app)?
         };
         HealingTracker::save_write(self.app, ctx, htracker_bytes, &snapshot).await
     }

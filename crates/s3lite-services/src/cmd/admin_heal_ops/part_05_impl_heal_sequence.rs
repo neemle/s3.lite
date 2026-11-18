@@ -30,14 +30,16 @@ impl HealSequence {
         let sequence = self.clone();
         Arc::new(move |bucket: String, object: String, version_id: String, _scan_mode: admin_types::HealScanMode| {
             let sequence = sequence.clone();
-            Box::pin(async move {
-                if sequence.is_quitting() {
-                    return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
-                }
-
-                sequence.queue_heal_task(HealSource { bucket, object, version_id, ..Default::default() }, admin_types::HEAL_ITEM_BUCKET_METADATA).await
-            })
+            Box::pin(async move { sequence.queue_meta_heal_task(bucket, object, version_id).await })
         })
+    }
+
+    // Queues the heal of one meta entry, unless the sequence is being stopped.
+    async fn queue_meta_heal_task(&self, bucket: String, object: String, version_id: String) -> Result<()> {
+        if self.is_quitting() {
+            return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
+        }
+        self.queue_heal_task(HealSource { bucket, object, version_id, ..Default::default() }, admin_types::HEAL_ITEM_BUCKET_METADATA).await
     }
 
     // healBuckets - check for all buckets heal or just particular bucket.

@@ -34,13 +34,13 @@ pub struct ReqHead {
 impl ReqHead {
     /// The head of a request with the parts of its HTTP message.
     pub fn new(method: &Method, uri: &Uri, headers: &HeaderMap, remote_addr: &str, secure: bool) -> ReqHead {
-        let target = uri.path_and_query().map_or("/", |p| p.as_str()).to_string();
-        let host = match headers.get(::http::header::HOST).and_then(|v| v.to_str().ok()) {
+        let target = uri.path_and_query().map_or("/", |path| path.as_str()).to_string();
+        let host = match headers.get(::http::header::HOST).and_then(|value| value.to_str().ok()) {
             Some(host) if !host.is_empty() => host.to_string(),
-            _ => uri.authority().map(|a| a.as_str().to_string()).unwrap_or_default(),
+            _ => uri.authority().map(|host_authority| host_authority.as_str().to_string()).unwrap_or_default(),
         };
-        let declared = headers.get(::http::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok());
-        let content_length = declared.and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0);
+        let declared = headers.get(::http::header::CONTENT_LENGTH).and_then(|value| value.to_str().ok());
+        let content_length = declared.and_then(|value| value.trim().parse::<i64>().ok()).unwrap_or(0);
         let (form, error) = url::parse_query_partial(uri.query().unwrap_or_default());
         let url = url::parse_request_uri(&target).unwrap_or_default();
         ReqHead { method: method.clone(), target, headers: headers.clone(), host, remote_addr: remote_addr.to_string(), secure, content_length, url, form, query_ok: error.is_none(), source_trust: None }
@@ -60,7 +60,7 @@ impl ReqHead {
 
     /// The first value of a header as text ("" when it is absent or not text).
     pub fn header(&self, name: &str) -> &str {
-        self.headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or("")
+        self.headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or("")
     }
 
     /// The first value of a header as a Go string ("" when it is absent): any byte of a value is kept.
@@ -121,8 +121,8 @@ mod tests {
 
     fn head(method: &str, target: &str, headers: &[(&str, &str)]) -> ReqHead {
         let mut map = HeaderMap::new();
-        for (k, v) in headers {
-            map.append(HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(v).unwrap());
+        for (k, value) in headers {
+            map.append(HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(value).unwrap());
         }
         let method = Method::from_bytes(method.as_bytes()).unwrap();
         ReqHead::new(&method, &target.parse::<Uri>().unwrap(), &map, "10.1.2.3:4567", false)
@@ -130,9 +130,9 @@ mod tests {
 
     #[test]
     fn head_reads_target_host_and_query() {
-        let h = head("GET", "/b/k?versionId=7&prefix=a%2Fb", &[("host", "s3.example:9000")]);
-        assert_eq!((h.path(), h.raw_query(), h.host.as_str()), ("/b/k", "versionId=7&prefix=a%2Fb", "s3.example:9000"));
-        assert_eq!((h.form().get_value("versionId"), h.form().get_value("prefix")), ("7".to_string(), "a/b".to_string()));
+        let request_head = head("GET", "/b/k?versionId=7&prefix=a%2Fb", &[("host", "s3.example:9000")]);
+        assert_eq!((request_head.path(), request_head.raw_query(), request_head.host.as_str()), ("/b/k", "versionId=7&prefix=a%2Fb", "s3.example:9000"));
+        assert_eq!((request_head.form().get_value("versionId"), request_head.form().get_value("prefix")), ("7".to_string(), "a/b".to_string()));
     }
 
     #[test]
