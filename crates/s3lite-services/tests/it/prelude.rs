@@ -7,6 +7,7 @@ pub use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSlice, FileSource,
 pub use s3lite_services::cmd::*;
 pub use s3lite_types::cmd::*;
 pub use s3lite_types::reloc::readers::*;
+pub use s3lite_types::reloc::usage::{DeleteMarkerMTime, DeletedObject, ObjectToDelete, ObjectV};
 
 pub type Error = anyhow::Error;
 pub type Result<T> = std::result::Result<T, Error>;

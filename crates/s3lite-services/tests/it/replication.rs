@@ -73,6 +73,10 @@ async fn eventually(what: &str, mut condition: impl FnMut() -> bool) {
     panic!("timed out waiting for {what}");
 }
 
+fn requests_of(remote: &RemoteS3) -> Vec<String> {
+    remote.fake.requests().iter().map(|request| format!("{} {}", request.method, request.target)).collect()
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_object_put_in_the_source_bucket_appears_on_the_remote_with_its_data() {
     let replication = Replication::start("repl-put").await;
@@ -132,5 +136,58 @@ async fn a_replication_the_remote_refuses_is_recorded_as_failed_and_healed_later
     queue_replication_heal(replication.server.app, &Ctx::background(), SOURCE, info, 0).await;
     replication.wait_for_status("obj", "COMPLETED").await;
     assert_eq!(replication.remote.latest("obj").unwrap().data, vec![3u8; 2000]);
+}
+
+/// The delete of an object of the source as the delete handler hands it to the replication.
+async fn delete_with_replication(replication: &Replication, object: &str, version_id: &str) -> DeletedObjectReplicationInfo {
+    let ctx = Ctx::background();
+    let objects = replication.server.objects();
+    let options = ObjectOptions { versioned: true, version_id: version_id.to_string(), ..Default::default() };
+    let version = ObjectLayer::delete_object(&*objects, &ctx, SOURCE, object, options.clone()).await.expect("delete");
+    let request = ObjectToDelete { object_v: ObjectV { object_name: object.to_string(), version_id: version_id.to_string(), ..Default::default() }, ..Default::default() };
+    let decision = check_replicate_delete(replication.server.app, &ctx, &DeleteCheck { bucket: SOURCE, request: &request, version: &version, options: &options, lookup_error: None }).await;
+    assert!(decision.replicate_any(), "the rule selects the delete of {object}");
+    let purge = !version_id.is_empty();
+    let replication_state = ReplicationState { replicate_decision_str: decision.string(), version_purge_status_internal: if purge { format!("{}=PENDING;", replication.arn) } else { String::new() }, ..Default::default() };
+    DeletedObjectReplicationInfo {
+        deleted_object: DeletedObject {
+            delete_marker: version.delete_marker,
+            delete_marker_version_id: if version.delete_marker { version.version_id.clone() } else { String::new() },
+            object_name: object.to_string(),
+            version_id: version_id.to_string(),
+            delete_marker_m_time: DeleteMarkerMTime { time: Some(version.mod_time) },
+            replication_state,
+            ..Default::default()
+        },
+        bucket: SOURCE.to_string(),
+        event_type: "replicate:delete".to_string(),
+        op_type: s3lite_services::internal::bucket::replication::DELETE_REPLICATION_TYPE,
+        ..Default::default()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_delete_marker_of_the_source_is_replicated_as_a_delete_marker() {
+    let replication = Replication::start("repl-marker").await;
+    replication.put("obj", &[5u8; 1000]).await;
+    replication.wait_for_status("obj", "COMPLETED").await;
+
+    let deletion = delete_with_replication(&replication, "obj", "").await;
+    schedule_replication_delete(&replication.server.app.repl, &Ctx::background(), deletion, replication.server.objects());
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(replication.remote.versions("obj").last().is_some_and(|version| version.delete_marker), "{:?}", requests_of(&replication.remote));
+    assert!(replication.remote.latest("obj").is_some(), "the data version below the marker is still there");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_version_purge_is_replicated_to_the_version_of_the_remote_and_a_missing_version_counts_as_done() {
+    let replication = Replication::start("repl-purge").await;
+    let info = replication.put("obj", &[5u8; 1000]).await;
+    replication.wait_for_status("obj", "COMPLETED").await;
+
+    let deletion = delete_with_replication(&replication, "obj", &info.version_id).await;
+    schedule_replication_delete(&replication.server.app.repl, &Ctx::background(), deletion, replication.server.objects());
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(requests_of(&replication.remote).iter().any(|request| request.starts_with("DELETE") && request.contains("versionId")), "{:?}", requests_of(&replication.remote));
 }
 

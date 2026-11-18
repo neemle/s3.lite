@@ -250,6 +250,11 @@ fn read_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
 
 fn delete_object(state: &mut RemoteState, request: &Req, key: &str) -> Resp {
     if let Some(version_id) = request.q("versionId") {
+        if request.header("x-minio-source-deletemarker") == Some("true") {
+            // a replicated delete marker keeps the version ID it has at the source
+            state.versions.entry(key.to_string()).or_default().push(RemoteVersion { version_id: version_id.to_string(), delete_marker: true, ..Default::default() });
+            return Resp::new(204).header("x-amz-delete-marker", "true").header("x-amz-version-id", version_id);
+        }
         let versions = state.versions.entry(key.to_string()).or_default();
         let before = versions.len();
         versions.retain(|version| version.version_id != version_id);
