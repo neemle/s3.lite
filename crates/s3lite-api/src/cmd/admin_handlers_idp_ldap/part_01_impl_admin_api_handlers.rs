@@ -67,7 +67,7 @@ impl AdminAPIHandlers {
     /// The service account is for the requestor itself, which must be a real user (not a derived credential) that exists
     /// on the LDAP server.
     fn ldap_self_target(&self, call: &AdminCall, cred: &auth::Credentials, target_user: &mut String, options: &mut NewServiceAccountOpts) -> std::result::Result<Vec<String>, AdminErr> {
-        let groups = self.own_service_account(call, cred, options, target_user)?;
+        let groups = self.own_service_account(cred, options, target_user);
         // Deny if the target user is not LDAP
         let found = call.or_fail(self.app.iam.iam_sys.ldap_config.read().get_validated_dn_for_username(target_user))?;
         if found.is_none() {

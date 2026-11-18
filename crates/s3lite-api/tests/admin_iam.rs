@@ -316,7 +316,7 @@ fn service_account_entries_show_the_account() {
 
 #[test]
 fn json_line_ends_with_a_newline() {
-    let line = encode_json_line(&serde_json::json!({"a": [1, 2]})).unwrap();
+    let line = encode_json_line(&serde_json::json!({"a": [1, 2]}));
     assert_eq!(line, b"{\"a\":[1,2]}\n");
 }
 

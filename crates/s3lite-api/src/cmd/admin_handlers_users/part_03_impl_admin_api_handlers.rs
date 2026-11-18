@@ -104,7 +104,7 @@ impl AdminAPIHandlers {
             Some(session_policy) => session_policy.clone(),
             None => self.attached_or_claimed_policy(&call, &sts_account, &args).await?,
         };
-        let policy_json = call.or_fail(json_marshal_indent(&sts_account_policy, "", " "))?;
+        let policy_json = policy_indented(&sts_account_policy);
         let info_resp = admin_types::TemporaryAccountInfoResp {
             parent_user: sts_account.parent_user.clone(),
             account_status: sts_account.status.clone(),

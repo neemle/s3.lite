@@ -21,7 +21,7 @@ impl AdminAPIHandlers {
         // For derived credentials, check the parent user's permissions.
         let account_name = if credentials.is_temp() || credentials.is_service_account() { credentials.parent_user.clone() } else { credentials.access_key.clone() };
         let effective_policy = self.effective_policy_of(&call, &credentials, &account_name).await?;
-        let policy_json = json_marshal_indent(&effective_policy, "", " ").map_err(fail_with(&call))?;
+        let policy_json = policy_indented(&effective_policy);
         let mut acct_info = admin_types::AccountInfo { account_name: account_name, server: object_api.backend_info(), policy: policy_json, ..Default::default() };
         acct_info.buckets = self.accessible_buckets(&call, &object_api, (&credentials, owner), (&buckets, enable_prefix_usage)).await;
         call.ok_json(&acct_info)
@@ -153,12 +153,12 @@ impl AdminAPIHandlers {
         let policy_doc = self.app.iam.iam_sys.info_policy(&name).map_err(|err| call.fail_err(&err))?;
         // Is the new API version being requested?
         match call.form("v").as_str() {
-            "2" => call.ok_bytes(json_marshal_indent(&policy_doc, "", " ").map_err(fail_with(&call))?),
+            "2" => call.ok_bytes(policy_indented(&policy_doc)),
             "" => {
                 // Return the older API response value of just the policy json.
                 // json.RawMessage is re-indented (not marshalled as a byte array)
                 let raw_policy: serde_json::Value = serde_json::from_slice(&policy_doc.policy).unwrap_or(serde_json::Value::Null);
-                call.ok_bytes(json_marshal_indent(&raw_policy, "", " ").map_err(fail_with(&call))?)
+                call.ok_bytes(policy_indented(&raw_policy))
             }
             _ => Err(call.fail_err(&anyhow!("invalid version parameter 'v' supplied"))),
         }
@@ -179,15 +179,7 @@ impl AdminAPIHandlers {
     /// The policies (of the bucket, all when empty) as the JSON object `name -> policy` that clients read.
     async fn list_policies_reply(&self, call: &AdminCall, bucket: &str) -> AdminResult {
         let policies = self.app.iam.iam_sys.list_policies(&call.ctx, bucket).await.map_err(|err| call.fail_err(&err))?;
-        let mut new_policies: HashMap<String, policy::Policy> = HashMap::new();
-        for (name, definition) in policies.iter() {
-            if let Err(err) = serde_json::to_vec(definition) {
-                admin_log_if(&call.ctx, &anyhow::Error::from(err), &[]);
-                continue;
-            }
-            new_policies.insert(name.clone(), definition.clone());
-        }
-        call.ok_bytes(encode_json_line(&new_policies).map_err(fail_with(call))?)
+        call.ok_bytes(encode_json_line(&policies))
     }
 }
 

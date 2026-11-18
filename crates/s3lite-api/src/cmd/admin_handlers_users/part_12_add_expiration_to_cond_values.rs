@@ -83,10 +83,10 @@ pub fn fail_with<E: Into<Error>>(call: &AdminCall) -> impl Fn(E) -> AdminErr + '
 }
 
 /// The JSON encoding of a value and a newline: what `json.NewEncoder(w).Encode(v)` writes.
-pub fn encode_json_line<T: Serialize>(value: &T) -> Result<Vec<u8>> {
-    let mut line = serde_json::to_vec(value)?;
+pub fn encode_json_line<T: Serialize>(value: &T) -> Vec<u8> {
+    let mut line = serde_json::to_vec(value).expect("a map of policies serializes to JSON");
     line.push(b'\n');
-    Ok(line)
+    line
 }
 
 // setReqInfoPolicyName will set the given policyName as a tag on the context's request info,
@@ -98,12 +98,13 @@ pub(crate) fn set_req_info_policy_name(ctx: &Ctx, policy_name: &str) {
 
 // ---- local stand-ins for Go std helpers used above (private to this file) ----
 
-pub(super) fn json_marshal_indent<T: Serialize>(value: &T, _prefix: &str, indent: &str) -> Result<Vec<u8>> {
+/// The JSON of a policy (or a policy document), indented with one space. A policy is a tree of strings, sets and lists that
+/// always serializes.
+pub(super) fn policy_indented<T: Serialize>(value: &T) -> Vec<u8> {
     let mut buffer = Vec::new();
-    let f = serde_json::ser::PrettyFormatter::with_indent(indent.as_bytes());
-    let mut ser = serde_json::Serializer::with_formatter(&mut buffer, f);
-    value.serialize(&mut ser)?;
-    Ok(buffer)
+    let formatter = serde_json::ser::PrettyFormatter::with_indent(b" ");
+    value.serialize(&mut serde_json::Serializer::with_formatter(&mut buffer, formatter)).expect("a policy serializes to JSON");
+    buffer
 }
 
 pub(super) fn io_read_all<R: Read>(mut reader: R) -> Result<Vec<u8>> {

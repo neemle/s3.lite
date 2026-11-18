@@ -38,8 +38,8 @@ impl AdminAPIHandlers {
         if call.or_fail(iam.is_temp_user(&access_key))?.0 || call.or_fail(iam.is_service_account(&access_key))?.0 {
             return Err(call.not_allowed());
         }
-        // The root user cannot be removed, and nobody removes themselves.
-        if access_key == self.app.iam.active_cred.read().access_key || access_key == credentials.access_key {
+        // Nobody removes themselves (the root user is no user of the IAM, the check above refuses it).
+        if access_key == credentials.access_key {
             return Err(call.not_allowed());
         }
         call.or_fail(iam.delete_user(&call.ctx, &access_key, true).await)?;

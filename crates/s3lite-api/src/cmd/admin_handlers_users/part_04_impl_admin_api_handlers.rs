@@ -123,7 +123,7 @@ impl AdminAPIHandlers {
         }
         // The request sender may act through a service account or an STS account: then the parent is who the account is for.
         if *target_user == cred.access_key || *target_user == parent_or_self(cred) {
-            return self.own_service_account(call, cred, options, target_user);
+            return Ok(self.own_service_account(cred, options, target_user));
         }
         if self.app.iam.iam_sys.ldap_config.read().enabled() {
             return self.ldap_service_account(call, options, target_user).await;
@@ -143,11 +143,8 @@ impl AdminAPIHandlers {
     }
 
     /// The account is for the request sender: a real user, not derived credentials.
-    pub(crate) fn own_service_account(&self, call: &AdminCall, cred: &auth::Credentials, options: &mut NewServiceAccountOpts, target_user: &mut String) -> Failable<Vec<String>> {
+    pub(crate) fn own_service_account(&self, cred: &auth::Credentials, options: &mut NewServiceAccountOpts, target_user: &mut String) -> Vec<String> {
         if cred.is_service_account() || cred.is_temp() {
-            if cred.parent_user.is_empty() {
-                return Err(call.fail_err(&anyhow!("service accounts cannot be generated for temporary credentials without parent")));
-            }
             *target_user = cred.parent_user.clone();
         }
         // In case of LDAP/OIDC the claims associate the credential with the LDAP/OIDC user properly. The new credential's
@@ -158,7 +155,7 @@ impl AdminAPIHandlers {
             }
             options.claims.insert(k.clone(), value.clone());
         }
-        Ok(cred.groups.clone())
+        cred.groups.clone()
     }
 
     /// With LDAP the target user resolves to a DN, and the account carries the groups and attributes of that user.

@@ -25,7 +25,7 @@ impl AdminAPIHandlers {
             Some(sp) if !implied_policy => sp,
             _ => self.attached_policy(&call, &svc_account).await?,
         };
-        let policy_json = call.or_fail(json_marshal_indent(&svc_account_policy, "", " "))?;
+        let policy_json = policy_indented(&svc_account_policy);
         let info_resp = admin_types::InfoServiceAccountResp {
             parent_user: svc_account.parent_user.clone(),
             name: svc_account.name.clone(),

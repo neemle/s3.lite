@@ -119,7 +119,7 @@ impl AdminAPIHandlers {
             Some(sp) => sp,
             None => self.parent_policy(call, target_cred).await?,
         };
-        let policy_json = json_marshal_indent(&svc_account_policy, "", " ").map_err(fail_with(call))?;
+        let policy_json = policy_indented(&svc_account_policy);
         let expiration = (!target_cred.expiration.is_zero() && target_cred.expiration != *TIME_SENTINEL).then(|| target_cred.expiration.clone());
         let user_provider = guess_user_provider(target_cred);
         let mut info_resp = admin_types::InfoAccessKeyResp {
