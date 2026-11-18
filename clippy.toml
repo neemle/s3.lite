@@ -2,3 +2,6 @@ too-many-arguments-threshold = 5
 cognitive-complexity-threshold = 10
 too-many-lines-threshold = 30
 excessive-nesting-threshold = 4
+# Naming rule (spec e33e3ca3, `clippy::min_ident_chars`): the single letters that stay are loop and arithmetic indices, a formatter,
+# the usual generic parameters and the closure parameter of a one liner; `..` keeps clippy's own defaults (i j x y z w n).
+allowed-idents-below-min-chars = ["..", "k", "f", "T", "E", "F", "K", "V", "R"]

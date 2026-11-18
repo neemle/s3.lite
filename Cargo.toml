@@ -200,6 +200,10 @@ too_many_arguments = "warn"
 too_many_lines = "warn"
 cognitive_complexity = "warn"
 excessive_nesting = "warn"
+# Naming rule (spec e33e3ca3): names are meaningful words.  Both lints are counted by scripts/clippy_ratchet.py (baseline only goes down);
+# the identifiers `clippy.toml` allows are the trivial ones (indices, a formatter).
+min_ident_chars = "warn"
+many_single_char_names = "warn"
 
 # Disk-lean profiles (spec c5998d3e s6): line tables only for workspace code, no debuginfo for
 # third-party code.  Coverage / CI runs set CARGO_INCREMENTAL=0.

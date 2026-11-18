@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Ratchet for the rulebook-301 clippy limits.
+"""Ratchet for the rulebook-301 clippy limits and the naming lints (spec e33e3ca3).
 
 Reads the JSON that `cargo clippy --message-format=json` prints (one object per line) and counts
-violations per (module, lint) for the four limit lints. In ratchet mode it fails when any count
+violations per (module, lint) for the four limit lints and the two naming lints. In ratchet mode it fails when any count
 rises above arch/clippy_baseline.json or a new (module, lint) pair appears.
 
     scripts/dk.sh cargo clippy --workspace --all-targets --message-format=json -- -A clippy::all \
         -W clippy::too_many_arguments -W clippy::cognitive_complexity \
-        -W clippy::too_many_lines -W clippy::excessive_nesting > .check/clippy.json
+        -W clippy::too_many_lines -W clippy::excessive_nesting -W clippy::min_ident_chars \
+        -W clippy::many_single_char_names > .check/clippy.json
     python scripts/clippy_ratchet.py .check/clippy.json            # check against baseline
     python scripts/clippy_ratchet.py .check/clippy.json --write-baseline
 
@@ -27,6 +28,9 @@ LINTS = (
     "clippy::cognitive_complexity",
     "clippy::too_many_lines",
     "clippy::excessive_nesting",
+    # naming rule (spec e33e3ca3): single letter identifiers outside clippy.toml `allowed-idents-below-min-chars`, and scopes with many of them
+    "clippy::min_ident_chars",
+    "clippy::many_single_char_names",
     # rustc lint (baseline 0): an un-awaited future or an ignored Result is never acceptable, see tests/lint_must_use.rs.
     "unused_must_use",
 )

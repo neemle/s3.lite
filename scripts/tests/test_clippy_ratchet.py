@@ -50,6 +50,11 @@ class CountTest(unittest.TestCase):
                            diag("clippy::excessive_nesting", "crates/s3lite-x/src/a/b/c.rs"), diag("clippy::needless_return", "src/cmd/iam/a.rs")])
         self.assertEqual(dict(C.count(path)), {"src/cmd/iam|clippy::too_many_lines": 2, "crates/s3lite-x/src/a/b|clippy::excessive_nesting": 1})
 
+    def test_the_naming_lints_are_counted_like_the_limit_lints(self):
+        path = self.write([diag("clippy::min_ident_chars", "crates/s3lite-x/src/a/b/c.rs", 1, 5), diag("clippy::min_ident_chars", "crates/s3lite-x/src/a/b/c.rs", 2, 5),
+                           diag("clippy::many_single_char_names", "src/cmd/iam/a.rs")])
+        self.assertEqual(dict(C.count(path)), {"crates/s3lite-x/src/a/b|clippy::min_ident_chars": 2, "src/cmd/iam|clippy::many_single_char_names": 1})
+
     def test_generated_files_and_duplicates_are_skipped(self):
         d = diag("clippy::too_many_lines", "src/cmd/x/a.rs", 7, 3)
         path = self.write([d, d, diag("clippy::too_many_lines", "src/cmd/x_gen.rs")])
