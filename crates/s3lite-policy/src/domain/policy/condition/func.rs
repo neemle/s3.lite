@@ -75,10 +75,6 @@ impl Function {
         }
     }
 
-    /// clone - returns copy of this function.
-    pub fn clone_function(&self) -> Function {
-        self.clone()
-    }
 }
 
 impl fmt::Display for Function {

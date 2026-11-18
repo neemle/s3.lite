@@ -65,13 +65,6 @@ impl Value {
             _ => Err(anyhow!("not a int Value")),
         }
     }
-    /// GetBool - gets stored bool value.
-    pub fn GetBool(&self) -> Result<bool> {
-        match self {
-            Value::Bool(b) => Ok(*b),
-            _ => Err(anyhow!("not a bool Value")),
-        }
-    }
     /// MarshalJSON - encodes the value.
     pub(crate) fn marshal(&self, out: &mut String) {
         match self {

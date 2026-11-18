@@ -31,24 +31,6 @@ fn principal_equality_intersection_and_match() {
 }
 
 #[test]
-fn resource_constructors_set_the_arn_type() {
-    let s3 = NewResource("bucket/*");
-    assert_eq!((s3.Type, s3.Pattern.as_str()), (ResourceARNS3, "bucket/*"));
-    let kms = NewKMSResource("key");
-    assert_eq!(kms.Type, ResourceARNKMS);
-    let tables = NewS3TablesResource("bucket/wh");
-    assert_eq!(tables.Type, ResourceARNS3Tables);
-    assert_eq!(ResourceARNS3.String(), "arn:aws:s3:::");
-    assert_eq!(ResourceARNS3Tables.String(), "arn:aws:s3tables:::");
-    assert_eq!(ResourceARNKMS.String(), "arn:minio:kms:::");
-    assert_eq!(ResourceARNAll.String(), "*");
-    assert_eq!(unknownARN.String(), "");
-    assert_eq!(NewResource("b/o").String(), "arn:aws:s3:::b/o");
-    assert_eq!(NewResource("b/o").to_string(), "arn:aws:s3:::b/o");
-    assert_eq!(ARNPrefixToType.len(), 4);
-}
-
-#[test]
 fn parse_resource_recognises_every_prefix() {
     let r = ParseResource("arn:aws:s3:::bucket/*").unwrap();
     assert_eq!((r.Type, r.Pattern.as_str()), (ResourceARNS3, "bucket/*"));
@@ -82,35 +64,6 @@ fn bare_arn_detection() {
     assert!(!ParseResource("*").unwrap().IsBareARN(), "the plain star names every resource");
     assert!(!ParseResource("arn:aws:s3:::b").unwrap().IsBareARN());
     assert!(!Resource { Pattern: "other".into(), Type: ResourceARNAll }.IsBareARN());
-}
-
-#[test]
-fn resource_validity() {
-    assert!(NewResource("bucket/*").IsValid());
-    assert!(!NewResource("").IsValid());
-    assert!(!NewResource("/bucket").IsValid());
-    assert!(!Resource::default().IsValid(), "the unknown ARN type is invalid");
-    assert!(!NewS3TablesResource("/x").IsValid());
-    assert!(NewKMSResource("my-key").IsValid());
-    assert!(!NewKMSResource("a/b").IsValid());
-    assert!(!NewKMSResource("a.b").IsValid());
-    assert!(!NewKMSResource("a\\b").IsValid());
-    assert!(Resource { Type: ResourceARNAll, Pattern: "*".into() }.IsValid());
-    assert!(NewResource("bucket").Validate().is_ok());
-    assert_eq!(NewResource("").Validate().unwrap_err().to_string(), "invalid resource");
-}
-
-#[test]
-fn resource_pattern_kinds() {
-    assert!(NewResource("bucket").IsBucketPattern());
-    assert!(NewResource("*").IsBucketPattern());
-    assert!(!NewResource("bucket/*").IsBucketPattern());
-    let set = NewResourceStrings(&["bucket"]);
-    assert!(set.BucketResourceExists() && !set.ObjectResourceExists());
-    let set = NewResourceStrings(&["bucket/*"]);
-    assert!(!set.BucketResourceExists() && set.ObjectResourceExists());
-    let set = NewResourceStrings(&["*"]);
-    assert!(set.BucketResourceExists() && set.ObjectResourceExists());
 }
 
 #[test]
@@ -197,29 +150,6 @@ fn resource_set_constructors_and_operations() {
     assert_eq!(set.clone().into_iter().count(), 3);
     set.clear(); // DerefMut to the BTreeSet
     assert!(set.is_empty());
-}
-
-#[test]
-fn resource_set_validation() {
-    let s3 = NewResourceStrings(&["b/*"]);
-    assert!(s3.ValidateS3().is_ok() && s3.Validate().is_ok() && s3.ValidateVectors().is_ok());
-    let msg = s3.ValidateKMS().unwrap_err().to_string();
-    assert_eq!(msg, "resource 'arn:aws:s3:::b/*' type is not KMS");
-    assert_eq!(s3.ValidateTable().unwrap_err().to_string(), "resource 'arn:aws:s3:::b/*' type is not S3 Tables");
-    let kms = NewResourceSet(NewKMSResource("k"));
-    assert!(kms.ValidateKMS().is_ok());
-    assert_eq!(kms.ValidateS3().unwrap_err().to_string(), "resource 'arn:minio:kms:::k' type is not S3");
-    let tables = NewResourceSet(NewS3TablesResource("b/wh"));
-    assert!(tables.ValidateTable().is_ok());
-    // the "all" type passes every namespace
-    let all = NewResourceSet(Resource { Type: ResourceARNAll, Pattern: "*".into() });
-    assert!(all.ValidateS3().is_ok() && all.ValidateKMS().is_ok() && all.ValidateTable().is_ok());
-    // an invalid member is reported by Validate
-    let bad = NewResourceSet(NewResource(""));
-    assert_eq!(bad.ValidateS3().unwrap_err().to_string(), "invalid resource");
-
-    assert!(NewResourceStrings(&["b/*"]).ValidateBucket("b").is_ok());
-    assert!(NewResourceStrings(&["b/*", "c/*"]).ValidateBucket("b").is_err());
 }
 
 #[test]

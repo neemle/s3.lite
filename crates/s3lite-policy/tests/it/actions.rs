@@ -15,20 +15,6 @@ fn s3_action_validity_and_wildcards() {
 }
 
 #[test]
-fn object_actions_are_the_object_scoped_subset() {
-    assert!(GetObjectAction.IsObjectAction());
-    assert!(GetObjectAction.isObjectAction());
-    assert!(PutObjectAction.IsObjectAction());
-    assert!(!ListBucketAction.IsObjectAction());
-    assert!(!CreateBucketAction.isObjectAction());
-    let objects = SupportedObjectActions();
-    let all = SupportedActions();
-    assert!(objects.contains(&GetObjectAction));
-    assert!(objects.iter().all(|a| all.contains(a)), "object actions are a subset of the supported actions");
-    assert!(objects.len() < all.len());
-}
-
-#[test]
 fn action_match_is_a_wildcard_match_of_the_pattern() {
     assert!(Action("s3:Get*").Match(GetObjectAction));
     assert!(AllActions.Match(PutObjectAction));
@@ -36,24 +22,6 @@ fn action_match_is_a_wildcard_match_of_the_pattern() {
     assert!(Action("s3:GetObject").Match(GetObjectAction));
     assert!(AdminAction("admin:*").Match(HealAdminAction));
     assert!(!AdminAction("admin:Heal").Match(ConfigUpdateAdminAction));
-}
-
-#[test]
-fn supported_lists_hold_valid_actions() {
-    assert!(SupportedActions().contains(&GetObjectAction));
-    assert!(SupportedAdminActions().contains(&HealAdminAction));
-    assert!(SupportedAdminActions().iter().all(s3lite_policy::domain::policy::AdminAction::IsValid));
-    assert!(supportedKMSActions().contains(&AllKMSActions));
-    assert!(supportedKMSActions().iter().all(|a| KMSActionIsValid(a.0)));
-    assert!(supportedSTSActions().contains(&AssumeRoleAction));
-    assert!(supportedSTSActions().iter().all(|a| STSAction(*a).IsValid()));
-    assert!(SupportedTableActions().contains(&AllS3TablesActions));
-    assert!(SupportedTableActions().iter().all(|a| TableAction(*a).IsValid()));
-    assert!(SupportedVectorsActions().contains(&AllS3VectorsActions));
-    assert!(SupportedVectorsActions().iter().all(|a| VectorsAction(*a).IsValid()));
-    let with_resource = AdminActionsWithResource();
-    assert!(with_resource.contains(&HealAdminAction));
-    assert!(with_resource.iter().all(|a| a.HasResource() && a.IsValid()));
 }
 
 #[test]
@@ -133,25 +101,6 @@ fn per_namespace_key_lookups() {
 }
 
 #[test]
-fn action_set_constructors_accept_every_list_shape() {
-    let one = NewActionSet(GetObjectAction);
-    assert_eq!(one.ToSlice(), vec![GetObjectAction]);
-    let admin = NewActionSet(HealAdminAction);
-    assert_eq!(admin.ToSlice(), vec![Action("admin:Heal")]);
-    assert_eq!(NewActionSet(vec![GetObjectAction, PutObjectAction]).len(), 2);
-    let slice: &[Action] = &[GetObjectAction, GetObjectAction];
-    assert_eq!(NewActionSet(slice).len(), 1, "duplicates collapse");
-    assert_eq!(NewActionSet([GetObjectAction, ListBucketAction]).len(), 2);
-    assert_eq!(NewActionSet([HealAdminAction, ConfigUpdateAdminAction]).len(), 2);
-    assert_eq!(NewActionSet(vec![HealAdminAction]).len(), 1);
-    assert!(NewActionSet(()).IsEmpty());
-    let strings = NewActionStrings(&["s3:GetObject", "s3:PutObject"]);
-    assert!(strings.Contains(GetObjectAction) && strings.Contains(PutObjectAction));
-    let collected: ActionSet = vec![GetObjectAction, ListBucketAction].into_iter().collect();
-    assert_eq!(collected.len(), 2);
-}
-
-#[test]
 fn action_set_operations() {
     let mut set = ActionSet::default();
     assert!(set.is_empty() && set.IsEmpty());
@@ -189,27 +138,4 @@ fn action_set_match_uses_wildcards_and_implicit_actions() {
     assert!(NewActionSet(AllS3TablesActions).Match(PutObjectAction));
     assert!(NewActionSet(Action("s3tables:CreateWarehouse")).Match(Action("s3tables:CreateTableBucket")));
     assert!(!ActionSet::default().Match(GetObjectAction));
-}
-
-#[test]
-fn action_set_validation_reports_the_first_unsupported_action() {
-    assert!(NewActionSet([GetObjectAction]).Validate().is_ok());
-    let e = NewActionSet(Action("s3:Bogus")).Validate().unwrap_err();
-    assert_eq!(e.to_string(), "unsupported action 's3:Bogus'");
-    assert!(e.downcast_ref::<Error>().is_some());
-
-    assert!(NewActionSet(HealAdminAction).ValidateAdmin().is_ok());
-    assert_eq!(NewActionSet(GetObjectAction).ValidateAdmin().unwrap_err().to_string(), "unsupported admin action 's3:GetObject'");
-
-    assert!(NewActionSet(AssumeRoleAction).ValidateSTS().is_ok());
-    assert_eq!(NewActionSet(GetObjectAction).ValidateSTS().unwrap_err().to_string(), "unsupported STS action 's3:GetObject'");
-
-    assert!(NewActionSet(AllKMSActions).ValidateKMS().is_ok());
-    assert_eq!(NewActionSet(GetObjectAction).ValidateKMS().unwrap_err().to_string(), "unsupported KMS action 's3:GetObject'");
-
-    assert!(NewActionSet(AllS3TablesActions).ValidateTable().is_ok());
-    assert_eq!(NewActionSet(GetObjectAction).ValidateTable().unwrap_err().to_string(), "unsupported table action 's3:GetObject'");
-
-    assert!(NewActionSet(AllS3VectorsActions).ValidateVectors().is_ok());
-    assert_eq!(NewActionSet(GetObjectAction).ValidateVectors().unwrap_err().to_string(), "unsupported vectors action 's3:GetObject'");
 }

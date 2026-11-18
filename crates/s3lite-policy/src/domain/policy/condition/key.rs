@@ -25,11 +25,6 @@ pub fn parseKey(s: &str) -> std::result::Result<Key, String> {
     Err(format!("invalid condition key '{}'", s))
 }
 
-/// ParseKey - parseKey as a policy Result.
-pub fn ParseKey(s: &str) -> Result<Key> {
-    parseKey(s).map_err(|e| perr!("{}", e))
-}
-
 impl Key {
     /// IsValid - checks if key is valid or not.
     pub fn IsValid(&self) -> bool {
@@ -150,11 +145,6 @@ impl KeySet {
     pub fn Clone(&self) -> KeySet {
         self.clone()
     }
-}
-
-/// keySetDifference - KeySet.Difference: keys of `a` that `b` neither contains verbatim nor by their bare key name.
-pub fn keySetDifference(a: &KeySet, b: &KeySet) -> KeySet {
-    a.Difference(b)
 }
 
 /// keySetGoFmt - Go's `%v` of a KeySet (slice form, sorted here since Go's map order is random).

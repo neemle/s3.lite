@@ -112,8 +112,3 @@ pub fn newNullFunc(key: Key, values: &ValueSet, _q: &str) -> std::result::Result
     };
     Ok(Function::Null(NullFunc { k: key, value }))
 }
-
-/// NewNullFunc - returns new Null function.
-pub fn NewNullFunc(key: Key, value: bool) -> std::result::Result<Function, String> {
-    newNullFunc(key, &NewValueSet([NewBoolValue(value)]), "")
-}

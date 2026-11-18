@@ -119,35 +119,3 @@ pub fn newNumericLessThanEqualsFunc(key: Key, values: &ValueSet, _q: &str) -> st
     newNumericFunc(numericLessThanEquals, false, key, values, Cond::LessThanEquals)
 }
 
-fn direct(name: &str, key: Key, value: i64, c: Cond, ifExists: bool) -> Function {
-    Function::Numeric(NumericFunc { n: Name::plain(name), k: key, value, c, ifExists })
-}
-
-/// NewNumericEqualsFunc - returns new NumericEquals function.
-pub fn NewNumericEqualsFunc(key: Key, value: i64) -> Function {
-    direct(numericEquals, key, value, Cond::Equals, false)
-}
-/// NewNumericNotEqualsFunc - returns new NumericNotEquals function.
-pub fn NewNumericNotEqualsFunc(key: Key, value: i64) -> Function {
-    direct(numericNotEquals, key, value, Cond::NotEquals, false)
-}
-/// NewNumericGreaterThanFunc - returns new NumericGreaterThan function.
-pub fn NewNumericGreaterThanFunc(key: Key, value: i64) -> Function {
-    direct(numericGreaterThan, key, value, Cond::GreaterThan, false)
-}
-/// NewNumericGreaterThanIfExistsFunc - returns new NumericGreaterThanIfExists function (named NumericGreaterThan).
-pub fn NewNumericGreaterThanIfExistsFunc(key: Key, value: i64) -> Function {
-    direct(numericGreaterThan, key, value, Cond::GreaterThan, true)
-}
-/// NewNumericGreaterThanEqualsFunc - returns new NumericGreaterThanEquals function.
-pub fn NewNumericGreaterThanEqualsFunc(key: Key, value: i64) -> Function {
-    direct(numericGreaterThanEquals, key, value, Cond::GreaterThanEquals, false)
-}
-/// NewNumericLessThanFunc - returns new NumericLessThan function.
-pub fn NewNumericLessThanFunc(key: Key, value: i64) -> Function {
-    direct(numericLessThan, key, value, Cond::LessThan, false)
-}
-/// NewNumericLessThanEqualsFunc - returns new NumericLessThanEquals function.
-pub fn NewNumericLessThanEqualsFunc(key: Key, value: i64) -> Function {
-    direct(numericLessThanEquals, key, value, Cond::LessThanEquals, false)
-}

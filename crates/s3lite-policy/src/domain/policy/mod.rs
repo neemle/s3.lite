@@ -41,7 +41,6 @@ pub use bucket_policy::*;
 pub(self) use constants_gen::*;
 pub(self) use decode::*;
 pub use gojson::*;
-pub use legacy::*;
 pub use policy::*;
 pub use principal::*;
 pub use resource::*;

@@ -54,11 +54,6 @@ pub fn NewResource(pattern: &str) -> Resource {
     Resource { Pattern: pattern.to_string(), Type: ResourceARNS3 }
 }
 
-/// NewKMSResource - creates new resource with type KMS
-pub fn NewKMSResource(pattern: &str) -> Resource {
-    Resource { Pattern: pattern.to_string(), Type: ResourceARNKMS }
-}
-
 /// NewS3TablesResource - creates new resource with type S3 Tables
 pub fn NewS3TablesResource(pattern: &str) -> Resource {
     Resource { Pattern: pattern.to_string(), Type: ResourceARNS3Tables }
@@ -128,11 +123,6 @@ impl Resource {
 
     pub(super) fn isObjectPattern(&self) -> bool {
         self.Pattern.contains('/') || self.Pattern.contains('*')
-    }
-
-    /// IsBucketPattern - IsBucketPattern of the earlier port: the pattern names a bucket only.
-    pub fn IsBucketPattern(&self) -> bool {
-        self.isBucketPattern()
     }
 
     /// IsValid - checks whether Resource is valid or not.

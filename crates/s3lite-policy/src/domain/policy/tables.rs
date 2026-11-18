@@ -146,9 +146,7 @@ pub const KMSVersionAction: AdminAction = AdminAction("kms:Version");
 pub const AllKMSActions: AdminAction = AdminAction("kms:*");
 // ---- STS actions
 pub const AssumeRoleAction: Action = Action("sts:AssumeRole");
-pub const AssumeRoleLDAPIdentityAction: Action = Action("sts:AssumeRoleLDAPIdentity");
 pub const AssumeRoleWithWebIdentityAction: Action = Action("sts:AssumeRoleWithWebIdentity");
-pub const AssumeRoleWithClientCertificateAction: Action = Action("sts:AssumeRoleWithClientCertificate");
 pub(crate) const S3TablesCreateTableAction: Action = Action("s3tables:CreateTable");
 pub(crate) const S3TablesGetNamespaceAction: Action = Action("s3tables:GetNamespace");
 pub(crate) const S3TablesGetTableAction: Action = Action("s3tables:GetTable");
@@ -181,7 +179,6 @@ pub(crate) const S3TablesListViewsAction: Action = Action("s3tables:ListViews");
 pub(crate) const S3TablesRegisterViewAction: Action = Action("s3tables:RegisterView");
 pub(crate) const S3TablesUpdateNamespacePropertiesAction: Action = Action("s3tables:UpdateNamespaceProperties");
 pub const AllS3TablesActions: Action = Action("s3tables:*");
-pub const AllS3VectorsActions: Action = Action("s3vectors:*");
 
 pub(super) static SUPPORTED_ACTIONS: &[&str] = &[
     "s3:*",

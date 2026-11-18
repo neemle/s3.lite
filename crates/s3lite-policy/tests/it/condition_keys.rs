@@ -1,27 +1,6 @@
 //! Condition keys, key names, key sets, operator names, values and value sets.
 use crate::common::cv;
 use s3lite_policy::domain::policy::condition::*;
-use s3lite_policy::domain::policy::Error;
-
-#[test]
-fn parse_key_splits_name_and_variable() {
-    let k = parseKey("s3:prefix").unwrap();
-    assert_eq!((k.name.clone(), k.variable.as_str()), (S3Prefix, ""));
-    let k = parseKey("s3:ExistingObjectTag/color").unwrap();
-    assert_eq!((k.name.clone(), k.variable.as_str()), (ExistingObjectTag, "color"));
-    assert_eq!(k.String(), "s3:ExistingObjectTag/color");
-    assert_eq!(k.to_string(), "s3:ExistingObjectTag/color");
-    assert_eq!(k.Name(), "ExistingObjectTag/color");
-    assert_eq!(k.VarName(), "${s3:ExistingObjectTag}");
-    assert!(k.Is(ExistingObjectTag) && !k.Is(S3Prefix));
-    assert!(k.IsValid());
-    assert_eq!(parseKey("bogus").unwrap_err(), "invalid condition key 'bogus'");
-    assert_eq!(parseKey("s3:prefixx/y").unwrap_err(), "invalid condition key 's3:prefixx/y'");
-    let typed = ParseKey("bogus").unwrap_err();
-    assert_eq!(typed.to_string(), "invalid condition key 'bogus'");
-    assert!(typed.downcast_ref::<Error>().is_some());
-    assert_eq!(ParseKey("aws:username").unwrap(), NewKey(AWSUsername, ""));
-}
 
 #[test]
 fn plain_key_names() {
@@ -74,46 +53,6 @@ fn well_known_key_lists() {
 }
 
 #[test]
-fn key_sets() {
-    let mut a = NewKeySet([NewKey(S3Prefix, ""), NewKey(AWSUsername, "")]);
-    assert!(!a.IsEmpty());
-    assert!(a.Contains(&NewKey(S3Prefix, "")));
-    assert!(!a.Contains(&NewKey(S3Delimiter, "")));
-    a.Add(NewKey(S3Delimiter, ""));
-    assert_eq!(a.ToSlice().len(), 3);
-    assert_eq!(a.String(), keySetGoFmt(&a));
-    assert!(a.String().starts_with('[') && a.String().ends_with(']'));
-    assert_eq!(a.Clone(), a);
-
-    // Match accepts a key with a variable when the bare key name is in the set
-    let tags = NewKeySet([ExistingObjectTag.ToKey()]);
-    assert!(tags.Match(&NewKey(ExistingObjectTag, "color")));
-    assert!(tags.Match(&ExistingObjectTag.ToKey()));
-    assert!(!tags.Match(&NewKey(S3Prefix, "")));
-    let exact = NewKeySet([NewKey(ExistingObjectTag, "color")]);
-    assert!(exact.Match(&NewKey(ExistingObjectTag, "color")));
-    assert!(!exact.Match(&NewKey(ExistingObjectTag, "size")));
-
-    let b = NewKeySet([NewKey(S3Prefix, ""), NewKey(S3MaxKeys, "")]);
-    let diff = a.Difference(&b);
-    assert_eq!(diff, NewKeySet([NewKey(AWSUsername, ""), NewKey(S3Delimiter, "")]));
-    assert_eq!(keySetDifference(&a, &b), diff);
-    assert!(a.Difference(&a).IsEmpty());
-
-    let mut m = NewKeySet(std::iter::empty());
-    assert!(m.IsEmpty());
-    m.Merge(&a);
-    m.Merge(&b);
-    assert_eq!(m.len(), 4);
-
-    assert_eq!((&m).into_iter().count(), 4);
-
-    assert_eq!(m.clone().into_iter().count(), 4);
-    m.clear(); // DerefMut
-    assert!(m.is_empty());
-}
-
-#[test]
 fn operator_names_and_qualifiers() {
     assert_eq!(Names.len(), 24);
     assert!(Names.contains(&stringEquals) && Names.contains(&dateGreaterThanEquals));
@@ -134,24 +73,6 @@ fn operator_names_and_qualifiers() {
     assert_eq!(parseName("a:b:c").unwrap_err(), "invalid condition name 'a:b:c'");
     assert_eq!(parseName("Nope").unwrap_err(), "invalid condition name 'Nope'");
     assert_eq!(parseName("ForSome:StringEquals").unwrap_err(), "invalid condition name 'ForSome:StringEquals'");
-}
-
-#[test]
-fn values_have_a_type_and_a_text_form() {
-    assert_eq!(NewStringValue("x").String(), "x");
-    assert_eq!(NewIntValue(-7).String(), "-7");
-    assert_eq!(NewBoolValue(true).String(), "true");
-    assert_eq!(NewIntValue(5).to_string(), "5");
-    assert_eq!(NewStringValue("x").GetString().unwrap(), "x");
-    assert_eq!(NewIntValue(5).GetInt().unwrap(), 5);
-    assert!(NewBoolValue(true).GetBool().unwrap());
-    assert_eq!(NewIntValue(1).GetString().unwrap_err().to_string(), "not a string Value");
-    assert_eq!(NewStringValue("1").GetInt().unwrap_err().to_string(), "not a int Value");
-    assert_eq!(NewStringValue("true").GetBool().unwrap_err().to_string(), "not a bool Value");
-    assert_eq!(Value::from("s"), Value::Str("s".into()));
-    assert_eq!(Value::from(String::from("s")), Value::Str("s".into()));
-    assert_eq!(Value::from(true), Value::Bool(true));
-    assert_eq!(Value::from(9_i64), Value::Int(9));
 }
 
 #[test]

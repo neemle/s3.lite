@@ -72,10 +72,6 @@ impl Action {
         SUPPORTED_OBJECT_ACTIONS.iter().any(|sup| wildcard::Match(self.0, sup))
     }
 
-    /// isObjectAction - IsObjectAction (name kept for the callers of the earlier port).
-    pub fn isObjectAction(&self) -> bool {
-        self.IsObjectAction()
-    }
 }
 
 /// canMatchPrefix - whether a pattern whose literal head is `head` can match text that starts with `prefix`.

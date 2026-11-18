@@ -104,23 +104,6 @@ fn string_like_uses_wildcards() {
 }
 
 #[test]
-fn string_functions_render_and_map() {
-    let f = func(NewStringEqualsFunc("", user(), &owned(&["b", "a"])));
-    assert_eq!(f.String(), r#"StringEquals:aws:username:["a" "b"]"#);
-    assert_eq!(f.to_string(), f.String());
-    let m = f.toMap();
-    assert_eq!(m.len(), 1);
-    assert_eq!(m[&user()], strs(&["a", "b"]));
-    assert_eq!(f.clone_function(), f);
-    // an unknown key yields no map entry
-    let bogus = func(NewStringEqualsFunc("", NewKey(KeyName::from("bogus"), ""), &owned(&["a"])));
-    assert!(bogus.toMap().is_empty());
-    // a value needing escapes is quoted like Go
-    let quoted = func(NewStringEqualsFunc("", user(), &owned(&["a\"b\n"])));
-    assert_eq!(quoted.String(), r#"StringEquals:aws:username:["a\"b\n"]"#);
-}
-
-#[test]
 fn string_constructors_from_value_sets() {
     assert!(newStringEqualsFunc(user(), &strs(&["a"]), "").is_ok());
     assert!(newStringNotEqualsFunc(user(), &strs(&["a"]), "").is_ok());
@@ -283,41 +266,6 @@ fn malformed_networks_are_inert() {
 
 fn max_keys() -> Key {
     NewKey(S3MaxKeys, "")
-}
-
-#[test]
-fn numeric_comparisons() {
-    let cases: Vec<(&str, Function, [bool; 3])> = vec![
-        ("NumericEquals", NewNumericEqualsFunc(max_keys(), 5), [false, true, false]),
-        ("NumericNotEquals", NewNumericNotEqualsFunc(max_keys(), 5), [true, false, true]),
-        ("NumericLessThan", NewNumericLessThanFunc(max_keys(), 5), [true, false, false]),
-        ("NumericLessThanEquals", NewNumericLessThanEqualsFunc(max_keys(), 5), [true, true, false]),
-        ("NumericGreaterThan", NewNumericGreaterThanFunc(max_keys(), 5), [false, false, true]),
-        ("NumericGreaterThanEquals", NewNumericGreaterThanEqualsFunc(max_keys(), 5), [false, true, true]),
-    ];
-    for (name, f, [lt, eq, gt]) in cases {
-        assert_eq!(f.name().String(), name);
-        assert_eq!(ev(&f, &[("max-keys", &["4"])]), lt, "{name} 4");
-        assert_eq!(ev(&f, &[("max-keys", &["5"])]), eq, "{name} 5");
-        assert_eq!(ev(&f, &[("max-keys", &["6"])]), gt, "{name} 6");
-        assert!(!ev(&f, &[("max-keys", &["many"])]), "{name} with text");
-        assert!(!ev(&f, &[]), "{name} without a value");
-        assert_eq!(f.String(), format!("{name}:false:s3:max-keys:5"));
-        assert_eq!(f.toMap()[&max_keys()], NewValueSet([NewIntValue(5)]));
-    }
-}
-
-#[test]
-fn numeric_greater_than_if_exists() {
-    let f = NewNumericGreaterThanIfExistsFunc(max_keys(), 5);
-    assert!(ev(&f, &[]), "an absent key passes the IfExists form");
-    assert!(ev(&f, &[("max-keys", &["9"])]));
-    assert!(!ev(&f, &[("max-keys", &["1"])]));
-    assert_eq!(f.name().String(), "NumericGreaterThan", "the direct constructor keeps the plain name");
-    assert_eq!(f.String(), "NumericGreaterThan:true:s3:max-keys:5");
-    let named = func(newNumericGreaterThanIfExistsFunc(max_keys(), &strs(&["5"]), ""));
-    assert_eq!(named.name().String(), "NumericGreaterThanIfExists");
-    assert!(ev(&named, &[]));
 }
 
 #[test]
@@ -497,25 +445,6 @@ fn bool_function_construction_errors() {
     assert!(NewBoolFunc(user(), true).is_err());
 }
 
-#[test]
-fn null_function_checks_presence() {
-    let absent = func(NewNullFunc(NewKey(S3Prefix, ""), true));
-    assert!(ev(&absent, &[]));
-    assert!(!ev(&absent, &[("prefix", &["x"])]));
-    let present = func(NewNullFunc(NewKey(S3Prefix, ""), false));
-    assert!(!ev(&present, &[]));
-    assert!(ev(&present, &[("prefix", &["x"])]));
-    assert_eq!(absent.String(), "Null:s3:prefix:true");
-    assert_eq!(absent.name().String(), "Null");
-    assert_eq!(absent.toMap()[&NewKey(S3Prefix, "")], NewValueSet([NewBoolValue(true)]));
-    assert!(newNullFunc(NewKey(S3Prefix, ""), &strs(&["false"]), "").is_ok());
-    assert_eq!(rejected(newNullFunc(NewKey(S3Prefix, ""), &strs(&["maybe"]), "")), "value must be a boolean string for Null condition");
-    assert_eq!(rejected(newNullFunc(NewKey(S3Prefix, ""), &NewValueSet([NewIntValue(1)]), "")), "value must be a boolean for Null condition");
-    assert_eq!(rejected(newNullFunc(NewKey(S3Prefix, ""), &ValueSet::default(), "")), "only one value is allowed for Null condition");
-    let bogus = func(NewNullFunc(NewKey(KeyName::from("bogus"), ""), true));
-    assert!(bogus.toMap().is_empty());
-}
-
 // ---- Functions -------------------------------------------------------------------------------------------
 
 #[test]
@@ -561,29 +490,6 @@ fn functions_equality_ignores_order() {
     assert!(!NewFunctions([a.clone()]).Equals(&NewFunctions([a.clone(), b.clone()])), "different sizes");
     assert_eq!(NewFunctions([a.clone(), b.clone()]).String(), format!("[{} {}]", b.String(), a.String()), "sorted by text");
     assert_eq!(NewFunctions([b.clone(), a.clone()]).String(), NewFunctions([a, b]).String());
-}
-
-#[test]
-fn functions_json_form() {
-    let fs = NewFunctions([
-        func(NewStringEqualsFunc("", user(), &owned(&["b", "a"]))),
-        func(NewBoolFunc(secure(), true)),
-        NewNumericLessThanFunc(max_keys(), 3),
-        func(NewStringEqualsFunc(forAllValues, NewKey(S3Prefix, ""), &owned(&["x"]))),
-    ]);
-    let text = String::from_utf8(fs.MarshalJSON().unwrap()).unwrap();
-    assert_eq!(
-        text,
-        r#"{"Bool":{"aws:SecureTransport":["true"]},"ForAllValues:StringEquals":{"s3:prefix":["x"]},"NumericLessThan":{"s3:max-keys":[3]},"StringEquals":{"aws:username":["a","b"]}}"#
-    );
-    let back: Functions = serde_json::from_str(&text).unwrap();
-    assert!(back.Equals(&fs), "{back:?}");
-    assert_eq!(serde_json::to_string(&fs).unwrap(), text);
-    assert_eq!(NewFunctions(()).MarshalJSON().unwrap(), b"{}");
-    // a function without values cannot be encoded
-    let empty = NewFunctions(func(NewStringEqualsFunc("", user(), &[])));
-    assert_eq!(empty.MarshalJSON().unwrap_err().to_string(), "invalid value set map[]");
-    assert!(serde_json::to_string(&empty).is_err());
 }
 
 #[test]

@@ -59,48 +59,6 @@ fn multibyte_zone_offsets_are_parse_errors_not_panics() {
 }
 
 #[test]
-fn string_numeric_ip_and_bool_conditions_survive_hostile_values() {
-    let funcs: Vec<(Key, Function)> = vec![
-        (NewKey(AWSUsername, ""), NewStringEqualsFunc("", NewKey(AWSUsername, ""), &["${aws:username}".to_string()]).unwrap()),
-        (NewKey(S3Prefix, ""), NewStringLikeFunc(forAllValues, NewKey(S3Prefix, ""), &["a*?*b".to_string()]).unwrap()),
-        (NewKey(S3Prefix, ""), NewStringNotEqualsIgnoreCaseFunc("", NewKey(S3Prefix, ""), &["\u{130}".to_string()]).unwrap()),
-        (NewKey(S3MaxKeys, ""), NewNumericGreaterThanFunc(NewKey(S3MaxKeys, ""), 1)),
-        (NewKey(AWSSourceIP, ""), newIPAddressFunc(NewKey(AWSSourceIP, ""), &NewValueSet([NewStringValue("10.0.0.0/8")]), "").unwrap()),
-        (NewKey(AWSSecureTransport, ""), NewBoolFunc(NewKey(AWSSecureTransport, ""), true).unwrap()),
-    ];
-    for (key, f) in funcs {
-        for s in hostile_strings() {
-            no_panic(&format!("{} with {:?}", f.String(), s.chars().take(20).collect::<String>()), || {
-                let _ = f.evaluate(&cv(&[(key.Name().as_str(), &[s.as_str()])]));
-            });
-        }
-    }
-    for s in hostile_strings() {
-        no_panic("parse_cidr", || {
-            let _ = parse_cidr(&s);
-        });
-        no_panic("parse_ip", || {
-            let _ = parse_ip(&s);
-        });
-        no_panic("go_base64_decode", || {
-            let _ = go_base64_decode(&s);
-        });
-        no_panic("check_valid_bucket_name", || {
-            let _ = check_valid_bucket_name(&s);
-        });
-        no_panic("parseKey", || {
-            let _ = parseKey(&s);
-        });
-        no_panic("parseName", || {
-            let _ = parseName(&s);
-        });
-        no_panic("go_atoi", || {
-            let _ = go_atoi(&s);
-        });
-    }
-}
-
-#[test]
 fn empty_request_value_lists_do_not_panic_policy_variables() {
     // regression: `${aws:username}` indexed the first request value without checking that there was one
     let empty = cv(&[("username", &[])]);

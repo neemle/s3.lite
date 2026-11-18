@@ -89,11 +89,6 @@ pub fn NewActionSet<T: IntoActionList>(actions: T) -> ActionSet {
     ActionSet(actions.into_action_list().into_iter().collect())
 }
 
-/// NewActionStrings - creates new action set from strings.
-pub fn NewActionStrings(actions: &[&str]) -> ActionSet {
-    ActionSet(actions.iter().map(|a| Action(intern(a))).collect())
-}
-
 /// implicitActions - actions an action of a statement allows implicitly.
 static IMPLICIT: LazyLock<HashMap<&'static str, HashSet<&'static str>>> = LazyLock::new(|| {
     IMPLICIT_ACTIONS.iter().map(|(k, v)| (*k, v.iter().copied().collect())).collect()
@@ -152,7 +147,7 @@ impl ActionSet {
     }
 
     /// ValidateAdmin checks if all actions are valid Admin actions
-    pub fn ValidateAdmin(&self) -> Result<()> {
+    pub(crate) fn ValidateAdmin(&self) -> Result<()> {
         for action in self.0.iter() {
             if !AdminAction(action.0).IsValid() {
                 return Err(perr!("unsupported admin action '{}'", action));
@@ -162,7 +157,7 @@ impl ActionSet {
     }
 
     /// ValidateSTS checks if all actions are valid STS actions
-    pub fn ValidateSTS(&self) -> Result<()> {
+    pub(crate) fn ValidateSTS(&self) -> Result<()> {
         for action in self.0.iter() {
             if !STSAction(*action).IsValid() {
                 return Err(perr!("unsupported STS action '{}'", action));
