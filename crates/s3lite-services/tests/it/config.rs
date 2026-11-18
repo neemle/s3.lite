@@ -1,8 +1,7 @@
 //! The server configuration in the backend: load at start-up, the legacy config.json of the releases before the key-value
 //! format, and the history of the changes.
 use crate::support::TestServer;
-use s3lite_ctx::Ctx;
-use s3lite_services::cmd::*;
+use crate::prelude::*;
 
 /// The legacy config.json a Go server of the old key-value-less format wrote.
 const LEGACY_CONFIG: &str = include_str!("../../../../tests/fixtures/go_legacy/config_v33.json");
@@ -55,7 +54,7 @@ async fn a_config_json_that_is_not_a_config_is_replaced_by_a_fresh_one() {
 async fn a_missing_config_json_is_created_at_start_up() {
     let server = TestServer::start("config-missing").await;
     let meta = server.objects().sys_dirs().meta().to_string();
-    server.objects().delete_object(&Ctx::background(), &meta, config_object(), ObjectOptions::default()).await.expect("delete");
+    ObjectLayer::delete_object(&*server.objects(), &Ctx::background(), &meta, config_object(), ObjectOptions::default()).await.expect("delete");
     assert!(stored_config(&server).await.is_err());
     initialize(&server).await.expect("fresh config");
     assert!(stored_config(&server).await.is_ok());
@@ -66,7 +65,7 @@ async fn a_legacy_config_file_on_disk_is_read_before_the_backend() {
     let server = TestServer::start("config-file").await;
     let directory = std::env::temp_dir().join(format!("s3lite-config-dir-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    *server.app.rt.config_dir.write() = ConfigDir { path: directory.to_str().unwrap().to_string() };
+    *server.app.rt.config_dir.write() = ConfigDir { path: directory.to_str().unwrap().to_string() }.into();
 
     std::fs::write(directory.join("config.json.deprecated"), LEGACY_CONFIG).unwrap();
     initialize(&server).await.expect("deprecated file");
@@ -113,6 +112,6 @@ async fn the_server_config_is_saved_and_read_back_and_a_missing_one_gives_the_de
 
     assert!(read_server_config_with(server.app, &ctx, &*objects, b"not json").await.is_err());
     let meta = objects.sys_dirs().meta().to_string();
-    objects.delete_object(&ctx, &meta, config_object(), ObjectOptions::default()).await.expect("delete");
+    ObjectLayer::delete_object(&*objects, &ctx, &meta, config_object(), ObjectOptions::default()).await.expect("delete");
     read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("defaults without a stored config");
 }

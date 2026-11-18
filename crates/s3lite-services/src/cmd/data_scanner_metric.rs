@@ -49,7 +49,7 @@ pub use ScannerMetric::*;
 
 impl ScannerMetric {
     /// Every metric that has a counter, in the order of the discriminants.
-    pub(crate) const ALL: [ScannerMetric; ScannerMetricLast as usize] = [
+    pub const ALL: [ScannerMetric; ScannerMetricLast as usize] = [
         ScannerMetricReadMetadata,
         ScannerMetricCheckMissing,
         ScannerMetricSaveUsage,

@@ -2,8 +2,7 @@
 //! the admin console log stream.
 use s3lite_admin_types::logger::log::{Entry, Info};
 use s3lite_admin_types::{LOG_MASK_ALL, LOG_MASK_ERROR, LOG_MASK_INFO};
-use s3lite_ctx::Ctx;
-use s3lite_services::cmd::*;
+use crate::prelude::*;
 use s3lite_time::Timestamp;
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -43,9 +42,11 @@ async fn the_ring_buffer_keeps_the_newest_messages_in_order() {
 async fn plain_text_and_foreign_values_are_counted_and_do_not_show_in_the_content() {
     let logger = logger();
     let ctx = Ctx::background();
-    logger.deliver_entry(&ctx, &"a line of text".to_string()).await.expect("text");
-    logger.deliver_entry(&ctx, &42_u32).await.expect("a value of another type is delivered as an empty message");
-    assert_eq!(logger.stats().total_messages, 2);
+    let refused = logger.deliver_entry(&ctx, &"a line of text".to_string()).await.unwrap_err();
+    assert!(refused.to_string().contains("Uexpected log entry structure"), "the console target prints log entries only: {refused}");
+    assert!(logger.deliver_entry(&ctx, &42_u32).await.is_err());
+    assert_eq!(logger.stats().total_messages, 2, "a refused message is counted, and counted as failed");
+    assert_eq!(logger.stats().failed_messages, 2);
     assert!(logger.content().is_empty());
 }
 
@@ -123,7 +124,7 @@ async fn the_target_describes_itself() {
     assert!(logger.is_online(&ctx));
     logger.initialize(&ctx).unwrap();
     logger.cancel();
-    assert_eq!(logger.string(), "console");
+    assert_eq!(logger.string(), "console+http");
     assert_eq!(logger.endpoint(), "");
     assert_eq!(logger.stats().queue_length, 0);
     assert_eq!(logger.type_(), s3lite_services::internal::logger::target::loggertypes::TARGET_CONSOLE);

@@ -2,8 +2,7 @@
 //! each of them, the drive counters of the admin API, the namespace scan of a set and the cleanup of the trash.
 use crate::drive_set::DriveSet;
 use s3lite_admin_types as admin_types;
-use s3lite_ctx::Ctx;
-use s3lite_services::cmd::*;
+use crate::prelude::*;
 use tokio::sync::mpsc;
 
 fn states(info: &StorageInfo) -> Vec<String> {
@@ -25,7 +24,7 @@ async fn the_storage_report_names_the_state_of_every_drive() {
     set.drives[1].fail("disk_info", || StorageError::CorruptedFormat);
     set.drives[2].fail("disk_info", || StorageError::UnformattedDisk);
     set.drives[3].fail("disk_info", || StorageError::DiskAccessDenied);
-    assert_eq!(states(&set.set.storage_info(&ctx).await), ["offline", "corrupt", "unformatted", "permission"]);
+    assert_eq!(states(&set.set.storage_info(&ctx).await), ["offline", "corrupt", "unformatted", "permission-denied"]);
     let cases: [(fn() -> StorageError, &str); 3] = [(|| StorageError::FaultyDisk, "faulty"), (|| StorageError::DriveIsRoot, "root-mount"), (|| StorageError::CorruptedBackend, "corrupt")];
     for (error, state) in cases {
         set.drives[1].clear();
@@ -65,9 +64,11 @@ async fn the_drive_counters_put_root_disks_with_the_offline_ones() {
     let ok = admin_types::DRIVE_STATE_OK;
     let (online, offline) = get_online_offline_disks_stats(&[drive("a", ok, false), drive("a", admin_types::DRIVE_STATE_UNFORMATTED, false), drive("a", admin_types::DRIVE_STATE_OFFLINE, false), drive("b", ok, false)]);
     assert_eq!((online["a"], offline["a"], online["b"], offline["b"]), (2, 1, 1, 0));
-    // when every drive of a host is a root disk and none is offline the root disks are counted as offline
+    // a root disk next to ordinary drives counts as offline, unless the host is only root disks or the offline drives already account for it
+    let (online, offline) = get_online_offline_disks_stats(&[drive("a", ok, true), drive("a", ok, false)]);
+    assert_eq!((online["a"], offline["a"]), (1, 1));
     let (online, offline) = get_online_offline_disks_stats(&[drive("a", ok, true), drive("a", ok, true)]);
-    assert_eq!((online["a"], offline["a"]), (0, 2));
+    assert_eq!((online["a"], offline["a"]), (2, 0));
     let (online, offline) = get_online_offline_disks_stats(&[drive("a", ok, true), drive("a", admin_types::DRIVE_STATE_OFFLINE, false)]);
     assert_eq!((online["a"], offline["a"]), (1, 1));
 }
@@ -129,12 +130,12 @@ async fn a_scan_of_a_set_publishes_the_usage_of_its_buckets_and_keeps_the_cache_
 async fn the_trash_of_a_local_drive_is_emptied() {
     let set = DriveSet::start("set-trash").await;
     for drive in 0..4 {
-        let leftover = set.directory(drive).join(".minio.sys").join("tmp").join(".trash").join("deleted-entry");
+        let leftover = set.system_directory(drive).join("tmp").join(".trash").join("deleted-entry");
         std::fs::create_dir_all(leftover.join("inner")).unwrap();
         std::fs::write(leftover.join("inner").join("file"), b"x").unwrap();
     }
     set.set.cleanup_deleted_objects(&Ctx::background()).await;
     for drive in 0..4 {
-        assert!(!set.directory(drive).join(".minio.sys").join("tmp").join(".trash").join("deleted-entry").exists());
+        assert!(!set.system_directory(drive).join("tmp").join(".trash").join("deleted-entry").exists());
     }
 }

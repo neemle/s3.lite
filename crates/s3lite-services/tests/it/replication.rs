@@ -3,8 +3,7 @@
 use crate::remote_s3::RemoteS3;
 use crate::support::TestServer;
 use s3lite_admin_types as admin_types;
-use s3lite_ctx::Ctx;
-use s3lite_services::cmd::*;
+use crate::prelude::*;
 use std::time::Duration;
 
 const SOURCE: &str = "src";

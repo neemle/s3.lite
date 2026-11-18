@@ -1,7 +1,9 @@
 //! The replication state bookkeeping: statuses of the targets of an object version, the decision strings and the resync
 //! status of a bucket.
 use super::*;
+use crate::cmd::{REPLICATE_ALL, REPLICATE_METADATA, REPLICATE_NONE, target_reset_header};
 use crate::internal::bucket::replication;
+use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 
 fn target(arn: &str, status: &replication::StatusType, purge: &VersionPurgeStatusType) -> ReplicatedTargetInfo {
@@ -35,7 +37,7 @@ fn the_internal_status_strings_list_the_named_targets_only() {
 #[test]
 fn the_purge_status_of_an_object_follows_the_same_rule() {
     let status = replication::StatusType::default();
-    assert_eq!(infos(Vec::new()).version_purge_status(), VersionPurgeStatusType(String::new()));
+    assert_eq!(infos(Vec::new()).version_purge_status(), replication::VersionPurgeStatusType(String::new()));
     let done = infos(vec![target("a", &status, &replication::VERSION_PURGE_COMPLETE)]);
     assert_eq!(done.version_purge_status(), *replication::VERSION_PURGE_COMPLETE);
     let waiting = infos(vec![target("a", &status, &replication::VERSION_PURGE_COMPLETE), target("b", &status, &replication::VERSION_PURGE_PENDING)]);

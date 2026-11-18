@@ -1,101 +1,35 @@
-//! One erasure set of four formatted drives on temporary directories (parity two), each drive behind a [`FaultyDrive`]
-//! switchboard, under an [`ErasureObjects`] of its own: the unit the object engine works on, without the pools and the
-//! service shells around it.
+//! The first erasure set of a running test server with each of its drives behind a [`FaultyDrive`] switchboard: an
+//! [`ErasureObjects`] over the same drives, locks and services as the server, whose drives can be made to fail one call at a
+//! time, go offline or report themselves as healing.
 use crate::faulty_drive::FaultyDrive;
-use crate::support::reader_of;
-use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_services::cmd::*;
-use s3lite_types::cmd::{Endpoint, new_endpoint};
-use s3lite_xl_storage::cmd::{OsMetrics, new_xl_storage, new_xl_storage_disk_id_check};
-use s3lite_xl_storage::host::{DefaultXlStorageHost, TraceBus, XlStorageHost};
-use std::path::{Path, PathBuf};
+use crate::prelude::*;
+use crate::support::{TestServer, reader_of};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-pub const DRIVES: usize = 4;
-
-/// The drive host of the tests: CI mode, so a temporary directory may sit on the root disk.
-struct DriveHost(DefaultXlStorageHost);
-
-impl XlStorageHost for DriveHost {
-    fn is_cicd(&self) -> bool {
-        true
-    }
-    fn trace(&self) -> TraceBus {
-        self.0.trace()
-    }
-    fn os_metrics(&self) -> &OsMetrics {
-        self.0.os_metrics()
-    }
-}
-
 pub struct DriveSet {
+    /// The server the set belongs to; its object layer works on the real drives.
+    pub server: TestServer,
+    /// The set whose drives are the switchboards below.
     pub set: Arc<ErasureObjects>,
     pub drives: Vec<Arc<FaultyDrive>>,
     directories: Vec<PathBuf>,
 }
 
-impl Drop for DriveSet {
-    fn drop(&mut self) {
-        for directory in &self.directories {
-            let _ = std::fs::remove_dir_all(directory);
-        }
-    }
-}
-
-fn endpoint_of(directory: &Path, drive: usize) -> Endpoint {
-    let mut endpoint = new_endpoint(directory.to_str().unwrap()).expect("local endpoint");
-    endpoint.pool_idx = 0;
-    endpoint.set_idx = 0;
-    endpoint.disk_idx = drive as i64;
-    endpoint
-}
-
 impl DriveSet {
-    /// The set with the buckets `bkt` and `other` made on every drive.
+    /// The set with the buckets `bkt` and `other` made.
     pub async fn start(tag: &str) -> DriveSet {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
-        let sys = SysDirs::new(".minio.sys").unwrap();
-        let ctx = Ctx::background();
-        let (mut directories, mut drives, mut endpoints) = (Vec::new(), Vec::new(), Vec::new());
-        for drive in 0..DRIVES {
-            let directory = std::env::temp_dir().join(format!("s3lite-set-{tag}-{}-{nanos}-{drive}", std::process::id()));
-            let ids: Vec<String> = (0..DRIVES).map(|other| format!("\"disk-{other}\"")).collect();
-            let format = format!(
-                "{{\"version\":\"1\",\"format\":\"xl\",\"id\":\"deployment-1\",\"xl\":{{\"version\":\"3\",\"this\":\"disk-{drive}\",\"sets\":[[{}]],\"distributionAlgo\":\"SIPMOD+PARITY\"}}}}",
-                ids.join(",")
-            );
-            std::fs::create_dir_all(directory.join(".minio.sys")).unwrap();
-            std::fs::write(directory.join(".minio.sys").join("format.json"), format).unwrap();
-            let endpoint = endpoint_of(&directory, drive);
-            endpoints.push(endpoint.clone());
-            let storage = new_xl_storage(endpoint, false, Arc::new(DriveHost(DefaultXlStorageHost::new())), sys.clone()).expect("newXLStorage");
-            let disk = new_xl_storage_disk_id_check(storage, false);
-            disk.set_disk_id(&format!("disk-{drive}"));
-            for volume in ["bkt", "other", ".minio.sys/multipart"] {
-                let _ = disk.make_vol(&ctx, volume.to_string()).await;
-            }
-            drives.push(FaultyDrive::over(disk));
-            directories.push(directory);
-        }
+        let server = TestServer::start(tag).await;
+        server.make_bucket("bkt").await;
+        server.make_bucket("other").await;
+        let base = server.first_set();
+        let real = (base.get_disks)();
+        let directories = real.iter().map(|disk| PathBuf::from(disk.as_ref().expect("an online drive").endpoint().path.clone())).collect();
+        let drives: Vec<Arc<FaultyDrive>> = real.into_iter().map(|disk| FaultyDrive::over(disk.expect("an online drive"))).collect();
         let handles: Vec<Option<Arc<dyn StorageAPI>>> = drives.iter().map(|drive| Some(drive.clone() as Arc<dyn StorageAPI>)).collect();
-        let set = ErasureObjects {
-            set_drive_count: DRIVES,
-            default_parity_count: 2,
-            set_index: 0,
-            pool_index: 0,
-            get_disks: Arc::new(move || handles.clone()),
-            get_lockers: Arc::new(|| (Vec::new(), String::new())),
-            get_endpoint_strings: Arc::new({
-                let strings: Vec<String> = endpoints.iter().map(Endpoint::string).collect();
-                move || strings.clone()
-            }),
-            get_endpoints: Arc::new(move || endpoints.clone()),
-            ns_mutex: new_ns_lock(false),
-            deps: ObjectLayerDeps::standalone_with(sys),
-        };
-        DriveSet { set: Arc::new(set), drives, directories }
+        let mut set = (*base).clone();
+        set.get_disks = Arc::new(move || handles.clone());
+        DriveSet { server, set: Arc::new(set), drives, directories }
     }
 
     /// Stores an object in the set.
@@ -112,7 +46,12 @@ impl DriveSet {
     }
 
     /// The directory of a drive.
-    pub fn directory(&self, drive: usize) -> &Path {
+    pub fn directory(&self, drive: usize) -> &std::path::Path {
         &self.directories[drive]
+    }
+
+    /// The system directory of a drive (the volumes of the configuration, the multipart uploads, the temporary files).
+    pub fn system_directory(&self, drive: usize) -> PathBuf {
+        self.directories[drive].join(self.set.sys().meta())
     }
 }

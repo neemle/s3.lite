@@ -1,8 +1,7 @@
 //! A server in the test process: pools of four temporary drives under a real erasure object layer and the service shells the
 //! boot wires (IAM, bucket metadata, config, notification, replication, tiers). The tests of the object engine, healing,
 //! multipart, scanner and replication share it, so a service is driven the way the server drives it, over real files.
-use s3lite_ctx::Ctx;
-use s3lite_services::cmd::*;
+use crate::prelude::*;
 use s3lite_services::internal::hash;
 use s3lite_types::cmd::{EndpointCtx, create_server_endpoints};
 use s3lite_types::reloc::layout::PoolDisksLayout;
@@ -83,13 +82,13 @@ impl TestServer {
     }
 
     pub async fn put_object_with(&self, bucket: &str, object: &str, data: &[u8], options: ObjectOptions) -> Result<ObjectInfo> {
-        self.objects().put_object(&Ctx::background(), ObjectRef::new(bucket, object), reader_of(data), options).await
+        ObjectLayer::put_object(&*self.objects(), &Ctx::background(), ObjectRef::new(bucket, object), reader_of(data), options).await
     }
 
     /// The whole body of an object.
     pub async fn read_object(&self, bucket: &str, object: &str) -> Result<Vec<u8>> {
         let ctx = Ctx::background();
-        let mut reader = self.objects().get_object_n_info(&ctx, ObjectRef::new(bucket, object), ReadRequest { rs: None, headers: http::HeaderMap::new() }, ObjectOptions::default()).await?;
+        let mut reader = ObjectLayer::get_object_n_info(&*self.objects(), &ctx, ObjectRef::new(bucket, object), ReadRequest { rs: None, headers: http::HeaderMap::new() }, ObjectOptions::default()).await?;
         let body = s3lite_rt::io::read_all(&mut reader).await?;
         let _ = reader.close();
         Ok(body)
@@ -106,7 +105,7 @@ pub fn reader_of(data: &[u8]) -> PutObjReader {
 }
 
 /// The service shells of the boot (`wire`): created empty, filled by [`initialize`].
-fn wire(app: &'static AppState) {
+pub fn wire(app: &'static AppState) {
     let ctx = Ctx::background();
     init_help(&app.rt);
     metacache_of(app);

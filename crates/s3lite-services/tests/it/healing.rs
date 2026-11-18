@@ -1,8 +1,7 @@
 //! Healing of objects on real drives: shards and metadata that are missing, damaged or outdated are rebuilt from the others.
 use crate::drive_set::DriveSet;
 use s3lite_admin_types::{HEAL_DEEP_SCAN, HealOpts};
-use s3lite_ctx::Ctx;
-use s3lite_services::cmd::*;
+use crate::prelude::*;
 use std::path::PathBuf;
 
 const BUCKET: &str = "bkt";
@@ -16,7 +15,7 @@ fn shard_file(set: &DriveSet, drive: usize, object: &str) -> PathBuf {
     let directory = set.directory(drive).join(BUCKET).join(object);
     std::fs::read_dir(&directory)
         .expect("object directory")
-        .filter_map(Result::ok)
+        .filter_map(|entry| entry.ok())
         .map(|entry| entry.path().join("part.1"))
         .find(|candidate| candidate.exists())
         .expect("a shard file")
@@ -105,7 +104,7 @@ async fn an_object_that_exists_nowhere_is_reported_as_not_found() {
     let set = DriveSet::start("heal-gone").await;
     let (result, error) = heal(&set, "never-written", HealOpts::default()).await;
     let error = error.expect("an error");
-    assert!(s3lite_errkit::find::<_, ObjectNotFound>(&error).is_some(), "{error}");
+    assert!(s3lite_errkit::find::<_, VersionNotFound>(&error).is_some(), "an object is looked up as its null version: {error}");
     assert_eq!(result.bucket, BUCKET);
     let (_, error) = set.set.heal_object(&Ctx::background(), ObjectRef::new(BUCKET, "never-written"), "9b3b5a52-2b0e-4f1e-8d57-3b6d6f8b1a11", HealOpts::default()).await;
     let error = error.expect("an error");
@@ -128,16 +127,49 @@ async fn an_object_that_lost_its_metadata_on_most_drives_is_dangling_and_removed
     assert!(!object_dir(&set, 3, "obj").exists(), "the remains of a dangling object are deleted");
 }
 
+/// Empty directories as the legacy layout holds them (no xl.meta inside), on the given drives only.
+fn make_empty_dirs(set: &DriveSet, object: &str, drives: &[usize]) {
+    for drive in drives {
+        std::fs::create_dir_all(object_dir(set, *drive, object)).unwrap();
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_directory_object_is_healed_on_the_drive_that_lost_it() {
+async fn an_empty_directory_is_made_again_on_the_drive_that_lost_it() {
     let set = DriveSet::start("heal-dir").await;
-    set.put(BUCKET, "folder/", b"").await.unwrap();
-    assert!(object_dir(&set, 0, "folder").exists());
-    std::fs::remove_dir_all(object_dir(&set, 0, "folder")).unwrap();
+    make_empty_dirs(&set, "folder", &[1, 2, 3]);
     let (result, error) = heal(&set, "folder/", HealOpts::default()).await;
     assert!(error.is_none(), "{error:?}");
     assert_eq!(result.object, "folder/");
-    assert!(object_dir(&set, 0, "folder").exists());
+    assert_eq!(states(&result.before), ["missing", "ok", "ok", "ok"]);
+    assert!(object_dir(&set, 0, "folder").is_dir());
+    assert_eq!(states(&result.after), ["ok"; 4]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dangling_empty_directory_is_removed_only_when_asked() {
+    let set = DriveSet::start("heal-dir-dangling").await;
+    make_empty_dirs(&set, "folder", &[3]);
+    let (_, kept) = heal(&set, "folder/", HealOpts { dry_run: true, remove: true, ..Default::default() }).await;
+    assert!(kept.is_some());
+    assert!(object_dir(&set, 3, "folder").exists(), "a dry run removes nothing");
+    let (_, left) = heal(&set, "folder/", HealOpts::default()).await;
+    assert!(left.is_some());
+    assert!(object_dir(&set, 3, "folder").exists(), "nothing is removed unless asked");
+    let (_, removed) = heal(&set, "folder/", HealOpts { remove: true, ..Default::default() }).await;
+    assert!(removed.is_some());
+    assert!(!object_dir(&set, 3, "folder").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dry_run_of_a_directory_reports_the_missing_and_the_offline_drive_and_creates_nothing() {
+    let set = DriveSet::start("heal-dir-dry").await;
+    make_empty_dirs(&set, "folder", &[0, 2, 3]);
+    set.drives[2].go_offline();
+    let (result, error) = heal(&set, "folder/", HealOpts { dry_run: true, ..Default::default() }).await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(states(&result.before), ["ok", "missing", "offline", "ok"]);
+    assert!(!object_dir(&set, 1, "folder").exists());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -164,33 +196,6 @@ async fn a_heal_whose_drive_cannot_take_the_data_fails() {
     set.drives[0].fail("rename_data", || StorageError::FaultyDisk);
     let (_, error) = heal(&set, "obj", HealOpts::default()).await;
     assert!(error.is_some());
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_dangling_directory_object_is_removed_only_when_asked() {
-    let set = DriveSet::start("heal-dir-dangling").await;
-    set.put(BUCKET, "folder/", b"").await.unwrap();
-    for drive in 0..3 {
-        std::fs::remove_dir_all(object_dir(&set, drive, "folder")).unwrap();
-    }
-    let (_, kept) = heal(&set, "folder/", HealOpts { dry_run: true, remove: true, ..Default::default() }).await;
-    assert!(kept.is_some());
-    assert!(object_dir(&set, 3, "folder").exists(), "a dry run removes nothing");
-    let (_, removed) = heal(&set, "folder/", HealOpts { remove: true, ..Default::default() }).await;
-    assert!(removed.is_some());
-    assert!(!object_dir(&set, 3, "folder").exists());
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_dry_run_of_a_directory_object_reports_the_missing_drive_and_creates_nothing() {
-    let set = DriveSet::start("heal-dir-dry").await;
-    set.put(BUCKET, "folder/", b"").await.unwrap();
-    std::fs::remove_dir_all(object_dir(&set, 1, "folder")).unwrap();
-    set.drives[2].go_offline();
-    let (result, error) = heal(&set, "folder/", HealOpts { dry_run: true, ..Default::default() }).await;
-    assert!(error.is_none(), "{error:?}");
-    assert_eq!(states(&result.before), ["ok", "missing", "offline", "ok"]);
-    assert!(!object_dir(&set, 1, "folder").exists());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -234,17 +239,17 @@ async fn the_listing_heal_visits_every_object_below_the_prefix() {
 
     let everything = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
     set.set.list_and_heal(&ctx, listing("", true), collecting_healer(&everything, None)).await.expect("listing");
-    let mut seen = everything.lock().clone();
-    seen.sort();
-    seen.dedup();
-    assert_eq!(seen, ["a", "dir/b", "dir/sub/c"]);
+    let objects_of = |names: &std::sync::Arc<parking_lot::Mutex<Vec<String>>>| {
+        let mut seen: Vec<String> = names.lock().iter().filter(|name| !name.ends_with('/')).cloned().collect();
+        seen.sort();
+        seen.dedup();
+        seen
+    };
+    assert_eq!(objects_of(&everything), ["a", "dir/b", "dir/sub/c"]);
 
     let below = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
     set.set.list_and_heal(&ctx, listing("dir/", true), collecting_healer(&below, None)).await.expect("listing");
-    let mut seen = below.lock().clone();
-    seen.sort();
-    seen.dedup();
-    assert_eq!(seen, ["dir/b", "dir/sub/c"]);
+    assert_eq!(objects_of(&below), ["dir/b", "dir/sub/c"]);
 
     let exact = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
     set.set.list_and_heal(&ctx, listing("dir/b", false), collecting_healer(&exact, None)).await.expect("listing");

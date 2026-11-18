@@ -2,8 +2,7 @@
 //! passes, and the usage the services read back.
 use crate::support::TestServer;
 use s3lite_admin_types::{HEAL_DEEP_SCAN, HEAL_NORMAL_SCAN, HealScanMode};
-use s3lite_ctx::Ctx;
-use s3lite_services::cmd::*;
+use crate::prelude::*;
 use tokio::sync::mpsc;
 
 /// One scan cycle of the whole namespace; the last usage it reported.
@@ -38,7 +37,7 @@ async fn a_scan_counts_the_objects_and_the_bytes_of_every_bucket() {
     assert_eq!(usage.buckets_count, 2);
 
     server.put_object("beta", "second", &[5u8; 9]).await;
-    server.objects().delete_object(&Ctx::background(), "alpha", "top", ObjectOptions::default()).await.expect("delete");
+    ObjectLayer::delete_object(&*server.objects(), &Ctx::background(), "alpha", "top", ObjectOptions::default()).await.expect("delete");
     let again = scan(&server, 2, HEAL_NORMAL_SCAN).await;
     assert_eq!(again.buckets_usage["alpha"].objects_count, 2, "the cache of the first cycle is updated, not added to");
     assert_eq!(again.buckets_usage["beta"].objects_count, 2);
@@ -50,11 +49,15 @@ async fn the_scanner_heals_the_objects_it_passes_on_the_cycle_that_selects_them(
     server.make_bucket("bkt").await;
     let body = vec![9u8; 300_000];
     server.put_object("bkt", "obj", &body).await;
-    std::fs::remove_dir_all(server.drive_directory(0).join("bkt").join("obj")).unwrap();
-    assert!(!server.drive_directory(0).join("bkt").join("obj").exists());
+    // the metadata is on every drive, so whichever drive scans the bucket passes the object; one drive lost its shard
+    let object_directory = server.drive_directory(0).join("bkt").join("obj");
+    let shard = std::fs::read_dir(&object_directory).unwrap().flatten().map(|entry| entry.path().join("part.1")).find(|path| path.exists()).expect("a shard");
+    std::fs::remove_file(&shard).unwrap();
 
-    scan(&server, 0, HEAL_DEEP_SCAN).await;
-    assert!(server.drive_directory(0).join("bkt").join("obj").join("xl.meta").exists(), "the scan healed the drive that lost the object");
+    server.app.scanner.heal_object_select.store(1, std::sync::atomic::Ordering::SeqCst);
+    scan(&server, 0, HEAL_NORMAL_SCAN).await;
+    assert!(shard.exists(), "the scan healed the drive that lost the shard");
+    assert!(server.app.scanner.scanner_metrics.lifetime(ScannerMetricHealCheck) > 0);
     assert_eq!(server.read_object("bkt", "obj").await.unwrap(), body);
 }
 
