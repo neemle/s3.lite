@@ -138,7 +138,7 @@ impl SiteReplicationSys {
 
     /// Replaces one configuration document of a bucket with what a peer sent (a delete when it sent none).
     pub(crate) async fn update_bucket_config_from_peer(&self, bucket: &str, config_file: &str, data: Vec<u8>, updated_at: Timestamp) -> Result<()> {
-        match self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, config_file, data, false, false, Some(updated_at)).await {
+        match self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, BucketConfigChange::new(bucket, config_file, data).unparsed().at_source_time(updated_at)).await {
             (_, Some(error)) => Err(wrap_sr_err(error).into()),
             (_, None) => Ok(()),
         }

@@ -27,33 +27,24 @@ impl BucketMetadataSys {
     // The returned object may not be modified.
     // reloaded will be true if metadata refreshed from disk
     pub async fn get_config(&self, ctx: &Ctx, bucket: &str) -> (BucketMetadata, bool, Result<()>) {
-        let reloaded = false;
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return (new_bucket_metadata(bucket), reloaded, Err(PeerError::ServerNotInitialized.into()));
-        }
-        let obj_api = obj_api.unwrap();
+        let obj_api = match self.object_layer_for(bucket) {
+            Ok(obj_api) => obj_api,
+            Err(error) => return (new_bucket_metadata(bucket), false, Err(error)),
+        };
 
-        if self.sys.is_meta_bucket(bucket) {
-            return (new_bucket_metadata(bucket), reloaded, Err(RequestError::InvalidArgument.into()));
+        if let Some(metadata) = self.rw_mutex.read().metadata_map.get(bucket) {
+            return (metadata.clone(), false, Ok(()));
         }
 
-        {
-            let sys = self.rw_mutex.read();
-            if let Some(metadata) = sys.metadata_map.get(bucket) {
-                return (metadata.clone(), reloaded, Ok(()));
-            }
-        }
-
-        let ((metadata, err), _) = self.group.work(bucket, || self.load_shared(ctx, &obj_api, bucket)).await;
+        let ((metadata, load_error), _) = self.group.work(bucket, || self.load_shared(ctx, &obj_api, bucket)).await;
         let mut sys = self.rw_mutex.write();
         // A writer may have published a newer configuration while the disk read
         // was in flight. Never replace that publication with the older load.
         if let Some(current) = sys.metadata_map.get(bucket) {
             return (current.clone(), false, Ok(()));
         }
-        if let Some(err) = err {
-            return (metadata, false, Err(err.error()));
+        if let Some(error) = load_error {
+            return (metadata, false, Err(error.error()));
         }
         sys.metadata_map.insert(bucket.to_string(), metadata.clone());
         sys.clear_load_failure(bucket);
@@ -78,33 +69,18 @@ impl BucketMetadataSys {
     pub(crate) async fn concurrent_load(&self, ctx: &Ctx, buckets: &[String]) {
         let obj_api = self.obj_api.read().clone().unwrap();
         // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
-        let results: Vec<Result<BucketMetadata>> = futures::future::join_all((0..buckets.len()).map(|index| {
-            let obj_api = obj_api.clone();
-            async move {
-                // Sleep and stagger to avoid blocked CPU and thundering
-                // herd upon start up sequence.
-                let r: u64 = rand::rng().random_range(0..Duration::from_millis(100).as_nanos() as u64);
-                tokio::time::sleep(Duration::from_millis(25) + Duration::from_nanos(r)).await;
+        let results = futures::future::join_all(buckets.iter().map(|bucket| self.load_staggered(ctx, &obj_api, bucket))).await;
 
-                let _ = obj_api.heal_bucket(ctx, &buckets[index], admin_types::HealOpts { recreate: true, ..Default::default() }).await;
-                let metadata = load_bucket_metadata(self.app, ctx, &obj_api, &buckets[index]).await?;
-                Ok(metadata)
-            }
-        })).await;
-
-        let mut bucket_metas: Vec<Option<BucketMetadata>> = Vec::new();
-        let mut errs: Vec<Option<Error>> = Vec::new();
-        for r in results {
-            match r {
-                Ok(m) => { bucket_metas.push(Some(m)); errs.push(None); }
-                Err(e) => { bucket_metas.push(None); errs.push(Some(e)); }
-            }
-        }
-
-        for (index, err) in errs.iter().enumerate() {
-            if let Some(err) = err {
-                internal_log_once_if(ctx, anyhow!("Unable to load bucket metadata, will be retried: {err}"),
-                    &("load-bucket-metadata-".to_string() + &buckets[index]), &[logger::WARNING_KIND]);
+        let mut loaded: Vec<(&String, BucketMetadata)> = Vec::new();
+        let mut failed: Vec<&String> = Vec::new();
+        for (bucket, result) in buckets.iter().zip(results) {
+            match result {
+                Ok(metadata) => loaded.push((bucket, metadata)),
+                Err(error) => {
+                    internal_log_once_if(ctx, anyhow!("Unable to load bucket metadata, will be retried: {error}"),
+                        &("load-bucket-metadata-".to_string() + bucket), &[logger::WARNING_KIND]);
+                    failed.push(bucket);
+                }
             }
         }
 
@@ -112,24 +88,30 @@ impl BucketMetadataSys {
         // instead of serializing the Go routines.
         {
             let mut sys = self.rw_mutex.write();
-            for (i, metadata) in bucket_metas.iter().enumerate() {
-                if errs[i].is_some() {
-                    sys.note_load_failure(&buckets[i]);
-                    continue;
-                }
-                sys.clear_load_failure(&buckets[i]);
-                sys.metadata_map.insert(buckets[i].clone(), metadata.clone().unwrap());
+            for bucket in failed {
+                sys.note_load_failure(bucket);
+            }
+            for (bucket, metadata) in &loaded {
+                sys.clear_load_failure(bucket);
+                sys.metadata_map.insert((*bucket).clone(), metadata.clone());
             }
         }
 
-        for (i, metadata) in bucket_metas.iter().enumerate() {
-            if errs[i].is_some() {
-                continue;
-            }
-            let metadata = metadata.as_ref().unwrap();
-            self.notify.event_notifier.set(&buckets[i], metadata);   // set notification targets
-            self.repl.bucket_target_sys.set(&buckets[i], metadata); // set remote replication targets
+        for (bucket, metadata) in &loaded {
+            self.notify.event_notifier.set(bucket, metadata);   // set notification targets
+            self.repl.bucket_target_sys.set(bucket, metadata); // set remote replication targets
         }
+    }
+
+    // Loads the metadata of one bucket at startup, after a random pause.
+    async fn load_staggered(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<BucketMetadata> {
+        // Sleep and stagger to avoid blocked CPU and thundering
+        // herd upon start up sequence.
+        let jitter_nanos: u64 = rand::rng().random_range(0..Duration::from_millis(100).as_nanos() as u64);
+        tokio::time::sleep(Duration::from_millis(25) + Duration::from_nanos(jitter_nanos)).await;
+
+        let _ = obj_api.heal_bucket(ctx, bucket, admin_types::HealOpts { recreate: true, ..Default::default() }).await;
+        load_bucket_metadata(self.app, ctx, obj_api, bucket).await
     }
 
     pub(crate) async fn refresh_buckets_metadata_loop(&self, ctx: &Ctx) {
@@ -138,71 +120,72 @@ impl BucketMetadataSys {
         let obj_api = self.obj_api.read().clone().unwrap();
         let sleeper = new_dynamic_sleeper(2.0, Duration::from_millis(150), false);
 
-        let mut t = tokio::time::interval_at(tokio::time::Instant::now() + BUCKET_METADATA_REFRESH, BUCKET_METADATA_REFRESH);
+        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + BUCKET_METADATA_REFRESH, BUCKET_METADATA_REFRESH);
         loop {
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return;
                 }
-                _ = t.tick() => {
-                    'tick: {
-                        let buckets = match obj_api.list_buckets(ctx, BucketOptions { no_metadata: true, ..Default::default() }).await {
-                            Ok(b) => b,
-                            Err(err) => {
-                                internal_log_if(ctx, err, &[logger::WARNING_KIND]);
-                                break 'tick;
-                            }
-                        };
-
-                        // Handle if we have some buckets in-memory those are stale.
-                        // first delete them and then replace the newer state()
-                        // from disk.
-                        let mut disk_buckets = set::create_string_set(Vec::<String>::new());
-                        for bucket in buckets.iter() {
-                            disk_buckets.add_entry(bucket.name.clone());
-                        }
-                        self.remove_stale_buckets(&disk_buckets);
-
-                        for i in 0..buckets.len() {
-                            let wait = sleeper.timer(ctx);
-
-                            let bucket = buckets[i].name.clone();
-                            let mut updated = false;
-
-                            let metadata = match load_bucket_metadata(self.app, ctx, &obj_api, &bucket).await {
-                                Ok(m) => m,
-                                Err(err) => {
-                                    internal_log_if(ctx, err, &[logger::WARNING_KIND]);
-                                    {
-                                        let mut sys = self.rw_mutex.write();
-                                        sys.note_load_failure(&bucket);
-                                    }
-                                    wait.await; // wait to proceed to next entry.
-                                    continue;
-                                }
-                            };
-
-                            {
-                                let mut sys = self.rw_mutex.write();
-                                // Update if the bucket metadata in the memory is older than on-disk one
-                                let lu = sys.metadata_map.get(&bucket).cloned().unwrap_or_default().last_update();
-                                if lu < metadata.last_update() {
-                                    updated = true;
-                                    sys.metadata_map.insert(bucket.clone(), metadata.clone());
-                                }
-                                sys.clear_load_failure(&bucket);
-                            }
-
-                            if updated {
-                                self.notify.event_notifier.set(&bucket, &metadata);
-                                self.repl.bucket_target_sys.set(&bucket, &metadata);
-                            }
-
-                            wait.await; // wait to proceed to next entry.
-                        }
-                    }
+                _ = ticker.tick() => {
+                    self.refresh_all_buckets(ctx, &obj_api, &sleeper).await;
                 }
             }
+        }
+    }
+
+    // One pass over the buckets on disk: the resident ones that are gone from disk are dropped,
+    // and the rest are loaded again, paced by the sleeper.
+    async fn refresh_all_buckets(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, sleeper: &Arc<DynamicSleeper>) {
+        let buckets = match obj_api.list_buckets(ctx, BucketOptions { no_metadata: true, ..Default::default() }).await {
+            Ok(buckets) => buckets,
+            Err(error) => {
+                internal_log_if(ctx, error, &[logger::WARNING_KIND]);
+                return;
+            }
+        };
+
+        // Handle if we have some buckets in-memory those are stale.
+        // first delete them and then replace the newer state()
+        // from disk.
+        let mut disk_buckets = set::create_string_set(Vec::<String>::new());
+        for bucket in buckets.iter() {
+            disk_buckets.add_entry(bucket.name.clone());
+        }
+        self.remove_stale_buckets(&disk_buckets);
+
+        for bucket in &buckets {
+            let wait = sleeper.timer(ctx);
+            self.refresh_bucket(ctx, obj_api, &bucket.name).await;
+            wait.await; // wait to proceed to next entry.
+        }
+    }
+
+    // Replaces the resident metadata of a bucket with the one on disk when that is newer.
+    async fn refresh_bucket(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) {
+        let metadata = match load_bucket_metadata(self.app, ctx, obj_api, bucket).await {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                internal_log_if(ctx, error, &[logger::WARNING_KIND]);
+                self.rw_mutex.write().note_load_failure(bucket);
+                return;
+            }
+        };
+
+        let updated = {
+            let mut sys = self.rw_mutex.write();
+            // Update if the bucket metadata in the memory is older than on-disk one
+            let resident_update = sys.metadata_map.get(bucket).map(BucketMetadata::last_update).unwrap_or_default();
+            let updated = resident_update < metadata.last_update();
+            if updated {
+                sys.metadata_map.insert(bucket.to_string(), metadata.clone());
+            }
+            sys.clear_load_failure(bucket);
+            updated
+        };
+
+        if updated {
+            self.notify.event_notifier.set(bucket, &metadata);
+            self.repl.bucket_target_sys.set(bucket, &metadata);
         }
     }
 
@@ -254,11 +237,7 @@ pub fn new_bucket_metadata_sys_over(app: &'static AppState, sys_dirs: SysDirs) -
     BucketMetadataSys {
         app,
         obj_api: RWMutex::new(None),
-        rw_mutex: RWMutex::new(BucketMetadataSysData {
-            initialized: false,
-            metadata_map: HashMap::new(),
-            load_failed: HashMap::new(),
-        }),
+        rw_mutex: RWMutex::new(BucketMetadataSysData::default()),
         group: Arc::new(BucketLoads::default()),
         notify: &app.notify,
         repl: &app.repl,

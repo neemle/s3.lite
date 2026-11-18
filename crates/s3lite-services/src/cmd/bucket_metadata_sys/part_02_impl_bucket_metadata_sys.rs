@@ -19,7 +19,7 @@ impl BucketMetadataSys {
     // Update update bucket metadata for the specified bucket.
     // The configData data should not be modified after being sent here.
     pub async fn update(&self, ctx: &Ctx, bucket: &str, config_file: &str, config_data: Vec<u8>) -> Result<Timestamp> {
-        self.update_and_parse(ctx, bucket, config_file, config_data, true, false).await
+        self.update_and_parse(ctx, BucketConfigChange::new(bucket, config_file, config_data)).await
     }
 
     // UpdateExpiryLCConfig merges a replicated ILM expiry configuration with the
@@ -32,39 +32,16 @@ impl BucketMetadataSys {
     // the merge and save run under metadata.lock and the peer fan-out runs after it
     // is released.
     pub(crate) async fn update_expiry_lc_config(&self, ctx: &Ctx, bucket: &str, exp_lc_config: Option<&str>, updated_at: Timestamp) -> Result<()> {
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-        let obj_api = obj_api.unwrap();
-
-        if self.sys.is_meta_bucket(bucket) {
-            return Err(RequestError::InvalidArgument.into());
-        }
-
-        let notify_ctx = ctx.clone();
-        let (ctx, unlock) = lock_bucket_metadata(self.app, ctx, &obj_api, bucket).await?;
-
-        let error: Result<()> = async {
-            let _unlock = scopeguard::guard(unlock, |u| u());
-            let mut metadata = match load_bucket_metadata_parse(self.app, &ctx, &obj_api, bucket, true).await {
-                Ok(m) => m,
-                Err(error) => {
-                    if !self.app.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) && s3lite_errkit::has(&error, &StorageError::VolumeNotFound) {
-                        // Only single drive mode needs this fallback.
-                        new_bucket_metadata(bucket)
-                    } else {
-                        return Err(error);
-                    }
-                }
-            };
-            let config_data = merge_expiry_with_lc_config(bucket, &metadata, exp_lc_config, updated_at)?;
-            metadata.lifecycle_config_xml = config_data;
+        let obj_api = self.object_layer_for(bucket)?;
+        let (lock_ctx, unlock) = lock_bucket_metadata(self.app, ctx, &obj_api, bucket).await?;
+        {
+            let _unlock = scopeguard::guard(unlock, |release| release());
+            let mut metadata = self.load_for_update(&lock_ctx, &obj_api, bucket, true).await?;
+            metadata.lifecycle_config_xml = merge_expiry_with_lc_config(bucket, &metadata, exp_lc_config, updated_at)?;
             metadata.lifecycle_config_updated_at = utc_now();
-            self.save_metadata(&ctx, &obj_api, &mut metadata).await
-        }.await;
-        error?;
-        self.notify.notification_sys.load_bucket_metadata(&bg_context(&notify_ctx), bucket).await; // Do not use caller context here
+            self.save_metadata(&lock_ctx, &obj_api, &mut metadata).await?;
+        }
+        self.notify.notification_sys.load_bucket_metadata(&bg_context(ctx), bucket).await; // Do not use caller context here
         Ok(())
     }
 
@@ -80,121 +57,89 @@ impl BucketMetadataSys {
     // calls implemented specifically for each of those features.
     // TODO(port): Go returns (meta, err) with both set; Rust returns (meta, Result<()>).
     pub fn get_value(&self, bucket: &str) -> (BucketMetadata, Result<()>) {
-        if self.sys.is_meta_bucket(bucket) {
-            return (new_bucket_metadata(bucket), Err(ConfigError::NotFound.into()));
+        if !self.sys.is_meta_bucket(bucket)
+            && let Some(metadata) = self.rw_mutex.read().metadata_map.get(bucket)
+        {
+            return (metadata.clone(), Ok(()));
         }
+        (new_bucket_metadata(bucket), Err(ConfigError::NotFound.into()))
+    }
 
-        let sys = self.rw_mutex.read();
-
-        let metadata = sys.metadata_map.get(bucket);
-        if metadata.is_none() {
-            return (new_bucket_metadata(bucket), Err(ConfigError::NotFound.into()));
+    // The metadata of a bucket that exists, and whether it was loaded from disk for this call.
+    // `not_found` makes the error of a bucket without metadata, which is the error of the kind of configuration asked for.
+    async fn present_config(&self, ctx: &Ctx, bucket: &str, not_found: &impl Fn() -> Error) -> Result<(BucketMetadata, bool)> {
+        let (metadata, reloaded, result) = self.get_config(ctx, bucket).await;
+        match result {
+            Ok(()) => Ok((metadata, reloaded)),
+            Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Err(not_found()),
+            Err(error) => Err(error),
         }
-
-        (metadata.unwrap().clone(), Ok(()))
     }
 
     // GetVersioningConfig returns configured versioning config
     // The returned object may not be modified.
     pub async fn get_versioning_config(&self, bucket: &str) -> Result<(Option<Arc<versioning::Versioning>>, Timestamp)> {
-        let (metadata, _, error) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
-        if let Err(error) = error {
-            if s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                return Ok((Some(Arc::new(versioning::Versioning { xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() })), metadata.created));
+        let (metadata, _, result) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
+        match result {
+            Ok(()) => Ok((metadata.versioning_config, metadata.versioning_config_updated_at)),
+            Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => {
+                let default_config = versioning::Versioning { xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() };
+                Ok((Some(Arc::new(default_config)), metadata.created))
             }
-            return Err(error);
+            Err(error) => Err(error),
         }
-        Ok((metadata.versioning_config.clone(), metadata.versioning_config_updated_at))
     }
 
     // GetBucketPolicy returns configured bucket policy
+    // The returned object may not be modified.
     pub async fn get_bucket_policy(&self, bucket: &str) -> Result<(Arc<policy::BucketPolicy>, Timestamp)> {
-        let (metadata, _, error) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
-        if let Err(error) = error {
-            if s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                return Err(BucketPolicyNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-            }
-            return Err(error);
-        }
-        if metadata.policy_config.is_none() {
-            return Err(BucketPolicyNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-        }
-        Ok((metadata.policy_config.clone().unwrap(), metadata.policy_config_updated_at))
+        let not_found = || Error::from(BucketPolicyNotFound { bucket: bucket.to_string(), ..Default::default() });
+        let (metadata, _) = self.present_config(&GLOBAL_CONTEXT, bucket, &not_found).await?;
+        Ok((metadata.policy_config.ok_or_else(not_found)?, metadata.policy_config_updated_at))
     }
 
     // GetTaggingConfig returns configured tagging config
     // The returned object may not be modified.
     pub async fn get_tagging_config(&self, bucket: &str) -> Result<(Arc<tags::Tags>, Timestamp)> {
-        let (metadata, _, error) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
-        if let Err(error) = error {
-            if s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                return Err(BucketTaggingNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-            }
-            return Err(error);
-        }
-        if metadata.tagging_config.is_none() {
-            return Err(BucketTaggingNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-        }
-        Ok((metadata.tagging_config.clone().unwrap(), metadata.tagging_config_updated_at))
+        let not_found = || Error::from(BucketTaggingNotFound { bucket: bucket.to_string(), ..Default::default() });
+        let (metadata, _) = self.present_config(&GLOBAL_CONTEXT, bucket, &not_found).await?;
+        Ok((metadata.tagging_config.ok_or_else(not_found)?, metadata.tagging_config_updated_at))
     }
 
     // GetObjectLockConfig returns configured object lock config
     // The returned object may not be modified.
     pub async fn get_object_lock_config(&self, bucket: &str) -> Result<(Arc<objectlock::Config>, Timestamp)> {
-        let (metadata, _, error) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
-        if let Err(error) = error {
-            if s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                return Err(BucketObjectLockConfigNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-            }
-            return Err(error);
-        }
-        if metadata.object_lock_config.is_none() {
-            return Err(BucketObjectLockConfigNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-        }
-        Ok((metadata.object_lock_config.clone().unwrap(), metadata.object_lock_config_updated_at))
+        let not_found = || Error::from(BucketObjectLockConfigNotFound { bucket: bucket.to_string(), ..Default::default() });
+        let (metadata, _) = self.present_config(&GLOBAL_CONTEXT, bucket, &not_found).await?;
+        Ok((metadata.object_lock_config.ok_or_else(not_found)?, metadata.object_lock_config_updated_at))
     }
 
     // GetLifecycleConfig returns configured lifecycle config
     // The returned object may not be modified.
     pub async fn get_lifecycle_config(&self, bucket: &str) -> Result<(Arc<lifecycle::Lifecycle>, Timestamp)> {
-        let (metadata, _, error) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
-        if let Err(error) = error {
-            if s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                return Err(BucketLifecycleNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-            }
-            return Err(error);
-        }
+        let not_found = || Error::from(BucketLifecycleNotFound { bucket: bucket.to_string(), ..Default::default() });
+        let (metadata, _) = self.present_config(&GLOBAL_CONTEXT, bucket, &not_found).await?;
         // there could be just `ExpiryUpdatedAt` field populated as part
         // of last delete all. Treat this situation as not lifecycle configuration
         // available
-        if metadata.lifecycle_config.is_none() || metadata.lifecycle_config.as_ref().unwrap().rules.is_empty() {
-            return Err(BucketLifecycleNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-        }
-        Ok((metadata.lifecycle_config.clone().unwrap(), metadata.lifecycle_config_updated_at))
+        let config = metadata.lifecycle_config.filter(|config| !config.rules.is_empty()).ok_or_else(not_found)?;
+        Ok((config, metadata.lifecycle_config_updated_at))
     }
 
     // GetNotificationConfig returns configured notification config
     // The returned object may not be modified.
     pub async fn get_notification_config(&self, bucket: &str) -> Result<Option<Arc<event::Config>>> {
-        let (metadata, _, error) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
-        error?;
+        let (metadata, _, result) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
+        result?;
         Ok(metadata.notification_config)
     }
 
     // GetSSEConfig returns configured SSE config
     // The returned object may not be modified.
     pub async fn get_sse_config(&self, bucket: &str) -> Result<(Arc<bucketsse::BucketSSEConfig>, Timestamp)> {
-        let (metadata, _, error) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
-        if let Err(error) = error {
-            if s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                return Err(BucketSSEConfigNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-            }
-            return Err(error);
-        }
-        if metadata.sse_config.is_none() {
-            return Err(BucketSSEConfigNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-        }
-        Ok((metadata.sse_config.clone().unwrap(), metadata.encryption_config_updated_at))
+        let not_found = || Error::from(BucketSSEConfigNotFound { bucket: bucket.to_string(), ..Default::default() });
+        let (metadata, _) = self.present_config(&GLOBAL_CONTEXT, bucket, &not_found).await?;
+        Ok((metadata.sse_config.ok_or_else(not_found)?, metadata.encryption_config_updated_at))
     }
 
     // GetResidentCorsConfig returns the CORS configuration of a bucket whose
@@ -211,134 +156,80 @@ impl BucketMetadataSys {
         if is_reserved_or_invalid_bucket(bucket, true, &self.sys) {
             return Err(ConfigError::NotFound.into());
         }
-        let sys = self.rw_mutex.read();
-        let metadata = sys.metadata_map.get(bucket).cloned();
-        let failed = sys.load_failed.contains_key(bucket);
-        let initialized = sys.initialized;
-        drop(sys);
-        if metadata.is_none() {
-            if !initialized || failed {
-                return Err(BucketMetadataError::BucketMetadataNotInitialized.into());
-            }
-            return Err(ConfigError::NotFound.into());
-        }
-        let metadata = metadata.unwrap();
-        if let Some(e) = &metadata.cors_config_err {
+        let (resident, failed, initialized) = {
+            let sys = self.rw_mutex.read();
+            (sys.metadata_map.get(bucket).cloned(), sys.load_failed.contains_key(bucket), sys.initialized)
+        };
+        let Some(metadata) = resident else {
+            return Err(if !initialized || failed { BucketMetadataError::BucketMetadataNotInitialized.into() } else { ConfigError::NotFound.into() });
+        };
+        if let Some(error) = &metadata.cors_config_err {
             // TODO(port): Go also returns meta.CorsConfigUpdatedAt alongside the error
-            return Err(e.error());
+            return Err(error.error());
         }
-        if metadata.cors_config.is_none() {
-            return Err(ConfigError::NotFound.into());
-        }
-        Ok((metadata.cors_config.clone().unwrap(), metadata.cors_config_updated_at))
+        let config = metadata.cors_config.ok_or_else(|| Error::from(ConfigError::NotFound))?;
+        Ok((config, metadata.cors_config_updated_at))
     }
 
     // GetCorsConfigXML returns the raw stored CORS configuration XML for the
     // given bucket, preserving the document exactly as it was PUT (including
     // the S3 xmlns and any unmodeled elements).
     pub async fn get_cors_config_xml(&self, bucket: &str) -> Result<(Vec<u8>, Timestamp)> {
-        let (metadata, _, err) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
-        err?;
-        if let Some(e) = &metadata.cors_config_err {
+        let (metadata, _, result) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
+        result?;
+        if let Some(error) = &metadata.cors_config_err {
             // TODO(port): Go also returns meta.CorsConfigUpdatedAt alongside the error
-            return Err(e.error());
+            return Err(error.error());
         }
         if metadata.cors_config_xml.is_empty() {
             return Err(ConfigError::NotFound.into());
         }
-        Ok((metadata.cors_config_xml.clone(), metadata.cors_config_updated_at))
+        Ok((metadata.cors_config_xml, metadata.cors_config_updated_at))
     }
 
     // CreatedAt returns the time of creation of bucket
     pub async fn created_at(&self, bucket: &str) -> Result<Timestamp> {
-        let (metadata, _, error) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
-        error?;
+        let (metadata, _, result) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
+        result?;
         Ok(metadata.created)
-    }
-
-    // GetPolicyConfig returns configured bucket policy
-    // The returned object may not be modified.
-    pub(crate) async fn get_policy_config(&self, bucket: &str) -> Result<(Arc<policy::BucketPolicy>, Timestamp)> {
-        let (metadata, _, error) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
-        if let Err(error) = error {
-            if s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                return Err(BucketPolicyNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-            }
-            return Err(error);
-        }
-        if metadata.policy_config.is_none() {
-            return Err(BucketPolicyNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-        }
-        Ok((metadata.policy_config.clone().unwrap(), metadata.policy_config_updated_at))
     }
 
     // GetQuotaConfig returns configured bucket quota
     // The returned object may not be modified.
     pub async fn get_quota_config(&self, ctx: &Ctx, bucket: &str) -> Result<(Option<Arc<admin_types::BucketQuota>>, Timestamp)> {
-        let (metadata, _, error) = self.get_config(ctx, bucket).await;
-        if let Err(error) = error {
-            if s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                return Err(BucketQuotaConfigNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-            }
-            return Err(error);
-        }
-        Ok((metadata.quota_config.clone(), metadata.quota_config_updated_at))
+        let not_found = || Error::from(BucketQuotaConfigNotFound { bucket: bucket.to_string(), ..Default::default() });
+        let (metadata, _) = self.present_config(ctx, bucket, &not_found).await?;
+        Ok((metadata.quota_config, metadata.quota_config_updated_at))
     }
 
     // GetReplicationConfig returns configured bucket replication config
     // The returned object may not be modified.
     pub async fn get_replication_config(&self, ctx: &Ctx, bucket: &str) -> Result<(Arc<replication::Config>, Timestamp)> {
-        let (metadata, reloaded, error) = self.get_config(ctx, bucket).await;
-        if let Err(error) = error {
-            if s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                return Err(BucketReplicationConfigNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-            }
-            return Err(error);
-        }
-
-        if metadata.replication_config.is_none() {
-            return Err(BucketReplicationConfigNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-        }
+        let not_found = || Error::from(BucketReplicationConfigNotFound { bucket: bucket.to_string(), ..Default::default() });
+        let (metadata, reloaded) = self.present_config(ctx, bucket, &not_found).await?;
+        let config = metadata.replication_config.clone().ok_or_else(not_found)?;
         if reloaded {
             self.repl.bucket_target_sys.set(bucket, &metadata);
         }
-        Ok((metadata.replication_config.clone().unwrap(), metadata.replication_config_updated_at))
+        Ok((config, metadata.replication_config_updated_at))
     }
 
     // GetBucketTargetsConfig returns configured bucket targets for this bucket
     // The returned object may not be modified.
     pub async fn get_bucket_targets_config(&self, bucket: &str) -> Result<Arc<admin_types::BucketTargets>> {
-        let (metadata, reloaded, error) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
-        if let Err(error) = error {
-            if s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                return Err(BucketRemoteTargetNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-            }
-            return Err(error);
-        }
-        if metadata.bucket_target_config.is_none() {
-            return Err(BucketRemoteTargetNotFound { bucket: bucket.to_string(), ..Default::default() }.into());
-        }
+        let not_found = || Error::from(BucketRemoteTargetNotFound { bucket: bucket.to_string(), ..Default::default() });
+        let (metadata, reloaded) = self.present_config(&GLOBAL_CONTEXT, bucket, &not_found).await?;
+        let config = metadata.bucket_target_config.clone().ok_or_else(not_found)?;
         if reloaded {
             self.repl.bucket_target_sys.set(bucket, &metadata);
         }
-        Ok(metadata.bucket_target_config.unwrap())
+        Ok(config)
     }
 
     // GetConfigFromDisk read bucket metadata config from disk.
     pub async fn get_config_from_disk(&self, ctx: &Ctx, bucket: &str) -> Result<BucketMetadata> {
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            // TODO(port): Go also returns newBucketMetadata(bucket) with the error
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-        let obj_api = obj_api.unwrap();
-
-        if self.sys.is_meta_bucket(bucket) {
-            // TODO(port): Go also returns newBucketMetadata(bucket) with the error
-            return Err(RequestError::InvalidArgument.into());
-        }
-
+        // TODO(port): Go also returns newBucketMetadata(bucket) with the errors of the lookup
+        let obj_api = self.object_layer_for(bucket)?;
         load_bucket_metadata(self.app, ctx, &obj_api, bucket).await
     }
 }
-

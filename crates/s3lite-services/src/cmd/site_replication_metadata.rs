@@ -57,7 +57,7 @@ pub(crate) fn initial_bucket_config_replication_event(replication: &ReplState, m
     let created = metadata.created;
     let lock_enabled = !metadata.object_lock_config_xml.is_empty();
     let (data, at) = replicated_bucket_config(&mut metadata, file);
-    let state = new_bucket_config_state(&name, file, data.unwrap().clone(), *at.unwrap(), created, lock_enabled)?;
+    let state = new_bucket_config_state(BucketConfigFile { bucket: &name, file, lock_enabled }, data.unwrap().clone(), *at.unwrap(), created)?;
     if !state.candidate() || (state.data.is_empty() && !replication.site_replication_metadata_tombstones.load(Ordering::SeqCst)) {
         return Ok((admin_types::SRBucketMeta::default(), false));
     }
@@ -67,7 +67,7 @@ pub(crate) fn initial_bucket_config_replication_event(replication: &ReplState, m
 pub(crate) fn bucket_config_state_from_info(bucket: &str, file: &str, metadata: &admin_types::SRBucketInfo) -> Result<BucketConfigState> {
     let (payload, at) = match file {
         BUCKET_POLICY_CONFIG => {
-            return new_bucket_config_state(bucket, file, metadata.policy.clone(), metadata.policy_updated_at, metadata.created_at, false);
+            return new_bucket_config_state(BucketConfigFile { bucket, file, lock_enabled: false }, metadata.policy.clone(), metadata.policy_updated_at, metadata.created_at);
         }
         BUCKET_TAGGING_CONFIG => (metadata.tags.clone(), metadata.tag_config_updated_at),
         BUCKET_SSE_CONFIG => (metadata.sse_config.clone(), metadata.sse_config_updated_at),
@@ -81,7 +81,7 @@ pub(crate) fn bucket_config_state_from_info(bucket: &str, file: &str, metadata: 
         None => Vec::new(),
     };
     let lock_enabled = metadata.object_lock_config.as_ref().is_some_and(|config| !config.is_empty());
-    new_bucket_config_state(bucket, file, data, at, metadata.created_at, lock_enabled)
+    new_bucket_config_state(BucketConfigFile { bucket, file, lock_enabled }, data, at, metadata.created_at)
 }
 
 pub(crate) fn new_bucket_config_replication_event(bucket: &str, file: &str, state: &BucketConfigState) -> admin_types::SRBucketMeta {
@@ -159,7 +159,7 @@ impl BucketConfigHeal<'_> {
         // Versioning can be normalized differently until Object Lock itself has
         // converged. Compare what this target would actually persist.
         let lock_enabled = target.object_lock_config.as_ref().is_some_and(|config| !config.is_empty());
-        let Ok(incoming) = new_bucket_config_state(self.bucket, self.file, latest.data.clone(), latest.at, target.created_at, lock_enabled) else { return };
+        let Ok(incoming) = new_bucket_config_state(BucketConfigFile { bucket: self.bucket, file: self.file, lock_enabled }, latest.data.clone(), latest.at, target.created_at) else { return };
         if !incoming.candidate() || (current.is_ok() && compare_bucket_config_states(&incoming, &current_state) <= 0) {
             return;
         }
@@ -175,7 +175,7 @@ impl BucketConfigHeal<'_> {
         let deps = self.site.deps();
         if deployment_id == self.site.deployment_id() {
             let metadata_sys = deps.buckets.bucket_metadata_sys.read().clone().unwrap();
-            let (_, error) = metadata_sys.update_and_parse_metadata(self.ctx, self.bucket, self.file, latest.data.clone(), false, false, Some(latest.at)).await;
+            let (_, error) = metadata_sys.update_and_parse_metadata(self.ctx, BucketConfigChange::new(self.bucket, self.file, latest.data.clone()).unparsed().at_source_time(latest.at)).await;
             return error;
         }
         match self.state.get_site_client(deps, deployment_id) {

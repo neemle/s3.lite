@@ -6,12 +6,6 @@ use parking_lot::RwLock as RWMutex;
 use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::set;
 use crate::internal::bucket::lifecycle;
-use crate::internal::kms;
-
-// time.Time.IsZero(): only year 1 (Go zero value); the unix epoch is a real time.
-pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
-}
 
 // BucketMetadataSysData is the state guarded by the embedded sync.RWMutex of BucketMetadataSys.
 // TODO(port): Go embeds sync.RWMutex next to the fields; Rust folds the guarded fields into the lock.
@@ -131,135 +125,189 @@ pub struct BucketMetadataUpdate {
     pub changed: bool,
 }
 
+/// One change of a configuration file of a bucket, as the update of the bucket metadata takes it.
+#[derive(Debug, Clone)]
+pub struct BucketConfigChange<'change> {
+    pub bucket: &'change str,
+    pub file: &'change str,
+    pub data: Vec<u8>,
+    /// Whether the parsed configurations are built while the metadata loads for the change.
+    pub parse: bool,
+    /// Whether the data is derived from the stored lifecycle document: what remains of it after a deletion.
+    pub lifecycle_delete: bool,
+    /// The time stamp a site replication event carries.
+    pub source_time: Option<Timestamp>,
+}
+
+impl<'change> BucketConfigChange<'change> {
+    pub fn new(bucket: &'change str, file: &'change str, data: Vec<u8>) -> Self {
+        Self { bucket, file, data, parse: true, lifecycle_delete: false, source_time: None }
+    }
+
+    /// The parsed configurations are not built for the change.
+    pub fn unparsed(mut self) -> Self {
+        self.parse = false;
+        self
+    }
+
+    /// The change comes from a site replication event with this time stamp.
+    pub fn at_source_time(mut self, source_time: Timestamp) -> Self {
+        self.source_time = Some(source_time);
+        self
+    }
+}
+
 impl BucketMetadataSys {
-    pub(crate) async fn update_and_parse(&self, ctx: &Ctx, bucket: &str, config_file: &str, config_data: Vec<u8>, parse: bool, lifecycle_delete: bool) -> Result<Timestamp> {
-        let (result, error) = self.update_and_parse_metadata(ctx, bucket, config_file, config_data, parse, lifecycle_delete, None).await;
+    pub(crate) async fn update_and_parse(&self, ctx: &Ctx, change: BucketConfigChange<'_>) -> Result<Timestamp> {
+        let (update, error) = self.update_and_parse_metadata(ctx, change).await;
         match error {
-            Some(e) => Err(e),
-            None => Ok(result.updated_at),
+            Some(error) => Err(error),
+            None => Ok(update.updated_at),
         }
     }
 
     // TODO(port): Go returns (result, err) with both populated; Rust returns (result, Option<Error>).
-    pub async fn update_and_parse_metadata(&self, ctx: &Ctx, bucket: &str, config_file: &str, mut config_data: Vec<u8>, mut parse: bool, lifecycle_delete: bool, source_time: Option<Timestamp>) -> (BucketMetadataUpdate, Option<Error>) {
-        let mut result = BucketMetadataUpdate::default();
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return (result, Some(PeerError::ServerNotInitialized.into()));
+    pub async fn update_and_parse_metadata(&self, ctx: &Ctx, change: BucketConfigChange<'_>) -> (BucketMetadataUpdate, Option<Error>) {
+        match self.commit_change(ctx, change).await {
+            Ok(update) => (update, None),
+            Err(error) => (BucketMetadataUpdate::default(), Some(error)),
         }
-        let obj_api = obj_api.unwrap();
+    }
 
-        if self.sys.is_meta_bucket(bucket) {
-            return (result, Some(RequestError::InvalidArgument.into()));
-        }
+    // Persists the change and tells the peers about it once the metadata lock is released.
+    async fn commit_change(&self, ctx: &Ctx, mut change: BucketConfigChange<'_>) -> Result<BucketMetadataUpdate> {
+        let obj_api = self.object_layer_for(change.bucket)?;
         // Load deletions without parsed caches (notably quota), and compare the
         // six replicated fields against the raw document under the same lock.
-        if is_replicated_bucket_config(config_file) {
-            parse = false;
-            if bucket_config_update_only(config_file) && config_data.is_empty() {
-                return (result, None);
+        if is_replicated_bucket_config(change.file) {
+            change.parse = false;
+            if bucket_config_update_only(change.file) && change.data.is_empty() {
+                return Ok(BucketMetadataUpdate::default());
             }
         }
-        let notify_ctx = ctx.clone();
-        let (ctx, unlock) = match lock_bucket_metadata(self.app, ctx, &obj_api, bucket).await {
-            Ok(v) => v,
-            Err(err) => return (result, Some(err)),
-        };
+        let bucket = change.bucket;
+        let update = self.update_under_lock(ctx, &obj_api, change).await?;
+        if update.changed {
+            self.notify.notification_sys.load_bucket_metadata(&bg_context(ctx), bucket).await;
+        }
+        Ok(update)
+    }
 
-        let err: Result<()> = async {
-            let _unlock = scopeguard::guard(unlock, |u| u());
-            let mut metadata = match load_bucket_metadata_parse(self.app, &ctx, &obj_api, bucket, parse).await {
-                Ok(m) => m,
-                Err(err) => {
-                    if !self.app.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) && s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
-                        // Only single drive mode needs this fallback.
-                        new_bucket_metadata(bucket)
-                    } else {
-                        return Err(err);
-                    }
-                }
-            };
-            if lifecycle_delete {
-                config_data = lifecycle_delete_config(&metadata.lifecycle_config_xml)?;
+    // The unchanged update when the change leaves the metadata as it is.
+    async fn update_under_lock(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, mut change: BucketConfigChange<'_>) -> Result<BucketMetadataUpdate> {
+        let (lock_ctx, unlock) = lock_bucket_metadata(self.app, ctx, obj_api, change.bucket).await?;
+        let _unlock = scopeguard::guard(unlock, |release| release());
+        let mut metadata = self.load_for_update(&lock_ctx, obj_api, change.bucket, change.parse).await?;
+        if change.lifecycle_delete {
+            change.data = lifecycle_delete_config(&metadata.lifecycle_config_xml)?;
+        }
+        let Some(updated_at) = self.apply_change(&lock_ctx, obj_api, &mut metadata, &change).await? else {
+            return Ok(BucketMetadataUpdate::default());
+        };
+        self.save_metadata(&lock_ctx, obj_api, &mut metadata).await?;
+        Ok(BucketMetadataUpdate { meta: metadata, updated_at, changed: true })
+    }
+
+    // The metadata of a bucket to update it under the lock.
+    // Only single drive mode falls back to new metadata when the volume of the bucket is missing.
+    pub(super) async fn load_for_update(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
+        match load_bucket_metadata_parse(self.app, ctx, obj_api, bucket, parse).await {
+            Err(error)
+                if !self.app.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst)
+                    && !self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
+                    && s3lite_errkit::has(&error, &StorageError::VolumeNotFound) =>
+            {
+                Ok(new_bucket_metadata(bucket))
             }
-            let mut updated_at = utc_now();
-            if is_replicated_bucket_config(config_file) {
-                if let Err(err) = ensure_bucket_metadata_created(&ctx, &obj_api, &mut metadata).await {
-                    let mut at = Timestamp::default();
-                    if let Some(state) = source_time {
-                        at = state;
-                    }
-                    log_bucket_config_replication(&ctx, ReplicationNote { bucket, file: config_file, reason: "indeterminate", source_time: at, created: metadata.created, detail: &err.to_string() });
-                    return Err(err);
-                }
-                if let Some(state) = source_time
-                    && !timestamp_is_zero(&state)
-                {
-                    updated_at = state;
-                } else {
-                    updated_at = local_bucket_config_updated_at(&metadata, config_file, updated_at);
-                    if let Some(state) = source_time {
-                        log_bucket_config_replication(&ctx, ReplicationNote { bucket, file: config_file, reason: "legacy-zero", source_time: state, created: metadata.created, detail: "assigned local source time" });
-                    }
-                }
-                if updated_at < metadata.created {
-                    log_bucket_config_replication(&ctx, ReplicationNote { bucket, file: config_file, reason: "before-created", source_time: updated_at, created: metadata.created, detail: "peer event" });
-                    return Ok(());
-                }
-                let changed = apply_bucket_config(&mut metadata, config_file, &config_data, updated_at)?;
-                if !changed {
-                    return Ok(());
-                }
-            } else if config_file == BUCKET_NOTIFICATION_CONFIG {
-                metadata.notification_config_xml = config_data.clone();
+            loaded => loaded,
+        }
+    }
+
+    // The object layer, when the server is up and the bucket is not a system one.
+    pub(super) fn object_layer_for(&self, bucket: &str) -> Result<Arc<dyn ObjectLayer>> {
+        let Some(obj_api) = self.app.infra.object_layer() else {
+            return Err(PeerError::ServerNotInitialized.into());
+        };
+        if self.sys.is_meta_bucket(bucket) {
+            return Err(RequestError::InvalidArgument.into());
+        }
+        Ok(obj_api)
+    }
+
+    // Puts the change into the metadata; the time stamp the change is recorded with, or None when it leaves the metadata as it is.
+    async fn apply_change(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata, change: &BucketConfigChange<'_>) -> Result<Option<Timestamp>> {
+        if !is_replicated_bucket_config(change.file) {
+            let updated_at = utc_now();
+            self.apply_other_config(metadata, change, updated_at).await?;
+            return Ok(Some(updated_at));
+        }
+        let Some(updated_at) = self.replicated_update_time(ctx, obj_api, metadata, change).await? else {
+            return Ok(None);
+        };
+        Ok(apply_bucket_config(metadata, change.file, &change.data, updated_at)?.then_some(updated_at))
+    }
+
+    // The files that are not under the site replication ordering contract.
+    async fn apply_other_config(&self, metadata: &mut BucketMetadata, change: &BucketConfigChange<'_>, updated_at: Timestamp) -> Result<()> {
+        match change.file {
+            BUCKET_NOTIFICATION_CONFIG => {
+                metadata.notification_config_xml = change.data.clone();
                 metadata.notification_config_updated_at = updated_at;
-            } else if config_file == BUCKET_LIFECYCLE_CONFIG {
-                metadata.lifecycle_config_xml = config_data.clone();
-                metadata.lifecycle_config_updated_at = updated_at;
-            } else if config_file == BUCKET_REPLICATION_CONFIG {
-                metadata.replication_config_xml = config_data.clone();
-                metadata.replication_config_updated_at = updated_at;
-            } else if config_file == BUCKET_TARGETS_FILE {
-                let mut kctx = kms::Context::default();
-                kctx.insert(bucket.to_string(), metadata.name.clone());
-                kctx.insert(BUCKET_TARGETS_FILE.to_string(), BUCKET_TARGETS_FILE.to_string());
-                match encrypt_bucket_metadata(self.app, &ctx, &metadata.name, &config_data, kctx).await {
-                    Ok((a, b)) => {
-                        metadata.bucket_targets_config_json = a;
-                        metadata.bucket_targets_config_meta_json = b;
-                    }
-                    Err(err) => {
-                        return Err(anyhow!("Error encrypting bucket target metadata {err}"));
-                    }
-                }
-                metadata.bucket_targets_config_updated_at = updated_at;
-                metadata.bucket_targets_config_meta_updated_at = updated_at;
-            } else {
-                return Err(anyhow!("Unknown bucket {bucket} metadata update requested {config_file}"));
             }
-            self.save_metadata(&ctx, &obj_api, &mut metadata).await?;
-            result = BucketMetadataUpdate { meta: metadata, updated_at: updated_at, changed: true };
-            Ok(())
-        }.await;
-        if let Err(err) = err {
-            return (result, Some(err));
+            BUCKET_LIFECYCLE_CONFIG => {
+                metadata.lifecycle_config_xml = change.data.clone();
+                metadata.lifecycle_config_updated_at = updated_at;
+            }
+            BUCKET_REPLICATION_CONFIG => {
+                metadata.replication_config_xml = change.data.clone();
+                metadata.replication_config_updated_at = updated_at;
+            }
+            BUCKET_TARGETS_FILE => self.encrypt_bucket_targets(metadata, &change.data, updated_at).await?,
+            file => return Err(anyhow!("Unknown bucket {} metadata update requested {file}", change.bucket)),
         }
-        if result.changed {
-            self.notify.notification_sys.load_bucket_metadata(&bg_context(&notify_ctx), bucket).await;
+        Ok(())
+    }
+
+    async fn encrypt_bucket_targets(&self, metadata: &mut BucketMetadata, data: &[u8], updated_at: Timestamp) -> Result<()> {
+        let kms_context = bucket_targets_kms_context(&metadata.name);
+        let (encrypted, encrypted_meta) = encrypt_bucket_metadata(self.app, &metadata.name, data, kms_context)
+            .await
+            .map_err(|error| anyhow!("Error encrypting bucket target metadata {error}"))?;
+        metadata.bucket_targets_config_json = encrypted;
+        metadata.bucket_targets_config_meta_json = encrypted_meta;
+        metadata.bucket_targets_config_updated_at = updated_at;
+        metadata.bucket_targets_config_meta_updated_at = updated_at;
+        Ok(())
+    }
+
+    // The time stamp a replicated change is recorded with: the source time of the event, or a local one when the
+    // event has none. None when the change predates the creation of the bucket.
+    async fn replicated_update_time(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, metadata: &mut BucketMetadata, change: &BucketConfigChange<'_>) -> Result<Option<Timestamp>> {
+        let log_note = |reason: &str, source_time: Timestamp, created: Timestamp, detail: &str| {
+            log_bucket_config_replication(ctx, ReplicationNote { bucket: change.bucket, file: change.file, reason, source_time, created, detail });
+        };
+        if let Err(error) = ensure_bucket_metadata_created(ctx, obj_api, metadata).await {
+            log_note("indeterminate", change.source_time.unwrap_or_default(), metadata.created, &error.to_string());
+            return Err(error);
         }
-        (result, None)
+        let updated_at = match change.source_time {
+            Some(source_time) if !source_time.is_zero() => source_time,
+            legacy_zero => {
+                if let Some(source_time) = legacy_zero {
+                    log_note("legacy-zero", source_time, metadata.created, "assigned local source time");
+                }
+                local_bucket_config_updated_at(&*metadata, change.file, utc_now())
+            }
+        };
+        if updated_at < metadata.created {
+            log_note("before-created", updated_at, metadata.created, "peer event");
+            return Ok(None);
+        }
+        Ok(Some(updated_at))
     }
 
     pub async fn save(&self, ctx: &Ctx, mut metadata: BucketMetadata) -> Result<()> {
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return Err(PeerError::ServerNotInitialized.into());
-        }
-        let obj_api = obj_api.unwrap();
-
-        if self.sys.is_meta_bucket(&metadata.name) {
-            return Err(RequestError::InvalidArgument.into());
-        }
+        let obj_api = self.object_layer_for(&metadata.name)?;
 
         self.save_metadata(ctx, &obj_api, &mut metadata).await?;
 
@@ -299,7 +347,7 @@ pub(crate) async fn lock_bucket_metadata_with_timeout(buckets: &BucketsState, ct
 pub(crate) struct BucketMetadataLockedBucket(pub String);
 
 pub(crate) fn bucket_metadata_lock_held(ctx: &Ctx, bucket: &str) -> bool {
-    let locked_bucket = ctx.value::<BucketMetadataLockedBucket>().map_or_default(|b| b.0);
+    let locked_bucket = ctx.value::<BucketMetadataLockedBucket>().map_or_default(|locked| locked.0);
     locked_bucket == bucket
 }
 
@@ -307,26 +355,19 @@ impl BucketMetadataSys {
     // Delete delete the bucket metadata for the specified bucket.
     // must be used by all callers instead of using Update() with nil configData.
     pub async fn delete(&self, ctx: &Ctx, bucket: &str, config_file: &str) -> Result<Timestamp> {
-        self.update_and_parse(ctx, bucket, config_file, Vec::new(), false, config_file == BUCKET_LIFECYCLE_CONFIG).await
+        let mut change = BucketConfigChange::new(bucket, config_file, Vec::new()).unparsed();
+        change.lifecycle_delete = config_file == BUCKET_LIFECYCLE_CONFIG;
+        self.update_and_parse(ctx, change).await
     }
 }
 
 pub(crate) fn lifecycle_delete_config(current: &[u8]) -> Result<Vec<u8>> {
-    let mut expiry_rule_removed = false;
-    if !current.is_empty() {
-        let lc_cfg = lifecycle::Lifecycle::unmarshal_xml_bytes(current)?;
-        for rl in lc_cfg.rules.iter() {
-            if !rl.expiration.is_null() || !rl.noncurrent_version_expiration.is_null() {
-                expiry_rule_removed = true;
-                break;
-            }
-        }
-    }
+    let expiry_rule_removed = !current.is_empty() && lifecycle::Lifecycle::unmarshal_xml_bytes(current)?
+        .rules
+        .iter()
+        .any(|rule| !rule.expiration.is_null() || !rule.noncurrent_version_expiration.is_null());
     if !expiry_rule_removed {
         return Ok(Vec::new());
     }
-    let mut lc_cfg = lifecycle::Lifecycle::default();
-    let currtime = Timestamp::now();
-    lc_cfg.expiry_updated_at = Some(currtime);
-    lc_cfg.marshal_xml_bytes()
+    lifecycle::Lifecycle { expiry_updated_at: Some(Timestamp::now()), ..Default::default() }.marshal_xml_bytes()
 }

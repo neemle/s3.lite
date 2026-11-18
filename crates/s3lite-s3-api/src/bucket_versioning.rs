@@ -6,7 +6,7 @@ use crate::errors::{from_api, from_code};
 use crate::reply::XmlDocument;
 use base64::Engine as _;
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
-use s3lite_services::cmd::{BucketMetadataUpdate, BUCKET_VERSIONING_CONFIG, get_replication_config, repl_log_if};
+use s3lite_services::cmd::{BucketConfigChange, BucketMetadataUpdate, BUCKET_VERSIONING_CONFIG, get_replication_config, repl_log_if};
 use s3lite_services::internal::bucket::versioning::{ExcludedPrefix, Versioning};
 use s3lite_services::admin_types::{SRBucketMeta, SR_BUCKET_META_TYPE_VERSION_CONFIG};
 use s3lite_types::reloc::api_errors::{APIError, ERR_MALFORMED_XML};
@@ -121,7 +121,7 @@ async fn store(context: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> 
 async fn save_in_bucket_metadata(context: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<BucketMetadataUpdate> {
     let data = s3lite_xmlio::marshal(wanted).map_err(|error| context.fail(&error))?;
     let buckets = &context.state.buckets.bucket_metadata_sys;
-    let (updated, failure) = buckets.update_and_parse_metadata(&context.ctx, bucket, BUCKET_VERSIONING_CONFIG, data, false, false, None).await;
+    let (updated, failure) = buckets.update_and_parse_metadata(&context.ctx, BucketConfigChange::new(bucket, BUCKET_VERSIONING_CONFIG, data).unparsed()).await;
     match failure {
         Some(failure) => Err(context.fail(&failure)),
         None => Ok(updated),

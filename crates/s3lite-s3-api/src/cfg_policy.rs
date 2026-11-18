@@ -4,7 +4,7 @@ use crate::ctx::Cx;
 use http::HeaderValue;
 use http::header::CONTENT_TYPE;
 use s3lite_services::cmd::{
-    BUCKET_POLICY_CONFIG, canonical_bucket_policy, get_condition_values, MAX_BUCKET_POLICY_SIZE, parse_bucket_policy_strict_bytes,
+    BUCKET_POLICY_CONFIG, BucketConfigChange, canonical_bucket_policy, get_condition_values, MAX_BUCKET_POLICY_SIZE, parse_bucket_policy_strict_bytes,
 };
 use s3lite_services::internal::auth;
 use s3lite_services::admin_types::{SRBucketMeta, SR_BUCKET_META_TYPE_POLICY};
@@ -27,7 +27,7 @@ pub(crate) async fn put_bucket_policy(
     let data = checked_policy(&context, &bucket, &request.input.policy)?;
     let sys = &context.state.buckets.bucket_metadata_sys;
     let (result, error) = sys
-        .update_and_parse_metadata(&context.ctx, &bucket, BUCKET_POLICY_CONFIG, data, false, false, None)
+        .update_and_parse_metadata(&context.ctx, BucketConfigChange::new(&bucket, BUCKET_POLICY_CONFIG, data).unparsed())
         .await;
     if let Some(error) = error {
         return Err(context.fail(&error));
