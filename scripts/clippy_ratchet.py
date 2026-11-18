@@ -49,9 +49,11 @@ def module_of(path):
 
 def is_test_file(path):
     """Integration-test sources (`tests/*.rs`, `crates/<name>/tests/**`): long assertion tables by design, never counted
-    (the baseline predates `--all-targets` and has no test keys; inline `#[cfg(test)]` modules are counted as source)."""
+    (the baseline predates `--all-targets` and has no test keys; inline `#[cfg(test)]` modules are counted as source).
+    Absolute paths are build output outside the tree (prost/tonic code in the cargo target directory, which no source
+    edit can reach): never counted either."""
     parts = path.replace(chr(92), "/").split("/")
-    return "tests" in parts[:-1]
+    return path.startswith("/") or "tests" in parts[:-1]
 
 
 def crate_of(key):
