@@ -50,7 +50,7 @@ pub async fn collect_response(resp: http::Response<ReqBody>) -> Result<HttpRespo
 pub async fn round_trip_ctx(tr: &dyn RoundTripper, ctx: &s3lite_ctx::Ctx, request: HttpRequest) -> Result<HttpResponse> {
     tokio::select! {
         response = tr.round_trip(request) => response,
-        _ = ctx.cancelled() => Err(ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))),
+        _ = ctx.cancelled() => Err(ctx.cause_err().unwrap_or(s3lite_ctx::CtxError::Canceled.into())),
     }
 }
 

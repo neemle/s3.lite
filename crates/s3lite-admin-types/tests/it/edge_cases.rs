@@ -70,6 +70,32 @@ fn a_float_of_a_worker_stat_is_written_the_way_go_writes_it() {
 }
 
 #[test]
+fn scanner_actions_of_two_nodes_keep_the_smallest_known_minimum_and_the_largest_maximum() {
+    let action = |count, min_time, max_time| TimedAction { count, min_time, max_time, ..Default::default() };
+    let scanner = |actions: Vec<TimedAction>| {
+        let mut metrics = ScannerMetrics::default();
+        metrics.last_minute.actions = actions.into_iter().map(|action| ("scan".to_string(), action)).collect();
+        metrics
+    };
+    let mut merged = scanner(vec![action(1, 0, 5)]);
+    merged.merge(&scanner(vec![action(1, 0, 9)]));
+    assert_eq!(merged.last_minute.actions["scan"].min_time, 0, "nobody knows a minimum yet");
+    merged.merge(&scanner(vec![action(1, 7, 2)]));
+    merged.merge(&scanner(vec![action(1, 3, 2)]));
+    merged.merge(&scanner(vec![action(1, 8, 2)]));
+    let total = &merged.last_minute.actions["scan"];
+    assert_eq!((total.count, total.min_time, total.max_time), (5, 3, 9));
+}
+
+#[test]
+fn a_float_of_a_replication_stat_is_written_the_way_go_writes_it() {
+    let count = |count: f64| serde_json::to_value(RStat { count, ..Default::default() }).unwrap()["count"].clone();
+    assert!(count(12.0).is_i64(), "an integral float is written as an integer");
+    assert!(count(1.5).is_f64());
+    assert!(count(1e16).is_f64(), "a float too big for an exact integer stays a float");
+}
+
+#[test]
 fn a_service_principal_is_enabled_by_any_of_its_details() {
     assert!(!TierAzure::default().is_sp_enabled());
     for set in [
@@ -113,6 +139,19 @@ fn with_unknown_field(bytes: &[u8]) -> Vec<u8> {
     }
     extended.extend_from_slice(&[0xa2, b'z', b'z', 0x01]);
     extended
+}
+
+#[test]
+fn the_tier_codecs_read_the_name_of_a_tier_that_a_peer_sends() {
+    let name_only = [0x81, 0xa4, b'N', b'a', b'm', b'e', 0xa1, b'x'];
+    macro_rules! reads_the_name {
+        ($($type:ty),*) => {$({
+            let mut decoded = <$type>::default();
+            assert!(decoded.unmarshal_msg(&name_only).unwrap().is_empty(), stringify!($type));
+            assert_eq!(decoded.name, "x", stringify!($type));
+        })*};
+    }
+    reads_the_name!(TierAzure, TierGCS, TierSrv, TierS3);
 }
 
 #[test]

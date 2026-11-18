@@ -267,16 +267,13 @@ fn sys_services(address: &str) -> SysServices {
     ss
 }
 
-fn kauditd_running() -> Res<bool> {
-    let directory = std::fs::read_dir(sys_path("/proc")).map_err(|error| go_io_err("open", "/proc", &error))?;
-    for element in directory.flatten() {
+/// Whether a process named `kauditd` runs (an unreadable /proc has no processes to find, the caller has read
+/// /proc/cmdline already).
+fn kauditd_running() -> bool {
+    std::fs::read_dir(sys_path("/proc")).into_iter().flatten().flatten().any(|element| {
         let name = element.file_name().to_string_lossy().to_string();
-        let comm = read_trim(&format!("/proc/{name}/comm"));
-        if name.bytes().all(|byte| byte.is_ascii_digit()) && comm.as_deref() == Some("kauditd") {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+        name.bytes().all(|byte| byte.is_ascii_digit()) && read_trim(&format!("/proc/{name}/comm")).as_deref() == Some("kauditd")
+    })
 }
 
 /// Audit is enabled if either `audit=1` is present in /proc/cmdline or the `kauditd` process is running
@@ -284,7 +281,7 @@ fn audit_enabled() -> Res<bool> {
     if read_text("/proc/cmdline")?.contains("audit=1") {
         return Ok(true);
     }
-    kauditd_running()
+    Ok(kauditd_running())
 }
 
 /// Whether `bin` is a file in one of the `:` separated directories.

@@ -36,3 +36,13 @@ pub(crate) mod pkg {
 mod codec_tests;
 #[cfg(test)]
 mod logic_tests;
+#[cfg(test)]
+mod object_error_tests;
+#[cfg(test)]
+mod latency_tests;
+#[cfg(test)]
+mod usage_tests;
+#[cfg(test)]
+mod datatype_tests;
+#[cfg(test)]
+mod replication_tests;

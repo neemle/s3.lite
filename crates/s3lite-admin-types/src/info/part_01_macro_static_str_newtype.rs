@@ -21,9 +21,6 @@ macro_rules! static_str_newtype {
         }
 
         impl $name {
-            pub fn string(&self) -> String {
-                self.0.to_string()
-            }
             pub fn as_str(&self) -> &str {
                 self.0
             }

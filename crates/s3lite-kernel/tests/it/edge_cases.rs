@@ -339,3 +339,55 @@ async fn a_request_that_cannot_be_sent_is_not_a_down_host_and_a_missing_host_is(
     let missing = reqwest::Client::new().get("http://no-such-host.invalid/").send().await.unwrap_err();
     assert!(net::is_network_or_host_down(&anyhow::Error::new(missing), false));
 }
+
+#[test]
+fn only_a_scheme_with_a_rooted_remainder_leaves_the_host_out() {
+    for (text, omitted) in [("file:/tmp/data", true), ("file:data", false), ("/tmp/data", false), ("///tmp/data", false)] {
+        assert_eq!(net::parse_go_url(text).unwrap().omit_host, omitted, "{text}");
+    }
+    assert_eq!(net::parse_go_url("///tmp/data").unwrap().path, "///tmp/data");
+}
+
+#[test]
+fn a_url_that_omits_its_host_still_prints_the_host_or_the_user_it_has() {
+    assert_eq!(net::URL { host: "server".to_string(), ..Default::default() }.string(), "//server");
+    let with_user = net::parse_go_url("//user@/x").unwrap();
+    assert_eq!(with_user.string(), "//user@/x");
+
+    let mut hidden_host = net::parse_go_url("file:/x").unwrap();
+    assert_eq!(hidden_host.string(), "file:/x");
+    hidden_host.host = "server".to_string();
+    assert_eq!(hidden_host.string(), "file://server/x", "a host that is there is printed even when the host was omitted");
+
+    let mut hidden_user = net::parse_go_url("//user@/x").unwrap();
+    hidden_user.scheme = "file".to_string();
+    hidden_user.omit_host = true;
+    assert_eq!(hidden_user.string(), "file://user@/x", "a user keeps the authority");
+}
+
+#[test]
+fn a_bracket_that_is_not_closed_stays_part_of_the_host() {
+    let url = net::URL { host: "[abc".to_string(), ..Default::default() };
+    assert_eq!(url.hostname(), "[abc");
+    let closed = net::URL { host: "[::1]:9000".to_string(), ..Default::default() };
+    assert_eq!((closed.hostname().as_str(), closed.port().as_str()), ("::1", "9000"));
+}
+
+#[test]
+fn a_writer_that_waits_for_the_previous_bytes_fails_when_the_reader_closes() {
+    let (reader, writer) = io_pipe();
+    let writer = Arc::new(writer);
+    let writers: Vec<_> = [b"one", b"two"]
+        .into_iter()
+        .map(|bytes| {
+            let writer = writer.clone();
+            std::thread::spawn(move || writer.write_from(bytes))
+        })
+        .collect();
+    std::thread::sleep(Duration::from_millis(200));
+    reader.close().unwrap();
+    for handle in writers {
+        let error = handle.join().unwrap().unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
+    }
+}

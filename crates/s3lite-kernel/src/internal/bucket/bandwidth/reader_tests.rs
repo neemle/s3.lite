@@ -57,3 +57,38 @@ async fn a_read_that_waits_for_tokens_fails_when_the_request_is_canceled() {
     ctx.cancel();
     assert_eq!(tokio::io::AsyncReadExt::read(&mut reader, &mut buffer).await.unwrap_err().to_string(), "context canceled");
 }
+
+/// A source that is not ready on its first poll and then yields one byte.
+struct StutteringSource {
+    stuttered: bool,
+}
+
+impl AsyncRead for StutteringSource {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        if !self.stuttered {
+            self.stuttered = true;
+            cx.waker().wake_by_ref();
+            return Poll::Pending;
+        }
+        buffer.put_slice(&[7]);
+        Poll::Ready(Ok(()))
+    }
+}
+
+#[tokio::test]
+async fn a_source_that_is_not_ready_keeps_the_read_in_its_phase_until_it_is() {
+    let (mut reader, _) = throttled_reader(1_000_000, 0, Box::new(StutteringSource { stuttered: false }), CancellationToken::new());
+    let mut buffer = [0u8; 8];
+    assert_eq!(tokio::io::AsyncReadExt::read(&mut reader, &mut buffer).await.unwrap(), 1);
+    assert_eq!(buffer[0], 7);
+}
+
+#[tokio::test]
+async fn a_read_waits_for_the_tokens_it_needs() {
+    let (mut reader, _) = throttled_reader(100, 0, Box::new(std::io::Cursor::new(vec![1u8; 200])), CancellationToken::new());
+    let mut buffer = [0u8; 100];
+    tokio::io::AsyncReadExt::read_exact(&mut reader, &mut buffer).await.unwrap();
+    let start = std::time::Instant::now();
+    assert_eq!(tokio::io::AsyncReadExt::read(&mut reader, &mut buffer[..5]).await.unwrap(), 5);
+    assert!(start.elapsed() >= Duration::from_millis(30), "five more bytes need a twentieth of a second of tokens");
+}

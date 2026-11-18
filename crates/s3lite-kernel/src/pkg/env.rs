@@ -133,9 +133,7 @@ async fn fetch_remote(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>)
     // CoreDNS 6 second default timeout.
     let mut builder = reqwest::Client::builder().timeout(Duration::from_millis(6500)).connect_timeout(Duration::from_secs(3)).tcp_keepalive(Duration::from_secs(5));
     for der in cas.unwrap_or_default() {
-        if let Ok(certificate) = reqwest::Certificate::from_der(&der) {
-            builder = builder.add_root_certificate(certificate);
-        }
+        builder = builder.add_root_certificate(reqwest::Certificate::from_der(&der)?);
     }
     let client = builder.build()?;
     let response = client.get(&req_url).header("Authorization", format!("Bearer {}", token)).send().await?;
