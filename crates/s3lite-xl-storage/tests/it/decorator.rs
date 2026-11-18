@@ -72,6 +72,8 @@ async fn a_no_op_disk_info_only_reports_the_counters_of_the_wrapper() {
 async fn disk_info_of_a_replaced_drive_is_disk_not_found_and_a_canceled_call_is_refused() {
     let layout: &[&[&str]] = &[&["disk-a", "disk-b"]];
     let d = open_formatted("infoid", &format_json("disk-a", layout, "SIPMOD+PARITY"), 0, 0, 0).unwrap();
+    d.disk.set_disk_id("disk-a");
+    d.api().disk_info(&ctx(), DiskInfoOptions::default()).await.expect("the drive that is remembered answers");
     d.disk.set_disk_id("another-disk");
     let error = d.api().disk_info(&ctx(), DiskInfoOptions::default()).await.unwrap_err();
     assert!(is_storage_err(&error, &SE::DiskNotFound), "{error:#}");
@@ -307,6 +309,7 @@ struct Reentrant {
     bus: TraceBus,
     os: OsMetrics,
     seen: Mutex<Vec<(bool, u32)>>,
+    scanner_sleeps: Mutex<Option<bool>>,
 }
 #[async_trait]
 impl XlStorageHost for Reentrant {
@@ -318,6 +321,10 @@ impl XlStorageHost for Reentrant {
     }
     fn os_metrics(&self) -> &OsMetrics {
         &self.os
+    }
+    async fn ns_scanner(&self, _disk: &Arc<s3lite_xl_storage::cmd::XlStorage>, _ctx: &Ctx, request: s3lite_xl_storage::host::NsScanRequest) -> anyhow::Result<DataUsageCache> {
+        *self.scanner_sleeps.lock().unwrap() = Some((request.we_sleep)());
+        Ok(request.cache)
     }
     async fn walk_dir(&self, _disk: &s3lite_xl_storage::cmd::XlStorage, ctx: &Ctx, _opts: WalkDirOptions, _wr: WalkDirWriter) -> anyhow::Result<()> {
         let disk = self.disk.get().unwrap();
@@ -339,6 +346,7 @@ async fn a_call_made_from_inside_a_tracked_call_is_counted_but_does_not_wait_aga
         bus: s3lite_kernel::domain::kernel::pubsub::new(8),
         os: OsMetrics::default(),
         seen: Mutex::new(Vec::new()),
+        scanner_sleeps: Mutex::new(None),
     });
     let xl = new_xl_storage(endpoint(&directory, 0, 0, 0), false, host.clone(), sys()).unwrap();
     let disk = new_xl_storage_disk_id_check(xl.clone(), false);
@@ -347,6 +355,9 @@ async fn a_call_made_from_inside_a_tracked_call_is_counted_but_does_not_wait_aga
 
     guard.api().walk_dir(&ctx(), WalkDirOptions::default(), &mut tokio::io::sink()).await.unwrap();
     assert_eq!(*host.seen.lock().unwrap(), vec![(true, 1)], "only the walk waits, not the call it makes");
+    let options = NSScannerOpts { updates: None, scan_mode: Default::default(), should_sleep: Box::new(|| false) };
+    guard.api().ns_scanner(&ctx(), DataUsageCache::default(), options).await.unwrap();
+    assert_eq!(*host.scanner_sleeps.lock().unwrap(), Some(true), "the hook asks the host whether the scanner should sleep");
     let info = guard
         .api()
         .disk_info(&ctx(), DiskInfoOptions { metrics: true, ..Default::default() })

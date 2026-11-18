@@ -6,6 +6,15 @@ use crate::domain::kernel::pathx;
 use crate::internal::ioutil as xioutil;
 use super::*;
 
+/// Whether the free space or the free inodes of a drive are a small part of what is used (a drive that holds nothing
+/// is never almost filled).
+pub(super) fn almost_filled(info: &DiskInfo) -> bool {
+    if info.used == 0 || info.used_inodes == 0 {
+        return false;
+    }
+    ((info.free as f64) / (info.used as f64)) < ALMOST_FILLED_PERCENT || ((info.free_inodes as f64) / (info.used_inodes as f64)) < ALMOST_FILLED_PERCENT
+}
+
 impl XlStorage {
     // StatVol - get volume info.
     pub async fn stat_vol(&self, _ctx: &Ctx, volume: &str) -> Result<VolInfo> {
@@ -104,13 +113,8 @@ impl XlStorage {
                 Ok((buffer, true))
             }
             Err(_) if self.skip_access_checks(volume) => Ok((Vec::new(), false)),
-            Err(_) => {
-                if let Err(aerr) = check_access(&*self.host, volume_dir)
-                    && os_is_not_exist(&aerr) {
-                        return Err(StorageError::VolumeNotFound.into());
-                    }
-                Err(StorageError::FileNotFound.into())
-            }
+            // (a missing volume is told by the read itself)
+            Err(_) => Err(StorageError::FileNotFound.into()),
         }
     }
 
@@ -157,10 +161,7 @@ impl XlStorage {
     pub(crate) async fn delete_file_versions(&self, ctx: &Ctx, volume: &str, path: &str, fis: &[FileInfo]) -> Result<()> {
         let volume_dir = self.get_vol_dir(volume)?;
 
-        let volume_dir_ref = volume_dir.as_str();
-        let (buffer, legacy_json) = with_deadline_borrowed(ctx, self.host.drive_max_timeout(), |ctx| async move {
-            self.read_meta_for_delete_versions(&ctx, volume, volume_dir_ref, path)
-        }).await?;
+        let (buffer, legacy_json) = self.read_meta_for_delete_versions(ctx, volume, &volume_dir, path)?;
 
         if legacy_json {
             // Delete the meta file, if there are no more versions the
@@ -235,11 +236,7 @@ impl XlStorage {
     }
 
     pub(crate) fn disk_almost_filled(&self) -> bool {
-        let Ok(info) = self.disk_info_cache.get_value() else { return false };
-        if info.used == 0 || info.used_inodes == 0 {
-            return false;
-        }
-        ((info.free as f64) / (info.used as f64)) < ALMOST_FILLED_PERCENT || ((info.free_inodes as f64) / (info.used_inodes as f64)) < ALMOST_FILLED_PERCENT
+        self.disk_info_cache.get_value().is_ok_and(|info| almost_filled(&info))
     }
 
     pub(crate) fn move_to_trash_no_deadline(&self, file_path: &str, recursive: bool, immediate_purge: bool) -> Result<()> {
@@ -292,11 +289,8 @@ impl XlStorage {
     }
 
     pub(crate) async fn read_all_data(&self, ctx: &Ctx, volume: &str, volume_dir: &str, file_path: &str) -> Result<Vec<u8>> {
-        let max_timeout = self.host.drive_max_timeout();
-        with_deadline_borrowed(ctx, max_timeout, |ctx| async move {
-            let (data, _) = self.read_all_data_with_dm_time(&ctx, volume, volume_dir, file_path)?;
-            Ok(data)
-        }).await
+        let (data, _) = self.read_all_data_with_dm_time(ctx, volume, volume_dir, file_path)?;
+        Ok(data)
     }
 
     pub(crate) async fn move_to_trash(&self, file_path: &str, recursive: bool, immediate_purge: bool) -> Result<()> {

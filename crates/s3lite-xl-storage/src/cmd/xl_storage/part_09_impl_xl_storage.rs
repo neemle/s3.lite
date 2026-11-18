@@ -8,7 +8,7 @@ use super::*;
 impl XlStorage {
 
     // CheckParts check if path has necessary parts available.
-    pub async fn check_parts(&self, ctx: &Ctx, volume: &str, path: &str, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn check_parts(&self, _ctx: &Ctx, volume: &str, path: &str, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         let volume_dir = self.get_vol_dir(volume)?;
 
         check_path_length(&path_join(&[&volume_dir, path]))?;
@@ -25,16 +25,14 @@ impl XlStorage {
         };
 
         for (i, part) in file_info.parts.iter().enumerate() {
-            response.results[i] = with_deadline_borrowed(ctx, self.host.drive_max_timeout(), |_ctx| async {
-                Ok(self.check_part(&PartCheck {
-                    volume_dir: &volume_dir,
-                    path,
-                    data_dir: &file_info.data_dir,
-                    part_num: part.number as isize,
-                    expected_size: file_info.erasure.shard_file_size(part.size),
-                    skip_access_check: self.skip_access_checks(volume),
-                }))
-            }).await?;
+            response.results[i] = self.check_part(&PartCheck {
+                volume_dir: &volume_dir,
+                path,
+                data_dir: &file_info.data_dir,
+                part_num: part.number as isize,
+                expected_size: file_info.erasure.shard_file_size(part.size),
+                skip_access_check: self.skip_access_checks(volume),
+            });
         }
 
         Ok(Box::new(response))

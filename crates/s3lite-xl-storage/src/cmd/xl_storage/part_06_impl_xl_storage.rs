@@ -265,17 +265,9 @@ impl XlStorage {
         result
     }
 
+    /// Renames the xl.json of an object of a legacy drive to its xl.meta (the callers make sure that the drive has the
+    /// legacy format).
     pub(crate) fn rename_legacy_metadata(&self, volume_dir: &str, path: &str) -> Result<()> {
-        let legacy = {
-            let guard = self.r_lock();
-            guard.format_legacy
-        };
-        if !legacy {
-            // if its not a legacy backend then this function is
-            // a no-op always returns StorageError::FileNotFound
-            return Err(StorageError::FileNotFound.into());
-        }
-
         // Validate file path length, before reading.
         let file_path = path_join(&[volume_dir, path]);
         check_path_length(&file_path)?;

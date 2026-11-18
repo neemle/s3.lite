@@ -6,6 +6,7 @@ mod checks;
 mod common;
 mod decorator;
 mod diskid;
+mod edges;
 mod environment;
 mod files;
 mod healing;

@@ -84,15 +84,7 @@ impl XlStorage {
         if self.skip_access_checks(volume) {
             return Ok(());
         }
-        check_access(&*self.host, volume_dir).map_err(|error| {
-            if os_is_not_exist(&error) {
-                StorageError::VolumeNotFound.into()
-            } else if is_sys_err_io(&error) {
-                StorageError::FaultyDisk.into()
-            } else {
-                error
-            }
-        })
+        check_access(&*self.host, volume_dir).map_err(|error| convert_access_error(error, StorageError::VolumeAccessDenied))
     }
 
     /// clearEmptyDirDestination prepares the destination of a directory rename: it must be absent or an empty
@@ -100,9 +92,8 @@ impl XlStorage {
     fn clear_empty_dir_destination(&self, dst_file_path: &str) -> Result<()> {
         let dir_info = match lstat(&*self.host, dst_file_path) {
             Ok(dir_info) => dir_info,
-            Err(error) if is_sys_err_io(&error) => return Err(StorageError::FaultyDisk.into()),
-            Err(error) if !os_is_not_exist(&error) => return Err(error),
-            Err(_) => return Ok(()),
+            Err(error) if os_is_not_exist(&error) => return Ok(()),
+            Err(error) => return Err(map_os_error(error, StorageError::FileAccessDenied)),
         };
         if !dir_info.is_dir() {
             return Err(StorageError::FileAccessDenied.into());
@@ -110,10 +101,8 @@ impl XlStorage {
         remove_entries(&*self.host, dst_file_path).map_err(|error| {
             if is_sys_err_not_empty(&error) || is_sys_err_not_dir(&error) {
                 StorageError::FileAccessDenied.into()
-            } else if is_sys_err_io(&error) {
-                StorageError::FaultyDisk.into()
             } else {
-                error
+                map_os_error(error, StorageError::FileAccessDenied)
             }
         })
     }
@@ -126,22 +115,11 @@ impl XlStorage {
 
     pub(crate) async fn bitrot_verify(&self, ctx: &Ctx, part_path: &str, spec: BitrotSpec<'_>) -> Result<()> {
         // Open the file for reading.
-        let file = match open_file(&*self.host, part_path, READ_MODE, FileMode(0o666)) {
-            Ok(f) => f,
-            Err(error) => return Err(os_err_to_file_err(Some(error)).unwrap()),
-        };
+        let file = open_file(&*self.host, part_path, READ_MODE, FileMode(0o666)).map_err(|error| os_err_to_file_err(Some(error)).unwrap())?;
 
         // Close the file descriptor.
         // defer file.Close() -- closed on drop
-        let file_info = match file.metadata() {
-            Ok(file_info) => file_info,
-            Err(error) => {
-                // Unable to stat on the file, return an expected error
-                // for healing code to fix this file.
-                return Err(error.into());
-            }
-        };
-        let size = file_info.len() as i64;
+        let size = file.metadata()?.len() as i64;
         // bitrotVerify reads asynchronously; the (health-tracked) std reader is read inline.
         let mut reader = s3lite_rt::io::BlockingRead(disk_health_reader(ctx, Box::new(file)));
         let stream = BitrotStreamSpec { want_size: size, part_size: spec.part_size, shard_size: spec.shard_size, algo: spec.algo };

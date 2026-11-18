@@ -99,8 +99,6 @@ impl XlStorage {
             self.not_found_or_volume_missing(volume, volume_dir)
         } else if is_sys_err_not_dir(&err) {
             StorageError::FileAccessDenied.into()
-        } else if is_sys_err_invalid_arg(&err) {
-            StorageError::UnsupportedDisk.into()
         } else {
             common_open_error(err)
         }

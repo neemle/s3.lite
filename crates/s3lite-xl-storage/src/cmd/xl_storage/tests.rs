@@ -2,6 +2,7 @@
 //! tests run as root) or an exhausted descriptor table, so these cases are pinned on errors built from the errno.
 use super::part_02_new_xl_storage_inner::{disk_info_err, format_migrate_err};
 use super::part_04_impl_xl_storage::list_vols_err;
+use super::part_05_impl_xl_storage::almost_filled;
 use super::part_06_impl_xl_storage::rename_legacy_err;
 use super::part_07_impl_xl_storage::{direct_open_error, read_file_open_error, write_open_error};
 use super::part_09_impl_xl_storage::delete_file_error;
@@ -179,4 +180,44 @@ fn deleting_a_file_ignores_what_is_gone_and_maps_the_rest() {
     assert!(is(&outcome(libc::EACCES, "file").unwrap_err(), StorageError::FileAccessDenied));
     assert!(is(&outcome(libc::EIO, "file").unwrap_err(), StorageError::FaultyDisk));
     assert_eq!(carried_errno(&outcome(libc::ENOSPC, "file").unwrap_err()), Some(libc::ENOSPC));
+}
+
+#[test]
+fn a_drive_is_almost_filled_when_the_free_space_or_the_free_inodes_are_a_few_percent_of_the_used_ones() {
+    let info = |free: u64, used: u64, free_inodes: u64, used_inodes: u64| DiskInfo { free, used, free_inodes, used_inodes, ..Default::default() };
+    assert!(!almost_filled(&info(0, 0, 0, 100)), "a drive that holds nothing has room");
+    assert!(!almost_filled(&info(1, 100, 0, 0)), "and one without inode counts is not judged by them");
+    assert!(!almost_filled(&info(50, 100, 50, 100)));
+    assert!(almost_filled(&info(4, 100, 50, 100)), "4% of the used space is free");
+    assert!(almost_filled(&info(50, 100, 4, 100)), "4% of the used inodes are free");
+}
+
+struct PlainHost {
+    bus: crate::host::TraceBus,
+    os: OsMetrics,
+}
+
+impl XlStorageHost for PlainHost {
+    fn is_cicd(&self) -> bool {
+        true
+    }
+    fn trace(&self) -> crate::host::TraceBus {
+        self.bus.clone()
+    }
+    fn os_metrics(&self) -> &OsMetrics {
+        &self.os
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_direct_io_probe_is_skipped_on_the_file_system_that_is_known_to_support_it() {
+    let directory = std::env::temp_dir().join(format!("s3lite-xl-xfs-{}", std::process::id()));
+    let host = Arc::new(PlainHost { bus: s3lite_kernel::domain::kernel::pubsub::new(8), os: OsMetrics::default() });
+    let endpoint = new_endpoint(directory.to_str().unwrap()).unwrap();
+    let storage = new_xl_storage(endpoint, false, host, SysDirs::new(".minio.sys").unwrap()).unwrap();
+    let writable_checks = || std::fs::read_dir(directory.join(".minio.sys/tmp/.trash")).unwrap().count();
+    let before = writable_checks();
+    storage.check_o_direct_disk_support("XFS").unwrap();
+    assert_eq!(writable_checks(), before, "no probe file was written");
+    let _ = std::fs::remove_dir_all(&directory);
 }

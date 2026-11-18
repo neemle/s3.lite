@@ -124,7 +124,7 @@ impl XlStorage {
         }
 
         let mut f = open_file(&*self.host, file_path, READ_MODE, FileMode(0o666))
-            .map_err(|err| self.read_open_error(err, volume, volume_dir, file_path))?;
+            .map_err(|err| self.read_open_error(err, volume, volume_dir))?;
         // defer f.Close() -- closed on drop
 
         // Get size for precise allocation.
@@ -153,21 +153,14 @@ impl XlStorage {
     }
 
     /// readOpenError maps the error of opening a file for readAllDataWithDMTime to the storage error callers expect.
-    fn read_open_error(&self, err: Error, volume: &str, volume_dir: &str, file_path: &str) -> Error {
+    fn read_open_error(&self, err: Error, volume: &str, volume_dir: &str) -> Error {
         if os_is_not_exist(&err) {
             // Check if the object doesn't exist because its bucket
             // is missing in order to return the correct error.
             return self.not_found_or_volume_missing(volume, volume_dir);
         }
-        if is_sys_err_not_dir(&err) || is_sys_err_is_dir(&err) {
+        if is_sys_err_not_dir(&err) {
             return StorageError::FileNotFound.into();
-        }
-        if is_sys_err_invalid_arg(&err) {
-            // Linux returns InvalidArg for directory O_DIRECT
-            // we need to keep this fallback code to return correct
-            // errors upwards.
-            let is_dir = lstat(&*self.host, file_path).is_ok_and(|state| state.is_dir());
-            return if is_dir { StorageError::FileNotFound.into() } else { StorageError::UnsupportedDisk.into() };
         }
         common_open_error(err)
     }

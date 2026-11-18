@@ -286,13 +286,10 @@ impl XlStorage {
         err
     }
 
-    /// Reads the xl.meta of an object without its inline data, within the deadline of the drive.
+    /// Reads the xl.meta of an object without its inline data.
     pub async fn read_metadata(&self, ctx: &Ctx, item_path: &str) -> Result<Vec<u8>> {
-        let max_timeout = self.host.drive_max_timeout();
-        with_deadline_borrowed(ctx, max_timeout, |ctx| async move {
-            let (buffer, _) = self.read_metadata_with_dm_time(&ctx, item_path)?;
-            Ok(buffer)
-        }).await
+        let (buffer, _) = self.read_metadata_with_dm_time(ctx, item_path)?;
+        Ok(buffer)
     }
 
     // readsMetadata and returns disk mTime information for xl.meta
@@ -318,17 +315,4 @@ impl XlStorage {
         Ok((buffer, mod_time(&stat)))
     }
 
-}
-
-// withDeadlineBorrowed is xioutil.WithDeadline for work that borrows from the caller (so it cannot be 'static):
-// the work future is raced against the timeout instead of being spawned.
-pub(crate) async fn with_deadline_borrowed<V, Fut, F>(ctx: &Ctx, timeout: Duration, work: F) -> Result<V>
-where
-    F: FnOnce(Ctx) -> Fut,
-    Fut: std::future::Future<Output = Result<V>>,
-{
-    match tokio::time::timeout(timeout, work(ctx.clone())).await {
-        Ok(result) => result,
-        Err(_) => Err(anyhow!("context deadline exceeded")),
-    }
 }

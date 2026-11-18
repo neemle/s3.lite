@@ -95,18 +95,6 @@ impl TrackedCall<'_> {
         let size = size_of(&result);
         self.finish(size, result)
     }
-
-    /// [`deadline`](Self::deadline) for work that borrows from the caller, so that it runs in the task of the caller.
-    pub(crate) async fn deadline_borrowed<T, Fut>(
-        self, size_of: impl FnOnce(&Result<T>) -> i64, work: impl FnOnce(Ctx) -> Fut,
-    ) -> Result<T>
-    where
-        Fut: Future<Output = Result<T>>,
-    {
-        let result = with_deadline_borrowed(&self.ctx, self.timeout, work).await;
-        let size = size_of(&result);
-        self.finish(size, result)
-    }
 }
 
 impl XlStorageDiskIDCheck {

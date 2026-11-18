@@ -214,9 +214,8 @@ impl crate::cmd::storage_interface::StorageAPI for XlStorageDiskIDCheck {
 
     async fn read_file(&self, ctx: &Ctx, path: StoragePath, destination: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
         let call = self.begin(ctx, StorageMetric::ReadFile, &[&path.volume, &path.path])?;
-        let storage = &self.storage;
-        let size_of = |result: &Result<i64>| result.as_ref().map_or(0, |count| *count);
-        call.deadline_borrowed(size_of, |ctx| async move { storage.read_file(&ctx, &path, destination, verifier).await }).await
+        let result = self.storage.read_file(&call.ctx, &path, destination, verifier).await;
+        call.finish(result.as_ref().map_or(0, |count| *count), result)
     }
 
     async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buffer: Vec<u8>) -> Result<()> {
