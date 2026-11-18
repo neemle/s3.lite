@@ -9,11 +9,11 @@ use s3lite_msgp as msgp;
 use s3lite_kernel::domain::kernel::objnames::{sysReservedBucketPath, SlashSeparator};
 
 pub mod auth_token_error;
-pub mod lock_rest_server_common;
+pub(crate) mod lock_rest_server_common;
 pub mod peer_s3_common;
-pub mod peer_rest_common;
-pub mod storage_rest_common;
-pub mod storage_rest_common_gen;
+pub(crate) mod peer_rest_common;
+pub(crate) mod storage_rest_common;
+pub(crate) mod storage_rest_common_gen;
 
 pub use auth_token_error::*;
 pub use lock_rest_server_common::*;
