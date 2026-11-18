@@ -56,13 +56,20 @@ pub fn get_help(sub_sys: &str, key: &str, env_only: bool) -> Result<Help> {
         keys_help = config::HelpKVS(vec![value]);
     }
 
-    let mut help = config::HelpKVS(vec![]);
+    Ok(Help {
+        sub_sys: sub_sys.to_string(),
+        description: sub_sys_help.description.clone(),
+        multiple_targets: sub_sys_help.multiple_targets,
+        keys_help: described_keys(sub_sys, &keys_help, sub_sys_help.multiple_targets, env_only),
+    })
+}
 
-    // Only for multiple targets, make sure
-    // to list the ENV, for regular k/v EnableKey is
-    // implicit, for ENVs we cannot make it implicit.
-    if sub_sys_help.multiple_targets {
-        help.0.push(config::HelpKV {
+/// The help of the keys of a sub-system. Only for multiple targets, make sure to list the ENV, for regular k/v EnableKey is
+/// implicit, for ENVs we cannot make it implicit.
+fn described_keys(sub_sys: &str, keys_help: &config::HelpKVS, multiple_targets: bool, env_only: bool) -> config::HelpKVS {
+    let mut described = config::HelpKVS(vec![]);
+    if multiple_targets {
+        described.0.push(config::HelpKV {
             key: help_key(sub_sys, admin_types::ENABLE_KEY, env_only),
             description: format!("enable {sub_sys} target, default is 'off'"),
             optional: false,
@@ -70,9 +77,8 @@ pub fn get_help(sub_sys: &str, key: &str, env_only: bool) -> Result<Help> {
             ..Default::default()
         });
     }
-
     for key_help in &keys_help.0 {
-        help.0.push(config::HelpKV {
+        described.0.push(config::HelpKV {
             key: help_key(sub_sys, &key_help.key, env_only),
             description: key_help.description.clone(),
             optional: key_help.optional,
@@ -80,13 +86,7 @@ pub fn get_help(sub_sys: &str, key: &str, env_only: bool) -> Result<Help> {
             ..Default::default()
         });
     }
-
-    Ok(Help {
-        sub_sys: sub_sys.to_string(),
-        description: sub_sys_help.description.clone(),
-        multiple_targets: sub_sys_help.multiple_targets,
-        keys_help: help,
-    })
+    described
 }
 
 /// The key of a help entry: the environment variable that sets it, or the key itself.

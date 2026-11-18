@@ -55,42 +55,20 @@ pub(crate) fn drain_resp_fn() -> Option<Arc<dyn Fn(reqwest::Response) + Send + S
 
 pub(crate) async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, config: &config::Config, sub_sys: &str, obj_api: Option<&dyn ObjectLayer>) -> Result<()> {
     let validator = SubSysValidator { app, config, obj_api };
-    match sub_sys {
-        config::SITE_SUB_SYS => {
-            config::lookup_site(validator.defaults(config::SITE_SUB_SYS), validator.defaults(config::REGION_SUB_SYS))?;
+    if !validator.validate_lookup(sub_sys)? {
+        match sub_sys {
+            config::STORAGE_CLASS_SUB_SYS => validator.validate_storage_class()?,
+            config::ETCD_SUB_SYS => validator.validate_etcd().await?,
+            config::IDENTITY_OPEN_ID_SUB_SYS => validator.validate_open_id().await?,
+            config::IDENTITY_LDAP_SUB_SYS => validator.validate_ldap()?,
+            config::IDENTITY_PLUGIN_SUB_SYS => validator.validate_identity_plugin().await?,
+            // In case legacy OPA config is being set, we treat it as if the AuthZPlugin is being set.
+            config::POLICY_OPA_SUB_SYS | config::POLICY_PLUGIN_SUB_SYS => validator.validate_policy().await?,
+            _ if config::LOGGER_SUB_SYSTEMS.includes(sub_sys) => {
+                logger::validate_sub_sys_config(ctx, config, sub_sys)?;
+            }
+            _ => {}
         }
-        config::API_SUB_SYS => {
-            api::lookup_config(validator.defaults(sub_sys))?;
-        }
-        config::BATCH_SUB_SYS => {
-            batch::lookup_config(validator.defaults(sub_sys))?;
-        }
-        config::STORAGE_CLASS_SUB_SYS => validator.validate_storage_class()?,
-        config::COMPRESSION_SUB_SYS => {
-            compress::lookup_config(validator.defaults(sub_sys))?;
-        }
-        config::HEAL_SUB_SYS => {
-            heal::lookup_config(validator.defaults(sub_sys))?;
-        }
-        config::SCANNER_SUB_SYS => {
-            scanner::lookup_config(validator.defaults(sub_sys))?;
-        }
-        config::ETCD_SUB_SYS => validator.validate_etcd().await?,
-        config::IDENTITY_OPEN_ID_SUB_SYS => validator.validate_open_id().await?,
-        config::IDENTITY_LDAP_SUB_SYS => validator.validate_ldap()?,
-        config::IDENTITY_TLS_SUB_SYS => {
-            xtls::lookup(validator.defaults(sub_sys))?;
-        }
-        config::IDENTITY_PLUGIN_SUB_SYS => validator.validate_identity_plugin().await?,
-        config::DRIVE_SUB_SYS => {
-            drive::lookup_config(validator.defaults(sub_sys))?;
-        }
-        // In case legacy OPA config is being set, we treat it as if the AuthZPlugin is being set.
-        config::POLICY_OPA_SUB_SYS | config::POLICY_PLUGIN_SUB_SYS => validator.validate_policy().await?,
-        _ if config::LOGGER_SUB_SYSTEMS.includes(sub_sys) => {
-            logger::validate_sub_sys_config(ctx, config, sub_sys)?;
-        }
-        _ => {}
     }
 
     if config::NOTIFY_SUB_SYSTEMS.includes(sub_sys) {
@@ -111,6 +89,38 @@ struct SubSysValidator<'a> {
 impl SubSysValidator<'_> {
     fn defaults(&self, sub_sys: &str) -> &config::KVS {
         self.config.kv(sub_sys, config::DEFAULT)
+    }
+
+    /// Validates the sub-systems whose settings one lookup of their defaults checks; false for any other sub-system.
+    fn validate_lookup(&self, sub_sys: &str) -> Result<bool> {
+        match sub_sys {
+            config::SITE_SUB_SYS => {
+                config::lookup_site(self.defaults(config::SITE_SUB_SYS), self.defaults(config::REGION_SUB_SYS))?;
+            }
+            config::API_SUB_SYS => {
+                api::lookup_config(self.defaults(sub_sys))?;
+            }
+            config::BATCH_SUB_SYS => {
+                batch::lookup_config(self.defaults(sub_sys))?;
+            }
+            config::COMPRESSION_SUB_SYS => {
+                compress::lookup_config(self.defaults(sub_sys))?;
+            }
+            config::HEAL_SUB_SYS => {
+                heal::lookup_config(self.defaults(sub_sys))?;
+            }
+            config::SCANNER_SUB_SYS => {
+                scanner::lookup_config(self.defaults(sub_sys))?;
+            }
+            config::IDENTITY_TLS_SUB_SYS => {
+                xtls::lookup(self.defaults(sub_sys))?;
+            }
+            config::DRIVE_SUB_SYS => {
+                drive::lookup_config(self.defaults(sub_sys))?;
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
     }
 
     fn region(&self) -> String {
