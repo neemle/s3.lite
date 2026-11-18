@@ -17,13 +17,8 @@ pub(crate) const OLD_JOBS_EXPIRATION: Duration = Duration::from_secs(3 * 24 * 60
 pub(crate) const REDACTED_TEXT: &str = "**REDACTED**";
 
 // time.Since(t) as a std Duration (negative clamps to zero)
-pub fn batch_time_since(t: Timestamp) -> Duration {
-    (Timestamp::now() - t).to_std().unwrap_or_default()
-}
-
-// time.Time.IsZero()
-pub(super) fn batch_time_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+pub fn batch_time_since(time: Timestamp) -> Duration {
+    (Timestamp::now() - time).to_std().unwrap_or_default()
 }
 
 // BatchJobRequest this is an internal data structure not for external consumption.
@@ -49,56 +44,56 @@ pub struct BatchJobRequest {
     pub ctx: Ctx,
 }
 
+fn redact(secret: &mut String) {
+    if !secret.is_empty() {
+        *secret = REDACTED_TEXT.to_string();
+    }
+}
+
 impl BatchJobRequest {
     // redacted returns a copy of the job for output outside the server: the
     // describe response, logs and errors. The copy has no secret keys, session
     // tokens or notification tokens, and no submitter binding; the job itself,
     // which a run needs as it is, is not changed.
     pub fn redacted(&self) -> Result<BatchJobRequest> {
-        let j = self;
-        let buffer = j.marshal_msg(Vec::new())?;
-        let mut c = BatchJobRequest::default();
-        c.unmarshal_msg(&buffer)?;
-        let redact = |s: &mut String| {
-            if !s.is_empty() {
-                *s = REDACTED_TEXT.to_string();
-            }
-        };
-        c.submitter = None;
-        if let Some(r) = c.replicate.as_mut() {
-            redact(&mut r.source.creds.secret_key);
-            redact(&mut r.source.creds.session_token);
-            redact(&mut r.target.creds.secret_key);
-            redact(&mut r.target.creds.session_token);
-            redact(&mut r.flags.notify.token);
+        let buffer = self.marshal_msg(Vec::new())?;
+        let mut copy = BatchJobRequest::default();
+        copy.unmarshal_msg(&buffer)?;
+        copy.submitter = None;
+        if let Some(replicate) = copy.replicate.as_mut() {
+            redact(&mut replicate.source.creds.secret_key);
+            redact(&mut replicate.source.creds.session_token);
+            redact(&mut replicate.target.creds.secret_key);
+            redact(&mut replicate.target.creds.session_token);
+            redact(&mut replicate.flags.notify.token);
         }
-        if let Some(r) = c.key_rotate.as_mut() {
-            redact(&mut r.flags.notify.token);
+        if let Some(key_rotate) = copy.key_rotate.as_mut() {
+            redact(&mut key_rotate.flags.notify.token);
         }
-        if let Some(r) = c.expire.as_mut() {
-            redact(&mut r.notification_cfg.token);
+        if let Some(expire) = copy.expire.as_mut() {
+            redact(&mut expire.notification_cfg.token);
         }
-        Ok(c)
+        Ok(copy)
     }
 }
 
-pub(crate) async fn notify_endpoint(replication: &ReplState, ctx: &Ctx, ri: &BatchJobInfo, endpoint: &str, token: &str) -> Result<()> {
+pub(crate) async fn notify_endpoint(replication: &ReplState, ctx: &Ctx, info: &BatchJobInfo, endpoint: &str, token: &str) -> Result<()> {
     if endpoint.is_empty() {
         return Ok(());
     }
 
-    let buffer = batch_job_info_json(ri)?;
+    let buffer = batch_job_info_json(info)?;
 
     let ctx = ctx.with_timeout(Duration::from_secs(10));
 
     let res: Result<()> = async {
-        let mut req = ::http::Request::post(endpoint).header("Content-Type", "application/json");
+        let mut request = ::http::Request::post(endpoint).header("Content-Type", "application/json");
         if !token.is_empty() {
-            req = req.header("Authorization", token);
+            request = request.header("Authorization", token);
         }
 
-        let clnt = replication.instance_transport().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
-        let response = xhttp::round_trip_ctx(&*clnt, &ctx, req.body(Bytes::from(buffer))?).await?;
+        let transport = replication.instance_transport().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
+        let response = xhttp::round_trip_ctx(&*transport, &ctx, request.body(Bytes::from(buffer))?).await?;
 
         if response.status() != ::http::StatusCode::OK {
             return Err(anyhow!("{}", response.status()));
@@ -113,9 +108,30 @@ pub(crate) async fn notify_endpoint(replication: &ReplState, ctx: &Ctx, ri: &Bat
 
 impl BatchJobReplicateV1 {
     // Notify notifies notification endpoint if configured regarding job failure or success.
-    pub async fn notify(&self, replication: &ReplState, ctx: &Ctx, ri: &BatchJobInfo) -> Result<()> {
-        notify_endpoint(replication, ctx, ri, &self.flags.notify.endpoint, &self.flags.notify.token).await
+    pub async fn notify(&self, replication: &ReplState, ctx: &Ctx, info: &BatchJobInfo) -> Result<()> {
+        notify_endpoint(replication, ctx, info, &self.flags.notify.endpoint, &self.flags.notify.token).await
     }
+}
+
+// Which of the Object Lock values of the source a pull copies with a version.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct CopiedLock {
+    pub retention: bool,
+    pub legal_hold: bool,
+}
+
+// The Object Lock headers among the metadata, taken out of it.
+fn take_object_lock_headers(metadata: &mut HashMap<String, String>) -> ::http::HeaderMap {
+    let mut headers = ::http::HeaderMap::new();
+    let names = [xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD];
+    metadata.retain(|key, value| match names.iter().find(|name| key.to_lowercase() == name.to_lowercase()) {
+        Some(name) => {
+            xhttp::hdr::set(&mut headers, name, value);
+            false
+        }
+        None => true,
+    });
+    headers
 }
 
 // batchPullObjectLock prepares the Object Lock metadata that a pull writes
@@ -125,43 +141,72 @@ impl BatchJobReplicateV1 {
 // destination's clock. Outside a lock-enabled bucket the metadata has no
 // meaning and is not written. It reports the retention and legal hold that
 // the pull copies from the source.
-pub(crate) async fn batch_pull_object_lock(buckets: &BucketsState, bucket: &str, metadata: &mut HashMap<String, String>) -> Result<(bool, bool)> {
-    let mut retention = false;
-    let mut legal_hold = false;
+pub(crate) async fn batch_pull_object_lock(buckets: &BucketsState, bucket: &str, metadata: &mut HashMap<String, String>) -> Result<CopiedLock> {
     let config = buckets.bucket_object_lock_sys.get_value(bucket).await?;
-    let mut h = ::http::HeaderMap::new();
-    let entries: Vec<(String, String)> = metadata.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    for (k, v) in entries {
-        for name in [xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD] {
-            if k.to_lowercase() == name.to_lowercase() {
-                xhttp::hdr::set(&mut h, name, &v);
-                metadata.remove(&k);
-            }
-        }
-    }
+    let headers = take_object_lock_headers(metadata);
+    let mut copied = CopiedLock::default();
     if !config.lock_enabled {
-        return Ok((false, false));
+        return Ok(copied);
     }
-    if !xhttp::hdr::get(&h, xhttp::AMZ_OBJECT_LOCK_MODE).is_empty() || !xhttp::hdr::get(&h, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).is_empty() {
+    let mode_key = xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase();
+    let until_key = xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase();
+    if !xhttp::hdr::get(&headers, xhttp::AMZ_OBJECT_LOCK_MODE).is_empty() || !xhttp::hdr::get(&headers, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).is_empty() {
         // A copied retention may have expired already.
-        let (mode, until) = objectlock::parse_object_lock_retention_headers(&h, true)?;
-        metadata.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), mode.to_string());
-        metadata.insert(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase(), amztime::iso8601_format(until.time.unwrap_or_default()));
-        retention = true;
+        let (mode, until) = objectlock::parse_object_lock_retention_headers(&headers, true)?;
+        metadata.insert(mode_key, mode.to_string());
+        metadata.insert(until_key, amztime::iso8601_format(until.time.unwrap_or_default()));
+        copied.retention = true;
     } else if config.validity > chrono::Duration::zero() {
         let now = objectlock::utc_now_ntp()?;
-        metadata.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), config.mode.to_string());
-        metadata.insert(
-            xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase(),
-            amztime::iso8601_format(now + config.validity),
-        );
+        metadata.insert(mode_key, config.mode.to_string());
+        metadata.insert(until_key, amztime::iso8601_format(now + config.validity));
     }
-    if h.contains_key(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD) {
-        let hold = objectlock::parse_object_lock_legal_hold_headers(&h)?;
+    if headers.contains_key(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD) {
+        let hold = objectlock::parse_object_lock_legal_hold_headers(&headers)?;
         metadata.insert(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase(), hold.status.to_string());
-        legal_hold = true;
+        copied.legal_hold = true;
     }
-    Ok((retention, legal_hold))
+    Ok(copied)
+}
+
+// The version a pull writes to the destination key, and what it copies along.
+pub(crate) struct PullWrite<'a> {
+    pub bucket: &'a str,
+    pub object: &'a str,
+    pub version_id: &'a str,
+    // The pull keeps the version ID of the source.
+    pub keeps_version: bool,
+    pub user_defined: &'a HashMap<String, String>,
+    pub copied_lock: CopiedLock,
+}
+
+// The name of a request value for the header it carries: "x-amz-object-lock-mode" is "object-lock-mode".
+fn condition_key(header: &str) -> String {
+    header.to_lowercase().trim_start_matches("x-amz-").to_string()
+}
+
+fn add_lock_values(values: &mut HashMap<String, Vec<String>>, metadata: &CaseInsensitiveMap<'_>, copied: CopiedLock) {
+    let mut headers = Vec::new();
+    if copied.retention {
+        headers.extend([xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE]);
+    }
+    if copied.legal_hold {
+        headers.push(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD);
+    }
+    for header in headers {
+        values.insert(condition_key(header), vec![metadata.lookup(header).0]);
+    }
+}
+
+fn add_tag_values(values: &mut HashMap<String, Vec<String>>, tag_text: &str) {
+    let Ok(parsed) = tags::parse_object_tags(tag_text) else {
+        return;
+    };
+    let tag_map = parsed.to_map();
+    for (key, value) in &tag_map {
+        values.insert(path_join(&["RequestObjectTag", key]), vec![value.clone()]);
+    }
+    values.insert("RequestObjectTagKeys".to_string(), tag_map.keys().cloned().collect());
 }
 
 // pullAuthzRequests are the writes of one version that a pull makes to the
@@ -171,54 +216,28 @@ pub(crate) async fn batch_pull_object_lock(buckets: &BucketsState, bucket: &str,
 // The pull does not encrypt what it writes, so it supplies no encryption
 // values, whatever the source reports; and it does not read the destination
 // version it may replace, so the tags of that version are unknown.
-pub(crate) fn pull_authz_requests(bucket: &str, object: &str, version_id: &str, keeps_version: bool, options: &ObjectOptions, retention: bool, legal_hold: bool) -> Vec<BatchAuthzRequest> {
+pub(crate) fn pull_authz_requests(write: &PullWrite<'_>) -> Vec<BatchAuthzRequest> {
+    let metadata = CaseInsensitiveMap(write.user_defined);
+    let (tag_text, has_tag_header) = metadata.lookup(xhttp::AMZ_OBJECT_TAGGING);
+    let has_tags = has_tag_header && !tag_text.is_empty();
     let mut values: HashMap<String, Vec<String>> = HashMap::new();
-    let metadata = CaseInsensitiveMap(&options.user_defined);
-    if retention {
-        let mode = metadata.lookup(xhttp::AMZ_OBJECT_LOCK_MODE).0;
-        let until = metadata.lookup(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).0;
-        values.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase().trim_start_matches("x-amz-").to_string(), vec![mode]);
-        values.insert(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase().trim_start_matches("x-amz-").to_string(), vec![until]);
+    add_lock_values(&mut values, &metadata, write.copied_lock);
+    if has_tags {
+        add_tag_values(&mut values, &tag_text);
     }
-    if legal_hold {
-        let hold = metadata.lookup(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD).0;
-        values.insert(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase().trim_start_matches("x-amz-").to_string(), vec![hold]);
-    }
-    let (tag_str, has_tags) = metadata.lookup(xhttp::AMZ_OBJECT_TAGGING);
-    if has_tags && !tag_str.is_empty()
-        && let Ok(t) = tags::parse_object_tags(&tag_str) {
-            let m = t.to_map();
-            let mut keys: Vec<String> = Vec::with_capacity(m.len());
-            for (k, v) in m.iter() {
-                values.insert(path_join(&["RequestObjectTag", k]), vec![v.clone()]);
-                keys.push(k.clone());
-            }
-            values.insert("RequestObjectTagKeys".to_string(), keys);
-        }
     let mut actions: Vec<policy::Action> = vec![policy::PUT_OBJECT_ACTION];
-    if keeps_version {
-        actions.push(policy::REPLICATE_OBJECT_ACTION);
+    actions.extend(write.keeps_version.then_some(policy::REPLICATE_OBJECT_ACTION));
+    actions.extend(has_tags.then_some(policy::PUT_OBJECT_TAGGING_ACTION));
+    actions.extend(write.copied_lock.retention.then_some(policy::PUT_OBJECT_RETENTION_ACTION));
+    actions.extend(write.copied_lock.legal_hold.then_some(policy::PUT_OBJECT_LEGAL_HOLD_ACTION));
+    let template = BatchAuthzRequest { bucket: write.bucket.to_string(), object: write.object.to_string(), version_id: write.version_id.to_string(), tags_unknown: true, values, ..Default::default() };
+    actions.into_iter().map(|action| BatchAuthzRequest { action, ..template.clone() }).collect()
+}
+
+// Authorizes each request of a batch job for its principal, stopping at the first denial.
+pub(crate) async fn authorize_all(principal: &BatchJobPrincipal, requests: impl IntoIterator<Item = BatchAuthzRequest>) -> Result<()> {
+    for request in requests {
+        principal.authorize(request).await?;
     }
-    if has_tags && !tag_str.is_empty() {
-        actions.push(policy::PUT_OBJECT_TAGGING_ACTION);
-    }
-    if retention {
-        actions.push(policy::PUT_OBJECT_RETENTION_ACTION);
-    }
-    if legal_hold {
-        actions.push(policy::PUT_OBJECT_LEGAL_HOLD_ACTION);
-    }
-    let mut reqs: Vec<BatchAuthzRequest> = Vec::with_capacity(actions.len());
-    for action in actions {
-        reqs.push(BatchAuthzRequest {
-            action: action,
-            bucket: bucket.to_string(),
-            object: object.to_string(),
-            version_id: version_id.to_string(),
-            tags_unknown: true,
-            values: values.clone(),
-            ..Default::default()
-        });
-    }
-    reqs
+    Ok(())
 }

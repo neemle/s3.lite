@@ -2,318 +2,71 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use s3lite_urlkit as url;
-use crate::s3_client as s3c;
-use crate::s3_client::pkg::credentials;
-use crate::s3_client::pkg::tags;
-use crate::internal::http as xhttp;
 use crate::pkg::env;
-use crate::pkg::workers;
 use super::*;
+use super::replication_run::{Dispatch, ReplicationRun};
+
+const WALK_QUORUM_ENV: &str = "_S3LITE_BATCH_REPLICATION_WALK_QUORUM";
 
 impl BatchJobReplicateV1 {
-    // Start start the batch replication job, resumes if there was a pending job via "job.ID"
-    pub async fn start(&self, ctx: &Ctx, api_arc: Arc<dyn ObjectLayer>, job: BatchJobRequest, app: &'static AppState) -> Result<()> {
-        let api: &dyn ObjectLayer = &*api_arc;
-        let r = Arc::new(self.clone());
-        let mut ri_box = Box::new(BatchJobInfo {
-            job_id: job.id.clone(),
-            job_type: job.type_().to_string(),
-            start_time: job.started,
-            ..Default::default()
-        });
-        let ri = BatchJobInfoRef(&mut *ri_box as *mut BatchJobInfo);
-        if let Err(err) = ri.get().load_or_init(ctx, api, &job).await {
-            return Err(batch_unavailable("loading job progress", Some(err)).unwrap());
+    // Start starts the batch replication job, resumes if there was a pending job via "job.ID"
+    pub async fn start(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: Arc<BatchJobRequest>, app: &'static AppState) -> Result<()> {
+        match ReplicationRun::begin(self, ctx, api, job, app).await? {
+            Some(run) => Arc::new(run).run(ctx).await,
+            None => Ok(()),
         }
-        if ri.get().complete {
-            return Ok(());
-        }
-        let (done, err) = ri.get().start_authorized(app, ctx, api, &job).await;
-        if let Some(err) = err {
-            return Err(err);
-        }
-        if done {
-            return Ok(());
-        }
-        ri.get().reset_replication_attempt();
-        app.batch.batch_jobs_metrics.save(&job.id, ri.get());
+    }
+}
 
-        let mut retry_attempts = job.replicate.as_ref().unwrap().flags.retry.attempts;
-        if retry_attempts <= 0 {
-            retry_attempts = BATCH_REPL_JOB_DEFAULT_RETRIES;
-        }
-        let mut delay = job.replicate.as_ref().unwrap().flags.retry.delay;
-        if delay <= 0 {
-            delay = BATCH_REPL_JOB_DEFAULT_RETRY_DELAY;
-        }
+/// Walks the source bucket of a push in this cluster and hands the objects that pass the filter to the workers.
+#[derive(Clone)]
+pub(super) struct SourceWalk {
+    run: Arc<ReplicationRun>,
+    ctx: Ctx,
+}
 
-        let select_obj: Arc<dyn Fn(FileInfo) -> bool + Send + Sync> = {
-            let r = r.clone();
-            Arc::new(move |info: FileInfo| -> bool {
-                if r.flags.filter.older_than.std_duration() > Duration::from_secs(0) && batch_time_since(info.mod_time) < r.flags.filter.older_than.std_duration() {
-                    // skip all objects that are newer than specified older duration
-                    return false;
-                }
+impl SourceWalk {
+    pub(super) fn new(run: &Arc<ReplicationRun>, ctx: &Ctx) -> Self {
+        SourceWalk { run: run.clone(), ctx: ctx.clone() }
+    }
 
-                if r.flags.filter.newer_than.std_duration() > Duration::from_secs(0) && batch_time_since(info.mod_time) >= r.flags.filter.newer_than.std_duration() {
-                    // skip all objects that are older than specified newer duration
-                    return false;
-                }
-
-                if !batch_time_is_zero(&r.flags.filter.created_after) && r.flags.filter.created_after > info.mod_time {
-                    // skip all objects that are created before the specified time.
-                    return false;
-                }
-
-                if !batch_time_is_zero(&r.flags.filter.created_before) && r.flags.filter.created_before < info.mod_time {
-                    // skip all objects that are created after the specified time.
-                    return false;
-                }
-
-                if !r.flags.filter.tags.is_empty() {
-                    // Only parse object tags if tags filter is specified.
-                    let mut tag_map: HashMap<String, String> = HashMap::new();
-                    let tag_str = info.metadata.get(xhttp::AMZ_OBJECT_TAGGING).cloned().unwrap_or_default();
-                    if !tag_str.is_empty() {
-                        let Ok(t) = tags::parse_object_tags(&tag_str) else {
-                            return false;
-                        };
-                        tag_map = t.to_map();
-                    }
-
-                    for kv in r.flags.filter.tags.iter() {
-                        for (t, v) in tag_map.iter() {
-                            if kv.match_(&BatchJobKV { key: t.clone(), value: v.clone(), ..Default::default() }) {
-                                return true;
-                            }
-                        }
-                    }
-
-                    // None of the provided tags filter match skip the object
-                    return false;
-                }
-
-                if !r.flags.filter.metadata.is_empty() {
-                    for kv in r.flags.filter.metadata.iter() {
-                        for (k, v) in info.metadata.iter() {
-                            if !strings_has_prefix_fold(k, "x-amz-meta-") && !is_standard_header(k) {
-                                continue;
-                            }
-                            // We only need to match x-amz-meta or standardHeaders
-                            if kv.match_(&BatchJobKV { key: k.clone(), value: v.clone(), ..Default::default() }) {
-                                return true;
-                            }
-                        }
-                    }
-
-                    // None of the provided metadata filters match skip the object.
-                    return false;
-                }
-
-                // if one of source or target is non s3.lite, just replicate the top most version like a mirroring client
-                let is_source_or_target_s3 = r.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 || r.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3;
-                !is_source_or_target_s3 || info.is_latest
-            })
-        };
-
-        let u = url::parse_text(&r.target.endpoint)?;
-
-        let cred = r.target.creds.clone();
-
-        let c = Arc::new(s3c::new_core(
-            &u.host,
-            &s3c::Options {
-                creds: credentials::new_static_v4(&cred.access_key, &cred.secret_key, &cred.session_token),
-                secure: u.scheme == "https",
-                transport: app.repl.instance_transport(),
-                bucket_lookup: lookup_style(&r.target.path),
-                max_retries: s3c::NO_RETRIES,
-                ..Default::default()
-            },
-        )?);
-
-        c.set_app_info(&format!("s3lite-{BATCH_JOB_PREFIX}"), &format!("{} {}", r.api_version, job.id));
-
-        let job = Arc::new(job);
-        let mut retry = false;
-        for attempts in 1..=retry_attempts {
-            let (walk_tx, mut walk_rx) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
-            let ctx = ctx.child();
-            let cancel_cause = ctx.clone();
-            let stop = {
-                let cancel_cause = cancel_cause.clone();
-                Arc::new(move |err: Error| {
-                    if is_batch_job_authz_error(&err) {
-                        ri.get().refuse(&err);
-                    }
-                    cancel_cause.cancel_with_cause(Some(err));
-                })
-            };
-
-            let worker_size: i64 = env::get_value("_S3LITE_BATCH_REPLICATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<i64>()?;
-
-            // invalid worker size.
-            let wk = Arc::new(workers::new(worker_size)?);
-
-            let mut walk_quorum = env::get_value("_S3LITE_BATCH_REPLICATION_WALK_QUORUM", "strict");
-            if walk_quorum.is_empty() {
-                walk_quorum = "strict".to_string();
-            }
-            // one of source/target is s3, skip delete marker and all versions under the same object name.
-            let s3_type = r.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 || r.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3;
-
-            {
-                let r = r.clone();
-                let ctx = ctx.clone();
-                let api = api_arc.clone();
-                let cancel_cause = cancel_cause.clone();
-                let select_obj = select_obj.clone();
-                let walk_quorum = walk_quorum.clone();
-                tokio::spawn(async move {
-                    let mut prefixes = r.source.prefix.f();
-                    if prefixes.is_empty() {
-                        prefixes = vec![String::new()];
-                    }
-                    for prefix in prefixes {
-                        let (prefix_walk_tx, mut prefix_walk_ch) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
-                        if let Err(err) = api
-                            .walk(&ctx, BucketPrefix::new(&r.source.bucket, &prefix), prefix_walk_tx, WalkOptions { filter: Some(select_obj.clone()), ask_disks: walk_quorum.clone(), ..Default::default() })
-                            .await
-                        {
-                            cancel_cause.cancel_with_cause(batch_listing_error(err));
-                            drop(walk_tx); // xioutil.SafeClose(walkCh)
-                            return;
-                        }
-                        while let Some(object) = prefix_walk_ch.recv().await {
-                            let _ = walk_tx.send(object).await;
-                        }
-                    }
-                    drop(walk_tx); // xioutil.SafeClose(walkCh)
-                });
-            }
-
-            let mut prev_obj = String::new();
-
-            let mut skip_replicate = false;
-            while let Some(res) = walk_rx.recv().await {
-                if ctx.cause_err().is_some() {
-                    // Refused or canceled: schedule nothing more.
-                    continue;
-                }
-                if let Some(err) = res.err {
-                    batch_log_once_if(&ctx, Some(&err), &format!("{}res.Err", job.id), &[]);
-                    cancel_cause.cancel_with_cause(batch_listing_error(err));
-                    continue;
-                }
-                let result = res.item;
-                if result.name != prev_obj {
-                    prev_obj = result.name.clone();
-                    skip_replicate = result.delete_marker && s3_type;
-                }
-                if skip_replicate {
-                    continue;
-                }
-                wk.take().await;
-                let wk = wk.clone();
-                let r = r.clone();
-                let ctx = ctx.clone();
-                let api = api_arc.clone();
-                let c = c.clone();
-                let job = job.clone();
-                let stop = stop.clone();
-                tokio::spawn(async move {
-                    // defer wk.Give() -- called at each exit below
-
-                    let stop_fn = app.batch.batch_jobs_metrics.trace(app, BATCH_JOB_METRIC_REPLICATION, &job.id, attempts);
-                    let mut success = true;
-                    match r.replicate_to_target(&ctx, &*api, &c, result.clone(), retry, BatchActor { app, sub: job.submitter.as_ref().unwrap() }).await {
-                        Err(err) => {
-                            if is_batch_job_stopped(&err) {
-                                stop(err);
-                                wk.give();
-                                return;
-                            }
-                            if ctx.err().is_some() {
-                                wk.give();
-                                return;
-                            }
-                            if s3c::to_error_response(&err).code == "PreconditionFailed" {
-                                // pre-condition failed means we already have the object copied over.
-                                wk.give();
-                                return;
-                            }
-                            // object must be deleted concurrently, allow these failures but do not count them
-                            if is_err_version_not_found(&err) || is_err_object_not_found(&err) {
-                                wk.give();
-                                return;
-                            }
-                            stop_fn(&result, Some(&err));
-                            batch_log_once_if(&ctx, Some(&err), &format!("{}ReplicateToTarget", job.id), &[]);
-                            success = false;
-                        }
-                        Ok(()) => {
-                            stop_fn(&result, None);
-                        }
-                    }
-                    ri.get().track_current_bucket_object(&r.source.bucket, &result, success);
-                    app.batch.batch_jobs_metrics.save(&job.id, ri.get());
-                    // persist in-memory state to disk after every 10secs.
-                    let e = ri.get().update_after(&ctx, &*api, Duration::from_secs(10), &job).await.err();
-                    batch_log_once_if(&ctx, e.as_ref(), &format!("{}updateAfter2", job.id), &[]);
-
-                    let wait = app.batch.batch_config.read().replication_wait();
-                    if wait > Duration::from_secs(0) {
-                        tokio::time::sleep(wait).await;
-                    }
-                    wk.give();
-                });
-            }
-            wk.wait().await;
-            if ri.get().refused() {
-                cancel_cause.cancel_with_cause(None);
-                app.batch.batch_jobs_metrics.save(&job.id, ri.get());
-                let e = ri.get().update_after(&GLOBAL_CONTEXT, api, Duration::from_secs(0), &job).await.err();
-                batch_log_once_if(&ctx, e.as_ref(), &format!("{}updateAfter3", job.id), &[]);
-                if let Err(err) = r.notify(&app.repl, &GLOBAL_CONTEXT, ri.get()).await {
-                    batch_log_once_if(&ctx, Some(&anyhow!("unable to notify {err}")), &format!("{}notify", job.id), &[]);
-                }
-                return Ok(());
-            }
-            if let Some(cause) = ctx.cause_err() {
-                cancel_cause.cancel_with_cause(None);
-                if is_batch_job_unavailable(&cause) {
-                    ri.get().reset_replication_attempt();
-                    return ri.get().save_paused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
-                }
-                return Err(cause);
-            }
-            ri.get().retry_attempts = attempts;
-            ri.get().complete = ri.get().objects_failed == 0 && ri.get().delete_markers_failed == 0;
-            ri.get().failed = !ri.get().complete;
-
-            app.batch.batch_jobs_metrics.save(&job.id, ri.get());
-            // persist in-memory state to disk.
-            let e = ri.get().update_after(&ctx, api, Duration::from_secs(0), &job).await.err();
-            batch_log_once_if(&ctx, e.as_ref(), &format!("{}updateAfter3", job.id), &[]);
-
-            if let Err(err) = r.notify(&app.repl, &ctx, ri.get()).await {
-                batch_log_once_if(&ctx, Some(&anyhow!("unable to notify {err}")), &format!("{}notify", job.id), &[]);
-            }
-
-            cancel_cause.cancel_with_cause(None);
-            if ri.get().failed {
-                ri.get().reset_replication_attempt();
-                retry = true; // indicate we are retrying..
-                let d = delay as f64;
-                let jitter = rand::random::<f64>();
-                tokio::time::sleep(Duration::from_nanos((d + jitter * d) as u64)).await;
+    pub(super) async fn feed(&self, dispatch: &mut Dispatch) {
+        let (sender, mut receiver) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
+        tokio::spawn(self.clone().walk_prefixes(sender));
+        while let Some(item) = receiver.recv().await {
+            if self.ctx.cause_err().is_some() {
+                // Refused or canceled: schedule nothing more.
                 continue;
             }
-
-            break;
+            if let Some(error) = item.err {
+                self.run.log(&self.ctx, Some(&error), "res.Err");
+                dispatch.fail_listing(error);
+                continue;
+            }
+            dispatch.submit(item.item.delete_marker, item.item).await;
         }
+    }
 
-        Ok(())
+    async fn walk_prefixes(self, sender: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>) {
+        let bucket = &self.run.replication.source.bucket;
+        for prefix in self.run.replication.listing_prefixes() {
+            let (prefix_sender, mut prefix_walked) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
+            if let Err(error) = self.run.api.walk(&self.ctx, BucketPrefix::new(bucket, &prefix), prefix_sender, self.walk_options()).await {
+                self.ctx.cancel_with_cause(batch_listing_error(error));
+                return;
+            }
+            while let Some(object) = prefix_walked.recv().await {
+                let _ = sender.send(object).await;
+            }
+        }
+    }
+
+    fn walk_options(&self) -> WalkOptions {
+        let mut quorum = env::get_value(WALK_QUORUM_ENV, "strict");
+        if quorum.is_empty() {
+            quorum = "strict".to_string();
+        }
+        let (filter, involves_s3) = (self.run.filter.clone(), self.run.replication.involves_s3());
+        WalkOptions { filter: Some(Arc::new(move |info: FileInfo| filter.selects_for_push(&info, involves_s3))), ask_disks: quorum, ..Default::default() }
     }
 }

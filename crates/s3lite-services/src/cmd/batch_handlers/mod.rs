@@ -11,6 +11,8 @@ mod part_07_impl_batch_job_replicate_v1;
 mod part_08_batch_replication_job_error;
 mod part_10_batch_job_pool;
 mod part_11_batch_job_trace;
+mod replication_filter;
+mod replication_run;
 pub use part_01_global_batch_config::*;
 pub use part_04_to_object_info::*;
 pub use part_05_batch_job_info::*;

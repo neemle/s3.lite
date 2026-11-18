@@ -83,14 +83,14 @@ impl BatchJobInfoRef {
 }
 
 // json.Marshal(ri): the json:"-" fields are left out.
-pub(crate) fn batch_job_info_json(ri: &BatchJobInfo) -> Result<Vec<u8>> {
-    let mut v = serde_json::to_value(ri)?;
-    if let Some(m) = v.as_object_mut() {
-        m.remove("Version");
-        m.remove("Bucket");
-        m.remove("Object");
+pub(crate) fn batch_job_info_json(info: &BatchJobInfo) -> Result<Vec<u8>> {
+    let mut json = serde_json::to_value(info)?;
+    if let Some(fields) = json.as_object_mut() {
+        fields.remove("Version");
+        fields.remove("Bucket");
+        fields.remove("Object");
     }
-    Ok(serde_json::to_vec(&v)?)
+    Ok(serde_json::to_vec(&json)?)
 }
 
 pub(crate) const BATCH_REPL_NAME: &str = "batch-replicate.bin";

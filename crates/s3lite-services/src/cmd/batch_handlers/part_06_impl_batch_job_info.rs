@@ -6,71 +6,91 @@ use crate::admin_types;
 use crate::pkg::console;
 use super::*;
 
+// The result of a fallible step, logged when it failed.
+fn logged<T>(ctx: &Ctx, result: Result<T>) -> Result<T> {
+    if let Err(error) = &result {
+        batch_log_if(ctx, Some(error), &[]);
+    }
+    result
+}
+
+// The version a new job of this kind starts its progress with.
+fn first_progress_version(job: &BatchJobRequest) -> Option<i64> {
+    if job.replicate.is_some() {
+        Some(BATCH_REPL_VERSION_V1 as i64)
+    } else if job.key_rotate.is_some() {
+        Some(BATCH_KEY_ROTATE_VERSION_V1 as i64)
+    } else if job.expire.is_some() {
+        Some(BATCH_EXPIRE_VERSION_V1 as i64)
+    } else {
+        None
+    }
+}
+
+// The format and version of the report file of a job kind, from the file name.
+fn report_header_of(path: &str) -> Result<(u16, u16)> {
+    let base = std::path::Path::new(path).file_name().map_or_default(|name| name.to_string_lossy().to_string());
+    if base == BATCH_REPL_NAME {
+        Ok((BATCH_REPL_FORMAT, BATCH_REPL_VERSION_V1))
+    } else if base == BATCH_KEY_ROTATION_NAME {
+        Ok((BATCH_KEY_ROTATION_FORMAT as u16, BATCH_KEY_ROTATE_VERSION_V1 as u16))
+    } else if base == BATCH_EXPIRE_NAME {
+        Ok((BATCH_EXPIRE_FORMAT as u16, BATCH_EXPIRE_VERSION_V1 as u16))
+    } else {
+        Err(anyhow!("no supported batch job request specified"))
+    }
+}
+
+// What a job kind saves: the format and version of its report file, and the version of its progress record.
+fn report_layout_of(job_type: &admin_types::BatchJobType) -> Option<(u16, u16, i64)> {
+    if *job_type == admin_types::BATCH_JOB_REPLICATE {
+        Some((BATCH_REPL_FORMAT, BATCH_REPL_VERSION, BATCH_REPL_VERSION_V1 as i64))
+    } else if *job_type == admin_types::BATCH_JOB_KEY_ROTATE {
+        Some((BATCH_KEY_ROTATION_FORMAT as u16, BATCH_KEY_ROTATE_VERSION as u16, BATCH_KEY_ROTATE_VERSION_V1 as i64))
+    } else if *job_type == admin_types::BATCH_JOB_EXPIRE {
+        Some((BATCH_EXPIRE_FORMAT as u16, BATCH_EXPIRE_VERSION as u16, BATCH_EXPIRE_VERSION_V1 as i64))
+    } else {
+        None
+    }
+}
+
 impl BatchJobInfo {
     pub(crate) fn get_job_report_path(&self) -> Result<String> {
-        let ri = self;
-        let file_name: &str;
-        let t = admin_types::BatchJobType::from(ri.job_type.clone());
-        if t == admin_types::BATCH_JOB_REPLICATE {
-            file_name = BATCH_REPL_NAME;
-        } else if t == admin_types::BATCH_JOB_KEY_ROTATE {
-            file_name = BATCH_KEY_ROTATION_NAME;
-        } else if t == admin_types::BATCH_JOB_EXPIRE {
-            file_name = BATCH_EXPIRE_NAME;
+        let job_type = admin_types::BatchJobType::from(self.job_type.clone());
+        let file_name = if job_type == admin_types::BATCH_JOB_REPLICATE {
+            BATCH_REPL_NAME
+        } else if job_type == admin_types::BATCH_JOB_KEY_ROTATE {
+            BATCH_KEY_ROTATION_NAME
+        } else if job_type == admin_types::BATCH_JOB_EXPIRE {
+            BATCH_EXPIRE_NAME
         } else {
-            return Err(anyhow!("unknown job type: {}", ri.job_type));
-        }
-        Ok(path_join(&[BATCH_JOB_REPORTS_PREFIX, &ri.job_id, file_name]))
+            return Err(anyhow!("unknown job type: {}", self.job_type));
+        };
+        Ok(path_join(&[BATCH_JOB_REPORTS_PREFIX, &self.job_id, file_name]))
     }
 
     pub(crate) async fn load_or_init(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
-        let ri = self;
-        let error = ri.load(ctx, api, job).await;
-        if let Err(e) = &error
-            && s3lite_errkit::has(e, &BatchError::NoSuchJob) {
-                if job.replicate.is_some() {
-                    ri.version = BATCH_REPL_VERSION_V1 as i64;
-                } else if job.key_rotate.is_some() {
-                    ri.version = BATCH_KEY_ROTATE_VERSION_V1 as i64;
-                } else if job.expire.is_some() {
-                    ri.version = BATCH_EXPIRE_VERSION_V1 as i64;
-                }
-                return Ok(());
+        let loaded = self.load(ctx, api, job).await;
+        if let Err(error) = &loaded
+            && s3lite_errkit::has(error, &BatchError::NoSuchJob)
+        {
+            if let Some(version) = first_progress_version(job) {
+                self.version = version;
             }
-        error
+            return Ok(());
+        }
+        loaded
     }
 
     pub async fn load(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> Result<()> {
-        let path = match job.get_job_report_path() {
-            Ok(p) => p,
-            Err(error) => {
-                batch_log_if(ctx, Some(&error), &[]);
-                return Err(error);
-            }
-        };
+        let path = logged(ctx, job.get_job_report_path())?;
         self.load_by_path(ctx, api, &path).await
     }
 
     pub(crate) async fn load_by_path(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, path: &str) -> Result<()> {
-        let ri = self;
-        let format: u16;
-        let version: u16;
-        let base = std::path::Path::new(path).file_name().map_or_default(|s| s.to_string_lossy().to_string());
-        if base == BATCH_REPL_NAME {
-            version = BATCH_REPL_VERSION_V1 as u16;
-            format = BATCH_REPL_FORMAT as u16;
-        } else if base == BATCH_KEY_ROTATION_NAME {
-            version = BATCH_KEY_ROTATE_VERSION_V1 as u16;
-            format = BATCH_KEY_ROTATION_FORMAT as u16;
-        } else if base == BATCH_EXPIRE_NAME {
-            version = BATCH_EXPIRE_VERSION_V1 as u16;
-            format = BATCH_EXPIRE_FORMAT as u16;
-        } else {
-            return Err(anyhow!("no supported batch job request specified"));
-        }
-
+        let (format, version) = report_header_of(path)?;
         let data = match read_config(ctx, &api, path).await {
-            Ok(d) => d,
+            Ok(data) => data,
             Err(error) => {
                 if s3lite_errkit::has(&error, &ConfigError::NotFound) || is_err_object_not_found(&error) {
                     return Err(BatchError::NoSuchJob.into());
@@ -83,78 +103,80 @@ impl BatchJobInfo {
             return Ok(());
         }
         if data.len() <= 4 {
-            return Err(anyhow!("{}: no data", ri.job_type));
+            return Err(anyhow!("{}: no data", self.job_type));
         }
-        // Read header
-        let got_format = u16::from_le_bytes([data[0], data[1]]);
-        if got_format == format {
-        } else {
-            return Err(anyhow!("{}: unknown format: {}", ri.job_type, got_format));
-        }
-        let got_version = u16::from_le_bytes([data[2], data[3]]);
-        if got_version == version || got_version == BATCH_AUTHORIZED_REPORT_VERSION {
-        } else {
-            return Err(anyhow!("{}: unknown version: {}", ri.job_type, got_version));
-        }
+        self.check_header(&data, format, version)?;
 
-        let mu = ri.mu.clone();
-        let _g = mu.write();
+        let mutex = self.mu.clone();
+        let _guard = mutex.write();
 
         // OK, parse data.
         let mut loaded = BatchJobInfo::default();
         loaded.unmarshal_msg(&data[4..])?;
-        *ri = loaded;
-        ri.mu = mu.clone();
+        *self = loaded;
+        self.mu = mutex.clone();
 
-        if ri.version == BATCH_REPL_VERSION_V1 as i64 {
-        } else {
-            return Err(anyhow!("unexpected batch {} meta version: {}", ri.job_type, ri.version));
+        if self.version != BATCH_REPL_VERSION_V1 as i64 {
+            return Err(anyhow!("unexpected batch {} meta version: {}", self.job_type, self.version));
         }
 
         Ok(())
     }
 
+    // The header of a report file: its format, and its version, which is the one of the job kind
+    // or the one that tells the job has a submitter.
+    fn check_header(&self, data: &[u8], format: u16, version: u16) -> Result<()> {
+        let got_format = u16::from_le_bytes([data[0], data[1]]);
+        if got_format != format {
+            return Err(anyhow!("{}: unknown format: {}", self.job_type, got_format));
+        }
+        let got_version = u16::from_le_bytes([data[2], data[3]]);
+        if got_version != version && got_version != BATCH_AUTHORIZED_REPORT_VERSION {
+            return Err(anyhow!("{}: unknown version: {}", self.job_type, got_version));
+        }
+        Ok(())
+    }
+
     pub fn clone(&self) -> BatchJobInfo {
-        let ri = self;
-        let _g = ri.mu.read();
+        let _guard = self.mu.read();
 
         BatchJobInfo {
-            version: ri.version,
-            job_id: ri.job_id.clone(),
-            job_type: ri.job_type.clone(),
-            retry_attempts: ri.retry_attempts,
-            complete: ri.complete,
-            failed: ri.failed,
-            start_time: ri.start_time,
-            last_update: ri.last_update,
-            bucket: ri.bucket.clone(),
-            object: ri.object.clone(),
-            objects: ri.objects,
-            objects_failed: ri.objects_failed,
-            delete_markers: ri.delete_markers,
-            delete_markers_failed: ri.delete_markers_failed,
-            bytes_transferred: ri.bytes_transferred,
-            bytes_failed: ri.bytes_failed,
-            attempts: ri.attempts,
+            version: self.version,
+            job_id: self.job_id.clone(),
+            job_type: self.job_type.clone(),
+            retry_attempts: self.retry_attempts,
+            complete: self.complete,
+            failed: self.failed,
+            start_time: self.start_time,
+            last_update: self.last_update,
+            bucket: self.bucket.clone(),
+            object: self.object.clone(),
+            objects: self.objects,
+            objects_failed: self.objects_failed,
+            delete_markers: self.delete_markers,
+            delete_markers_failed: self.delete_markers_failed,
+            bytes_transferred: self.bytes_transferred,
+            bytes_failed: self.bytes_failed,
+            attempts: self.attempts,
 
-            versions_skipped_locked: ri.versions_skipped_locked,
-            keys_refused: ri.keys_refused,
-            failure_reason: ri.failure_reason.clone(),
-            paused_reason: ri.paused_reason.clone(),
+            versions_skipped_locked: self.versions_skipped_locked,
+            keys_refused: self.keys_refused,
+            failure_reason: self.failure_reason.clone(),
+            paused_reason: self.paused_reason.clone(),
             ..Default::default()
         }
     }
 
     // countItem counts the outcome of one item in the current attempt of a
     // replicate job, which resets its counters before it retries.
-    pub(crate) fn count_item(&mut self, size: i64, dmarker: bool, success: bool) {
+    pub(crate) fn count_item(&mut self, size: i64, delete_marker: bool, success: bool) {
         self.attempts += 1;
-        if success && dmarker {
+        if success && delete_marker {
             self.delete_markers += 1;
         } else if success {
             self.objects += 1;
             self.bytes_transferred += size;
-        } else if dmarker {
+        } else if delete_marker {
             self.delete_markers_failed += 1;
         } else {
             self.objects_failed += 1;
@@ -162,65 +184,36 @@ impl BatchJobInfo {
         }
     }
 
+    // Saves the report of the job unless it was saved less than `duration` ago.
     pub(crate) async fn update_after(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, duration: Duration, job: &BatchJobRequest) -> Result<()> {
-        let ri = self;
         let now = utc_now();
-        let mu = ri.mu.clone();
-        let g = mu.write();
-        let format: u16;
-        let mut version: u16;
-        let job_typ: String;
-
-        if (now - ri.last_update).num_nanoseconds().unwrap_or(i64::MAX) >= duration.as_nanos() as i64 {
-            let t = job.type_();
-            if t == admin_types::BATCH_JOB_REPLICATE {
-                format = BATCH_REPL_FORMAT;
-                version = BATCH_REPL_VERSION;
-                job_typ = t.to_string();
-                ri.version = BATCH_REPL_VERSION_V1 as i64;
-            } else if t == admin_types::BATCH_JOB_KEY_ROTATE {
-                format = BATCH_KEY_ROTATION_FORMAT as u16;
-                version = BATCH_KEY_ROTATE_VERSION as u16;
-                job_typ = t.to_string();
-                ri.version = BATCH_KEY_ROTATE_VERSION_V1 as i64;
-            } else if t == admin_types::BATCH_JOB_EXPIRE {
-                format = BATCH_EXPIRE_FORMAT as u16;
-                version = BATCH_EXPIRE_VERSION as u16;
-                job_typ = t.to_string();
-                ri.version = BATCH_EXPIRE_VERSION_V1 as i64;
-            } else {
-                drop(g);
-                return Err(RequestError::InvalidArgument.into());
-            }
-            if *SERVER_DEBUG_LOG {
-                console::debugf(&format!("{}: persisting info on drive: threshold:{:?}, {}:{:?}\n", job_typ, now - ri.last_update, job_typ, ri));
-            }
-            ri.last_update = now;
-
-            if job.submitter.is_some() {
-                version = BATCH_AUTHORIZED_REPORT_VERSION;
-            }
-            let mut data: Vec<u8> = vec![0u8; 4];
-
-            // Initialize the header.
-            data[0..2].copy_from_slice(&format.to_le_bytes());
-            data[2..4].copy_from_slice(&version.to_le_bytes());
-
-            let body = ri.marshal_msg(Vec::new());
-            drop(g);
-            let body = body?;
-            data.extend_from_slice(&body);
-            let path = match ri.get_job_report_path() {
-                Ok(p) => p,
-                Err(error) => {
-                    batch_log_if(ctx, Some(&error), &[]);
-                    return Err(error);
-                }
-            };
-            return save_config(ctx, &api, &path, &data).await;
+        let mutex = self.mu.clone();
+        let guard = mutex.write();
+        if (now - self.last_update).num_nanoseconds().unwrap_or(i64::MAX) < duration.as_nanos() as i64 {
+            return Ok(());
         }
-        drop(g);
-        Ok(())
+        let job_type = job.type_();
+        let Some((format, mut version, progress_version)) = report_layout_of(&job_type) else {
+            return Err(RequestError::InvalidArgument.into());
+        };
+        self.version = progress_version;
+        if *SERVER_DEBUG_LOG {
+            console::debugf(&format!("{}: persisting info on drive: threshold:{:?}, {}:{:?}\n", job_type, now - self.last_update, job_type, self));
+        }
+        self.last_update = now;
+
+        if job.submitter.is_some() {
+            version = BATCH_AUTHORIZED_REPORT_VERSION;
+        }
+        let body = self.marshal_msg(Vec::new());
+        drop(guard);
+
+        // The header: the format, then the version.
+        let mut data: Vec<u8> = format.to_le_bytes().to_vec();
+        data.extend_from_slice(&version.to_le_bytes());
+        data.extend_from_slice(&body?);
+        let path = logged(ctx, self.get_job_report_path())?;
+        save_config(ctx, &api, &path, &data).await
     }
 
     // expireFailures reports whether an expiration job failed to remove an
@@ -229,20 +222,20 @@ impl BatchJobInfo {
         self.objects_failed > 0 || self.delete_markers_failed > 0
     }
 
-    pub(crate) fn track_current_bucket_object(&mut self, bucket: &str, info: &ObjectInfo, success: bool) {
-        let mu = self.mu.clone();
-        let _g = mu.write();
+    pub(crate) fn track_current_bucket_object(&mut self, bucket: &str, object: &ObjectInfo, success: bool) {
+        let mutex = self.mu.clone();
+        let _guard = mutex.write();
 
         if success {
             self.bucket = bucket.to_string();
-            self.object = info.name.clone();
+            self.object = object.name.clone();
         }
-        self.count_item(info.size, info.delete_marker, success);
+        self.count_item(object.size, object.delete_marker, success);
     }
 
     pub(crate) fn reset_replication_attempt(&mut self) {
-        let mu = self.mu.clone();
-        let _g = mu.write();
+        let mutex = self.mu.clone();
+        let _guard = mutex.write();
         self.complete = false;
         self.failed = false;
         self.objects_failed = 0;

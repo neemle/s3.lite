@@ -300,12 +300,12 @@ impl BatchJobRequest {
         // The same order as Type() and the job pool.
         if let Some(replicate) = self.replicate.as_ref() {
             if !replicate.remote_to_local() {
-                return list(&replicate.source.bucket, replicate.source.prefix.f());
+                return list(&replicate.source.bucket, replicate.source.prefix.prefixes());
             }
         } else if let Some(key_rotate) = self.key_rotate.as_ref() {
             return list(&key_rotate.bucket, vec![key_rotate.prefix.clone()]);
         } else if let Some(expire) = self.expire.as_ref() {
-            return list(&expire.bucket, batch_canonical_prefixes(&expire.prefix.f()));
+            return list(&expire.bucket, batch_canonical_prefixes(&expire.prefix.prefixes()));
         }
         Vec::new()
     }

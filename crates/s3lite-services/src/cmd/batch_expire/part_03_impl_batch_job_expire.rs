@@ -104,7 +104,7 @@ impl BatchJobExpire {
             tokio::spawn(async move {
                 // One ascending walk over disjoint prefixes, which the cursor
                 // describes.
-                for prefix in batch_canonical_prefixes(&r.prefix.f()) {
+                for prefix in batch_canonical_prefixes(&r.prefix.prefixes()) {
                     if walk_ctx.is_cancelled() {
                         break;
                     }
