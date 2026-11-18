@@ -132,11 +132,7 @@ async fn fetch_remote(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>)
     // Adding a timeout of 6.5 seconds to deal with k3s slow dns resolution caused in turn by
     // CoreDNS 6 second default timeout.
     let mut builder = reqwest::Client::builder().timeout(Duration::from_millis(6500)).connect_timeout(Duration::from_secs(3)).tcp_keepalive(Duration::from_secs(5));
-    for der in cas.unwrap_or_default() {
-        for certificate in reqwest::Certificate::from_der(&der) {
-            builder = builder.add_root_certificate(certificate);
-        }
-    }
+    builder = cas.unwrap_or_default().iter().flat_map(|der| reqwest::Certificate::from_der(der)).fold(builder, |builder, certificate| builder.add_root_certificate(certificate));
     let client = builder.build()?;
     let response = client.get(&req_url).header("Authorization", format!("Bearer {}", token)).send().await?;
     Ok(String::from_utf8_lossy(&response.bytes().await?).into_owned())

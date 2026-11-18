@@ -77,23 +77,13 @@ fn sys_read(path: &str) -> Res<String> {
     std::fs::read_to_string(sys_path(path)).map(|text| text.trim().to_string()).map_err(|error| go_io_err("open", path, &error))
 }
 
+/// The counters of a cpufreq directory (optional) and its text files (required), in the order of `CPUFreqStats`.
+const CPUFREQ_COUNTERS: [&str; 7] = ["cpuinfo_cur_freq", "cpuinfo_max_freq", "cpuinfo_min_freq", "cpuinfo_transition_latency", "scaling_cur_freq", "scaling_max_freq", "scaling_min_freq"];
+const CPUFREQ_TEXTS: [&str; 5] = ["scaling_available_governors", "scaling_driver", "scaling_governor", "related_cpus", "scaling_setspeed"];
+
 fn parse_cpufreq(directory: &str) -> Res<CPUFreqStats> {
-    let uints: Vec<Option<u64>> = [
-        "cpuinfo_cur_freq",
-        "cpuinfo_max_freq",
-        "cpuinfo_min_freq",
-        "cpuinfo_transition_latency",
-        "scaling_cur_freq",
-        "scaling_max_freq",
-        "scaling_min_freq",
-    ]
-    .iter()
-    .map(|file| read_uint_opt(&format!("{directory}/{file}")))
-    .collect::<Res<_>>()?;
-    let mut strings: Vec<String> = ["scaling_available_governors", "scaling_driver", "scaling_governor", "related_cpus", "scaling_setspeed"]
-        .iter()
-        .map(|file| sys_read(&format!("{directory}/{file}")))
-        .collect::<Res<_>>()?;
+    let uints: Vec<Option<u64>> = CPUFREQ_COUNTERS.iter().map(|file| read_uint_opt(&format!("{directory}/{file}"))).collect::<Res<_>>()?;
+    let mut strings: Vec<String> = CPUFREQ_TEXTS.iter().map(|file| sys_read(&format!("{directory}/{file}"))).collect::<Res<_>>()?;
     strings.reverse();
     let mut next_string = || strings.pop().unwrap_or_default();
     Ok(CPUFreqStats {
