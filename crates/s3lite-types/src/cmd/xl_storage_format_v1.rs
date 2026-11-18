@@ -30,7 +30,7 @@ pub fn isXLMetaFormatValid(version: &str, format: &str) -> bool {
 /// Verifies if the backend format metadata is sane by validating
 /// the ErasureInfo, i.e. data and parity blocks.
 pub fn isXLMetaErasureInfoValid(data: usize, parity: usize) -> bool {
-    (data >= parity) && (data > 0) && (parity >= 0)
+    (data >= parity) && (data > 0)
 }
 
 //msgp:clearomitted

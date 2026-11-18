@@ -24,7 +24,6 @@ pub const maxDocumentSize: u64 = 10 << 20;
 
 /// Reader - JSON record reader for S3Select.
 pub struct Reader {
-    args: ReaderArgs,
     decoder: jstream::Decoder,
     valueCh: Receiver<Box<jstream::MetaValue>>,
     readCloser: std::sync::Arc<syncReadCloser>,
@@ -80,14 +79,13 @@ impl Reader {
 }
 
 /// NewReader - creates new JSON reader using readCloser.
-pub fn NewReader(readCloser: Box<dyn IoReadCloser + Send>, args: &ReaderArgs) -> Reader {
+pub fn NewReader(readCloser: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> Reader {
     let readCloser = std::sync::Arc::new(syncReadCloser { rc: PMutex::new(Some(readCloser)) });
     // io.LimitReader(readCloser, maxDocumentSize)
     let limited = SharedSyncRC(readCloser.clone()).take(maxDocumentSize);
     let mut d = jstream::NewDecoder(Box::new(limited), 0).ObjectAsKVS().MaxDepth(100);
     let valueCh = d.Stream();
     Reader {
-        args: args.clone(),
         decoder: d,
         valueCh: valueCh,
         readCloser: readCloser,

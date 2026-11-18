@@ -30,10 +30,9 @@ pub struct Tables {
 
 fn second_word_map(magic: &[u8; 6]) -> HashMap<u32, u8> {
     let mut second = HashMap::with_capacity(256 * 256 * 8);
-    let mut b = [0u8; 6];
     for i in 0..256usize {
         for j in 0..256usize {
-            b = [0, magic[3], magic[4], magic[5], i as u8, j as u8];
+            let mut b = [0, magic[3], magic[4], magic[5], i as u8, j as u8];
             second.insert(le32(&b[2..]), 0u8);
             for s in 1..8u8 {
                 shift_right(&mut b);

@@ -133,7 +133,6 @@ pub struct StanConn {
     connID: Vec<u8>,
     pubPrefix: String,
     closeRequests: String,
-    pingRequests: String,
     ackWait: Duration,
     tasks: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
     inflight: Arc<tokio::sync::Semaphore>,
@@ -161,7 +160,7 @@ impl StanConn {
         let mut tasks = vec![hbTask];
         // protocol >= 1: the client pings the server; otherwise heartbeats suffice.
         if !pingRequests.is_empty() {
-            tasks.push(spawnPinger(nc.clone(), pingRequests.clone(), connID.clone(), stanPingInterval(&f)));
+            tasks.push(spawnPinger(nc.clone(), pingRequests, connID.clone(), stanPingInterval(&f)));
         }
         let permits = if maxPubAcksInflight > 0 { maxPubAcksInflight as usize } else { 16384 };
         Ok(StanConn {
@@ -170,7 +169,6 @@ impl StanConn {
             connID,
             pubPrefix: pbString(&f, 1),
             closeRequests: pbString(&f, 4),
-            pingRequests,
             ackWait: stanDefaultAckWait,
             tasks: std::sync::Mutex::new(tasks),
             inflight: Arc::new(tokio::sync::Semaphore::new(permits)),

@@ -7,8 +7,6 @@ use std::collections::HashMap;
 use std::io::{Cursor, Read};
 use std::sync::Arc;
 
-pub const CSV_OBJECT: &str = "id,name,score\n1,alice,10\n2,bob,20\n3,carol,30\n";
-
 /// What one request produced: the concatenated `Records` payloads, the `Stats` payload, an in-stream error
 /// (`code`, `message`) and every message name in arrival order.
 #[derive(Debug, Default, Clone)]
@@ -58,9 +56,7 @@ pub fn request(expr: &str, input: &str, output: &str) -> String {
     )
 }
 
-pub const CSV_IN: &str = "<CSV><FileHeaderInfo>USE</FileHeaderInfo></CSV>";
 pub const CSV_OUT: &str = "<CSV/>";
-pub const JSON_OUT: &str = "<JSON/>";
 
 /// Splits an event stream into messages: (headers, payload). Panics on a framing error (the tests want to know).
 pub fn frames(b: &[u8]) -> Vec<(HashMap<String, String>, Vec<u8>)> {

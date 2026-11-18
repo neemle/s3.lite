@@ -150,9 +150,7 @@ impl TestGrid {
             for server in &self.Servers {
                 server.Close();
             }
-            for listener in &self.Listeners {
-                drop(listener); // listener.Close()
-            }
+            // the listeners are closed when the TestGrid is dropped
         });
     }
 

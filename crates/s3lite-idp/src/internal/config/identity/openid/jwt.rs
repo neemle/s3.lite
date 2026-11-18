@@ -266,7 +266,6 @@ pub struct DiscoveryDoc {
 pub type CloseRespFn = Arc<dyn Fn() + Send + Sync>;
 
 pub async fn parseDiscoveryDoc(u: &xnet::URL, transport: Option<reqwest::Client>, closeRespFn: Option<CloseRespFn>) -> Result<DiscoveryDoc> {
-    let mut d = DiscoveryDoc::default();
     let req = reqwest::Request::new(reqwest::Method::GET, reqwest::Url::parse(&u.String())?);
     // http.Client{Transport: transport}; nil transport => http.DefaultTransport
     let clnt = transport.unwrap_or_default();
@@ -279,6 +278,5 @@ pub async fn parseDiscoveryDoc(u: &xnet::URL, transport: Option<reqwest::Client>
     }
     let body = resp.bytes().await?;
     if let Some(f) = &closeRespFn { f(); }
-    d = serde_json::from_slice(&body)?;
-    Ok(d)
+    Ok(serde_json::from_slice(&body)?)
 }

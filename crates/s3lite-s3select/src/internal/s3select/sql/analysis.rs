@@ -151,7 +151,6 @@ impl ConditionRHS {
 
 impl In {
     pub fn analyze(&self, s: &Select) -> qProp {
-        let mut result = qProp::default();
         if self.JPathExpr.is_some() {
             let jp = self.JPathExpr.as_ref().unwrap();
             // Check if the path expression is valid
@@ -159,16 +158,14 @@ impl In {
                 && jp.BaseKey.as_ref().unwrap().String() != s.From.as_ref().unwrap().As
                     && jp.BaseKey.as_ref().unwrap().String().to_lowercase() != baseTableName.to_lowercase()
                 {
-                    result = qProp { err: Some(errInvalidKeypath()), ..Default::default() };
-                    return result;
+                    return qProp { err: Some(errInvalidKeypath()), ..Default::default() };
                 }
-            result = qProp { isRowFunc: true, ..Default::default() };
+            qProp { isRowFunc: true, ..Default::default() }
         } else if self.ListExpr.is_some() {
-            result = self.ListExpr.as_ref().unwrap().analyze(s);
+            self.ListExpr.as_ref().unwrap().analyze(s)
         } else {
-            result = qProp { err: Some(errUnexpectedInvalidNode()), ..Default::default() };
+            qProp { err: Some(errUnexpectedInvalidNode()), ..Default::default() }
         }
-        result
     }
 }
 

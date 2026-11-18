@@ -127,67 +127,6 @@ impl DurationLike for i64 {
     }
 }
 
-pub(super) fn duration_string_nanos(n: i128) -> String {
-    let u: u128 = n.unsigned_abs();
-    if u == 0 {
-        return "0s".to_string();
-    }
-    let body = if u < 1_000_000_000 { duration_string_sub_second(u) } else { duration_string_seconds(u) };
-    if n < 0 { format!("-{body}") } else { body }
-}
-
-/// sub-second: use ns / µs / ms with fractional part
-fn duration_string_sub_second(u: u128) -> String {
-    let (unit, div): (&str, u128) = if u < 1_000 {
-        ("ns", 1)
-    } else if u < 1_000_000 {
-        ("µs", 1_000)
-    } else {
-        ("ms", 1_000_000)
-    };
-    format!("{}{unit}", fmt_frac(u, div))
-}
-
-/// one second or more: `1h2m3.5s`
-fn duration_string_seconds(u: u128) -> String {
-    let mut out = String::new();
-    let mut secs_total = u / 1_000_000_000;
-    let frac_ns = u % 1_000_000_000;
-    let hours = secs_total / 3600;
-    secs_total %= 3600;
-    let mins = secs_total / 60;
-    let secs = secs_total % 60;
-    if hours > 0 {
-        out.push_str(&format!("{hours}h"));
-    }
-    if hours > 0 || mins > 0 {
-        out.push_str(&format!("{mins}m"));
-    }
-    out.push_str(&format!("{secs}"));
-    if frac_ns > 0 {
-        let f = format!("{frac_ns:09}");
-        out.push('.');
-        out.push_str(f.trim_end_matches('0'));
-    }
-    out.push('s');
-    out
-}
-
-pub(super) fn fmt_frac(v: u128, div: u128) -> String {
-    let whole = v / div;
-    let rem = v % div;
-    if rem == 0 {
-        return whole.to_string();
-    }
-    let digits = match div {
-        1_000 => 3,
-        1_000_000 => 6,
-        _ => 0,
-    };
-    let f = format!("{rem:0digits$}");
-    format!("{}.{}", whole, f.trim_end_matches('0'))
-}
-
 // ---------------------------------------------------------------------------------------------
 // Time arguments
 // ---------------------------------------------------------------------------------------------

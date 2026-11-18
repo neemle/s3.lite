@@ -175,26 +175,23 @@ pub(super) fn stashS3Error(err: Error) -> String {
 impl CompressionType {
     pub(super) fn fromString(s: &str) -> Result<CompressionType> {
         let upper = s.to_uppercase();
-        let mut parsedType = CompressionType("");
-        if s == "" || upper == "NONE" {
-            parsedType = noneType;
+        Ok(if s == "" || upper == "NONE" {
+            noneType
         } else if upper == gzipType.0 {
-            parsedType = gzipType;
+            gzipType
         } else if upper == bzip2Type.0 {
-            parsedType = bzip2Type;
+            bzip2Type
         } else if upper == snappyType.0 {
-            parsedType = snappyType;
+            snappyType
         } else if upper == s2Type.0 {
-            parsedType = s2Type;
+            s2Type
         } else if upper == zstdType.0 {
-            parsedType = zstdType;
+            zstdType
         } else if upper == lz4Type.0 {
-            parsedType = lz4Type;
+            lz4Type
         } else {
             return Err(errInvalidCompressionFormat(Some(anyhow!("invalid compression format '{s}'"))).into());
-        }
-
-        Ok(parsedType)
+        })
     }
 }
 

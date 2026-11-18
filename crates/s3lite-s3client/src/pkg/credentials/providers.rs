@@ -50,7 +50,6 @@ impl Expiry {
 #[derive(Debug)]
 pub(crate) struct HttpResp {
     pub status: u16,
-    pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
 }
 
@@ -87,9 +86,8 @@ pub(crate) fn blockingHTTP(method: &str, url: &str, headers: Vec<(String, String
             }
             let resp = rb.send().await?;
             let status = resp.status().as_u16();
-            let headers = resp.headers().iter().map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or("").to_string())).collect();
             let body = resp.bytes().await?.to_vec();
-            Ok(HttpResp { status, headers, body })
+            Ok(HttpResp { status, body })
         })
     }))
 }

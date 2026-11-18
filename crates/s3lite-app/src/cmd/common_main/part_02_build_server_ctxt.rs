@@ -223,15 +223,6 @@ pub struct envKV {
     pub Skip: bool,
 }
 
-impl envKV {
-    pub fn String(&self) -> String {
-        if self.Skip {
-            return String::new();
-        }
-        format!("{}={}", self.Key, self.Value)
-    }
-}
-
 pub fn isValidEnvName(name: &str) -> bool {
     // utf8.ValidString is always true for &str
     if name == "" {

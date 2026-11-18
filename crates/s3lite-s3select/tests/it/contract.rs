@@ -1,5 +1,9 @@
 //! The S3 Select contract through the public API: request XML -> record stream, formats, SQL subset, errors.
-use crate::support::{request, run, CSV_IN, CSV_OBJECT, CSV_OUT, JSON_OUT};
+use crate::support::{request, run, CSV_OUT};
+
+pub const CSV_OBJECT: &str = "id,name,score\n1,alice,10\n2,bob,20\n3,carol,30\n";
+pub const CSV_IN: &str = "<CSV><FileHeaderInfo>USE</FileHeaderInfo></CSV>";
+pub const JSON_OUT: &str = "<JSON/>";
 
 #[tokio::test]
 async fn csv_projection_and_filter() {

@@ -53,11 +53,6 @@ pub(super) fn crc(b: &[u8]) -> u32 {
     ((c >> 15) | (c << 17)).wrapping_add(0xa282ead8)
 }
 
-// sync-over-async helper for the (sync in Go) Close/CloseIndex methods.
-pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    s3lite_rt::block_on(f)
-}
-
 // ---------------------------------------------------------------------------------------------
 // varints
 // ---------------------------------------------------------------------------------------------

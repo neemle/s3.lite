@@ -62,7 +62,6 @@ fn timeIsZero(t: &Timestamp) -> bool {
 }
 
 pub async fn rebalanceStatus(ctx: &Ctx, z: &erasureServerPools) -> Result<rebalanceAdminStatus> {
-    let mut r = rebalanceAdminStatus::default();
     // Load latest rebalance status
     let mut meta = rebalanceMeta::default();
     meta.load(ctx, z.serverPools[0].as_ref()).await?;
@@ -86,7 +85,7 @@ pub async fn rebalanceStatus(ctx: &Ctx, z: &erasureServerPools) -> Result<rebala
     }
 
     let mut stopTime = meta.StoppedAt;
-    r = rebalanceAdminStatus {
+    let mut r = rebalanceAdminStatus {
         ID: meta.ID.clone(),
         StoppedAt: meta.StoppedAt,
         Pools: vec![rebalancePoolStatus::default(); meta.PoolStats.len()],

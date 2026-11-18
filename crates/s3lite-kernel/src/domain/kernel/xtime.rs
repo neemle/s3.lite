@@ -4,9 +4,6 @@
 use crate::prelude::*;
 use std::fmt;
 
-const DAY: u128 = 24 * 3600 * 1_000_000_000;
-const WEEK: u128 = 7 * DAY;
-
 /// Duration is a wrapper around time.Duration that supports YAML/JSON (un)marshalling
 /// with extended units.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

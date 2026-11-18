@@ -32,7 +32,6 @@ impl Read for SharedRC {
 /// PReader - JSON record reader for S3Select.
 /// Operates concurrently on line-delimited JSON.
 pub struct PReader {
-    args: ReaderArgs,
     readCloser: Arc<PMutex<Box<dyn IoReadCloser + Send>>>, // raw input
     buf: Arc<PMutex<bufio_Reader>>,                         // input to the splitter
     current: Vec<jstream::KVS>,                             // current block of results to be returned
@@ -329,10 +328,9 @@ pub const maxCharsPerRecord: usize = 1 << 20;
 
 /// NewPReader - creates new parallel JSON reader using readCloser.
 /// Should only be used for LINES types.
-pub fn NewPReader(readCloser: Box<dyn IoReadCloser + Send>, args: &ReaderArgs) -> PReader {
+pub fn NewPReader(readCloser: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> PReader {
     let readCloser: Arc<PMutex<Box<dyn IoReadCloser + Send>>> = Arc::new(PMutex::new(readCloser));
     let mut r = PReader {
-        args: args.clone(),
         buf: Arc::new(PMutex::new(bufio_NewReaderSize(Box::new(SharedRC(readCloser.clone())), jsonSplitSize * 2))),
         readCloser: readCloser,
         current: Vec::new(),

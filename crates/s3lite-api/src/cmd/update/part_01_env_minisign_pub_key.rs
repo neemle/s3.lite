@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{NaiveDateTime, TimeZone, Utc};
+use chrono::NaiveDateTime;
 use std::sync::LazyLock;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
@@ -34,12 +34,6 @@ pub(super) fn goLayoutToChrono(layout: &str) -> String {
         .replace("04", "%M")
         .replace("05", "%S")
 }
-
-// zero time.Time{}
-pub(super) fn time_Zero() -> Timestamp {
-    Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
-}
-
 
 // releaseTimeToReleaseTag - converts a time to a string formatted as
 // an official s3.lite release tag.

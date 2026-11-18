@@ -5,6 +5,6 @@ mod decoder;
 pub use decoder::*;
 mod errors;
 pub use errors::*;
-mod scanner;
+pub mod scanner;
 pub use scanner::*;
 mod scratch;

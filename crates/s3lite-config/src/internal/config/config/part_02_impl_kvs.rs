@@ -213,7 +213,6 @@ impl Config {
     /// ReadConfig - read content from input and write into c.
     /// Returns whether all parameters were dynamic.
     pub fn ReadConfig(&mut self, r: &mut dyn Read) -> Result<bool> {
-        let mut n: usize = 0;
         let scanner = std::io::BufReader::new(r);
         let mut dynOnly = true;
         for line in scanner.lines() {
@@ -227,7 +226,6 @@ impl Config {
                 self.SetKVS(&text, &dk)?
             };
             dynOnly = dynOnly && dynamic;
-            n += text.len();
         }
         Ok(dynOnly)
     }

@@ -362,7 +362,7 @@ async fn reading_into_an_empty_buffer_reads_nothing() {
 #[test]
 fn helper_thread_panics_become_errors() {
     use crate::pkg::credentials::{onHelperThread, HttpResp};
-    let ok = || HttpResp { status: 204, headers: vec![], body: vec![] };
+    let ok = || HttpResp { status: 204, body: vec![] };
     assert_eq!(onHelperThread(Box::new(move || Ok(ok()))).unwrap().status, 204);
     let e = onHelperThread(Box::new(|| panic!("static message"))).unwrap_err();
     assert!(e.to_string().contains("helper thread panicked: static message"), "{}", e);

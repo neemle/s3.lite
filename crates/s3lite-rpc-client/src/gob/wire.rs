@@ -14,10 +14,8 @@ use serde_json::Value;
 /// Type description of a gob value (the Go type, by structure).
 #[derive(Clone, Debug)]
 pub enum Schema {
-    Bool,
     Int,
     Uint,
-    Float,
     Bytes,
     Str,
     Slice(Box<Schema>),
@@ -110,10 +108,8 @@ pub struct Encoder {
 
 fn type_name(s: &Schema) -> String {
     match s {
-        Schema::Bool => "bool".into(),
         Schema::Int => "int".into(),
         Schema::Uint => "uint".into(),
-        Schema::Float => "float".into(),
         Schema::Bytes => "[]uint8".into(),
         Schema::Str => "string".into(),
         Schema::Slice(e) => format!("[]{}", type_name(e)),
@@ -124,10 +120,8 @@ fn type_name(s: &Schema) -> String {
 
 fn basic_id(s: &Schema) -> Option<i64> {
     Some(match s {
-        Schema::Bool => 1,
         Schema::Int => 2,
         Schema::Uint => 3,
-        Schema::Float => 4,
         Schema::Bytes => 5,
         Schema::Str => 6,
         _ => return None,
@@ -265,10 +259,8 @@ fn put_val(b: &mut Vec<u8>, s: &Schema, v: &Val) -> Result<()> {
 
 fn put_scalar(b: &mut Vec<u8>, s: &Schema, v: &Val) -> Result<()> {
     match (s, v) {
-        (Schema::Bool, Val::Bool(x)) => put_uint(b, *x as u64),
         (Schema::Int, Val::Int(x)) => put_int(b, *x),
         (Schema::Uint, Val::Uint(x)) => put_uint(b, *x),
-        (Schema::Float, Val::Float(x)) => put_uint(b, x.to_bits().swap_bytes()),
         (Schema::Bytes, Val::Bytes(x)) => put_bytes(b, x),
         (Schema::Str, Val::Str(x)) => put_bytes(b, x.as_bytes()),
         _ => return Err(anyhow!("gob: value does not match type {}", type_name(s))),
@@ -602,10 +594,8 @@ fn json_fields(f: &[(&'static str, &'static str, Schema)], v: &Value) -> Result<
 /// to_val converts the JSON form of a Rust value into a gob value of type `s` (null and missing members are zero).
 pub fn to_val(s: &Schema, v: &Value) -> Result<Val> {
     Ok(match s {
-        S::Bool => Val::Bool(v.as_bool().unwrap_or(false)),
         S::Int => Val::Int(v.as_i64().unwrap_or(0)),
         S::Uint => Val::Uint(v.as_u64().unwrap_or(0)),
-        S::Float => Val::Float(v.as_f64().unwrap_or(0.0)),
         S::Str => Val::Str(v.as_str().unwrap_or("").to_string()),
         S::Bytes => Val::Bytes(json_bytes(v)),
         S::Slice(e) => Val::List(json_list(e, v)?),
@@ -621,8 +611,7 @@ fn map_pairs(k: &Schema, e: &Schema, v: &Value) -> Result<Vec<(Val, Val)>> {
 
 fn zero_json(s: &Schema) -> Value {
     match s {
-        S::Bool => Value::Bool(false),
-        S::Int | S::Uint | S::Float => Value::from(0),
+        S::Int | S::Uint => Value::from(0),
         S::Str => Value::String(String::new()),
         S::Bytes | S::Slice(_) => Value::Array(Vec::new()),
         S::Map(..) => Value::Object(Default::default()),
@@ -640,12 +629,10 @@ fn struct_json(f: &[(&'static str, &'static str, Schema)], vals: &[(String, Val)
 /// from_val converts a decoded gob value into the JSON form of the Rust type `s` describes (absent members are zero).
 pub fn from_val(s: &Schema, v: &Val) -> Value {
     match (s, v) {
-        (S::Bool, Val::Bool(b)) => Value::Bool(*b),
         (S::Int, Val::Int(i)) => Value::from(*i),
         (S::Int, Val::Uint(u)) => Value::from(*u as i64),
         (S::Uint, Val::Uint(u)) => Value::from(*u),
         (S::Uint, Val::Int(i)) => Value::from((*i).max(0) as u64),
-        (S::Float, Val::Float(f)) => Value::from(*f),
         (S::Str, Val::Str(x)) => Value::String(x.clone()),
         (S::Bytes, Val::Bytes(x)) => Value::Array(x.iter().map(|b| Value::from(*b)).collect()),
         (S::Slice(e), Val::List(l)) => Value::Array(l.iter().map(|x| from_val(e, x)).collect()),

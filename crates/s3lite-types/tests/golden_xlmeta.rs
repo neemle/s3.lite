@@ -16,7 +16,6 @@ struct Stats {
     objects: usize,
     deletes: usize,
     legacy: usize,
-    inline_bytes: usize,
     pre_v: usize,
     exact_containers: usize,
     header_ver: u8,
@@ -41,7 +40,7 @@ fn is_v13(buf: &[u8]) -> bool {
 fn check_xl_meta(label: &str, buf: &[u8]) -> Stats {
     let mut x = xlMetaV2::default();
     x.Load(buf).unwrap_or_else(|e| panic!("{}: Load failed: {:#}", label, e));
-    let mut st = Stats { versions: x.versions.len(), inline_bytes: x.data.len(), ..Default::default() };
+    let mut st = Stats { versions: x.versions.len(), ..Default::default() };
     if is_v13(buf) && buf.len() > 20 {
         st.header_ver = buf[13];
         st.meta_ver = buf[14];

@@ -12,7 +12,6 @@ use tower::ServiceExt;
 
 const FORM: &str = "application/x-www-form-urlencoded";
 const SIGNED: &str = "AWS4-HMAC-SHA256 Credential=minioadmin/20260101/us-east-1/sts/aws4_request, SignedHeaders=host;x-amz-date, Signature=00";
-const V: &str = "Version=2011-06-15";
 
 fn fresh() -> &'static AppState {
     Box::leak(Box::new(AppState::new()))

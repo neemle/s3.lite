@@ -11,7 +11,7 @@ mod errors;
 pub use errors::*;
 mod grid;
 pub use grid::*;
-mod handlers;
+pub mod handlers;
 pub use handlers::*;
 mod handlers_string;
 pub use handlers_string::*;

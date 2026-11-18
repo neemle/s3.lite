@@ -23,13 +23,11 @@ pub struct Destination {
 
 /// type destination Destination (sub-type without the custom (de)serializers)
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct destination {
+struct destination {
     #[serde(rename = "Bucket", default)]
     pub Bucket: String,
     #[serde(rename = "StorageClass", default)]
     pub StorageClass: String,
-    #[serde(skip)]
-    pub ARN: String,
 }
 
 impl Destination {

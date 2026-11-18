@@ -75,7 +75,6 @@ pub struct Reader {
     pub(super) r: BufReader<Box<dyn Read + Send>>,
     pub(super) numLine: i64,
     pub(super) offset: i64,
-    pub(super) eof: bool,
 }
 
 /// NewReader returns a new Reader that reads from r.
@@ -92,7 +91,6 @@ pub fn NewReader(r: Box<dyn Read + Send>) -> Reader {
         r: BufReader::new(r),
         numLine: 0,
         offset: 0,
-        eof: false,
     }
 }
 
@@ -119,10 +117,6 @@ impl Reader {
     /// InputOffset returns the input stream byte offset of the current reader position.
     pub fn InputOffset(&self) -> i64 {
         self.offset
-    }
-
-    pub(super) fn isQuote(&self, c: char) -> bool {
-        self.Quote.contains(&c)
     }
 }
 

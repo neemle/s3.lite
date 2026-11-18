@@ -8,6 +8,7 @@ pub(super) const TAG_INTEGER: u8 = 0x02;
 pub(super) const TAG_OCTET_STRING: u8 = 0x04;
 pub(super) const TAG_ENUMERATED: u8 = 0x0a;
 pub(super) const TAG_SEQUENCE: u8 = 0x30;
+#[cfg(test)]
 pub(super) const TAG_SET: u8 = 0x31;
 
 pub(super) fn encLen(out: &mut Vec<u8>, n: usize) {

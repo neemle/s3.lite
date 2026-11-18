@@ -46,12 +46,6 @@ fn same(name: &str, rust: &[u8], go: &str) {
     }
 }
 
-fn header(body: &[u8]) -> Vec<u8> {
-    let mut v = xml::HEADER.as_bytes().to_vec();
-    v.extend_from_slice(body);
-    v
-}
-
 // ---- bucket configs: parse the client document, marshal what the handler stores ----
 
 macro_rules! config_case {

@@ -28,20 +28,6 @@ impl<R: Read> Read for Counter<R> {
     }
 }
 
-fn codec(k: &str) -> &'static str {
-    if k.starts_with("g_") || k.starts_with("fl_") {
-        "gz"
-    } else if k.starts_with("b_") {
-        "bz2"
-    } else if k.starts_with('z') && !k.starts_with("zd_") {
-        "zst"
-    } else if k.starts_with('l') {
-        "lz4"
-    } else {
-        ""
-    }
-}
-
 fn drain(r: &mut dyn Read) -> (usize, u32, String) {
     let mut buf = vec![0u8; 4096];
     let mut crc = flate2::Crc::new();

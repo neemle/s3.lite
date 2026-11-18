@@ -18,6 +18,7 @@ macro_rules! genericErrorType {
         impl $name {
             pub fn Error(&self) -> String {
                 let $e = self;
+                let _ = &$e;
                 $msg
             }
             // Unwrap the error to its underlying error.

@@ -122,7 +122,6 @@ pub struct serverTls {
     base: Arc<rustls::ServerConfig>,
     provider: Arc<CryptoProvider>,
     getCert: Option<GetCertificateFunc>,
-    static_: Option<Arc<CertifiedKey>>,
     keys: certKeyCache,
 }
 
@@ -160,7 +159,7 @@ impl serverTls {
             None => Arc::new(noCert),
         });
         base.alpn_protocols = cfg.alpn_protocols.iter().map(|s| s.as_bytes().to_vec()).collect();
-        Ok(serverTls { base: Arc::new(base), provider: p, getCert: cfg.get_certificate.clone(), static_, keys })
+        Ok(serverTls { base: Arc::new(base), provider: p, getCert: cfg.get_certificate.clone(), keys })
     }
 
     // configForHello - configFor for a ClientHello that asked for `serverName` on local address `localAddr` (host part).

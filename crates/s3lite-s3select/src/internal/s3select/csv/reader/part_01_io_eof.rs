@@ -71,26 +71,12 @@ impl bufio_Reader {
             panic!("bufio: tried to fill full buffer");
         }
 
-        // Read new data: try a limited number of times.
-        let i = 100;
-        while i > 0 {
-            match self.rd.read(&mut self.buf[self.w..]) {
-                Ok(0) => {
-                    self.err = Some(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF"));
-                    return;
-                }
-                Ok(n) => {
-                    self.w += n;
-                    return;
-                }
-                Err(e) => {
-                    self.err = Some(e);
-                    return;
-                }
-            }
-            i -= 1;
+        // Read new data (Go retries a Read returning no data and no error; std's Ok(0) is the end of the input).
+        match self.rd.read(&mut self.buf[self.w..]) {
+            Ok(0) => self.err = Some(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF")),
+            Ok(n) => self.w += n,
+            Err(e) => self.err = Some(e),
         }
-        self.err = Some(std::io::Error::new(std::io::ErrorKind::Other, "multiple Read calls return no data or error"));
     }
 
     pub(super) fn readErr(&mut self) -> Option<std::io::Error> {

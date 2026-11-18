@@ -77,7 +77,6 @@ pub struct ReaderSync<R: std::io::Read> {
     pub(super) outPos: usize,
     pub(super) skip: i64,
     pub(super) eof: bool,
-    pub(super) tmp: Vec<u8>,
 }
 
 // NewReaderSync returns a std::io::Read that decompresses from r, using the framing format.
@@ -87,7 +86,7 @@ pub fn NewReaderSync<R: std::io::Read>(r: R) -> ReaderSync<R> {
 
 // NewReaderSyncOpts is NewReaderSync with reader options.
 pub fn NewReaderSyncOpts<R: std::io::Read>(r: R, opts: Vec<ReaderOption>) -> ReaderSync<R> {
-    ReaderSync { r, dec: Decoder::new(&opts), out: Vec::new(), outPos: 0, skip: 0, eof: false, tmp: vec![0u8; 64 << 10] }
+    ReaderSync { r, dec: Decoder::new(&opts), out: Vec::new(), outPos: 0, skip: 0, eof: false }
 }
 
 impl<R: std::io::Read> ReaderSync<R> {

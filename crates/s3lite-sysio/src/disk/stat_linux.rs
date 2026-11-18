@@ -43,8 +43,8 @@ pub(super) fn statfsInfo(path: &str) -> Result<Info> {
     use std::os::unix::fs::MetadataExt;
     let st = std::fs::metadata(path)?;
     let devID = st.dev(); // Needed to support multiple GOARCHs
-    info.Major = unsafe { libc::major(devID) };
-    info.Minor = unsafe { libc::minor(devID) };
+    info.Major = libc::major(devID);
+    info.Minor = libc::minor(devID);
 
     checkFreeSpace(&info, path)?;
     info.Used = info.Total - info.Free;

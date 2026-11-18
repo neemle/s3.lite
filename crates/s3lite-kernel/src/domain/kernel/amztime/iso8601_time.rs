@@ -27,17 +27,11 @@ pub fn ISO8601Format(t: Timestamp) -> String {
 
 /// ISO8601Parse parses ISO8601 date string
 pub fn ISO8601Parse(iso8601: &str) -> Result<Timestamp> {
-    let mut err: Option<Error> = None;
     for layout in [iso8601TimeFormat, iso8601TimeFormatLong] {
-        match NaiveDateTime::parse_from_str(iso8601, layout) {
-            Ok(t) => return Ok(Timestamp(Utc.from_utc_datetime(&t))),
-            Err(e) => err = Some(e.into()),
+        if let Ok(t) = NaiveDateTime::parse_from_str(iso8601, layout) {
+            return Ok(Timestamp(Utc.from_utc_datetime(&t)));
         }
     }
     // time.RFC3339
-    match DateTime::parse_from_rfc3339(iso8601) {
-        Ok(t) => return Ok(Timestamp(t.with_timezone(&Utc))),
-        Err(e) => err = Some(e.into()),
-    }
-    Err(err.unwrap())
+    Ok(Timestamp(DateTime::parse_from_rfc3339(iso8601)?.with_timezone(&Utc)))
 }

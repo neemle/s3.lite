@@ -59,14 +59,12 @@ impl FileInfo {
             // Special case - if offset is 0, then partIndex and partOffset are always 0.
             return Ok((0, 0));
         }
-        let mut partIndex: usize = 0;
         let mut partOffset = offset;
         // Seek until object offset maps to a particular part offset.
         for (i, part) in self.Parts.iter().enumerate() {
-            partIndex = i;
             // Offset is smaller than size we have reached the proper part offset.
             if partOffset < part.Size {
-                return Ok((partIndex, partOffset));
+                return Ok((i, partOffset));
             }
             // Continue to towards the next part.
             partOffset -= part.Size;
@@ -111,7 +109,7 @@ impl FileInfo {
             self.Erasure.Index <= dataBlocks + parityBlocks &&
             self.Erasure.Distribution.len() == (dataBlocks + parityBlocks);
         (dataBlocks >= parityBlocks) &&
-            (dataBlocks > 0) && (parityBlocks >= 0) &&
+            (dataBlocks > 0) &&
             correctIndexes
     }
 
