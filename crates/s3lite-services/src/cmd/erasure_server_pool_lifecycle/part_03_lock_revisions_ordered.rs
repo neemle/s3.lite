@@ -10,35 +10,26 @@ use super::*;
 // legal hold and on the retention, each on its own, or carry revisions with
 // distinct valid timestamps, so that the newest one is known.
 pub(crate) fn lock_revisions_ordered(copies: &[PoolObjInfo]) -> bool {
-    let ordered = |revision: &dyn Fn(&ObjectLockState) -> (String, String)| -> bool {
-        let mut stamps: HashMap<(String, String), String> = HashMap::with_capacity(copies.len());
-        for copy in copies {
-            let (value, stamp) = revision(&lifecycle_lock_state(&copy.obj_info.user_defined));
-            stamps.insert((value, stamp.clone()), stamp);
+    let states: Vec<ObjectLockState> = copies.iter().map(|copy| lifecycle_lock_state(&copy.obj_info.user_defined)).collect();
+    revisions_ordered(states.iter().map(|state| (state.legal_hold.clone(), state.legal_hold_timestamp.clone())))
+        && revisions_ordered(states.iter().map(|state| (format!("{}\x00{}", state.mode, state.retain_until), state.retention_timestamp.clone())))
+}
+
+// Whether the revisions (a value and its timestamp) of one field agree, or have distinct valid timestamps.
+fn revisions_ordered(revisions: impl Iterator<Item = (String, String)>) -> bool {
+    let stamps: HashMap<(String, String), String> = revisions.map(|(value, stamp)| ((value, stamp.clone()), stamp)).collect();
+    if stamps.len() == 1 {
+        return true;
+    }
+    let mut seen: Vec<Timestamp> = Vec::with_capacity(stamps.len());
+    for stamp in stamps.values() {
+        let (revision_time, valid) = lock_revision_time(stamp);
+        if !valid || seen.contains(&revision_time) {
+            return false;
         }
-        if stamps.len() == 1 {
-            return true;
-        }
-        let mut seen: Vec<Timestamp> = Vec::with_capacity(stamps.len());
-        for (_, stamp) in &stamps {
-            let (t, ok) = lock_revision_time(stamp);
-            if !ok {
-                return false;
-            }
-            for other in &seen {
-                if t == *other {
-                    return false;
-                }
-            }
-            seen.push(t);
-        }
-        true
-    };
-    ordered(&|s: &ObjectLockState| -> (String, String) {
-        (s.legal_hold.clone(), s.legal_hold_timestamp.clone())
-    }) && ordered(&|s: &ObjectLockState| -> (String, String) {
-        (format!("{}\x00{}", s.mode, s.retain_until), s.retention_timestamp.clone())
-    })
+        seen.push(revision_time);
+    }
+    true
 }
 
 // replicationStatesAgree reports whether the copies of a version carry the
@@ -72,25 +63,22 @@ impl ErasureServerPools {
     // lifecycleAllPools.expiryApplies, and the Object Lock state with which it
     // approved the expiry of a version.
     pub async fn check_expiry_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str, options: &ObjectOptions) -> Result<ObjectLockState> {
-        let mut all = LifecycleAllPools::default();
-        let (versions, events, error) = self.lifecycle_events_all_pools(ctx, bucket, object).await;
-        all.versions = versions;
-        all.events = events;
-        all.err = error.map(s3lite_errkit::Shared::new);
+        let all = LifecycleAllPools::load(self, ctx, bucket, object).await;
         all.expiry_applies(bucket, object, options)?;
         Ok(all.protection(&options.version_id))
     }
 }
 
 impl LifecycleAllPools {
-    // version returns the index of the version versionID, or -1.
-    pub fn version(&self, version_id: &str) -> i64 {
-        for (i, object_info) in self.versions.iter().enumerate() {
-            if object_info.version_id == version_id || object_info.version_id.is_empty() && version_id == NULL_VERSION_ID {
-                return i as i64;
-            }
-        }
-        -1
+    // Reads the versions of the object in all pools, and what ILM decides on them.
+    pub(crate) async fn load(pools: &ErasureServerPools, ctx: &Ctx, bucket: &str, object: &str) -> LifecycleAllPools {
+        let (versions, events, error) = pools.lifecycle_events_all_pools(ctx, bucket, object).await;
+        LifecycleAllPools { versions, events, err: error.map(s3lite_errkit::Shared::new) }
+    }
+
+    // version returns the index of the version versionID.
+    pub fn version(&self, version_id: &str) -> Option<usize> {
+        self.versions.iter().position(|object_info| object_info.version_id == version_id || object_info.version_id.is_empty() && version_id == NULL_VERSION_ID)
     }
 
     // protection returns the Object Lock state of the version versionID that
@@ -99,11 +87,12 @@ impl LifecycleAllPools {
         if version_id.is_empty() {
             return ObjectLockState::default();
         }
-        let i = self.version(version_id);
-        if i >= 0 {
-            return lifecycle_lock_state(&self.versions[i as usize].user_defined);
-        }
-        ObjectLockState::default()
+        self.version(version_id).map_or_else(ObjectLockState::default, |position| lifecycle_lock_state(&self.versions[position].user_defined))
+    }
+
+    // The action ILM decided on the latest version.
+    fn latest_action(&self) -> Option<lifecycle::Action> {
+        self.events.first().map(|event| event.action)
     }
 
     // expiryApplies returns nil when the ILM expiry that opts describe applies
@@ -115,35 +104,38 @@ impl LifecycleAllPools {
     //   - a version (VersionID) has to expire by itself: a noncurrent version,
     //     or a delete marker without noncurrent versions.
     pub(crate) fn expiry_applies(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<()> {
-        if let Some(aerr) = &self.err {
-            if is_err_read_quorum(aerr) {
+        if let Some(history_err) = &self.err {
+            if is_err_read_quorum(history_err) {
                 return Err(Error::new(InsufficientWriteQuorum { ..Default::default() }));
             }
-            return Err(aerr.error());
+            return Err(history_err.error());
         }
         let name = decode_dir_object(object);
         if options.delete_prefix {
-            if !self.events.is_empty() && self.events[0].action.delete_all() {
+            if self.latest_action().is_some_and(|action| action.delete_all()) {
                 return Ok(());
             }
         } else if options.version_id.is_empty() {
-            if !self.events.is_empty() && (self.events[0].action == lifecycle::DELETE_ACTION || self.events[0].action == lifecycle::DELETE_ALL_VERSIONS_ACTION) {
+            if self.latest_action().is_some_and(|action| action == lifecycle::DELETE_ACTION || action == lifecycle::DELETE_ALL_VERSIONS_ACTION) {
                 return Ok(());
             }
         } else {
-            let i = self.version(&options.version_id);
-            if i >= 0 {
-                if self.events[i as usize].action == lifecycle::DELETE_VERSION_ACTION {
-                    return Ok(());
-                }
-                return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
-            }
-            return Err(Error::new(VersionNotFound { bucket: bucket.to_string(), object: name, version_id: options.version_id.clone(), ..Default::default() }));
+            return self.version_expiry_applies(bucket, &name, &options.version_id);
         }
         if !self.versions.is_empty() {
             return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
         }
         Err(Error::new(ObjectNotFound { bucket: bucket.to_string(), object: name, ..Default::default() }))
+    }
+
+    fn version_expiry_applies(&self, bucket: &str, name: &str, version_id: &str) -> Result<()> {
+        let Some(position) = self.version(version_id) else {
+            return Err(Error::new(VersionNotFound { bucket: bucket.to_string(), object: name.to_string(), version_id: version_id.to_string(), ..Default::default() }));
+        };
+        if self.events[position].action == lifecycle::DELETE_VERSION_ACTION {
+            return Ok(());
+        }
+        Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable))
     }
 }
 
@@ -161,6 +153,26 @@ impl ErasureServerPools {
     }
 }
 
+// The options with which an ILM expiry of the version would delete it.
+async fn read_expiry_options(app: &AppState, object_info: &ObjectInfo, event: &lifecycle::Event) -> ObjectOptions {
+    ObjectOptions {
+        expiration: ExpirationOptions { expire: true, ..Default::default() },
+        version_id: object_info.version_id.clone(),
+        versioned: app.buckets.bucket_versioning_sys.prefix_enabled(&object_info.bucket, &object_info.name).await,
+        version_suspended: app.buckets.bucket_versioning_sys.prefix_suspended(&object_info.bucket, &object_info.name).await,
+        delete_prefix: event.action.delete_all(),
+        ..Default::default()
+    }
+}
+
+// The version that the rule of ILM expires, with its event, among the versions of all pools.
+fn expiring_version(versions: &[ObjectInfo], events: &[lifecycle::Event], version_id: &str) -> Option<(ObjectInfo, lifecycle::Event)> {
+    let wanted = migration_version_key(version_id);
+    let position = versions.iter().position(|version| migration_version_key(&version.version_id) == wanted)?;
+    let event = &events[position];
+    (event.action.delete() && !event.action.delete_restored()).then(|| (versions[position].clone(), event.clone()))
+}
+
 // recheckReadExpiry only rechecks a local ordinary-delete candidate. The
 // global latest expiring does not authorize hiding a different version that
 // GET/HEAD has already read. On an incomplete or rejected recheck, keep that
@@ -169,52 +181,49 @@ impl ErasureServerPools {
 // complete: the history could not be read, or the rule no longer applies
 // with the versions in all pools. Leave response metadata intact.
 pub async fn recheck_read_expiry(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, oi: ObjectInfo, evt: lifecycle::Event) -> (ObjectInfo, lifecycle::Event) {
-    let z = object_api.as_any().downcast_ref::<ErasureServerPools>();
-    if z.is_none() || !evt.action.delete() || evt.action.delete_restored() || !z.unwrap().expiry_needs_all_pools(&ObjectOptions {
-        expiration: ExpirationOptions { expire: true, ..Default::default() },
-        version_id: oi.version_id.clone(),
-        versioned: app.buckets.bucket_versioning_sys.prefix_enabled(&oi.bucket, &oi.name).await,
-        version_suspended: app.buckets.bucket_versioning_sys.prefix_suspended(&oi.bucket, &oi.name).await,
-        delete_prefix: evt.action.delete_all(),
-        ..Default::default()
-    }) {
+    let Some(pools) = object_api.as_any().downcast_ref::<ErasureServerPools>() else {
+        return (oi, evt);
+    };
+    if !evt.action.delete() || evt.action.delete_restored() || !pools.expiry_needs_all_pools(&read_expiry_options(app, &oi, &evt).await) {
         return (oi, evt);
     }
-    let z = z.unwrap();
     let trace_fn = app.ilm.lifecycle_sys.trace(oi.clone());
-    let (versions, events, error) = z.lifecycle_events_all_pools(ctx, &oi.bucket, &encode_dir_object(&oi.name)).await;
-    if error.is_none() {
-        let mut version_id = oi.version_id.clone();
-        if version_id.is_empty() {
-            version_id = NULL_VERSION_ID.to_string();
-        }
-        for (i, version) in versions.iter().enumerate() {
-            let mut id = version.version_id.clone();
-            if id.is_empty() {
-                id = NULL_VERSION_ID.to_string();
-            }
-            if id == version_id {
-                if events[i].action.delete() && !events[i].action.delete_restored() {
-                    return (version.clone(), events[i].clone());
-                }
-                break;
-            }
-        }
+    let (versions, events, error) = pools.lifecycle_events_all_pools(ctx, &oi.bucket, &encode_dir_object(&oi.name)).await;
+    if error.is_none()
+        && let Some(expiring) = expiring_version(&versions, &events, &oi.version_id)
+    {
+        return expiring;
     }
     let (mut reason, counted) = ilm_expiry_not_done(error.as_ref());
     if !counted {
         reason = ILM_INCOMPLETE_NOT_APPLICABLE.to_string();
     }
     app.ilm.ilm_incomplete.add(&reason);
-    let mut m: HashMap<String, String> = HashMap::new();
-    m.insert("result".to_string(), "skipped".to_string());
-    m.insert("reason".to_string(), reason);
-    m.insert("version-id".to_string(), oi.version_id.clone());
-    trace_fn(ILM_EXPIRY, Some(m), error.as_ref());
+    let mut fields: HashMap<String, String> = HashMap::new();
+    fields.insert("result".to_string(), "skipped".to_string());
+    fields.insert("reason".to_string(), reason);
+    fields.insert("version-id".to_string(), oi.version_id.clone());
+    trace_fn(ILM_EXPIRY, Some(fields), error.as_ref());
     (oi, lifecycle::Event { action: lifecycle::NONE_ACTION, ..Default::default() })
 }
 
 impl ErasureServerPools {
+    // The options with which the expiry of a version, which a decommission or rebalance walk decided, would delete it;
+    // see applyExpiryOnNonTransitionedObjects and expireTransitionedObject.
+    async fn migration_expiry_options(&self, object_info: &ObjectInfo, event: &lifecycle::Event) -> ObjectOptions {
+        let mut options = ObjectOptions {
+            expiration: ExpirationOptions { expire: true, ..Default::default() },
+            versioned: self.deps.buckets.bucket_versioning_sys.prefix_enabled(&object_info.bucket, &object_info.name).await,
+            version_suspended: self.deps.buckets.bucket_versioning_sys.prefix_suspended(&object_info.bucket, &object_info.name).await,
+            ..Default::default()
+        };
+        if event.action.delete_versioned() {
+            options.version_id = object_info.version_id.clone();
+        }
+        options.transition.expire_restored = event.action.delete_restored();
+        options
+    }
+
     // migrationExpiryApplies reports whether the ILM expiry evt, which a
     // decommission or rebalance decided for oi on the versions of the pool it
     // walks, applies with the versions of the object in all pools too. Only then
@@ -224,46 +233,32 @@ impl ErasureServerPools {
     // another one. Such a version is moved like any other, and the scanner
     // applies the rule in the pool that holds the object then.
     //
-    // The walk reads the history of a key once, into h, for the prechecks of all
+    // The walk reads the history of a key once, into history, for the prechecks of all
     // its versions: this decides only whether a version moves or is left to the
     // expiry, which reads the history again under the object lock before it
     // deletes anything. A read error is kept, so every due version of that key
     // moves.
-    pub(crate) async fn migration_expiry_applies(&self, ctx: &Ctx, oi: &ObjectInfo, evt: &lifecycle::Event, h: &mut MigrationHistory) -> bool {
-        // The options the expiry deletes with, see
-        // applyExpiryOnNonTransitionedObjects and expireTransitionedObject.
-        let mut options = ObjectOptions {
-            expiration: ExpirationOptions { expire: true, ..Default::default() },
-            versioned: self.deps.buckets.bucket_versioning_sys.prefix_enabled(&oi.bucket, &oi.name).await,
-            version_suspended: self.deps.buckets.bucket_versioning_sys.prefix_suspended(&oi.bucket, &oi.name).await,
-            ..Default::default()
-        };
-        if evt.action.delete_versioned() {
-            options.version_id = oi.version_id.clone();
-        }
-        if evt.action.delete_all() {
+    pub(crate) async fn migration_expiry_applies(&self, ctx: &Ctx, object_info: &ObjectInfo, event: &lifecycle::Event, history: &mut MigrationHistory) -> bool {
+        let mut options = self.migration_expiry_options(object_info, event).await;
+        if event.action.delete_all() {
             // A whole-key purge cannot handle any live tier revision, including
             // one hidden by a duplicate-version merge or a minority drive. Move
             // these versions instead, retaining their remote cleanup ownership.
-            h.load_tier(ctx, self, &oi.bucket, &oi.name).await;
-            if h.tier_blocked {
+            history.load_tier(ctx, self, &object_info.bucket, &object_info.name).await;
+            if history.tier_blocked {
                 return false;
             }
             options.delete_prefix = true;
         }
-        options.transition.expire_restored = evt.action.delete_restored();
         if !self.expiry_needs_all_pools(&options) {
             return true;
         }
-        let object = encode_dir_object(&oi.name);
-        if !h.loaded {
-            let (versions, events, error) = self.lifecycle_events_all_pools(ctx, &oi.bucket, &object).await;
-            h.all.versions = versions;
-            h.all.events = events;
-            h.all.err = error.map(s3lite_errkit::Shared::new);
-            h.loaded = true;
+        let object = encode_dir_object(&object_info.name);
+        if !history.loaded {
+            history.all = LifecycleAllPools::load(self, ctx, &object_info.bucket, &object).await;
+            history.loaded = true;
         }
-        h.all.expiry_applies(&oi.bucket, &object, &options).is_ok()
+        history.all.expiry_applies(&object_info.bucket, &object, &options).is_ok()
     }
 }
 
@@ -286,8 +281,8 @@ impl MigrationHistory {
         if self.tier_loaded {
             return;
         }
-        let r = erasure_server_pools.read_tier_history(ctx, bucket, &encode_dir_object(object)).await;
-        self.tier_blocked = match &r {
+        let read = erasure_server_pools.read_tier_history(ctx, bucket, &encode_dir_object(object)).await;
+        self.tier_blocked = match &read {
             Err(_) => true,
             Ok(tier) => !tier.live_tuples.is_empty(),
         };

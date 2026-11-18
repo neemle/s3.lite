@@ -5,8 +5,9 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 impl ErasureServerPools {
-    pub async fn copy_object(&self, ctx: &Ctx, src_bucket: &str, src_object: &str, dst_bucket: &str, dst_object: &str, src_info: ObjectInfo, src_opts: ObjectOptions, dst_opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
+        let CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts } = spec;
         let mut dst_opts = dst_opts;
         check_copy_obj_args(&ctx, self.sys(), src_bucket, src_object)?;
         check_copy_obj_args(&ctx, self.sys(), dst_bucket, dst_object)?;
@@ -27,7 +28,8 @@ impl ErasureServerPools {
             dst_opts.no_lock = true;
         }
 
-        let res = self.copy_object_locked(&ctx, src_bucket, &src_object, dst_bucket, &dst_object, src_info, src_opts, dst_opts, cp_src_dst_same).await;
+        let encoded = CopySpec { src_bucket, src_object: &src_object, dst_bucket, dst_object: &dst_object, src_info, src_opts, dst_opts };
+        let res = self.copy_object_locked(&ctx, encoded, cp_src_dst_same).await;
         if let Some((ns, lkctx)) = lock {
             ns.unlock_exclusive(lkctx);
         }
@@ -35,61 +37,62 @@ impl ErasureServerPools {
     }
 
     // body of CopyObject after the (deferred) destination lock was taken
-    pub(super) async fn copy_object_locked(&self, ctx: &Ctx, src_bucket: &str, src_object: &str, dst_bucket: &str, dst_object: &str, src_info: ObjectInfo, src_opts: ObjectOptions, dst_opts: ObjectOptions, cp_src_dst_same: bool) -> Result<ObjectInfo> {
-        let mut src_info = src_info;
-        let mut dst_opts = dst_opts;
-        if dst_opts.copy_plan.is_none() {
-            let plan = self.prepare_copy_object(ctx, src_bucket, src_object, dst_bucket, dst_object, &src_info, &src_opts, &dst_opts).await?;
-            dst_opts.copy_plan = Some(Arc::new(plan));
+    pub(super) async fn copy_object_locked(&self, ctx: &Ctx, spec: CopySpec<'_>, cp_src_dst_same: bool) -> Result<ObjectInfo> {
+        let mut spec = spec;
+        if spec.dst_opts.copy_plan.is_none() {
+            let plan = self.prepare_copy_object(ctx, &spec).await?;
+            spec.dst_opts.copy_plan = Some(Arc::new(plan));
         }
-        let pool_idx = dst_opts.copy_plan.as_ref().unwrap().pool_idx;
+        let pool_idx = spec.dst_opts.copy_plan.as_ref().unwrap().pool_idx;
 
-        if !self.single_pool() && cp_src_dst_same && src_info.metadata_only && dst_opts.replica_lock_reconcile && src_opts.version_id == dst_opts.version_id {
-            let copies = self.metadata_pool_infos(ctx, dst_bucket, dst_object, dst_opts.clone()).await?;
-            let stored = merged_pool_object_info(&copies);
-            reconcile_stored_object_lock(&mut src_info.user_defined, stored_object_lock_state(&stored.user_defined));
-            reconcile_stored_object_tags(&mut src_info.user_defined, &stored.user_tags, stored.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default());
-            dst_opts.replica_object_info = Some(method_value!(self.arc(), replica_object_info, (ctx, bucket, object, opts), (&ctx, &bucket, &object, opts)));
-            let index = pool_idx;
-            let oi = self.server_pools[index as usize].copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts }).await;
-            return match oi {
-                Ok(oi) => {
-                    self.retire_replica_copies(ctx, dst_bucket, dst_object, index as usize, &oi).await?;
-                    Ok(oi)
-                }
-                Err(e) => Err(e),
-            };
+        if !self.single_pool() && cp_src_dst_same && spec.src_info.metadata_only && spec.dst_opts.replica_lock_reconcile && spec.src_opts.version_id == spec.dst_opts.version_id {
+            return self.copy_object_reconciled(ctx, spec, pool_idx).await;
         }
 
         if !self.single_pool() {
-            dst_opts.replica_content_guard = Some(method_value!(self.arc(), guard_replica_content, (ctx, bucket, object, incoming, open_incoming), (&ctx, &bucket, &object, incoming, open_incoming)));
+            spec.dst_opts.replica_content_guard = Some(method_value!(self.arc(), guard_replica_content, (ctx, bucket, object, incoming, open_incoming), (&ctx, &bucket, &object, incoming, open_incoming)));
         }
         let mut retire = false;
-        if !self.single_pool() && (dst_opts.replica_lock_reconcile || !dst_opts.replication_request) {
-            dst_opts.replica_object_info = Some(method_value!(self.arc(), replica_object_info, (ctx, bucket, object, opts), (&ctx, &bucket, &object, opts)));
-            if dst_opts.replica_lock_reconcile && !dst_opts.data_movement {
+        if !self.single_pool() && (spec.dst_opts.replica_lock_reconcile || !spec.dst_opts.replication_request) {
+            spec.dst_opts.replica_object_info = Some(method_value!(self.arc(), replica_object_info, (ctx, bucket, object, opts), (&ctx, &bucket, &object, opts)));
+            if spec.dst_opts.replica_lock_reconcile && !spec.dst_opts.data_movement {
                 retire = true; // deferred retireReplicaCopies on success
             }
         }
 
-        let res = self.copy_object_tail(ctx, src_bucket, src_object, dst_bucket, dst_object, &mut src_info, src_opts, dst_opts, cp_src_dst_same, pool_idx).await;
+        let (dst_bucket, dst_object) = (spec.dst_bucket, spec.dst_object);
+        let res = self.copy_object_tail(ctx, spec, cp_src_dst_same, pool_idx).await;
         if retire
             && let Ok(obj_info) = &res {
-                self.retire_replica_copies(ctx, dst_bucket, dst_object, pool_idx as usize, obj_info).await?;
+                self.retire_replica_copies(ctx, ObjectRef::new(dst_bucket, dst_object), pool_idx as usize, obj_info).await?;
             }
         res
     }
 
-    pub(super) async fn copy_object_tail(&self, _ctx: &Ctx, src_bucket: &str, src_object: &str, dst_bucket: &str, dst_object: &str, src_info: &mut ObjectInfo, src_opts: ObjectOptions, dst_opts: ObjectOptions, cp_src_dst_same: bool, pool_idx: i32) -> Result<ObjectInfo> {
+    // A metadata-only copy of an object onto itself, which reconciles the Object Lock and tag revisions of all its copies.
+    async fn copy_object_reconciled(&self, ctx: &Ctx, spec: CopySpec<'_>, pool_idx: i32) -> Result<ObjectInfo> {
+        let CopySpec { src_bucket, src_object, dst_bucket, dst_object, mut src_info, src_opts, mut dst_opts } = spec;
+        let copies = self.metadata_pool_infos(ctx, dst_bucket, dst_object, dst_opts.clone()).await?;
+        let stored = merged_pool_object_info(&copies);
+        reconcile_stored_object_lock(&mut src_info.user_defined, stored_object_lock_state(&stored.user_defined));
+        reconcile_stored_object_tags(&mut src_info.user_defined, &stored.user_tags, stored.user_defined.get(&tagging_timestamp_key()).cloned().unwrap_or_default());
+        dst_opts.replica_object_info = Some(method_value!(self.arc(), replica_object_info, (ctx, bucket, object, opts), (&ctx, &bucket, &object, opts)));
+        let copied = self.server_pools[pool_idx as usize].copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts }).await?;
+        self.retire_replica_copies(ctx, ObjectRef::new(dst_bucket, dst_object), pool_idx as usize, &copied).await?;
+        Ok(copied)
+    }
+
+    pub(super) async fn copy_object_tail(&self, _ctx: &Ctx, spec: CopySpec<'_>, cp_src_dst_same: bool, pool_idx: i32) -> Result<ObjectInfo> {
+        let CopySpec { src_bucket, src_object, dst_bucket, dst_object, mut src_info, src_opts, dst_opts } = spec;
+        let pool = &self.server_pools[pool_idx as usize];
         if cp_src_dst_same && !copy_rewrites_object_data(src_info.metadata_only && !src_info.legacy, &src_opts, &dst_opts) {
             // Version ID is set for the destination and source == destination version ID.
-            if !dst_opts.version_id.is_empty() && src_opts.version_id == dst_opts.version_id {
-                return self.server_pools[pool_idx as usize].copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info: src_info.clone(), src_opts, dst_opts }).await;
-            }
+            let same_version = !dst_opts.version_id.is_empty() && src_opts.version_id == dst_opts.version_id;
             // Destination is not versioned and source version ID is empty
             // perform an in-place update.
-            if !dst_opts.versioned && src_opts.version_id.is_empty() {
-                return self.server_pools[pool_idx as usize].copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info: src_info.clone(), src_opts, dst_opts }).await;
+            let in_place = !dst_opts.versioned && src_opts.version_id.is_empty();
+            if same_version || in_place {
+                return pool.copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts }).await;
             }
             // Destination is versioned, source is not destination version,
             // as a special case look for if the source object is not legacy
@@ -99,7 +102,7 @@ impl ErasureServerPools {
                 // CopyObject optimization where we don't create an entire copy
                 // of the content, instead we add a reference.
                 src_info.version_only = true;
-                return self.server_pools[pool_idx as usize].copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info: src_info.clone(), src_opts, dst_opts }).await;
+                return pool.copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts }).await;
             }
         }
 
@@ -107,72 +110,19 @@ impl ErasureServerPools {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let put_opts = ObjectOptions {
-            server_side_encryption: dst_opts.server_side_encryption.clone(),
-            user_defined: src_info.user_defined.clone(),
-            versioned: dst_opts.versioned,
-            version_suspended: dst_opts.version_suspended,
-            version_id: dst_opts.version_id.clone(),
-            m_time: dst_opts.m_time,
-            no_lock: true,
-            encrypt_fn: dst_opts.encrypt_fn.clone(),
-            index_cb: dst_opts.index_cb.clone(),
-            want_checksum: dst_opts.want_checksum.clone(),
-            want_server_side_checksum_type: dst_opts.want_server_side_checksum_type.clone(),
-            preserve_e_tag: dst_opts.preserve_e_tag.clone(),
-            replication_request: dst_opts.replication_request,
-            replica_lock_reconcile: dst_opts.replica_lock_reconcile,
-            data_movement: dst_opts.data_movement,
-            replica_object_info: dst_opts.replica_object_info.clone(),
-            replica_content_guard: dst_opts.replica_content_guard.clone(),
-            ..Default::default()
-        };
-
-        // PutObjReader is shared (Arc) in ObjectInfo; PutObject needs exclusive access.
-        let mut pr_arc = src_info.put_obj_reader.take().unwrap();
-        if Arc::get_mut(&mut pr_arc).is_none() {
-            // TODO(compile): shared reader; sealMD5Fn (a non-Clone Box) cannot be carried over to the private copy
-            pr_arc = Arc::new(PutObjReader { reader: pr_arc.reader.clone(), raw_reader: pr_arc.raw_reader.clone(), checksum_reader: pr_arc.checksum_reader.clone(), seal_md5_fn: None });
-        }
-        let pr_data = Arc::get_mut(&mut pr_arc).unwrap();
-        self.server_pools[pool_idx as usize].put_object(ObjectRef::new(dst_bucket, dst_object), pr_data, put_opts).await
+        let put_opts = rewrite_put_options(&src_info, &dst_opts);
+        let mut reader = exclusive_put_reader(&mut src_info);
+        let data = Arc::get_mut(&mut reader).unwrap();
+        pool.put_object(ObjectRef::new(dst_bucket, dst_object), data, put_opts).await
     }
 
-    pub async fn list_objects(&self, ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, delimiter: &str, max_keys: i32) -> Result<ListObjectsInfo> {
-        self.list_objects_generic(ctx, bucket, prefix, marker, delimiter, max_keys, true).await
-    }
-
-    pub async fn list_objects_v2(&self, ctx: &Ctx, bucket: &str, prefix: &str, continuation_token: &str, delimiter: &str, max_keys: i32, _fetch_owner: bool, start_after: &str) -> Result<ListObjectsV2Info> {
-        let mut marker = continuation_token;
-        if marker.is_empty() {
-            marker = start_after;
-        }
-
-        let loi = self.list_objects_generic(ctx, bucket, prefix, marker, delimiter, max_keys, false).await?;
-
-        let list_objects_v2_info = ListObjectsV2Info {
-            is_truncated: loi.is_truncated,
-            continuation_token: continuation_token.to_string(),
-            next_continuation_token: loi.next_marker.clone(),
-            objects: loi.objects.clone(),
-            prefixes: loi.prefixes,
-            ..Default::default()
-        };
-        Ok(list_objects_v2_info)
-    }
-
-    pub async fn list_object_versions(&self, ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, version_marker: &str, delimiter: &str, max_keys: i32) -> Result<ListObjectVersionsInfo> {
-        let mut loi = ListObjectVersionsInfo::default();
-        if marker.is_empty() && !version_marker.is_empty() {
-            return Err(NotImplemented::default().into());
-        }
-
+    async fn version_list_options(&self, ctx: &Ctx, args: &ListVersionsArgs<'_>) -> ListPathOptions {
         let mut options = ListPathOptions {
-            bucket: bucket.to_string(),
-            prefix: prefix.to_string(),
-            separator: delimiter.to_string(),
-            limit: max_keys_plus_one(max_keys, !marker.is_empty()),
-            marker: marker.to_string(),
+            bucket: args.bucket.to_string(),
+            prefix: args.prefix.to_string(),
+            separator: args.delimiter.to_string(),
+            limit: max_keys_plus_one(args.max_keys, !args.marker.is_empty()),
+            marker: args.marker.to_string(),
             incl_deleted: true,
             ask_disks: self.deps.cfg.api_config.get_list_quorum(),
             versioned: true,
@@ -184,71 +134,153 @@ impl ErasureServerPools {
         // It requests unique blocks with a specific prefix.
         // We skip scanning the parent directory for
         // more objects matching the prefix.
-        if is_veeam_client(ctx) && prefix.ends_with(".blk") {
-            options.base_dir = prefix.to_string();
+        if is_veeam_client(ctx) && args.prefix.ends_with(".blk") {
+            options.base_dir = args.prefix.to_string();
             options.transient = true;
         }
 
         // set bucket metadata in opts
         options.set_bucket_meta(ctx).await;
+        options
+    }
+
+    pub async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
+        self.list_objects_generic(ctx, args, true).await
+    }
+
+    pub async fn list_objects_v2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
+        let mut marker = args.continuation_token;
+        if marker.is_empty() {
+            marker = args.start_after;
+        }
+
+        let page = ListObjectsArgs { bucket: args.bucket, prefix: args.prefix, marker, delimiter: args.delimiter, max_keys: args.max_keys };
+        let loi = self.list_objects_generic(ctx, page, false).await?;
+
+        let list_objects_v2_info = ListObjectsV2Info {
+            is_truncated: loi.is_truncated,
+            continuation_token: args.continuation_token.to_string(),
+            next_continuation_token: loi.next_marker.clone(),
+            objects: loi.objects.clone(),
+            prefixes: loi.prefixes,
+            ..Default::default()
+        };
+        Ok(list_objects_v2_info)
+    }
+
+    pub async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
+        let bucket = args.bucket;
+        if args.marker.is_empty() && !args.version_marker.is_empty() {
+            return Err(NotImplemented::default().into());
+        }
+
+        let mut options = self.version_list_options(ctx, &args).await;
 
         let (mut merged, err) = self.arc().list_path(ctx, &mut options).await;
-        if let Some(e) = &err
-            && !s3lite_errkit::is_stream_end(e) {
-                if !is_err_bucket_not_found(e) {
-                    storage_log_once_if(ctx, Some(e), &format!("erasure-list-objects-path-{bucket}"), &[]);
-                }
-                return Err(to_object_err(err.unwrap(), &[bucket]));
+        let listed_all = err.is_none();
+        if let Some(err) = err
+            && !s3lite_errkit::is_stream_end(&err)
+        {
+            if !is_err_bucket_not_found(&err) {
+                storage_log_once_if(ctx, Some(&err), &format!("erasure-list-objects-path-{bucket}"), &[]);
             }
+            return Err(to_object_err(err, &[bucket]));
+        }
         // defer merged.truncate(0) // Release when returning
-        let res: Result<ListObjectVersionsInfo> = async {
-            if context_canceled(ctx) {
-                return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
-            }
-
-            if version_marker.is_empty() {
-                let mut o = ListPathOptions { marker: marker.to_string(), ..Default::default() };
-                // If we are not looking for a specific version skip it.
-
-                o.parse_marker();
-                merged.forward_past(&o.marker);
-            }
-            let mut objects = merged.file_info_versions(&ListScope { host: &*self.deps.metacache.host, bucket, prefix, delimiter }, version_marker).await;
-            loi.is_truncated = err.is_none() && !objects.is_empty();
-            if max_keys > 0 && objects.len() > max_keys as usize {
-                objects.truncate(max_keys as usize);
-                loi.is_truncated = true;
-            }
-            for object in objects.iter() {
-                if object.is_dir && msgp::time_is_go_zero(&object.mod_time) && !delimiter.is_empty() {
-                    // Only add each once.
-                    // With slash delimiter we only get the directory once.
-                    let mut found = false;
-                    if delimiter != SLASH_PATH_SEPARATOR {
-                        for p in loi.prefixes.iter() {
-                            if found {
-                                break;
-                            }
-                            found = *p == object.name;
-                        }
-                    }
-                    if !found {
-                        loi.prefixes.push(object.name.clone());
-                    }
-                } else {
-                    loi.objects.push(object.clone());
-                }
-            }
-            if loi.is_truncated {
-                let last = &objects[objects.len() - 1];
-                loi.next_marker = options.encode_marker(&last.name);
-                loi.next_version_id_marker = last.version_id.clone();
-            }
-            Ok(std::mem::take(&mut loi))
-        }.await;
+        let res = if context_canceled(ctx) {
+            Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))
+        } else {
+            Ok(self.versions_page(&args, &options, &mut merged, listed_all).await)
+        };
         merged.truncate(0);
         res
     }
+
+    // The page of a versions listing that the sorted entries make; listed_all tells that the listing did not end early.
+    async fn versions_page(&self, args: &ListVersionsArgs<'_>, options: &ListPathOptions, merged: &mut MetaCacheEntriesSorted, listed_all: bool) -> ListObjectVersionsInfo {
+        let mut page = ListObjectVersionsInfo::default();
+        if args.version_marker.is_empty() {
+            let mut marker_options = ListPathOptions { marker: args.marker.to_string(), ..Default::default() };
+            // If we are not looking for a specific version skip it.
+
+            marker_options.parse_marker();
+            merged.forward_past(&marker_options.marker);
+        }
+        let scope = ListScope { host: &*self.deps.metacache.host, bucket: args.bucket, prefix: args.prefix, delimiter: args.delimiter };
+        let mut entries = merged.file_info_versions(&scope, args.version_marker).await;
+        page.is_truncated = listed_all && !entries.is_empty();
+        if truncate_to(&mut entries, args.max_keys) {
+            page.is_truncated = true;
+        }
+        (page.objects, page.prefixes) = split_listing(args.delimiter, &entries);
+        if page.is_truncated {
+            let last = &entries[entries.len() - 1];
+            page.next_marker = options.encode_marker(&last.name);
+            page.next_version_id_marker = last.version_id.clone();
+        }
+        page
+    }
+}
+
+// The options of the write that copies the data of an object into a new object.
+fn rewrite_put_options(src_info: &ObjectInfo, dst_opts: &ObjectOptions) -> ObjectOptions {
+    ObjectOptions {
+        server_side_encryption: dst_opts.server_side_encryption.clone(),
+        user_defined: src_info.user_defined.clone(),
+        versioned: dst_opts.versioned,
+        version_suspended: dst_opts.version_suspended,
+        version_id: dst_opts.version_id.clone(),
+        m_time: dst_opts.m_time,
+        no_lock: true,
+        encrypt_fn: dst_opts.encrypt_fn.clone(),
+        index_cb: dst_opts.index_cb.clone(),
+        want_checksum: dst_opts.want_checksum.clone(),
+        want_server_side_checksum_type: dst_opts.want_server_side_checksum_type.clone(),
+        preserve_e_tag: dst_opts.preserve_e_tag.clone(),
+        replication_request: dst_opts.replication_request,
+        replica_lock_reconcile: dst_opts.replica_lock_reconcile,
+        data_movement: dst_opts.data_movement,
+        replica_object_info: dst_opts.replica_object_info.clone(),
+        replica_content_guard: dst_opts.replica_content_guard.clone(),
+        ..Default::default()
+    }
+}
+
+// The reader of the data of a copy. PutObjReader is shared (Arc) in ObjectInfo; PutObject needs exclusive access.
+fn exclusive_put_reader(src_info: &mut ObjectInfo) -> Arc<PutObjReader> {
+    let mut reader = src_info.put_obj_reader.take().unwrap();
+    if Arc::get_mut(&mut reader).is_none() {
+        // TODO(compile): shared reader; sealMD5Fn (a non-Clone Box) cannot be carried over to the private copy
+        reader = Arc::new(PutObjReader { reader: reader.reader.clone(), raw_reader: reader.raw_reader.clone(), checksum_reader: reader.checksum_reader.clone(), seal_md5_fn: None });
+    }
+    reader
+}
+
+// Keeps the first limit entries; whether it dropped some. No limit keeps all.
+pub(crate) fn truncate_to(entries: &mut Vec<ObjectInfo>, limit: i32) -> bool {
+    if limit > 0 && entries.len() > limit as usize {
+        entries.truncate(limit as usize);
+        return true;
+    }
+    false
+}
+
+// The objects and the prefixes that listed entries stand for.
+pub(crate) fn split_listing(delimiter: &str, listed: &[ObjectInfo]) -> (Vec<ObjectInfo>, Vec<String>) {
+    let mut objects: Vec<ObjectInfo> = Vec::new();
+    let mut prefixes: Vec<String> = Vec::new();
+    for entry in listed {
+        if entry.is_dir && msgp::time_is_go_zero(&entry.mod_time) && !delimiter.is_empty() {
+            // Only add each once.
+            // With slash delimiter we only get the directory once.
+            if delimiter == SLASH_PATH_SEPARATOR || !prefixes.contains(&entry.name) {
+                prefixes.push(entry.name.clone());
+            }
+        } else {
+            objects.push(entry.clone());
+        }
+    }
+    (objects, prefixes)
 }
 
 pub(crate) fn max_keys_plus_one(max_keys: i32, add_one: bool) -> i32 {

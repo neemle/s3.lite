@@ -8,257 +8,122 @@ use crate::internal::hash;
 use crate::admin_types;
 use super::*;
 
-// Go: fmt.Errorf("...: %w", err). The message carries the cause, and the typed cause stays reachable for errors.As/Is
-// (isDataMovementSuperseded, isErrObjectNotFound, ...): `anyhow!("{}", err)` would flatten it to a string.
-fn wrap_err(message: String, err: Error) -> Error {
-    err.context(message)
-}
-
 impl ErasureServerPools {
     pub async fn save_rebalance_stats(&self, ctx: &Ctx, pool_idx: usize, options: RebalSaveOpts) -> Result<()> {
         let lock = self.server_pools[0].new_ns_lock(self.sys().meta(), &[REBAL_META_NAME]);
-        let lk_ctx = match lock.get_lock(ctx, &self.deps.operation_timeout).await {
-            Ok(l) => l,
+        let lock_ctx = match lock.get_lock(ctx, &self.deps.operation_timeout).await {
+            Ok(lock_ctx) => lock_ctx,
             Err(err) => {
                 rebalance_log_if(ctx, Some(&anyhow!("failed to acquire write lock on {}/{}: {}", self.sys().meta(), REBAL_META_NAME, err)), &[]);
                 return Err(err);
             }
         };
-        let res = async {
-            let ctx = &lk_ctx.context();
-            let no_lock_opts = ObjectOptions { no_lock: true, ..Default::default() };
-            let mut r = RebalanceMeta::default();
-            let load_err = r.load_with_opts(ctx, self.server_pools[0].as_ref(), no_lock_opts.clone()).await;
-            let mut not_found = false;
-            if let Err(err) = &load_err {
-                if !s3lite_errkit::has(err, &ConfigError::NotFound) {
-                    return Err(load_err.unwrap_err());
-                }
-                not_found = true;
-            }
-
-            let _g = self.rebal_mu.write().await;
-
-            // if not found, we store the memory metadata back
-            // when rebalance status changed, will notify all nodes update status to memory, we can treat the memory metadata is the latest status
-            if not_found {
-                match self.rebal_meta.read().as_ref() {
-                    None => {
-                        // No rebalance has run, e.g. a rebalance stop without one.
-                        return Err(anyhow::Error::new(PoolOpError::RebalanceNotStarted));
-                    }
-                    Some(m) => {
-                        r = m.clone();
-                    }
-                }
-            }
-
-            match options {
-                REBAL_SAVE_STOPPED_AT => {
-                    r.stopped_at = Timestamp::now();
-                }
-                REBAL_SAVE_STATS => {
-                    if let Some(m) = self.rebal_meta.read().as_ref() {
-                        r.pool_stats[pool_idx] = m.pool_stats[pool_idx].clone();
-                    }
-                }
-                _ => {}
-            }
-            *self.rebal_meta.write() = Some(r.clone());
-
-            r.save_with_opts(ctx, self.server_pools[0].as_ref(), no_lock_opts).await
-        }.await;
-        lock.unlock_exclusive(lk_ctx); // defer lock.Unlock(lkCtx)
+        let res = self.save_rebalance_stats_locked(&lock_ctx.context(), pool_idx, options).await;
+        lock.unlock_exclusive(lock_ctx); // defer lock.Unlock(lkCtx)
         res
+    }
+
+    async fn save_rebalance_stats_locked(&self, ctx: &Ctx, pool_idx: usize, options: RebalSaveOpts) -> Result<()> {
+        let no_lock_opts = ObjectOptions { no_lock: true, ..Default::default() };
+        let mut meta = RebalanceMeta::default();
+        let not_found = match meta.load_with_opts(ctx, self.server_pools[0].as_ref(), no_lock_opts.clone()).await {
+            Ok(()) => false,
+            Err(err) if s3lite_errkit::has(&err, &ConfigError::NotFound) => true,
+            Err(err) => return Err(err),
+        };
+
+        let _guard = self.rebal_mu.write().await;
+
+        // if not found, we store the memory metadata back
+        // when rebalance status changed, will notify all nodes update status to memory, we can treat the memory metadata is the latest status
+        if not_found {
+            // No rebalance has run, e.g. a rebalance stop without one.
+            let Some(remembered) = self.rebal_meta.read().clone() else {
+                return Err(anyhow::Error::new(PoolOpError::RebalanceNotStarted));
+            };
+            meta = remembered;
+        }
+
+        match options {
+            REBAL_SAVE_STOPPED_AT => {
+                meta.stopped_at = Timestamp::now();
+            }
+            REBAL_SAVE_STATS => {
+                if let Some(remembered) = self.rebal_meta.read().as_ref() {
+                    meta.pool_stats[pool_idx] = remembered.pool_stats[pool_idx].clone();
+                }
+            }
+            _ => {}
+        }
+        *self.rebal_meta.write() = Some(meta.clone());
+
+        meta.save_with_opts(ctx, self.server_pools[0].as_ref(), no_lock_opts).await
     }
 }
 
-pub(crate) async fn audit_log_rebalance(runtime: &RuntimeState, ctx: &Ctx, api_name: &str, bucket: &str, object: &str, version_id: &str, err: Option<&Error>) {
-    let mut err_str = String::new();
-    if let Some(err) = err {
-        err_str = err.to_string();
-    }
-    audit_log_internal(runtime, ctx, AuditLogOptions {
-        event: "rebalance".to_string(),
-        api_name: api_name.to_string(),
-        bucket: bucket.to_string(),
-        object: object.to_string(),
-        version_id: version_id.to_string(),
-        error: err_str,
-        ..Default::default()
-    });
+// Reports a call of a rebalance to the audit log.
+pub(crate) async fn audit_log_rebalance(runtime: &RuntimeState, ctx: &Ctx, audit: MovementAudit<'_>, err: Option<&Error>) {
+    audit_log_movement(runtime, ctx, "rebalance", audit, err);
 }
 
 impl ErasureServerPools {
-    pub(crate) async fn rebalance_object(&self, ctx: &Ctx, pool_idx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
-        let object_info = gr.obj_info.clone();
-
-        let error: Result<()> = async {
-            let actual_size = object_info.get_actual_size()?;
-
-            if object_info.is_multipart() {
-                // Completion repeats this check under the object write lock.
-                self.check_data_movement_copies(ctx, bucket, &encode_dir_object(&object_info.name), ObjectOptions {
-                    version_id: object_info.version_id.clone(), m_time: object_info.mod_time, src_pool_idx: pool_idx as i32,
-                    ..Default::default()
-                }).await?;
-                let res = match self.new_multipart_upload(ctx, bucket, &object_info.name, ObjectOptions {
-                    version_id: object_info.version_id.clone(),
-                    user_defined: migration_object_metadata(&object_info),
-                    no_audit_log: true,
-                    data_movement: true,
-                    src_pool_idx: pool_idx as i32,
-                    ..Default::default()
-                }).await {
-                    Ok(res) => res,
-                    Err(error) => {
-                        return Err(wrap_err(format!("rebalanceObject: NewMultipartUpload() {error}"), error));
-                    }
-                };
-                // defer z.AbortMultipartUpload(ctx, bucket, oi.Name, res.UploadID, ObjectOptions{NoAuditLog: true})
-                let inner: Result<()> = async {
-                    let mut parts: Vec<CompletePart> = vec![CompletePart::default(); object_info.parts.len()];
-                    for (i, part) in object_info.parts.iter().enumerate() {
-                        let hr = match hash::new_reader(ctx, Box::new(RebalanceSrcReader::new(gr, part.size)), hash::Options { size: part.size, actual_size: part.actual_size, ..Default::default() }) {
-                            Ok(hr) => Arc::new(hr),
-                            Err(error) => {
-                                return Err(anyhow!("rebalanceObject: hash.NewReader() {error}"));
-                            }
-                        };
-                        let part_index = part.index.clone();
-                        let pi = match self.put_object_part(ctx, bucket, &object_info.name, &res.upload_id,
-                            part.number as i32,
-                            &mut new_put_obj_reader(hr),
-                            ObjectOptions {
-                                preserve_e_tag: part.e_tag.clone(), // Preserve original ETag to ensure same metadata.
-                                index_cb: Some(Arc::new(move || {
-                                    part_index.clone() // Preserve part Index to ensure decompression works.
-                                })),
-                                no_audit_log: true,
-                                ..Default::default()
-                            }).await {
-                            Ok(pi) => pi,
-                            Err(error) => {
-                                return Err(wrap_err(format!("rebalanceObject: PutObjectPart() {error}"), error));
-                            }
-                        };
-                        parts[i] = CompletePart {
-                            e_tag: pi.e_tag,
-                            part_number: pi.part_number,
-                            ..Default::default()
-                        };
-                    }
-                    let r = self.complete_multipart_upload(ctx, bucket, &object_info.name, &res.upload_id, parts, ObjectOptions {
-                        version_id: object_info.version_id.clone(),
-                        src_pool_idx: pool_idx as i32,
-                        data_movement: true,
-                        m_time: object_info.mod_time,
-                        no_audit_log: true,
-                        ..Default::default()
-                    }).await;
-                    match r {
-                        Err(error) => Err(wrap_err(format!("rebalanceObject: CompleteMultipartUpload() {error}"), error)),
-                        Ok(_) => Ok(()),
-                    }
-                }.await;
-                let _ = self.abort_multipart_upload(ctx, bucket, &object_info.name, &res.upload_id, ObjectOptions { no_audit_log: true, ..Default::default() }).await;
-                return inner;
-            }
-
-            let hr = match hash::new_reader(ctx, Box::new(RebalanceSrcReader::new(gr, -1)), hash::Options { size: object_info.size, actual_size, ..Default::default() }) {
-                Ok(hr) => Arc::new(hr),
-                Err(error) => {
-                    return Err(anyhow!("rebalanceObject: hash.NewReader() {error}"));
-                }
-            };
-
-            let idx0 = object_info.parts[0].index.clone();
-            let r = self.put_object(ctx,
-                bucket,
-                &object_info.name,
-                &mut new_put_obj_reader(hr),
-                ObjectOptions {
-                    src_pool_idx: pool_idx as i32,
-                    data_movement: true,
-                    version_id: object_info.version_id.clone(),
-                    m_time: object_info.mod_time,
-                    user_defined: migration_object_metadata(&object_info),
-                    preserve_e_tag: object_info.e_tag.clone(), // Preserve original ETag to ensure same metadata.
-                    index_cb: Some(Arc::new(move || {
-                        idx0.clone() // Preserve part Index to ensure decompression works.
-                    })),
-                    no_audit_log: true,
-                    ..Default::default()
-                }).await;
-            match r {
-                Err(error) => Err(wrap_err(format!("rebalanceObject: PutObject() {error}"), error)),
-                Ok(_) => Ok(()),
-            }
-        }.await;
+    pub(crate) async fn rebalance_object(&self, ctx: &Ctx, pool_idx: usize, bucket: &str, reader: &mut GetObjectReader) -> Result<()> {
+        let object_info = reader.obj_info.clone();
+        let copy = ObjectCopy { pools: self, ctx, bucket, source_pool: pool_idx, object_info: &object_info, label: "rebalanceObject", part_checksums: false };
+        let error = copy.run(reader).await;
 
         // defer func() { gr.Close(); auditLogRebalance(...) }()
-        let _ = gr.close(); // Go ignores the returned error
-        audit_log_rebalance(&self.deps.rt, ctx, "RebalanceCopyData", &object_info.bucket, &object_info.name, &object_info.version_id, error.as_ref().err()).await;
+        let _ = reader.close(); // Go ignores the returned error
+        let audit = MovementAudit { api_name: "RebalanceCopyData", bucket: &object_info.bucket, object: &object_info.name, version_id: &object_info.version_id };
+        audit_log_rebalance(&self.deps.rt, ctx, audit, error.as_ref().err()).await;
         error
     }
 
     pub fn start_rebalance(self: &Arc<Self>) {
-        let z = self.clone();
         let ctx;
         {
             // z.rebalMu.Lock()
-            let guard = z.rebal_meta.read();
-            if guard.is_none() || !rebal_time_is_zero(&guard.as_ref().unwrap().stopped_at) {
+            let guard = self.rebal_meta.read();
+            if guard.as_ref().is_none_or(|meta| !rebal_time_is_zero(&meta.stopped_at)) {
                 // rebalance not running, nothing to do
                 return;
             }
             ctx = Ctx::from(GLOBAL_CONTEXT.to_token());
-            *z.rebal_cancel.lock() = Some(ctx.clone()); // to be used when rebalance-stop is called
+            *self.rebal_cancel.lock() = Some(ctx.clone()); // to be used when rebalance-stop is called
         }
 
-        let participants: Vec<bool>;
-        {
-            // z.rebalMu.RLock()
-            let guard = z.rebal_meta.read();
-            let mut p = vec![false; guard.as_ref().unwrap().pool_stats.len()];
-            for (i, ps) in guard.as_ref().unwrap().pool_stats.iter().enumerate() {
-                let ps = ps.as_ref().unwrap();
-                // skip pools which have completed rebalancing
-                if ps.info.status != REBAL_STARTED {
-                    continue;
-                }
-
-                p[i] = ps.participating;
-            }
-            participants = p;
-        }
-
-        for (pool_idx, do_rebalance) in participants.into_iter().enumerate() {
-            if !do_rebalance {
-                continue;
-            }
+        for pool_idx in self.participating_pools() {
             // nothing to do if this node is not pool's first node (i.e pool's rebalance 'leader').
             if !self.deps.rt.endpoints.read()[pool_idx].endpoints[0].is_local {
                 continue;
             }
 
-            spawn_rebalance_pool(z.clone(), ctx.clone(), pool_idx);
+            spawn_rebalance_pool(self.clone(), ctx.clone(), pool_idx);
         }
+    }
+
+    // The pools that take part in the rebalance, and have not completed it.
+    fn participating_pools(&self) -> Vec<usize> {
+        // z.rebalMu.RLock()
+        let guard = self.rebal_meta.read();
+        let pool_stats = &guard.as_ref().unwrap().pool_stats;
+        (0..pool_stats.len()).filter(|&pool_idx| {
+            let stats = pool_stats[pool_idx].as_ref().unwrap();
+            // skip pools which have completed rebalancing
+            stats.info.status == REBAL_STARTED && stats.participating
+        }).collect()
     }
 
     // StopRebalance signals the rebalance goroutine running on this node (if any)
     // to stop, using the context.CancelFunc(s) saved at the time ofStartRebalance.
     pub fn stop_rebalance(&self) -> Result<()> {
         let guard = self.rebal_meta.write();
-
-        let r = guard.as_ref();
-        if r.is_none() {
+        if guard.is_none() {
             // rebalance not running in this node, nothing to do
             return Ok(());
         }
 
-        let mut cancel_slot = self.rebal_cancel.lock();
-        if let Some(cancel) = cancel_slot.take() {
+        if let Some(cancel) = self.rebal_cancel.lock().take() {
             cancel.cancel();
         }
         Ok(())
@@ -282,33 +147,40 @@ pub(crate) const REBALANCE_METRIC_SAVE_METADATA: RebalanceMetric = RebalanceMetr
 
 pub use s3lite_types::reloc::erasure::DataMovementError;
 
-pub(crate) fn rebalance_trace(runtime: &RuntimeState, r: RebalanceMetric, pool_idx: usize, start_time: Timestamp, duration: Duration, err: Option<&Error>, path: &str, size: i64) -> admin_types::TraceInfo {
-    let mut err_str = String::new();
-    if let Some(err) = err {
-        err_str = err.to_string();
-    }
+// What one finished rebalance step reports to the trace subscribers.
+struct RebalanceStep<'a> {
+    metric: RebalanceMetric,
+    pool_idx: usize,
+    start_time: Timestamp,
+    duration: Duration,
+    err: Option<&'a Error>,
+    path: &'a str,
+    size: i64,
+}
+
+fn rebalance_trace(runtime: &RuntimeState, step: RebalanceStep<'_>) -> admin_types::TraceInfo {
     admin_types::TraceInfo {
         trace_type: admin_types::TRACE_REBALANCE,
-        time: start_time,
+        time: step.start_time,
         node_name: runtime.local_node_name.read().clone(),
-        func_name: format!("rebalance.{} (pool-id={})", r.string(), pool_idx),
-        duration: duration,
-        path: path.to_string(),
-        error: err_str,
-        bytes: size,
+        func_name: format!("rebalance.{} (pool-id={})", step.metric.string(), step.pool_idx),
+        duration: step.duration,
+        path: step.path.to_string(),
+        error: step.err.map(ToString::to_string).unwrap_or_default(),
+        bytes: step.size,
         ..Default::default()
     }
 }
 
 impl RebalanceMetrics {
-    pub(crate) fn log(&self, deps: &ObjectLayerDeps, r: RebalanceMetric, pool_idx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
+    pub(crate) fn log(&self, deps: &ObjectLayerDeps, metric: RebalanceMetric, pool_idx: usize, paths: &[String]) -> StopFn {
         let start_time = Timestamp::now();
         let paths: Vec<String> = paths.to_vec();
         let (runtime, tele) = (deps.rt, deps.tele);
         Box::new(move |size: i64, err: Option<&Error>| {
             let duration = (Timestamp::now() - start_time).to_std().unwrap_or_default();
             if tele.trace.num_subscribers(admin_types::TRACE_REBALANCE) > 0 {
-                tele.trace.publish(rebalance_trace(runtime, r, pool_idx, start_time, duration, err, &paths.join(" "), size));
+                tele.trace.publish(rebalance_trace(runtime, RebalanceStep { metric, pool_idx, start_time, duration, err, path: &paths.join(" "), size }));
             }
         })
     }

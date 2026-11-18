@@ -53,6 +53,73 @@ pub(crate) fn tier_ownership_unavailable(bucket: &str, object: &str, err: Error)
     )
 }
 
+// TierHistoryScan reads the tier evidence of one object from the drives of the pools, one pool at a time.
+struct TierHistoryScan<'a> {
+    ctx: &'a Ctx,
+    bucket: &'a str,
+    object: &'a str,
+    history: TierHistory,
+}
+
+impl TierHistoryScan<'_> {
+    fn unavailable(&self, err: Error) -> Error {
+        tier_ownership_unavailable(self.bucket, self.object, err)
+    }
+
+    fn unavailable_error(&self) -> Error {
+        self.unavailable(anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable))
+    }
+
+    async fn read_pool(&mut self, pool: &ErasureSets) -> Result<()> {
+        let disks = pool.get_hashed_set(self.object).get_disks();
+        if disks.is_empty() {
+            return Err(self.unavailable_error());
+        }
+        let (raws, errs) = read_all_raw_file_info(&disks, self.bucket, self.object, false).await;
+        if self.ctx.is_cancelled() {
+            return Err(anyhow!("context canceled"));
+        }
+        for (drive, err) in errs.into_iter().enumerate() {
+            if let Some(err) = err {
+                self.tolerate_absence(err)?;
+                continue;
+            }
+            let versions = self.list_drive_versions(raws[drive].buf.as_deref().unwrap_or_default())?;
+            self.record_versions(disks[drive].as_ref().unwrap(), versions);
+        }
+        Ok(())
+    }
+
+    // A drive that does not hold the object has no tier evidence; any other failure makes the history unavailable.
+    fn tolerate_absence(&self, err: Error) -> Result<()> {
+        if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
+            return Ok(());
+        }
+        Err(self.unavailable(err))
+    }
+
+    fn list_drive_versions(&self, buf: &[u8]) -> Result<Vec<FileInfo>> {
+        let mut xl_meta = XlMetaV2::default();
+        xl_meta.load_or_convert(buf).map_err(|err| self.unavailable(err))?;
+        xl_meta.list_versions(self.bucket, self.object, false).map_err(|err| self.unavailable(err))
+    }
+
+    fn record_versions(&mut self, disk: &Arc<dyn StorageAPI>, versions: Vec<FileInfo>) {
+        for file_info in versions {
+            let tuple = TierRemoteTuple {
+                tier: file_info.transition_tier.clone(),
+                object: file_info.transitioned_obj_name.clone(),
+                version_id: file_info.transition_version_id.clone(),
+            };
+            if file_info.tier_free_version() {
+                self.history.free.push(TierFreeRecord { disk: disk.clone(), info: file_info, tuple });
+            } else if tier_refuses_delete_all(false, &file_info.transition_status, &file_info.transition_tier, &file_info.transitioned_obj_name) {
+                self.history.live_tuples.push(tuple);
+            }
+        }
+    }
+}
+
 impl ErasureServerPools {
     // tierOwnership reads every drive in every pool and retains the transition
     // evidence of every metadata revision. It deliberately does not use
@@ -91,61 +158,14 @@ impl ErasureServerPools {
     // cleanup and delete-all. It keeps every live tuple so a hidden older version
     // or a minority-drive revision cannot be discarded by a winner merge.
     pub(crate) async fn read_tier_history(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<TierHistory> {
-        let mut history = TierHistory::default();
+        let mut scan = TierHistoryScan { ctx, bucket, object, history: TierHistory::default() };
         if self.server_pools.is_empty() {
-            return Err(tier_ownership_unavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
+            return Err(scan.unavailable_error());
         }
-
-        for p in self.server_pools.iter() {
-            let set = p.get_hashed_set(object);
-            let disks = set.get_disks().clone();
-            if disks.is_empty() {
-                return Err(tier_ownership_unavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
-            }
-            let (raws, mut errs) = read_all_raw_file_info(&disks, bucket, object, false).await;
-            if ctx.is_cancelled() {
-                return Err(anyhow!("context canceled"));
-            }
-            for drive in 0..disks.len() {
-                match errs[drive].take() {
-                    None => {}
-                    Some(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) => {
-                        continue;
-                    }
-                    Some(err) => {
-                        return Err(tier_ownership_unavailable(bucket, object, err));
-                    }
-                }
-
-                let mut xl = XlMetaV2::default();
-                if let Err(err) = xl.load_or_convert(raws[drive].buf.as_deref().unwrap_or_default()) {
-                    return Err(tier_ownership_unavailable(bucket, object, err));
-                }
-                let versions = match xl.list_versions(bucket, object, false) {
-                    Ok(v) => v,
-                    Err(err) => return Err(tier_ownership_unavailable(bucket, object, err)),
-                };
-                for file_info in versions {
-                    let got = TierRemoteTuple {
-                        tier: file_info.transition_tier.clone(),
-                        object: file_info.transitioned_obj_name.clone(),
-                        version_id: file_info.transition_version_id.clone(),
-                    };
-                    if file_info.tier_free_version() {
-                        history.free.push(TierFreeRecord {
-                            disk: disks[drive].clone().unwrap(),
-                            info: file_info,
-                            tuple: got,
-                        });
-                        continue;
-                    }
-                    if tier_refuses_delete_all(false, &file_info.transition_status, &file_info.transition_tier, &file_info.transitioned_obj_name) {
-                        history.live_tuples.push(got);
-                    }
-                }
-            }
+        for pool in &self.server_pools {
+            scan.read_pool(pool).await?;
         }
-        Ok(history)
+        Ok(scan.history)
     }
 
     // deleteTierTuple performs the only safe remote-tier cleanup sequence. The

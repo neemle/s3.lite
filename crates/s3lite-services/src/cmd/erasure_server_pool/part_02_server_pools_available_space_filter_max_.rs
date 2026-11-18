@@ -5,49 +5,52 @@ use futures::future::join_all;
 use s3lite_ctx::Ctx;
 use super::*;
 
-// FilterMaxUsed will filter out any pools that has used percent bigger than max,
-// unless all have that, in which case all are preserved.
-pub(crate) fn server_pools_available_space_filter_max_used(p: &mut ServerPoolsAvailableSpace, max_used: i32) {
-    // We aren't modifying p, only entries in it, so we don't need to receive a pointer.
-    if p.len() <= 1 {
-        // Nothing to do.
-        return;
-    }
-    let mut ok = false;
-    for z in p.iter() {
-        if z.available > 0 && z.max_used_pct < max_used {
-            ok = true;
-            break;
-        }
-    }
-    if !ok {
-        // All above limit.
-        // Do not modify
-        return;
-    }
-
-    // Remove entries that are above.
-    for i in 0..p.len() {
-        let z = p[i].clone();
-        if z.available > 0 && z.max_used_pct < max_used {
-            continue;
-        }
-        p[i].available = 0;
-    }
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PoolAvailableSpace {
+    pub index: usize,
+    pub available: u64,    // in bytes
+    pub max_used_pct: i32,   // Used disk percentage of most filled disk, rounded down.
 }
 
-// Method-call syntax for the Go methods on the serverPoolsAvailableSpace slice type.
-pub trait ServerPoolsAvailableSpaceExt {
-    fn total_available(&self) -> u64;
-    fn filter_max_used(&mut self, max_used: i32);
-}
+// The space that each pool offers for a write.
+pub(crate) struct ServerPoolsAvailableSpace(Vec<PoolAvailableSpace>);
 
-impl ServerPoolsAvailableSpaceExt for ServerPoolsAvailableSpace {
-    fn total_available(&self) -> u64 {
-        server_pools_available_space_total_available(self)
+impl ServerPoolsAvailableSpace {
+    // TotalAvailable - total available space
+    pub(crate) fn total_available(&self) -> u64 {
+        self.0.iter().map(|pool| pool.available).sum()
     }
-    fn filter_max_used(&mut self, max_used: i32) {
-        server_pools_available_space_filter_max_used(self, max_used)
+
+    // FilterMaxUsed will filter out any pools that has used percent bigger than max,
+    // unless all have that, in which case all are preserved.
+    pub(crate) fn filter_max_used(&mut self, max_used: i32) {
+        if self.0.len() <= 1 {
+            // Nothing to do.
+            return;
+        }
+        let below_max = |pool: &PoolAvailableSpace| pool.available > 0 && pool.max_used_pct < max_used;
+        if !self.0.iter().any(below_max) {
+            // All above limit.
+            // Do not modify
+            return;
+        }
+
+        // Remove entries that are above.
+        for pool in self.0.iter_mut().filter(|pool| !below_max(pool)) {
+            pool.available = 0;
+        }
+    }
+
+    // The pool whose range of the available space contains the choice, and the space counted up to it.
+    fn pool_at(&self, choose: u64) -> std::result::Result<i32, u64> {
+        let mut at_total = 0u64;
+        for pool in &self.0 {
+            at_total += pool.available;
+            if at_total > choose && pool.available > 0 {
+                return Ok(pool.index as i32);
+            }
+        }
+        Err(at_total)
     }
 }
 
@@ -63,16 +66,14 @@ impl ErasureServerPools {
         }
         // choose when we reach this many
         let choose = rand::random::<u64>() % total;
-        let mut at_total = 0u64;
-        for pool in server_pools.iter() {
-            at_total += pool.available;
-            if at_total > choose && pool.available > 0 {
-                return pool.index as i32;
+        match server_pools.pool_at(choose) {
+            Ok(index) => index,
+            Err(at_total) => {
+                // Should not happen, but print values just in case.
+                storage_log_if(ctx, Some(&anyhow!("reached end of serverPools (total: {total}, atTotal: {at_total}, choose: {choose})")), &[]);
+                -1
             }
         }
-        // Should not happen, but print values just in case.
-        storage_log_if(ctx, Some(&anyhow!("reached end of serverPools (total: {total}, atTotal: {at_total}, choose: {choose})")), &[]);
-        -1
     }
 
     // getServerPoolsAvailableSpace will return the available space of each pool after storing the content.
@@ -80,80 +81,56 @@ impl ErasureServerPools {
     // The size of each will be multiplied by the number of sets.
     // Negative sizes are seen as 0 bytes.
     pub(crate) async fn get_server_pools_available_space(&self, _ctx: &Ctx, bucket: &str, object: &str, size: i64) -> ServerPoolsAvailableSpace {
-        let mut server_pools: ServerPoolsAvailableSpace = vec![PoolAvailableSpace::default(); self.server_pools.len()];
+        let storage_infos = self.pool_disk_infos(object).await;
+        ServerPoolsAvailableSpace(storage_infos.iter().enumerate().map(|(index, infos)| self.pool_available_space(index, infos.as_ref(), bucket, size)).collect())
+    }
 
+    // The drive infos of the set that the object hashes to, in each pool that takes new writes.
+    async fn pool_disk_infos(&self, object: &str) -> Vec<Option<Vec<Option<DiskInfo>>>> {
         let mut storage_infos: Vec<Option<Vec<Option<DiskInfo>>>> = vec![None; self.server_pools.len()];
-        let mut n_sets = vec![0usize; self.server_pools.len()];
-        let mut futs = Vec::new();
-        for index in 0..self.server_pools.len() {
-            // Skip suspended pools or pools participating in rebalance for any new
-            // I/O.
-            if self.is_suspended(index) || self.is_pool_rebalancing(index) {
-                continue;
-            }
+        // Skip suspended pools or pools participating in rebalance for any new
+        // I/O.
+        let futs = (0..self.server_pools.len()).filter(|&index| !self.is_suspended(index) && !self.is_pool_rebalancing(index)).map(|index| {
             let pool = self.server_pools[index].clone();
-            n_sets[index] = pool.set_count;
-            futs.push(async move {
+            async move {
                 // Get the set where it would be placed.
                 (index, get_disk_infos(&pool.get_hashed_set(object).get_disks()).await)
-            });
-        }
+            }
+        });
 
         // Wait for the go routines.
         for (index, infos) in join_all(futs).await {
             storage_infos[index] = Some(infos);
         }
+        storage_infos
+    }
 
-        for (i, zinfo) in storage_infos.iter().enumerate() {
-            let Some(zinfo) = zinfo else {
-                server_pools[i] = PoolAvailableSpace {
-                    index: i,
-                    ..Default::default()
-                };
-                continue;
-            };
-            let mut available = 0u64;
-            if !self.sys().is_meta_bucket(bucket) {
-                match has_space_for(self.deps.rt, zinfo, size) {
-                    Ok(true) => {}
-                    _ => {
-                        server_pools[i] = PoolAvailableSpace { index: i, ..Default::default() };
-                        continue;
-                    }
-                }
-            }
-            let mut max_used_pct = 0;
-            for disk in zinfo.iter() {
-                let disk = match disk {
-                    None => continue,
-                    Some(d) => d,
-                };
-                if disk.total == 0 {
-                    continue;
-                }
-                available += disk.total - disk.used;
-
-                // set maxUsedPct to the value from the disk with the least space percentage.
-                let pct_used = (disk.used * 100 / disk.total) as i32;
-                if pct_used > max_used_pct {
-                    max_used_pct = pct_used;
-                }
-            }
-
-            // Since we are comparing pools that may have a different number of sets
-            // we multiply by the number of sets in the pool.
-            // This will compensate for differences in set sizes
-            // when choosing destination pool.
-            // Different set sizes are already compensated by less disks.
-            available *= n_sets[i] as u64;
-
-            server_pools[i] = PoolAvailableSpace {
-                index: i,
-                available: available,
-                max_used_pct: max_used_pct,
-            };
+    fn pool_available_space(&self, index: usize, infos: Option<&Vec<Option<DiskInfo>>>, bucket: &str, size: i64) -> PoolAvailableSpace {
+        let unavailable = PoolAvailableSpace { index, ..Default::default() };
+        let Some(infos) = infos else {
+            return unavailable;
+        };
+        if !self.sys().is_meta_bucket(bucket) && !matches!(has_space_for(self.deps.rt, infos, size), Ok(true)) {
+            return unavailable;
         }
-        server_pools
+        let mut available = 0u64;
+        let mut max_used_pct = 0;
+        for disk in infos.iter().flatten() {
+            if disk.total == 0 {
+                continue;
+            }
+            available += disk.total - disk.used;
+
+            // set maxUsedPct to the value from the disk with the least space percentage.
+            max_used_pct = max_used_pct.max((disk.used * 100 / disk.total) as i32);
+        }
+
+        // Since we are comparing pools that may have a different number of sets
+        // we multiply by the number of sets in the pool.
+        // This will compensate for differences in set sizes
+        // when choosing destination pool.
+        // Different set sizes are already compensated by less disks.
+        PoolAvailableSpace { index, available: available * self.server_pools[index].set_count as u64, max_used_pct }
     }
 }
 

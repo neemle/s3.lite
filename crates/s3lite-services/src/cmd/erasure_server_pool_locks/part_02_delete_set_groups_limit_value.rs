@@ -6,55 +6,134 @@ use crate::s3_client::pkg::set;
 use super::*;
 
 
-impl ErasureServerPools {
-    // deleteObjectsInSet deletes the members of objects, which all hash to er,
-    // under er's lock, and writes their results. Nothing else writes them.
-    pub(crate) async fn delete_objects_in_set(&self, ctx: &Ctx, bucket: &str, erasure_objects: &ErasureObjects, objects: &[ObjectToDelete], members: &[usize], options: ObjectOptions, shared: &parking_lot::Mutex<(Vec<DeletedObject>, Vec<Option<Error>>)>, timeout: &DynamicTimeout) {
-        // dobjects, derrs := &shared.0, &shared.1
-        let fail = |err: Error| {
-            let err = s3lite_errkit::Shared::new(err);
-            let mut g = shared.lock();
-            for i in members {
-                g.1[*i] = Some(err.error());
-            }
-        };
-        if let Some(err) = context_error(ctx) {
-            fail(err);
+// The results of a bulk delete, which each group of sets writes for its own objects only.
+type SharedDeleteResults = parking_lot::Mutex<(Vec<DeletedObject>, Vec<Option<Error>>)>;
+
+// SetGroupDelete deletes the members of objects, which all hash to one erasure set, under that set's lock, and
+// writes their results. Nothing else writes them.
+struct SetGroupDelete<'a> {
+    ctx: &'a Ctx,
+    bucket: &'a str,
+    erasure_objects: &'a ErasureObjects,
+    objects: &'a [ObjectToDelete],
+    members: &'a [usize],
+    options: ObjectOptions,
+    shared: &'a SharedDeleteResults,
+    timeout: &'a DynamicTimeout,
+}
+
+impl SetGroupDelete<'_> {
+    async fn run(self) {
+        if let Some(err) = context_error(self.ctx) {
+            self.fail(err);
             return;
         }
+        let batch: Vec<ObjectToDelete> = self.members.iter().map(|&member| self.objects[member].clone()).collect();
         let mut names = set::new_string_set();
-        let mut batch: Vec<ObjectToDelete> = Vec::with_capacity(members.len());
-        for (_j, i) in members.iter().enumerate() {
-            names.add_entry(objects[*i].object_name.clone());
-            batch.push(objects[*i].clone());
+        for object in &batch {
+            names.add_entry(object.object_name.clone());
         }
         let resources = names.to_slice();
-        let (_lkctx, unlock) = match get_ns_locks(ctx, vec![NsLockRequest {
-            new_lock: Box::new(|| erasure_objects.new_ns_lock(bucket, &resources)), // TODO(port): variadic NewNSLock(bucket, resources...)
+        let request = NsLockRequest {
+            new_lock: Box::new(|| self.erasure_objects.new_ns_lock(self.bucket, &resources)), // TODO(port): variadic NewNSLock(bucket, resources...)
             write: true,
-            atomic: erasure_objects.ns_mutex.is_dist_erasure || resources.len() == 1,
-        }], timeout).await {
-            Ok(v) => v,
+            atomic: self.erasure_objects.ns_mutex.is_dist_erasure || resources.len() == 1,
+        };
+        let unlock = match get_ns_locks(self.ctx, vec![request], self.timeout).await {
+            Ok((_lock_context, unlock)) => unlock,
             Err(err) => {
-                fail(err);
+                self.fail(err);
                 return;
             }
         };
-        let (deleted, mut errs) = erasure_objects.delete_objects(bucket, &batch, options).await;
+        let (deleted, errs) = self.erasure_objects.delete_objects(self.bucket, &batch, self.options.clone()).await;
         unlock();
-        // Merge as the pools loop of DeleteObjects does for one pool.
-        let mut g = shared.lock();
-        for (j, i) in members.iter().enumerate() {
-            let i = *i;
-            if errs[j].is_none() && deleted[j].found {
-                g.0[i] = deleted[j].clone();
-                g.1[i] = None;
+        self.merge(deleted, errs);
+    }
+
+    fn fail(&self, err: Error) {
+        let err = s3lite_errkit::Shared::new(err);
+        let mut results = self.shared.lock();
+        for &member in self.members {
+            results.1[member] = Some(err.error());
+        }
+    }
+
+    // Merge as the pools loop of DeleteObjects does for one pool.
+    fn merge(&self, deleted: Vec<DeletedObject>, mut errs: Vec<Option<Error>>) {
+        let mut results = self.shared.lock();
+        for (position, &member) in self.members.iter().enumerate() {
+            if errs[position].is_none() && deleted[position].found {
+                results.0[member] = deleted[position].clone();
+                results.1[member] = None;
                 continue;
             }
-            if g.1[i].is_none() {
-                g.0[i] = deleted[j].clone();
-                g.1[i] = errs[j].take();
+            if results.1[member].is_none() {
+                results.0[member] = deleted[position].clone();
+                results.1[member] = errs[position].take();
             }
         }
     }
 }
+
+// SetsDelete is a bulk delete of a single pool whose sets do not share one lock table.
+pub(crate) struct SetsDelete<'a> {
+    pub bucket: &'a str,
+    pub objects: &'a [ObjectToDelete],
+    pub options: ObjectOptions,
+    pub timeout: &'a DynamicTimeout,
+}
+
+impl ErasureServerPools {
+    // deleteObjectsInSets is the bulk delete of a single pool whose sets do not
+    // share one lock table. The names are grouped by the set they hash to, the
+    // lock domain of their writers. The groups run concurrently, up to
+    // deleteSetGroupsLimit at a time, as the sets of one bulk delete did before;
+    // each takes its set's lock over all of its names in one acquisition, deletes
+    // its sub-batch, and releases the lock. A group holds only its own set's lock
+    // and waits for no other, so the groups cannot hold each other.
+    //
+    // Each group's lock is taken in the request's context. A group whose lock
+    // cannot be taken fails as a whole and the other groups still run; a group
+    // that starts after the request was canceled fails without storage work.
+    // Each result is written only by the group of its object and keeps its
+    // position in objects. Replication, events and auditing stay with the
+    // callers, on the merged results.
+    pub(crate) async fn delete_objects_in_sets(&self, ctx: &Ctx, request: SetsDelete<'_>, deleted: &mut Vec<DeletedObject>, errs: &mut Vec<Option<Error>>) {
+        let pool = &self.server_pools[0];
+        let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
+        for (position, object) in request.objects.iter().enumerate() {
+            let index = pool.get_hashed_set_index(&object.object_name) as usize;
+            groups.entry(index).or_default().push(position);
+        }
+        let mut order: Vec<usize> = groups.keys().copied().collect();
+        order.sort();
+
+        // Each result is written only by the group of its object: the shared
+        // slices are guarded by a mutex that is held only to write.
+        let shared: SharedDeleteResults = parking_lot::Mutex::new((std::mem::take(deleted), std::mem::take(errs)));
+        let semaphore = tokio::sync::Semaphore::new(std::cmp::min(order.len(), DELETE_SET_GROUPS_DEFAULT as usize));
+        futures::future::join_all(order.iter().map(|index| {
+            let group = SetGroupDelete {
+                ctx,
+                bucket: request.bucket,
+                erasure_objects: &pool.sets[*index],
+                objects: request.objects,
+                members: &groups[index],
+                options: request.options.clone(),
+                shared: &shared,
+                timeout: request.timeout,
+            };
+            let semaphore = &semaphore;
+            async move {
+                let _permit = semaphore.acquire().await.unwrap();
+                group.run().await;
+            }
+        })).await;
+        (*deleted, *errs) = shared.into_inner();
+    }
+}
+
+// deleteSetGroupsDefault bounds how many sets a bulk delete of one pool works
+// on at once; a test can lower it through deleteSetGroupsLimit.
+pub(crate) const DELETE_SET_GROUPS_DEFAULT: i32 = 16;

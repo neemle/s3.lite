@@ -83,7 +83,7 @@ impl ErasureObjects {
                 None => false,
                 Some(best) => {
                     best.count >= majority &&
-                        best.count >= er.version_read_quorum(ctx, bucket, object, &best.ver, best.meta_v, &mut vec![FileInfo::default(); n])
+                        best.count >= VersionQuorum { erasure: er, ctx, object: ObjectRef::new(bucket, object), drive_count: n }.read_quorum(&best.ver, best.meta_v)
                 }
             };
             (best_key, ok)

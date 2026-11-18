@@ -22,35 +22,64 @@ pub(crate) const DECOM_METRIC_DECOMMISSION_BUCKET: DecomMetric = DecomMetric(0);
 pub(crate) const DECOM_METRIC_DECOMMISSION_OBJECT: DecomMetric = DecomMetric(1);
 pub(crate) const DECOM_METRIC_DECOMMISSION_REMOVE_OBJECT: DecomMetric = DecomMetric(2);
 
-pub(crate) fn decom_trace(runtime: &RuntimeState, d: DecomMetric, pool_idx: usize, start_time: Timestamp, duration: Duration, path: &str, err: Option<&Error>, size: i64) -> admin_types::TraceInfo {
-    let mut err_str = String::new();
-    if let Some(err) = err {
-        err_str = err.to_string();
-    }
+// What one finished decommission step reports to the trace subscribers.
+struct DecomStep<'a> {
+    metric: DecomMetric,
+    pool_idx: usize,
+    start_time: Timestamp,
+    duration: Duration,
+    path: &'a str,
+    err: Option<&'a Error>,
+    size: i64,
+}
+
+fn decom_trace(runtime: &RuntimeState, step: DecomStep<'_>) -> admin_types::TraceInfo {
     admin_types::TraceInfo {
         trace_type: admin_types::TRACE_DECOMMISSION,
-        time: start_time,
+        time: step.start_time,
         node_name: runtime.local_node_name.read().clone(),
-        func_name: format!("decommission.{} (pool-id={})", d.string(), pool_idx),
-        duration: duration,
-        path: path.to_string(),
-        error: err_str,
-        bytes: size,
+        func_name: format!("decommission.{} (pool-id={})", step.metric.string(), step.pool_idx),
+        duration: step.duration,
+        path: step.path.to_string(),
+        error: step.err.map(ToString::to_string).unwrap_or_default(),
+        bytes: step.size,
         ..Default::default()
     }
 }
 
 impl DecomMetrics {
-    pub fn log(&self, deps: &ObjectLayerDeps, d: DecomMetric, pool_idx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
+    pub fn log(&self, deps: &ObjectLayerDeps, metric: DecomMetric, pool_idx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
         let start_time = Timestamp::now();
         let paths: Vec<String> = paths.to_vec();
         let (runtime, tele) = (deps.rt, deps.tele);
         Box::new(move |size: i64, err: Option<&Error>| {
             let duration = (Timestamp::now() - start_time).to_std().unwrap_or_default();
             if tele.trace.num_subscribers(admin_types::TRACE_DECOMMISSION) > 0 {
-                tele.trace.publish(decom_trace(runtime, d, pool_idx, start_time, duration, &paths.join(" "), err, size));
+                tele.trace.publish(decom_trace(runtime, DecomStep { metric, pool_idx, start_time, duration, path: &paths.join(" "), err, size }));
             }
         })
+    }
+}
+
+// Prints the message when debug logging is on.
+fn debug_decommission(message: impl FnOnce() -> String) {
+    if *SERVER_DEBUG_LOG {
+        console::debugln(&message());
+    }
+}
+
+// Remembers the first failure of the buckets of a decommission, and logs the later ones.
+#[derive(Default)]
+struct FirstFailure(Option<Error>);
+
+impl FirstFailure {
+    fn record(&mut self, ctx: &Ctx, bucket: &DecomBucketInfo, err: Error) {
+        if self.0.is_none() {
+            self.0 = Some(err);
+        } else {
+            // Only the first error is returned; log the others.
+            decom_log_if(ctx, Some(&anyhow!("decommission of bucket {}: {}", bucket, err)), &[]);
+        }
     }
 }
 
@@ -64,118 +93,103 @@ impl ErasureServerPools {
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
-        let pool = self.server_pools[index].clone();
         let pending = {
-            let _g = self.pool_meta_mutex.read().await;
+            let _guard = self.pool_meta_mutex.read().await;
             self.pool_meta.read().pending_buckets(index)
         };
 
-        let mut first_err: Option<Error> = None;
+        let mut first_failure = FirstFailure::default();
         for bucket in &pending {
-            // failed := func(bucket, err) -- inlined below as a local macro
-            macro_rules! failed {
-                ($bucket:expr_2021, $err:expr_2021) => {{
-                    let err: Error = $err;
-                    if first_err.is_none() {
-                        first_err = Some(err);
-                    } else {
-                        // Only the first error is returned; log the others.
-                        decom_log_if(ctx, Some(&anyhow!("decommission of bucket {}: {}", $bucket, err)), &[]);
-                    }
-                }};
-            }
-            let is_decommissioned = {
-                let _g = self.pool_meta_mutex.read().await;
-                self.pool_meta.read().is_bucket_decommissioned(index, &bucket.string())
-            };
-            if is_decommissioned {
-                if *SERVER_DEBUG_LOG {
-                    console::debugln(&format!("decommission: already done, moving on {bucket}"));
-                }
-
-                let _g = self.pool_meta_mutex.write().await;
-                let done = self.pool_meta.write().bucket_done(index, bucket);
-                if done {
-                    // remove from pendingBuckets and persist.
-                    let metadata = self.pool_meta.read().clone();
-                    let r = metadata.save(ctx, &self.server_pools).await;
-                    decom_log_if(ctx, r.as_ref().err(), &[]);
-                }
-                continue;
-            }
-            if *SERVER_DEBUG_LOG {
-                console::debugln(&format!("decommission: currently on bucket {}", bucket.name));
-            }
-            let stop_fn = DecomMetrics {}.log(&self.deps, DECOM_METRIC_DECOMMISSION_BUCKET, index, &[bucket.name.clone()]);
-            if let Err(err) = self.decommission_pool(ctx, index, &pool, bucket).await {
-                stop_fn(0, Some(&err));
-                if context_canceled(ctx) {
-                    return Err(context_error(ctx).unwrap_or_else(|| anyhow::Error::from(s3lite_ctx::CtxError::Canceled)));
-                }
-                failed!(bucket, err);
-                continue;
-            }
-            // Do not retire the bucket from the resumable queue until every
-            // source version and free version is gone. In particular, an ILM
-            // action queued during the walk may still be pending; marking the
-            // bucket complete here would allow the source pool to be removed
-            // before that action performs its logical and tier cleanup.
-            if let Err(err) = self.check_after_decom_bucket(ctx, index, bucket).await {
-                stop_fn(0, Some(&err));
-                if context_canceled(ctx) {
-                    return Err(context_error(ctx).unwrap_or_else(|| anyhow::Error::from(s3lite_ctx::CtxError::Canceled)));
-                }
-                failed!(bucket, err);
-                continue;
-            }
-            stop_fn(0, None);
-
-            let _g = self.pool_meta_mutex.write().await;
-            let done = self.pool_meta.write().bucket_done(index, bucket);
-            if done {
-                let metadata = self.pool_meta.read().clone();
-                let r = metadata.save(ctx, &self.server_pools).await;
-                decom_log_if(ctx, r.as_ref().err(), &[]);
+            if let Some(err) = self.decommission_bucket(ctx, index, bucket).await? {
+                first_failure.record(ctx, bucket, err);
             }
         }
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
-        first_err.map_or(Ok(()), Err)
+        first_failure.0.map_or(Ok(()), Err)
     }
 
-    // removeFreeVersions removes the free versions fvs of object from the pool
-    // idx being decommissioned, as the scanner removes free versions: first the
+    // Decommissions one bucket. Its failure is returned as a value, a canceled context as an error.
+    async fn decommission_bucket(&self, ctx: &Ctx, index: usize, bucket: &DecomBucketInfo) -> Result<Option<Error>> {
+        let is_decommissioned = {
+            let _guard = self.pool_meta_mutex.read().await;
+            self.pool_meta.read().is_bucket_decommissioned(index, &bucket.string())
+        };
+        if is_decommissioned {
+            debug_decommission(|| format!("decommission: already done, moving on {bucket}"));
+            self.retire_bucket(ctx, index, bucket).await;
+            return Ok(None);
+        }
+        debug_decommission(|| format!("decommission: currently on bucket {}", bucket.name));
+        let stop_fn = DecomMetrics {}.log(&self.deps, DECOM_METRIC_DECOMMISSION_BUCKET, index, &[bucket.name.clone()]);
+        let pool = self.server_pools[index].clone();
+        // Do not retire the bucket from the resumable queue until every
+        // source version and free version is gone. In particular, an ILM
+        // action queued during the walk may still be pending; marking the
+        // bucket complete here would allow the source pool to be removed
+        // before that action performs its logical and tier cleanup.
+        let moved = match self.decommission_pool(ctx, index, &pool, bucket).await {
+            Ok(()) => self.check_after_decom_bucket(ctx, index, bucket).await,
+            Err(err) => Err(err),
+        };
+        if let Err(err) = moved {
+            stop_fn(0, Some(&err));
+            if context_canceled(ctx) {
+                return Err(context_error(ctx).unwrap_or_else(|| anyhow::Error::from(s3lite_ctx::CtxError::Canceled)));
+            }
+            return Ok(Some(err));
+        }
+        stop_fn(0, None);
+        self.retire_bucket(ctx, index, bucket).await;
+        Ok(None)
+    }
+
+    // Removes the bucket from the pending buckets and persists that.
+    async fn retire_bucket(&self, ctx: &Ctx, index: usize, bucket: &DecomBucketInfo) {
+        let _guard = self.pool_meta_mutex.write().await;
+        let done = self.pool_meta.write().bucket_done(index, bucket);
+        if done {
+            let metadata = self.pool_meta.read().clone();
+            let saved = metadata.save(ctx, &self.server_pools).await;
+            decom_log_if(ctx, saved.as_ref().err(), &[]);
+        }
+    }
+
+    // removeFreeVersions removes the free versions of object from the pool
+    // being decommissioned, as the scanner removes free versions: first the
     // remote object of each, then the free version. A free version is not moved.
     // In another pool it would be a delete marker on top of the object, and once
     // this pool is gone nothing would remove its remote object. A remote object
     // that is already gone is not an error.
-    pub(crate) async fn remove_free_versions(&self, ctx: &Ctx, bucket: &str, object: &str, _idx: usize, fvs: &[FileInfo]) -> Result<()> {
-        if fvs.is_empty() {
-            return Ok(());
-        }
-        for fv in fvs {
-            let r = self.delete_tier_tuple(ctx, bucket, object, TierRemoteTuple {
-                tier: fv.transition_tier.clone(),
-                object: fv.transitioned_obj_name.clone(),
-                version_id: fv.transition_version_id.clone(),
-                ..Default::default()
-            }).await;
-            if let Err(error) = r {
-                if s3lite_errkit::has(&error, &*ERR_TIER_NOT_FOUND) {
-                    // The free version is the only record of its remote object. It
-                    // stays until the tier can be reached again.
-                    return Err(anyhow!("unable to remove the free version {} of {}/{}: its remote object {} is in tier {}, which is not configured; \
-                        configure tier {} again under the same name so that the remote object and the free version can be removed: {}",
-                        fv.version_id, bucket, object, fv.transitioned_obj_name, fv.transition_tier, fv.transition_tier, error));
-                }
-                if !is_err_object_not_found(&error) && !is_err_version_not_found(&error) {
-                    return Err(anyhow!("unable to remove the remote object {} of a free version of {}/{} from tier {}: {}",
-                        fv.transitioned_obj_name, bucket, object, fv.transition_tier, error));
-                }
-            }
+    pub(crate) async fn remove_free_versions(&self, ctx: &Ctx, object: ObjectRef<'_>, free_versions: &[FileInfo]) -> Result<()> {
+        for free_version in free_versions {
+            self.remove_free_version(ctx, object, free_version).await?;
         }
         Ok(())
+    }
+
+    async fn remove_free_version(&self, ctx: &Ctx, object: ObjectRef<'_>, free_version: &FileInfo) -> Result<()> {
+        let tuple = TierRemoteTuple {
+            tier: free_version.transition_tier.clone(),
+            object: free_version.transitioned_obj_name.clone(),
+            version_id: free_version.transition_version_id.clone(),
+        };
+        let Err(error) = self.delete_tier_tuple(ctx, object.bucket, object.object, tuple).await else {
+            return Ok(());
+        };
+        if s3lite_errkit::has(&error, &*ERR_TIER_NOT_FOUND) {
+            // The free version is the only record of its remote object. It
+            // stays until the tier can be reached again.
+            return Err(anyhow!("unable to remove the free version {} of {}/{}: its remote object {} is in tier {}, which is not configured; \
+                configure tier {} again under the same name so that the remote object and the free version can be removed: {}",
+                free_version.version_id, object.bucket, object.object, free_version.transitioned_obj_name, free_version.transition_tier, free_version.transition_tier, error));
+        }
+        if is_err_object_not_found(&error) || is_err_version_not_found(&error) {
+            return Ok(());
+        }
+        Err(anyhow!("unable to remove the remote object {} of a free version of {}/{} from tier {}: {}",
+            free_version.transitioned_obj_name, object.bucket, object.object, free_version.transition_tier, error))
     }
 
     // checkAfterDecomBucket verifies that a source bucket's online drives are empty
@@ -183,125 +197,127 @@ impl ErasureServerPools {
     // are deliberately not treated as an exemption: an expired version remains
     // until the expiry path has performed its logical delete, replication, and
     // tier cleanup.
-    pub(crate) async fn check_after_decom_bucket(&self, ctx: &Ctx, index: usize, bi: &DecomBucketInfo) -> Result<()> {
+    pub(crate) async fn check_after_decom_bucket(&self, ctx: &Ctx, index: usize, bucket_info: &DecomBucketInfo) -> Result<()> {
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
         for set in &self.server_pools[index].sets {
-            let disks = set.get_disks();
-            if disks.is_empty() {
-                return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[&bi.name]));
-            }
-            let read_quorum = set.migration_read_quorum(disks.len());
-            let mut online_count = 0;
-            for disk in &disks {
-                if disk.is_none() {
-                    continue;
-                }
-                let disk = disk.as_ref().unwrap();
-                // Quorum listings omit minority versions, and WalkDir can skip
-                // unreadable metadata. Inspect physical directory entries instead:
-                // even a corrupt or truncated xl.meta must keep this pool queued.
-                let mut pending: Vec<String> = vec![bi.prefix.clone()];
-                let mut disk_offline = false;
-                while !pending.is_empty() {
-                    if let Some(err) = context_error(ctx) {
-                        return Err(err);
-                    }
-                    let directory = pending.pop().unwrap();
-                    let r = disk.list_dir(ctx, String::new(), StoragePath::new(bi.name.clone(), directory.clone()), -1).await;
-                    if let Some(err) = context_error(ctx) {
-                        return Err(err);
-                    }
-                    let entries = match r {
-                        Ok(entries) => entries,
-                        Err(err) => {
-                            if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
-                                continue; // A concurrent deletion can remove the directory.
-                            }
-                            if s3lite_errkit::has(&err, &StorageError::DiskNotFound) {
-                                disk_offline = true;
-                                break;
-                            }
-                            return Err(err);
-                        }
-                    };
-                    for entry in &entries {
-                        let name = path_join(&[&directory, entry]);
-                        if bi.name == self.sys().meta() && name.contains(DATA_USAGE_CACHE_NAME) {
-                            continue;
-                        }
-                        if entry == XL_STORAGE_FORMAT_FILE || entry == XL_STORAGE_FORMAT_FILE_V1 {
-                            return Err(anyhow!("object metadata {} remains in bucket {} after decommissioning", name, bi.name));
-                        }
-                        if entry.ends_with(SLASH_SEPARATOR) {
-                            pending.push(name);
-                        }
-                    }
-                }
-                if disk_offline {
-                    continue;
-                }
-                online_count += 1;
-            }
-            if online_count < read_quorum {
-                return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[&bi.name]));
-            }
+            self.check_set_empty(ctx, set, bucket_info).await?;
         }
         context_error(ctx).map_or(Ok(()), Err)
     }
 
+    async fn check_set_empty(&self, ctx: &Ctx, set: &ErasureObjects, bucket_info: &DecomBucketInfo) -> Result<()> {
+        let disks = set.get_disks();
+        if disks.is_empty() {
+            return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[&bucket_info.name]));
+        }
+        let read_quorum = set.migration_read_quorum(disks.len());
+        let mut online_count = 0;
+        for disk in disks.iter().flatten() {
+            if self.check_drive_empty(ctx, disk, bucket_info).await? {
+                online_count += 1;
+            }
+        }
+        if online_count < read_quorum {
+            return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[&bucket_info.name]));
+        }
+        Ok(())
+    }
+
+    // Checks that the drive holds no object of the bucket; false when the drive is offline.
+    // Quorum listings omit minority versions, and WalkDir can skip
+    // unreadable metadata. Inspect physical directory entries instead:
+    // even a corrupt or truncated xl.meta must keep this pool queued.
+    async fn check_drive_empty(&self, ctx: &Ctx, disk: &Arc<dyn StorageAPI>, bucket_info: &DecomBucketInfo) -> Result<bool> {
+        let mut pending: Vec<String> = vec![bucket_info.prefix.clone()];
+        while let Some(directory) = pending.pop() {
+            if let Some(err) = context_error(ctx) {
+                return Err(err);
+            }
+            let listed = disk.list_dir(ctx, String::new(), StoragePath::new(bucket_info.name.clone(), directory.clone()), -1).await;
+            if let Some(err) = context_error(ctx) {
+                return Err(err);
+            }
+            match listed {
+                Ok(entries) => self.check_entries_empty(bucket_info, &directory, &entries, &mut pending)?,
+                // A concurrent deletion can remove the directory.
+                Err(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) => {}
+                Err(err) if s3lite_errkit::has(&err, &StorageError::DiskNotFound) => return Ok(false),
+                Err(err) => return Err(err),
+            }
+        }
+        Ok(true)
+    }
+
+    // Fails on object metadata; the directories among the entries are checked next.
+    fn check_entries_empty(&self, bucket_info: &DecomBucketInfo, directory: &str, entries: &[String], pending: &mut Vec<String>) -> Result<()> {
+        for entry in entries {
+            let name = path_join(&[directory, entry]);
+            if bucket_info.name == self.sys().meta() && name.contains(DATA_USAGE_CACHE_NAME) {
+                continue;
+            }
+            if entry == XL_STORAGE_FORMAT_FILE || entry == XL_STORAGE_FORMAT_FILE_V1 {
+                return Err(anyhow!("object metadata {} remains in bucket {} after decommissioning", name, bucket_info.name));
+            }
+            if entry.ends_with(SLASH_SEPARATOR) {
+                pending.push(name);
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) async fn check_after_decom(&self, ctx: &Ctx, index: usize) -> Result<()> {
         let buckets = self.get_buckets_to_decommission(ctx).await?;
-        for bi in &buckets {
-            self.check_after_decom_bucket(ctx, index, bi).await?;
+        for bucket_info in &buckets {
+            self.check_after_decom_bucket(ctx, index, bucket_info).await?;
         }
         Ok(())
     }
 
     pub(crate) async fn do_decommission_in_routine(&self, ctx: &Ctx, index: usize) {
-        let dctx = {
-            let _g = self.pool_meta_mutex.write().await;
+        let decommission_ctx = {
+            let _guard = self.pool_meta_mutex.write().await;
             // dctx, z.decommissionCancelers[idx] = context.WithCancel(GlobalContext)
-            let dctx: Ctx = Ctx::from(GLOBAL_CONTEXT.to_token());
-            self.decommission_cancelers.lock()[index] = Some(dctx.clone());
-            dctx
+            let decommission_ctx: Ctx = Ctx::from(GLOBAL_CONTEXT.to_token());
+            self.decommission_cancelers.lock()[index] = Some(decommission_ctx.clone());
+            decommission_ctx
         };
 
         // Generate an empty request info so it can be directly modified later by audit
-        let dctx = logger::set_req_info(&dctx, logger::ReqInfo::default());
+        let decommission_ctx = logger::set_req_info(&decommission_ctx, logger::ReqInfo::default());
 
-        if let Err(error) = self.decommission_in_background(&dctx, index).await {
-            decom_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
-            let r = self.decommission_failed(&dctx, index as i32).await;
-            decom_log_if(&GLOBAL_CONTEXT, r.as_ref().err(), &[]);
-            return;
-        }
-
-        let (mut failed, pool_cmd_line) = {
-            let _g = self.pool_meta_mutex.write().await;
-            let metadata = self.pool_meta.read();
-            (metadata.pools[index].decommission.as_ref().unwrap().items_decommission_failed > 0 || context_canceled(&dctx), metadata.pools[index].cmd_line.clone())
-        };
-
-        if !failed {
-            decom_log_event(&dctx, "Decommissioning complete for pool '%s', verifying for any pending objects", &[&pool_cmd_line]);
-            let r = self.check_after_decom(&dctx, index).await;
-            if let Err(error) = r {
-                decom_log_if(ctx, Some(&error), &[]);
-                failed = true;
+        let failed = match self.decommission_in_background(&decommission_ctx, index).await {
+            Ok(()) => self.verify_decommission(ctx, &decommission_ctx, index).await,
+            Err(error) => {
+                decom_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
+                true
             }
-        }
-
-        if failed {
+        };
+        let finished = if failed {
             // Decommission failed indicate as such.
-            let r = self.decommission_failed(&dctx, index as i32).await;
-            decom_log_if(&GLOBAL_CONTEXT, r.as_ref().err(), &[]);
+            self.decommission_failed(&decommission_ctx, index as i32).await
         } else {
             // Complete the decommission..
-            let r = self.complete_decommission(&dctx, index as i32).await;
-            decom_log_if(&GLOBAL_CONTEXT, r.as_ref().err(), &[]);
+            self.complete_decommission(&decommission_ctx, index as i32).await
+        };
+        decom_log_if(&GLOBAL_CONTEXT, finished.as_ref().err(), &[]);
+    }
+
+    // Whether the decommission of the pool failed, after all its buckets were walked.
+    async fn verify_decommission(&self, ctx: &Ctx, decommission_ctx: &Ctx, index: usize) -> bool {
+        let (failed, pool_cmd_line) = {
+            let _guard = self.pool_meta_mutex.write().await;
+            let metadata = self.pool_meta.read();
+            (metadata.pools[index].decommission.as_ref().unwrap().items_decommission_failed > 0 || context_canceled(decommission_ctx), metadata.pools[index].cmd_line.clone())
+        };
+        if failed {
+            return true;
         }
+        decom_log_event(decommission_ctx, "Decommissioning complete for pool '%s', verifying for any pending objects", &[&pool_cmd_line]);
+        let verified = self.check_after_decom(decommission_ctx, index).await;
+        decom_log_if(ctx, verified.as_ref().err(), &[]);
+        verified.is_err()
     }
 
     pub(crate) fn is_suspended(&self, index: usize) -> bool {
@@ -322,22 +338,22 @@ impl ErasureServerPools {
         // Make pool unwritable before decommissioning.
         self.start_decommission(ctx, indices).await?;
 
-        let z = self.arc();
+        let pools_layer = self.arc();
         let ctx = ctx.clone();
         let indices: Vec<i32> = indices.to_vec();
         spawn_supervised("decommission pools", ctx.to_token(), move || {
-            let (z, ctx, indices) = (z.clone(), ctx.clone(), indices.clone());
-            async move {
-                for index in indices {
-                    // decommission all pools serially one after
-                    // the other.
-                    z.do_decommission_in_routine(&ctx, index as usize).await;
-                }
-            }
+            pools_layer.clone().decommission_in_order(ctx.clone(), indices.clone())
         });
 
         // Successfully started decommissioning.
         Ok(())
+    }
+
+    // Decommission all pools serially one after the other.
+    async fn decommission_in_order(self: Arc<Self>, ctx: Ctx, indices: Vec<i32>) {
+        for index in indices {
+            self.do_decommission_in_routine(&ctx, index as usize).await;
+        }
     }
 }
 

@@ -8,139 +8,164 @@ use crate::admin_types;
 use crate::domain::kernel::bucketname;
 use super::*;
 
-impl ErasureServerPools {
+// ScanShared is what the scans of the sets of all pools share.
+struct ScanShared {
+    ctx: Ctx,
+    all_buckets: Vec<BucketInfo>,
+    // The latest data usage cache of each set, in the order of the sets of the pools.
+    results: parking_lot::Mutex<Vec<DataUsageCache>>,
+    first_err: parking_lot::Mutex<Option<Error>>,
+}
 
+impl ScanShared {
+    // Scans one set; its updates are collected into its slot of the results.
+    async fn scan_set(&self, index: usize, set: &ErasureObjects, want_cycle: u32, heal_scan_mode: admin_types::HealScanMode) {
+        let (updates_tx, mut updates_rx) = tokio::sync::mpsc::channel::<DataUsageCache>(1);
+        // Start update collector.
+        let collector = async {
+            while let Some(info) = updates_rx.recv().await {
+                self.results.lock()[index] = info;
+            }
+        };
+        // Start scanner. Blocks until done.
+        let scanner = async {
+            let scanned = set.ns_scanner(&self.ctx, self.all_buckets.clone(), updates_tx, ScanCycle { want_cycle, heal_scan_mode }).await;
+            if let Err(err) = scanned {
+                scanner_log_if(&self.ctx, Some(&err), &[]);
+                self.first_err.lock().get_or_insert(err);
+                // Cancel remaining...
+                self.ctx.cancel();
+            }
+        };
+        tokio::join!(collector, scanner);
+    }
+
+    // We need to merge since we will get the same buckets from each pool.
+    // Therefore to get the exact bucket sizes we must merge before we can convert.
+    async fn send_merged(&self, updates: &tokio::sync::mpsc::Sender<DataUsageInfo>, last_update: &mut Timestamp) {
+        let snapshot = self.results.lock().clone();
+        if snapshot.iter().any(|info| msgp::time_is_go_zero(&info.info.last_update)) {
+            // Not filled yet.
+            return;
+        }
+        let mut all_merged = DataUsageCache { info: DataUsageCacheInfo { name: DATA_USAGE_ROOT.to_string(), ..Default::default() }, ..Default::default() };
+        for info in snapshot {
+            all_merged.merge(info);
+        }
+        if all_merged.root().is_some() && all_merged.info.last_update > *last_update {
+            let _ = updates.send(all_merged.dui(&all_merged.info.name, &self.all_buckets)).await;
+            *last_update = all_merged.info.last_update;
+        }
+    }
+
+    // Sends the merged results every 30 seconds, and a last time when it is told that the scans are done.
+    async fn update_until_done(&self, updates: &tokio::sync::mpsc::Sender<DataUsageInfo>, mut closer_rx: tokio::sync::mpsc::Receiver<tokio::sync::oneshot::Sender<()>>) {
+        let mut update_ticker = tokio::time::interval(Duration::from_secs(30));
+        update_ticker.tick().await;
+        let mut last_update = Timestamp::default();
+        loop {
+            tokio::select! {
+                _ = self.ctx.cancelled() => {
+                    return;
+                }
+                closer = closer_rx.recv() => {
+                    self.send_merged(updates, &mut last_update).await;
+                    if let Some(closer) = closer {
+                        let _ = closer.send(()); // xioutil.SafeClose(v)
+                    }
+                    return;
+                }
+                _ = update_ticker.tick() => {
+                    self.send_merged(updates, &mut last_update).await;
+                }
+            }
+        }
+    }
+
+    // Asks the updater for its last update, and waits for it.
+    async fn finish_updates(&self, closer: &tokio::sync::mpsc::Sender<tokio::sync::oneshot::Sender<()>>) {
+        let (done, done_rx) = tokio::sync::oneshot::channel::<()>();
+        tokio::select! {
+            sent = closer.send(done) => {
+                if sent.is_ok() {
+                    let _ = done_rx.await;
+                }
+            }
+            _ = self.ctx.cancelled() => {
+                self.first_err.lock().get_or_insert_with(|| anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
+            }
+        }
+    }
+}
+
+// The error of a read that found a delete marker as the latest version, which carries the marker as well.
+fn delete_marker_read_error(object: ObjectRef<'_>, requested_version_id: &str, marker: ObjectInfo) -> Error {
+    let reason = if requested_version_id.is_empty() {
+        // Go returns (&GetObjectReader{ObjInfo: objInfo}, err): the info rides on the error
+        to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[object.bucket, object.object])
+    } else {
+        // Make sure to return object info to provide extra information.
+        to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[object.bucket, object.object])
+    };
+    with_object_info(marker, reason)
+}
+
+// A read that holds the lock of the object releases it at once on a failure and for an inlined object; otherwise the
+// reader releases it when it is done.
+fn hand_over_read_lock(unlock: Option<Box<dyn FnOnce() + Send>>, read: Result<GetObjectReader>) -> Result<GetObjectReader> {
+    match (read, unlock) {
+        (Ok(mut reader), Some(unlock)) => {
+            if reader.obj_info.inlined {
+                unlock();
+            } else {
+                reader.with_cleanup_funcs(vec![unlock]);
+            }
+            Ok(reader)
+        }
+        (Err(err), Some(unlock)) => {
+            unlock();
+            Err(err)
+        }
+        (read, None) => read,
+    }
+}
+
+impl ErasureServerPools {
     pub async fn ns_scanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, want_cycle: u32, heal_scan_mode: admin_types::HealScanMode) -> Result<()> {
         // Updates must be closed before we return.
         // defer xioutil.SafeClose(updates) -- dropped on return
 
         let ctx = ctx.child(); // context.WithCancel(ctx)
-        let cancel = ctx.clone();
         // defer cancel()
-        let res = async {
-            let _mu: Arc<tokio::sync::Mutex<()>> = Arc::new(tokio::sync::Mutex::new(()));
-            let first_err: Arc<parking_lot::Mutex<Option<Error>>> = Arc::new(parking_lot::Mutex::new(None));
-
-            let all_buckets = self.list_buckets(&ctx, BucketOptions::default()).await?;
-
-            if all_buckets.is_empty() {
-                let _ = updates.send(DataUsageInfo::default()).await; // no buckets found update data usage to reflect latest state
-                return Ok(());
-            }
-            let mut total_results = 0;
-            for z in self.server_pools.iter() {
-                total_results += z.sets.len();
-            }
-            let results: Arc<parking_lot::Mutex<Vec<DataUsageCache>>> = Arc::new(parking_lot::Mutex::new(vec![DataUsageCache::default(); total_results]));
-            // Collect for each set in serverPools.
-            let mut futs = Vec::new();
-            let mut result_index = 0usize;
-            for z in self.server_pools.iter() {
-                for er_obj in z.sets.iter() {
-                    let i = result_index;
-                    result_index += 1;
-                    let (ctx, cancel, results, first_err, all_buckets) = (ctx.clone(), cancel.clone(), results.clone(), first_err.clone(), all_buckets.clone());
-                    let er_obj = er_obj.clone();
-                    futs.push(async move {
-                        let (utx, mut urx) = tokio::sync::mpsc::channel::<DataUsageCache>(1);
-                        // Start update collector.
-                        let collector = {
-                            let results = results.clone();
-                            async move {
-                                while let Some(info) = urx.recv().await {
-                                    results.lock()[i] = info;
-                                }
-                            }
-                        };
-                        // Start scanner. Blocks until done.
-                        let scanner = async {
-                            let err = er_obj.ns_scanner(&ctx, all_buckets.clone(), utx, ScanCycle { want_cycle, heal_scan_mode }).await;
-                            if let Err(err) = err {
-                                scanner_log_if(&ctx, Some(&err), &[]);
-                                let mut fe = first_err.lock();
-                                if fe.is_none() {
-                                    *fe = Some(err);
-                                }
-                                // Cancel remaining...
-                                cancel.cancel();
-                            }
-                        };
-                        tokio::join!(collector, scanner);
-                    });
-                }
-            }
-            let (update_closer, mut update_closer_rx) = tokio::sync::mpsc::channel::<tokio::sync::oneshot::Sender<()>>(1);
-            let updater = {
-                let (ctx, results, all_buckets, updates) = (ctx.clone(), results.clone(), all_buckets.clone(), updates.clone());
-                async move {
-                    let mut update_ticker = tokio::time::interval(Duration::from_secs(30));
-                    update_ticker.tick().await;
-                    let last_update = std::cell::Cell::new(Timestamp::default());
-
-                    // We need to merge since we will get the same buckets from each pool.
-                    // Therefore to get the exact bucket sizes we must merge before we can convert.
-                    macro_rules! update {
-                        () => {{
-                            let snapshot = results.lock().clone();
-                            let mut all_merged = DataUsageCache { info: DataUsageCacheInfo { name: DATA_USAGE_ROOT.to_string(), ..Default::default() }, ..Default::default() };
-                            let mut incomplete = false;
-                            for info in snapshot.iter() {
-                                if msgp::time_is_go_zero(&info.info.last_update) {
-                                    // Not filled yet.
-                                    incomplete = true;
-                                    break;
-                                }
-                                all_merged.merge(info.clone());
-                            }
-                            if !incomplete && all_merged.root().is_some() && all_merged.info.last_update > last_update.get() {
-                                let _ = updates.send(all_merged.dui(&all_merged.info.name, &all_buckets)).await;
-                                last_update.set(all_merged.info.last_update);
-                            }
-                        }};
-                    }
-                    loop {
-                        tokio::select! {
-                            _ = ctx.cancelled() => {
-                                return;
-                            }
-                            v = update_closer_rx.recv() => {
-                                update!();
-                                if let Some(v) = v {
-                                    let _ = v.send(()); // xioutil.SafeClose(v)
-                                }
-                                return;
-                            }
-                            _ = update_ticker.tick() => {
-                                update!();
-                            }
-                        }
-                    }
-                }
-            };
-
-            let waiter = async {
-                join_all(futs).await; // wg.Wait()
-                let (ch, ch_rx) = tokio::sync::oneshot::channel::<()>();
-                tokio::select! {
-                    r = update_closer.send(ch) => {
-                        if r.is_ok() {
-                            let _ = ch_rx.await;
-                        }
-                    }
-                    _ = ctx.cancelled() => {
-                        let mut fe = first_err.lock();
-                        if fe.is_none() {
-                            *fe = Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
-                        }
-                    }
-                }
-            };
-            tokio::join!(updater, waiter);
-            let fe = first_err.lock().take();
-            fe.map_or(Ok(()), Err)
-        }.await;
-        cancel.cancel();
+        let res = self.scan_all_sets(&ctx, &updates, want_cycle, heal_scan_mode).await;
+        ctx.cancel();
         res
+    }
+
+    async fn scan_all_sets(&self, ctx: &Ctx, updates: &tokio::sync::mpsc::Sender<DataUsageInfo>, want_cycle: u32, heal_scan_mode: admin_types::HealScanMode) -> Result<()> {
+        let all_buckets = self.list_buckets(ctx, BucketOptions::default()).await?;
+
+        if all_buckets.is_empty() {
+            let _ = updates.send(DataUsageInfo::default()).await; // no buckets found update data usage to reflect latest state
+            return Ok(());
+        }
+        let total_results: usize = self.server_pools.iter().map(|pool| pool.sets.len()).sum();
+        let shared = ScanShared {
+            ctx: ctx.clone(),
+            all_buckets,
+            results: parking_lot::Mutex::new(vec![DataUsageCache::default(); total_results]),
+            first_err: parking_lot::Mutex::new(None),
+        };
+        // Collect for each set in serverPools.
+        let scans = join_all(self.server_pools.iter().flat_map(|pool| pool.sets.iter()).enumerate().map(|(index, set)| shared.scan_set(index, set, want_cycle, heal_scan_mode)));
+        let (closer, closer_rx) = tokio::sync::mpsc::channel::<tokio::sync::oneshot::Sender<()>>(1);
+        let waiter = async {
+            scans.await; // wg.Wait()
+            shared.finish_updates(&closer).await;
+        };
+        tokio::join!(shared.update_until_done(updates, closer_rx), waiter);
+        let first_err = shared.first_err.lock().take();
+        first_err.map_or(Ok(()), Err)
     }
 
     // MakeBucket - creates a new bucket across all serverPools simultaneously
@@ -197,56 +222,49 @@ impl ErasureServerPools {
         }
 
         let (ctx, unlock) = match lock_bucket_metadata(self.deps.app, ctx, &obj_api, bucket).await {
-            Ok(v) => v,
+            Ok(locked) => locked,
             Err(error) => return Err(to_object_err(error, &[bucket])),
         };
-        let error: Result<()> = async {
-            // defer unlock() -- invoked after this block
-            let mut metadata = new_bucket_metadata(bucket);
-            if options.force_create {
-                match load_bucket_metadata_parse(self.deps.app, &ctx, &obj_api, bucket, true).await {
-                    Ok(existing) => metadata = existing,
-                    Err(error) => {
-                        if !s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                            return Err(error);
-                        }
-                    }
-                }
-            }
-            if msgp::time_is_go_zero(&metadata.created) {
-                metadata.set_created_at(options.created_at);
-            }
-            if options.lock_enabled {
-                enable_peer_bucket_versioning(&mut metadata, true)?;
-                if metadata.object_lock_config_xml.is_empty() {
-                    metadata.object_lock_config_xml = ENABLED_BUCKET_OBJECT_LOCK_CONFIG.to_vec();
-                    metadata.object_lock_config_updated_at = metadata.created;
-                }
-            }
-            if options.versioning_enabled {
-                enable_peer_bucket_versioning(&mut metadata, options.lock_enabled)?;
-            }
-            metadata.save(self.deps.cfg, &bg_context(&ctx), &obj_api).await?;
-            self.deps.buckets.bucket_metadata_sys.set(bucket, metadata);
-            Ok(())
-        }.await;
+        let created = self.save_new_bucket_metadata(ctx.clone(), bucket.to_string(), options, obj_api).await;
         unlock();
-        if let Err(error) = error {
-            return Err(to_object_err(error, &[bucket]));
-        }
+        created.map_err(|error| to_object_err(error, &[bucket]))
+    }
 
-        // Success.
+    // Saves the metadata of a bucket that was just made, under the lock of the bucket metadata.
+    async fn save_new_bucket_metadata(&self, ctx: Ctx, bucket: String, options: MakeBucketOptions, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
+        let mut metadata = new_bucket_metadata(&bucket);
+        if options.force_create {
+            match load_bucket_metadata_parse(self.deps.app, &ctx, &obj_api, &bucket, true).await {
+                Ok(existing) => metadata = existing,
+                Err(error) if !s3lite_errkit::has(&error, &ConfigError::NotFound) => return Err(error),
+                Err(_) => {}
+            }
+        }
+        if msgp::time_is_go_zero(&metadata.created) {
+            metadata.set_created_at(options.created_at);
+        }
+        if options.lock_enabled {
+            enable_peer_bucket_versioning(&mut metadata, true)?;
+            if metadata.object_lock_config_xml.is_empty() {
+                metadata.object_lock_config_xml = ENABLED_BUCKET_OBJECT_LOCK_CONFIG.to_vec();
+                metadata.object_lock_config_updated_at = metadata.created;
+            }
+        }
+        if options.versioning_enabled {
+            enable_peer_bucket_versioning(&mut metadata, options.lock_enabled)?;
+        }
+        metadata.save(self.deps.cfg, &bg_context(&ctx), &obj_api).await?;
+        self.deps.buckets.bucket_metadata_sys.set(&bucket, metadata);
         Ok(())
     }
 
-    pub async fn get_object_n_info(&self, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, headers: ::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader> {
-        let mut ctx = ctx.clone();
-        let mut options = options;
-        check_get_obj_args(&ctx, self.sys(), bucket, object)?;
+    pub async fn get_object_n_info(&self, ctx: &Ctx, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {
+        let ObjectRef { bucket, object } = object;
+        check_get_obj_args(ctx, self.sys(), bucket, object)?;
 
         // This is a special call attempted first to check for SOS-API calls.
-        if let Ok(gr) = veeam_sosapi_get_object(VeeamHost { buckets: self.deps.buckets, api: self }, &ctx, ObjRef { bucket, object }, rs, options.clone()).await {
-            return Ok(gr);
+        if let Ok(reader) = veeam_sosapi_get_object(VeeamHost { buckets: self.deps.buckets, api: self }, ctx, ObjRef { bucket, object }, request.rs.as_ref(), options.clone()).await {
+            return Ok(reader);
         }
 
         // reset any error to 'nil' and any reader to be 'nil'
@@ -254,74 +272,51 @@ impl ErasureServerPools {
         let object = encode_dir_object(object);
 
         if self.single_pool() {
-            return self.server_pools[0].get_object_n_info(ObjectRef::new(bucket, &object), rs, &headers, options).await;
+            return self.server_pools[0].get_object_n_info(ObjectRef::new(bucket, &object), request.rs.as_ref(), &request.headers, options).await;
         }
-
-        let mut unlock_on_defer = false;
-        let mut ns_unlocker: Box<dyn FnOnce() + Send> = Box::new(|| {});
-        // defer func() { if unlockOnDefer { nsUnlocker() } }() -- see the explicit calls below
 
         // Acquire lock
-        if !options.no_lock {
-            let lock = self.new_ns_lock(bucket, &[&object]);
-            let lkctx = lock.get_r_lock(&ctx, &self.deps.operation_timeout).await?;
-            ctx = lkctx.context();
-            let lock2 = lock.clone();
-            ns_unlocker = Box::new(move || lock2.r_unlock(lkctx));
-            unlock_on_defer = true;
-        }
+        let (ctx, unlock) = self.lock_for_read(ctx, ObjectRef::new(bucket, &object), &options).await?;
 
+        // defer func() { if unlockOnDefer { nsUnlocker() } }() -- the lock is released here, or by the reader
+        let read = self.read_latest(&ctx, ObjectRef::new(bucket, &object), request, options).await;
+        hand_over_read_lock(unlock, read)
+    }
+
+    // Takes the read lock of the object unless the caller holds a lock; returns the context of the lock, and how to
+    // release it.
+    async fn lock_for_read(&self, ctx: &Ctx, object: ObjectRef<'_>, options: &ObjectOptions) -> Result<(Ctx, Option<Box<dyn FnOnce() + Send>>)> {
+        if options.no_lock {
+            return Ok((ctx.clone(), None));
+        }
+        let lock = self.new_ns_lock(object.bucket, &[object.object]);
+        let lkctx = lock.get_r_lock(ctx, &self.deps.operation_timeout).await?;
+        let lock_ctx = lkctx.context();
+        Ok((lock_ctx, Some(Box::new(move || lock.r_unlock(lkctx)))))
+    }
+
+    // Reads the latest version from the pool that holds it; the caller holds the lock of the object.
+    async fn read_latest(&self, ctx: &Ctx, object: ObjectRef<'_>, request: ReadRequest, options: ObjectOptions) -> Result<GetObjectReader> {
+        let mut options = options;
         let check_precond_fn = options.check_precond_fn.take();
         // opts.CheckPrecondFn = nil -- do not need to apply pre-conditions at lower layer.
         options.no_lock = true; // no locks needed at lower levels for getObjectInfo()
-        let (obj_info, z_idx, err) = self.get_latest_object_info_with_idx(&ctx, bucket, &object, options.clone()).await;
+        let (obj_info, pool_index, err) = self.get_latest_object_info_with_idx(ctx, object.bucket, object.object, options.clone()).await;
         if let Some(err) = err {
-            if unlock_on_defer {
-                ns_unlocker();
-            }
             if obj_info.delete_marker {
-                if options.version_id.is_empty() {
-                    // Go returns (&GetObjectReader{ObjInfo: objInfo}, err): the info rides on the error
-                    return Err(with_object_info(obj_info.clone(), to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, &object])));
-                }
-                // Make sure to return object info to provide extra information.
-                return Err(with_object_info(obj_info.clone(), to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, &object])));
+                return Err(delete_marker_read_error(object, &options.version_id, obj_info));
             }
             return Err(err);
         }
 
         // check preconditions before reading the stream.
         if let Some(check_precond_fn) = &check_precond_fn
-            && check_precond_fn(obj_info.clone()).await {
-                if unlock_on_defer {
-                    ns_unlocker();
-                }
-                return Err(PreConditionFailed::default().into());
-            }
+            && check_precond_fn(obj_info.clone()).await
+        {
+            return Err(PreConditionFailed::default().into());
+        }
 
         options.no_lock = true;
-        let gr = self.server_pools[z_idx as usize].get_object_n_info(ObjectRef::new(bucket, &object), rs, &headers, options).await;
-        let gr = match gr {
-            Err(e) => {
-                if unlock_on_defer {
-                    ns_unlocker();
-                }
-                return Err(e);
-            }
-            Ok(gr) => gr,
-        };
-        let mut gr = gr;
-
-        if unlock_on_defer {
-            unlock_on_defer = gr.obj_info.inlined;
-        }
-
-        if !unlock_on_defer {
-            gr.with_cleanup_funcs(vec![ns_unlocker]);
-            return Ok(gr);
-        }
-        // deferred: if unlockOnDefer { nsUnlocker() }
-        ns_unlocker();
-        Ok(gr)
+        self.server_pools[pool_index as usize].get_object_n_info(object, request.rs.as_ref(), &request.headers, options).await
     }
 }

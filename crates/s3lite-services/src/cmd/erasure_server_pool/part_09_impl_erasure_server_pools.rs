@@ -6,110 +6,19 @@ use s3lite_ctx::Ctx;
 use crate::internal::logger;
 use super::*;
 
-impl ErasureServerPools {
-    pub(crate) async fn list_objects_generic(&self, ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, delimiter: &str, max_keys: i32, v1: bool) -> Result<ListObjectsInfo> {
-        let mut loi = ListObjectsInfo::default();
-        let mut options = ListPathOptions {
-            v1: v1,
-            bucket: bucket.to_string(),
-            prefix: prefix.to_string(),
-            separator: delimiter.to_string(),
-            limit: max_keys_plus_one(max_keys, !marker.is_empty()),
-            marker: marker.to_string(),
-            incl_deleted: false,
-            ask_disks: self.deps.cfg.api_config.get_list_quorum(),
-            host: Some(self.deps.metacache.host()),
-            ..Default::default()
-        };
-        options.set_bucket_meta(ctx).await;
-        let list_fn = |ctx: Ctx, mut options: ListPathOptions, limit_to: i32| async move {
-            let mut loi = ListObjectsInfo::default();
-            let (mut merged, err) = self.arc().list_path(&ctx, &mut options).await;
-            if let Some(e) = &err
-                && !s3lite_errkit::is_stream_end(e) {
-                    if !is_err_bucket_not_found(e) {
-                        storage_log_once_if(&ctx, Some(e), &format!("erasure-list-objects-path-{bucket}"), &[]);
-                    }
-                    return Err(to_object_err(err.unwrap(), &[bucket]));
-                }
-            merged.forward_past(&options.marker);
-            // defer merged.truncate(0) // Release when returning
+// ObjectListing lists the objects of a bucket, and answers the probes of some clients without listing.
+struct ObjectListing<'a> {
+    pools: &'a ErasureServerPools,
+    ctx: &'a Ctx,
+    args: ListObjectsArgs<'a>,
+    options: ListPathOptions,
+}
 
-            if context_canceled(&ctx) {
-                merged.truncate(0);
-                return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
-            }
-
-            // Default is recursive, if delimiter is set then list non recursive.
-            let mut objects = merged.file_infos(&ListScope { host: &*self.deps.metacache.host, bucket, prefix, delimiter }).await;
-            loi.is_truncated = err.is_none() && !objects.is_empty();
-            if limit_to > 0 && objects.len() > limit_to as usize {
-                objects.truncate(limit_to as usize);
-                loi.is_truncated = true;
-            }
-            for object in objects.iter() {
-                if object.is_dir && msgp::time_is_go_zero(&object.mod_time) && !delimiter.is_empty() {
-                    // Only add each once.
-                    // With slash delimiter we only get the directory once.
-                    let mut found = false;
-                    if delimiter != SLASH_PATH_SEPARATOR {
-                        for p in loi.prefixes.iter() {
-                            if found {
-                                break;
-                            }
-                            found = *p == object.name;
-                        }
-                    }
-                    if !found {
-                        loi.prefixes.push(object.name.clone());
-                    }
-                } else {
-                    loi.objects.push(object.clone());
-                }
-            }
-            if loi.is_truncated {
-                let last = &objects[objects.len() - 1];
-                loi.next_marker = last.name.clone();
-            }
-
-            if loi.is_truncated && merged.last_skipped_entry > loi.next_marker {
-                // An object hidden by ILM was found during a truncated listing. Set the next marker
-                // as the last skipped entry if it is lexically higher loi.NextMarker as an optimization
-                loi.next_marker = merged.last_skipped_entry.clone();
-            }
-
-            if !loi.next_marker.is_empty() {
-                loi.next_marker = options.encode_marker(&loi.next_marker);
-            }
-            merged.truncate(0);
-            Ok::<ListObjectsInfo, Error>(loi)
-        };
-        let ri = logger::get_req_info(ctx);
+impl ObjectListing<'_> {
+    async fn run(&self) -> Result<ListObjectsInfo> {
+        let ListObjectsArgs { prefix, marker, delimiter, max_keys, .. } = self.args;
+        let ri = logger::get_req_info(self.ctx);
         let hadoop = ri.as_ref().is_some_and(|ri| ri.user_agent.contains("Hadoop ") && ri.user_agent.contains("scala/"));
-        let matches = || -> bool {
-            if prefix.is_empty() {
-                return false;
-            }
-            // List of standard files supported by s3a
-            // that involves a List() on a directory
-            // where directory is actually an object on
-            // namespace.
-            for k in [
-                "_SUCCESS/",
-                ".parquet/",
-                ".csv/",
-                ".json/",
-                ".avro/",
-                ".orc/",
-                ".txt/",
-                // Add any other files in future
-            ] {
-                if prefix.ends_with(k) {
-                    return true;
-                }
-            }
-            false
-        };
 
         if hadoop && delimiter == SLASH_SEPARATOR && max_keys == 2 && marker.is_empty() {
             // Optimization for Spark/Hadoop workload where spark sends a garbage
@@ -148,60 +57,8 @@ impl ErasureServerPools {
             //     df.write.parquet("s3a://testbucket/parquet/")
             //   }
             // }
-            if matches() {
-                let r = self.get_object_info(ctx, bucket, &path_dir(prefix), ObjectOptions { no_lock: true, ..Default::default() }).await;
-                // Go reads objInfo.IsLatest && objInfo.DeleteMarker together with a non-nil err
-                let (obj_info, err) = match r {
-                    Ok(object_info) => (object_info, None),
-                    Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
-                };
-                if err.is_none() || obj_info.is_latest && obj_info.delete_marker {
-                    if let Some(lifecycle) = &options.lifecycle {
-                        let evt = eval_action_from_lifecycle(ctx, (**lifecycle).clone(), options.retention.clone(), options.replication.config.as_ref(), obj_info.clone()).await;
-                        if evt.action.delete() {
-                            if let Some(es) = self.deps.ilm.expiry_state.read().as_ref() { es.enqueue_by_days(obj_info.clone(), evt.clone(), LC_EVENT_SRC_S3_LIST_OBJECTS); }
-                            if !evt.action.delete_restored() {
-                                // Skip entry if ILM action was DeleteVersionAction or DeleteAction
-                                return Ok(loi);
-                            }
-                        }
-                    }
-                    return Ok(loi);
-                }
-                let err = err.unwrap();
-                if is_err_bucket_not_found(&err) {
-                    return Err(err);
-                }
-                if context_canceled(ctx) {
-                    return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
-                }
-            }
-            // Hadoop makes the max-keys=2 listing call just to find if the directory is empty or not, or in the case
-            // of an object to check for object existence. For versioned buckets, s3.lite's non-recursive
-            // call will report top level prefixes in deleted state, whereas spark/hadoop interpret this as non-empty
-            // and throw a 404 exception. This is especially a problem for spark jobs overwriting the same partition
-            // repeatedly. This workaround recursively lists the top 3 entries including delete markers to reflect the
-            // correct state of the directory in the list results.
-            if options.prefix.ends_with(SLASH_SEPARATOR) {
-                let mut li = list_fn(ctx.clone(), options.clone(), max_keys).await?;
-                if li.objects.is_empty() {
-                    let mut prefixes: Vec<String> = Vec::new();
-                    for prefix in li.prefixes.iter() {
-                        let obj_info = self.get_object_info(ctx, bucket, &path_join(&[prefix, "_SUCCESS"]), ObjectOptions { no_lock: true, ..Default::default() }).await.unwrap_or_default();
-                        if obj_info.is_latest && obj_info.delete_marker {
-                            continue;
-                        }
-                        prefixes.push(prefix.clone());
-                    }
-                    if !prefixes.is_empty() {
-                        let obj_info = self.get_object_info(ctx, bucket, &path_join(&[&options.prefix, "_SUCCESS"]), ObjectOptions { no_lock: true, ..Default::default() }).await.unwrap_or_default();
-                        if obj_info.is_latest && obj_info.delete_marker {
-                            return Ok(loi);
-                        }
-                    }
-                    li.prefixes = prefixes;
-                }
-                return Ok(li);
+            if let Some(page) = self.hadoop_probe().await? {
+                return Ok(page);
             }
         }
 
@@ -213,37 +70,193 @@ impl ErasureServerPools {
             // itself is the prefix and max-keys=1 in such scenarios
             // we can simply verify locally if such an object exists
             // to avoid the need for ListObjects().
-            match self.get_object_info(ctx, bucket, prefix, ObjectOptions { no_lock: true, ..Default::default() }).await {
-                Ok(obj_info) => {
-                    if let Some(lifecycle) = &options.lifecycle {
-                        let evt = eval_action_from_lifecycle(ctx, (**lifecycle).clone(), options.retention.clone(), options.replication.config.as_ref(), obj_info.clone()).await;
-                        if evt.action.delete() {
-                            if let Some(es) = self.deps.ilm.expiry_state.read().as_ref() { es.enqueue_by_days(obj_info.clone(), evt.clone(), LC_EVENT_SRC_S3_LIST_OBJECTS); }
-                            if !evt.action.delete_restored() {
-                                // Skip entry if ILM action was DeleteVersionAction or DeleteAction
-                                return Ok(loi);
-                            }
-                        }
-                    }
-                    loi.objects.push(obj_info);
-                    return Ok(loi);
-                }
-                Err(err) => {
-                    if is_err_bucket_not_found(&err) {
-                        return Err(err);
-                    }
-                    if context_canceled(ctx) {
-                        return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
-                    }
-                }
+            if let Some(page) = self.single_object_probe().await? {
+                return Ok(page);
             }
         }
-        list_fn(ctx.clone(), options, max_keys).await
+        self.list_page(self.options.clone(), max_keys).await
+    }
+
+    async fn hadoop_probe(&self) -> Result<Option<ListObjectsInfo>> {
+        if self.is_s3a_directory_object() {
+            if let Some(page) = self.directory_object_probe().await? {
+                return Ok(Some(page));
+            }
+        }
+        // Hadoop makes the max-keys=2 listing call just to find if the directory is empty or not, or in the case
+        // of an object to check for object existence. For versioned buckets, s3.lite's non-recursive
+        // call will report top level prefixes in deleted state, whereas spark/hadoop interpret this as non-empty
+        // and throw a 404 exception. This is especially a problem for spark jobs overwriting the same partition
+        // repeatedly. This workaround recursively lists the top 3 entries including delete markers to reflect the
+        // correct state of the directory in the list results.
+        if self.options.prefix.ends_with(SLASH_SEPARATOR) {
+            return self.list_directory().await.map(Some);
+        }
+        Ok(None)
+    }
+
+    // List of standard files supported by s3a
+    // that involves a List() on a directory
+    // where directory is actually an object on
+    // namespace.
+    fn is_s3a_directory_object(&self) -> bool {
+        let prefix = self.args.prefix;
+        // Add any other files in future
+        !prefix.is_empty() && ["_SUCCESS/", ".parquet/", ".csv/", ".json/", ".avro/", ".orc/", ".txt/"].iter().any(|suffix| prefix.ends_with(suffix))
+    }
+
+    // An empty page when the directory is an object, none when the listing has to answer.
+    async fn directory_object_probe(&self) -> Result<Option<ListObjectsInfo>> {
+        let bucket = self.args.bucket;
+        let read = self.pools.get_object_info(self.ctx, bucket, &path_dir(self.args.prefix), ObjectOptions { no_lock: true, ..Default::default() }).await;
+        // Go reads objInfo.IsLatest && objInfo.DeleteMarker together with a non-nil err
+        let (obj_info, err) = match read {
+            Ok(object_info) => (object_info, None),
+            Err(err) => (object_info_of_err(&err).unwrap_or_default(), Some(err)),
+        };
+        let Some(err) = err else {
+            self.expired_by_ilm(&obj_info).await;
+            return Ok(Some(ListObjectsInfo::default()));
+        };
+        if obj_info.is_latest && obj_info.delete_marker {
+            self.expired_by_ilm(&obj_info).await;
+            return Ok(Some(ListObjectsInfo::default()));
+        }
+        if is_err_bucket_not_found(&err) {
+            return Err(err);
+        }
+        if context_canceled(self.ctx) {
+            return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
+        }
+        Ok(None)
+    }
+
+    // Lists the directory recursively, including delete markers.
+    async fn list_directory(&self) -> Result<ListObjectsInfo> {
+        let bucket = self.args.bucket;
+        let mut page = self.list_page(self.options.clone(), self.args.max_keys).await?;
+        if !page.objects.is_empty() {
+            return Ok(page);
+        }
+        let mut prefixes: Vec<String> = Vec::new();
+        for prefix in page.prefixes.iter() {
+            let marker = self.pools.get_object_info(self.ctx, bucket, &path_join(&[prefix, "_SUCCESS"]), ObjectOptions { no_lock: true, ..Default::default() }).await.unwrap_or_default();
+            if !(marker.is_latest && marker.delete_marker) {
+                prefixes.push(prefix.clone());
+            }
+        }
+        if !prefixes.is_empty() {
+            let marker = self.pools.get_object_info(self.ctx, bucket, &path_join(&[&self.options.prefix, "_SUCCESS"]), ObjectOptions { no_lock: true, ..Default::default() }).await.unwrap_or_default();
+            if marker.is_latest && marker.delete_marker {
+                return Ok(ListObjectsInfo::default());
+            }
+        }
+        page.prefixes = prefixes;
+        Ok(page)
+    }
+
+    // The page for an object that is the prefix itself; none when the listing has to answer.
+    async fn single_object_probe(&self) -> Result<Option<ListObjectsInfo>> {
+        match self.pools.get_object_info(self.ctx, self.args.bucket, self.args.prefix, ObjectOptions { no_lock: true, ..Default::default() }).await {
+            Ok(obj_info) => {
+                let mut page = ListObjectsInfo::default();
+                if !self.expired_by_ilm(&obj_info).await {
+                    page.objects.push(obj_info);
+                }
+                Ok(Some(page))
+            }
+            Err(err) if is_err_bucket_not_found(&err) => Err(err),
+            Err(_) if context_canceled(self.ctx) => Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled)),
+            Err(_) => Ok(None),
+        }
+    }
+
+    // Whether ILM expires the object, which then is skipped; the expiry is queued.
+    async fn expired_by_ilm(&self, obj_info: &ObjectInfo) -> bool {
+        let Some(lifecycle) = &self.options.lifecycle else {
+            return false;
+        };
+        let event = eval_action_from_lifecycle(self.ctx, (**lifecycle).clone(), self.options.retention.clone(), self.options.replication.config.as_ref(), obj_info.clone()).await;
+        if !event.action.delete() {
+            return false;
+        }
+        if let Some(expiry_state) = self.pools.deps.ilm.expiry_state.read().as_ref() {
+            expiry_state.enqueue_by_days(obj_info.clone(), event.clone(), LC_EVENT_SRC_S3_LIST_OBJECTS);
+        }
+        // Skip entry if ILM action was DeleteVersionAction or DeleteAction
+        !event.action.delete_restored()
+    }
+
+    // One page of the listing, of at most limit_to entries.
+    async fn list_page(&self, options: ListPathOptions, limit_to: i32) -> Result<ListObjectsInfo> {
+        let ListObjectsArgs { bucket, prefix, delimiter, .. } = self.args;
+        let mut options = options;
+        let (mut merged, err) = self.pools.arc().list_path(self.ctx, &mut options).await;
+        let listed_all = err.is_none();
+        if let Some(err) = err
+            && !s3lite_errkit::is_stream_end(&err)
+        {
+            if !is_err_bucket_not_found(&err) {
+                storage_log_once_if(self.ctx, Some(&err), &format!("erasure-list-objects-path-{bucket}"), &[]);
+            }
+            return Err(to_object_err(err, &[bucket]));
+        }
+        merged.forward_past(&options.marker);
+        // defer merged.truncate(0) // Release when returning
+
+        if context_canceled(self.ctx) {
+            merged.truncate(0);
+            return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
+        }
+
+        // Default is recursive, if delimiter is set then list non recursive.
+        let mut entries = merged.file_infos(&ListScope { host: &*self.pools.deps.metacache.host, bucket, prefix, delimiter }).await;
+        let mut page = ListObjectsInfo { is_truncated: listed_all && !entries.is_empty(), ..Default::default() };
+        if truncate_to(&mut entries, limit_to) {
+            page.is_truncated = true;
+        }
+        (page.objects, page.prefixes) = split_listing(delimiter, &entries);
+        if page.is_truncated {
+            page.next_marker = next_list_marker(&entries[entries.len() - 1], &merged.last_skipped_entry, &options);
+        }
+        merged.truncate(0);
+        Ok(page)
+    }
+}
+
+// The marker with which the listing continues after the last entry of a truncated page.
+fn next_list_marker(last: &ObjectInfo, last_skipped_entry: &str, options: &ListPathOptions) -> String {
+    let mut marker = last.name.clone();
+    if last_skipped_entry > marker.as_str() {
+        // An object hidden by ILM was found during a truncated listing. Set the next marker
+        // as the last skipped entry if it is lexically higher loi.NextMarker as an optimization
+        marker = last_skipped_entry.to_string();
+    }
+    if marker.is_empty() { marker } else { options.encode_marker(&marker) }
+}
+
+impl ErasureServerPools {
+    pub(crate) async fn list_objects_generic(&self, ctx: &Ctx, args: ListObjectsArgs<'_>, v1: bool) -> Result<ListObjectsInfo> {
+        let mut options = ListPathOptions {
+            v1,
+            bucket: args.bucket.to_string(),
+            prefix: args.prefix.to_string(),
+            separator: args.delimiter.to_string(),
+            limit: max_keys_plus_one(args.max_keys, !args.marker.is_empty()),
+            marker: args.marker.to_string(),
+            incl_deleted: false,
+            ask_disks: self.deps.cfg.api_config.get_list_quorum(),
+            host: Some(self.deps.metacache.host()),
+            ..Default::default()
+        };
+        options.set_bucket_meta(ctx).await;
+        ObjectListing { pools: self, ctx, args, options }.run().await
     }
 
     // ListMultipartUploads lists the open uploads of the bucket from the drives (not from the cache of the uploads this
     // process started, which a restart empties), then applies the S3 prefix, delimiter, marker and page rules once.
-    pub async fn list_multipart_uploads(&self, ctx: &Ctx, bucket: &str, prefix: &str, key_marker: &str, upload_id_marker: &str, delimiter: &str, max_uploads: i32) -> Result<ListMultipartsInfo> {
+    pub async fn list_multipart_uploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
+        let ListUploadsArgs { bucket, prefix, key_marker, upload_id_marker, delimiter, max_uploads } = args;
         check_list_multipart_args(ctx, self.sys(), bucket, prefix, key_marker, upload_id_marker, delimiter)?;
         if let Err(error) = self.get_bucket_info(ctx, bucket, BucketOptions::default()).await {
             return Err(to_object_err(error, &[bucket]));
@@ -274,10 +287,9 @@ impl ErasureServerPools {
     }
 
     pub(super) async fn new_multipart_upload_inner(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
-        let mut ctx = ctx.clone();
         let mut options = options;
         if self.single_pool() {
-            return self.server_pools[0].new_multipart_upload(&ctx, bucket, object, options).await;
+            return self.server_pools[0].new_multipart_upload(ctx, bucket, object, options).await;
         }
 
         // The upload goes to the pool of a pending upload of the key or to the
@@ -286,36 +298,37 @@ impl ErasureServerPools {
         // object under the pools-layer write lock, which is kept while the upload
         // is placed. Replica and data-movement callbacks keep their set-layer
         // semantics.
-        let mut locked = false;
-        let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if options.check_precond_fn.is_some() && !options.replication_request &&
-            !options.replica_lock_reconcile && !options.data_movement {
-            if !options.no_lock {
-                let lk = self.new_ns_lock(bucket, &[&encode_dir_object(object)]);
-                let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
-                ctx = lkctx.context();
-                lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
-                options.no_lock = true;
-            }
-            locked = true;
-            if let Err(error) = self.check_current_preconditions(&ctx, bucket, &encode_dir_object(object), &options).await {
-                if let Some((lk, lkctx)) = lock {
-                    lk.unlock_exclusive(lkctx);
-                }
-                return Err(error);
-            }
-            // Do not repeat an accepted condition against the destination's copy.
-            options.check_precond_fn = None;
+        if options.check_precond_fn.is_none() || options.replication_request || options.replica_lock_reconcile || options.data_movement {
+            return self.new_multipart_upload_tail(ctx, ObjectRef::new(bucket, object), options, false).await;
         }
-
-        let res = self.new_multipart_upload_tail(&ctx, bucket, object, options, locked).await;
+        let encoded = encode_dir_object(object);
+        let mut ctx = ctx.clone();
+        let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
+        if !options.no_lock {
+            let lk = self.new_ns_lock(bucket, &[&encoded]);
+            let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
+            ctx = lkctx.context();
+            lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
+            options.no_lock = true;
+        }
+        let res = self.place_conditional_upload(&ctx, ObjectRef::new(bucket, object), &encoded, options).await;
         if let Some((lk, lkctx)) = lock {
             lk.unlock_exclusive(lkctx);
         }
         res
     }
 
-    pub(super) async fn new_multipart_upload_tail(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions, locked: bool) -> Result<NewMultipartUploadResult> {
+    // Starts the upload once its public write condition holds.
+    async fn place_conditional_upload(&self, ctx: &Ctx, object: ObjectRef<'_>, encoded: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
+        let mut options = options;
+        self.check_current_preconditions(ctx, object.bucket, encoded, &options).await?;
+        // Do not repeat an accepted condition against the destination's copy.
+        options.check_precond_fn = None;
+        self.new_multipart_upload_tail(ctx, object, options, true).await
+    }
+
+    pub(super) async fn new_multipart_upload_tail(&self, ctx: &Ctx, object: ObjectRef<'_>, options: ObjectOptions, locked: bool) -> Result<NewMultipartUploadResult> {
+        let ObjectRef { bucket, object } = object;
         for (index, pool) in self.server_pools.iter().enumerate() {
             if self.is_suspended(index) || self.is_pool_rebalancing(index) {
                 continue;
@@ -333,7 +346,7 @@ impl ErasureServerPools {
         // any parallel writes on the object will block for this poolIdx
         // to return since this holds a read lock on the namespace, or the
         // write lock taken above for a conditional upload.
-        let index = self.get_write_pool_idx(ctx, bucket, object, -1, locked).await?;
+        let index = self.get_write_pool_idx(ctx, ObjectRef::new(bucket, object), -1, locked).await?;
 
         if options.data_movement && index == options.src_pool_idx {
             return Err(DataMovementOverwriteErr {

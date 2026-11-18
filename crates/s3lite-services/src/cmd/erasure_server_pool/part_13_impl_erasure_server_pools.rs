@@ -7,110 +7,107 @@ use crate::admin_types;
 use crate::pkg::wildcard;
 use super::*;
 
-impl ErasureServerPools {
-    // List a prefix or a single object versions and heal
-    pub async fn heal_objects(&self, ctx: &Ctx, bucket: &str, prefix: &str, options: admin_types::HealOpts, heal_object_fn: HealObjectFn) -> Result<()> {
-        let ctx = ctx.child(); // context.WithCancel(ctx)
-        let cancel = ctx.clone();
-        // defer cancel() -- see the end of the function
+// EntryHealer heals the versions of the entries that a listing finds.
+struct EntryHealer {
+    pools: Arc<ErasureServerPools>,
+    ctx: Ctx,
+    options: admin_types::HealOpts,
+    heal_object_fn: HealObjectFn,
+}
 
-        let heal_entry: HealEntryFn = {
-            let z = self.arc();
-            let ctx = ctx.clone();
-            let options = options.clone();
-            let heal_object_fn = heal_object_fn.clone();
-            Arc::new(move |bucket: String, mut entry: MetaCacheEntry, scan_mode: admin_types::HealScanMode| {
-                let z = z.clone();
-                let ctx = ctx.clone();
-                let options = options.clone();
-                let heal_object_fn = heal_object_fn.clone();
-                Box::pin(async move {
-                    if entry.is_dir() {
-                        return Ok(());
-                    }
-                    // We might land at .metacache, .trash, .multipart
-                    // no need to heal them skip, only when bucket
-                    // is '.minio.sys'
-                    if bucket == z.sys().meta() {
-                        if wildcard::match_("buckets/*/.metacache/*", &entry.name) {
-                            return Ok(());
-                        }
-                        if wildcard::match_("tmp/*", &entry.name) {
-                            return Ok(());
-                        }
-                        if wildcard::match_("multipart/*", &entry.name) {
-                            return Ok(());
-                        }
-                        if wildcard::match_("tmp-old/*", &entry.name) {
-                            return Ok(());
-                        }
-                    }
-                    let Ok(fivs) = entry.all_file_info_versions(&bucket) else {
-                        return heal_object_fn(bucket.clone(), entry.name.clone(), String::new(), scan_mode).await;
-                    };
-                    if options.remove && !options.dry_run
-                        && let Err(err) = z.check_abandoned_parts(&ctx, &bucket, &entry.name, options.clone()).await {
-                            healing_log_if(&ctx, Some(&anyhow!("unable to check object {}/{} for abandoned data: {}", bucket, entry.name, err)), &[]);
-                        }
-                    for version in fivs.versions.iter() {
-                        let err = heal_object_fn(bucket.clone(), version.name.clone(), version.version_id.clone(), scan_mode).await;
-                        if let Err(err) = err
-                            && !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
-                                return Err(err);
-                            }
-                    }
-
-                    Ok(())
-                })
-            })
+impl EntryHealer {
+    async fn heal(&self, bucket: String, entry: MetaCacheEntry, scan_mode: admin_types::HealScanMode) -> Result<()> {
+        let mut entry = entry;
+        if entry.is_dir() {
+            return Ok(());
+        }
+        // We might land at .metacache, .trash, .multipart
+        // no need to heal them skip, only when bucket
+        // is '.minio.sys'
+        if bucket == self.pools.sys().meta() && ["buckets/*/.metacache/*", "tmp/*", "multipart/*", "tmp-old/*"].iter().any(|pattern| wildcard::match_(pattern, &entry.name)) {
+            return Ok(());
+        }
+        let Ok(versions) = entry.all_file_info_versions(&bucket) else {
+            return (self.heal_object_fn)(bucket.clone(), entry.name.clone(), String::new(), scan_mode).await;
         };
+        if self.options.remove && !self.options.dry_run
+            && let Err(err) = self.pools.check_abandoned_parts(&self.ctx, &bucket, &entry.name, self.options.clone()).await {
+                healing_log_if(&self.ctx, Some(&anyhow!("unable to check object {}/{} for abandoned data: {}", bucket, entry.name, err)), &[]);
+            }
+        for version in versions.versions.iter() {
+            let healed = (self.heal_object_fn)(bucket.clone(), version.name.clone(), version.version_id.clone(), scan_mode).await;
+            if let Err(err) = healed
+                && !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
+                    return Err(err);
+                }
+        }
 
-        let mut pool_errs: Vec<Vec<Option<Error>>> = (0..self.server_pools.len()).map(|_| Vec::new()).collect();
-        for (index, erasure_set) in self.server_pools.iter().enumerate() {
-            if let Some(pool) = options.pool
-                && pool != index as i64 {
-                    continue;
-                }
-            if self.is_suspended(index) {
-                continue;
-            }
-            let mut errs: Vec<Option<Error>> = (0..erasure_set.sets.len()).map(|_| None).collect();
-            // wk := workers.New(3); wk.Take(); go func() {...}; wk.Wait()
-            // -- expressed as a bounded concurrent stream of at most 3 sets
-            let mut futs = Vec::new();
-            for (index, set) in erasure_set.sets.iter().enumerate() {
-                if let Some(s) = options.set
-                    && s != index as i64 {
-                        continue;
-                    }
-                let heal_entry = heal_entry.clone();
-                let ctx = &ctx;
-                let options = &options;
-                futs.push(async move {
-                    (index, set.list_and_heal(ctx, HealListing { bucket, prefix, recursive: options.recursive, scan_mode: options.scan_mode }, heal_entry).await)
-                });
-            }
-            use futures::StreamExt;
-            let rs: Vec<(usize, Result<()>)> = futures::stream::iter(futs).buffer_unordered(3).collect().await;
-            for (i, r) in rs {
-                errs[i] = r.err();
-            }
-            pool_errs[index] = errs;
-        }
-        cancel.cancel();
-        for errs in pool_errs {
-            for err in errs {
-                match err {
-                    None => continue,
-                    Some(e) => return Err(e),
-                }
-            }
-        }
         Ok(())
     }
+}
 
-    pub async fn heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
-        let object = encode_dir_object(object);
+// HealRun heals the objects under a prefix in the sets of the pools.
+struct HealRun<'a> {
+    ctx: &'a Ctx,
+    scope: BucketPrefix<'a>,
+    options: &'a admin_types::HealOpts,
+    heal_entry: HealEntryFn,
+}
+
+impl HealRun<'_> {
+    // Heals the sets of one pool, at most three at a time; returns the error of each set.
+    async fn heal_sets(&self, erasure_set: &ErasureSets) -> Vec<Option<Error>> {
+        let mut errs: Vec<Option<Error>> = (0..erasure_set.sets.len()).map(|_| None).collect();
+        // wk := workers.New(3); wk.Take(); go func() {...}; wk.Wait()
+        // -- expressed as a bounded concurrent stream of at most 3 sets
+        let mut wanted: Vec<(usize, Arc<ErasureObjects>)> = Vec::new();
+        for (set_index, set) in erasure_set.sets.iter().enumerate() {
+            if self.options.set.is_none_or(|only| only == set_index as i64) {
+                wanted.push((set_index, set.clone()));
+            }
+        }
+        use futures::StreamExt;
+        let healing = futures::stream::iter(wanted).map(|(set_index, set)| {
+            let heal_entry = self.heal_entry.clone();
+            async move {
+                (set_index, set.list_and_heal(self.ctx, HealListing { bucket: self.scope.bucket, prefix: self.scope.prefix, recursive: self.options.recursive, scan_mode: self.options.scan_mode }, heal_entry).await)
+            }
+        });
+        let results: Vec<(usize, Result<()>)> = healing.buffer_unordered(3).collect().await;
+        for (set_index, result) in results {
+            errs[set_index] = result.err();
+        }
+        errs
+    }
+}
+
+impl ErasureServerPools {
+    // List a prefix or a single object versions and heal
+    pub async fn heal_objects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, options: admin_types::HealOpts, heal_object_fn: HealObjectFn) -> Result<()> {
+        let ctx = ctx.child(); // context.WithCancel(ctx)
+        // defer cancel() -- see the end of the function
+
+        let healer = Arc::new(EntryHealer { pools: self.arc(), ctx: ctx.clone(), options: options.clone(), heal_object_fn });
+        let heal_entry: HealEntryFn = Arc::new(move |bucket: String, entry: MetaCacheEntry, scan_mode: admin_types::HealScanMode| {
+            let healer = healer.clone();
+            Box::pin(async move { healer.heal(bucket, entry, scan_mode).await })
+        });
+
+        let run = HealRun { ctx: &ctx, scope, options: &options, heal_entry };
+        let mut pool_errs: Vec<Option<Error>> = Vec::new();
+        for (index, erasure_set) in self.server_pools.iter().enumerate() {
+            if options.pool.is_some_and(|wanted| wanted != index as i64) || self.is_suspended(index) {
+                continue;
+            }
+            pool_errs.extend(run.heal_sets(erasure_set).await);
+        }
+        ctx.cancel();
+        pool_errs.into_iter().flatten().next().map_or(Ok(()), Err)
+    }
+
+    pub async fn heal_object(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+        let bucket = object.bucket;
+        let object = encode_dir_object(object.object);
 
         let mut errs: Vec<Option<Error>> = (0..self.server_pools.len()).map(|_| None).collect();
         let mut results: Vec<admin_types::HealResultItem> = vec![admin_types::HealResultItem::default(); self.server_pools.len()];
@@ -122,7 +119,7 @@ impl ErasureServerPools {
             let object = &object;
             let options = options.clone();
             futs.push(async move {
-                let (mut result, err) = self.heal_object_in_pool(ctx, &pool.get_hashed_set(object), bucket, object, version_id, options).await;
+                let (mut result, err) = self.heal_object_in_pool(ctx, &pool.get_hashed_set(object), HealTarget { object: ObjectRef::new(bucket, object), version_id }, options).await;
                 result.object = decode_dir_object(&result.object);
                 (index, result, err)
             });
@@ -136,15 +133,10 @@ impl ErasureServerPools {
     }
 
     pub(crate) fn get_pool_and_set(&self, id: &str) -> Result<(i32, i32, i32)> {
-        for pool_idx in 0..self.server_pools.len() {
-            let format = &self.server_pools[pool_idx].format;
-            for (set_idx, set) in format.erasure.sets.iter().enumerate() {
-                for (i, disk_id) in set.iter().enumerate() {
-                    if disk_id == id {
-                        return Ok((pool_idx as i32, set_idx as i32, i as i32));
-                    }
-                }
-            }
+        let sets = self.server_pools.iter().enumerate().flat_map(|(pool_idx, pool)| pool.format.erasure.sets.iter().enumerate().map(move |(set_idx, set)| (pool_idx, set_idx, set)));
+        let located = sets.into_iter().find_map(|(pool_idx, set_idx, set)| set.iter().position(|disk_id| disk_id == id).map(|drive| (pool_idx as i32, set_idx as i32, drive as i32)));
+        if let Some(located) = located {
+            return Ok(located);
         }
         // fmt.Errorf("DriveID(%s) %w", id, StorageError::DiskNotFound): the sentinel stays in the chain (errors.Is)
         Err(anyhow::Error::from(StorageError::DiskNotFound).context(format!("DriveID({}) {}", id, StorageError::DiskNotFound)))

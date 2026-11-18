@@ -9,6 +9,106 @@ use crate::internal::config::storageclass;
 use crate::internal::logger;
 use super::*;
 
+// The drives of an erasure set that are online, and healing.
+#[derive(Clone, Default)]
+struct SetHealth {
+    online: i32,
+    healing: i32,
+}
+
+impl SetHealth {
+    // Counts an online drive; returns 1 when it is healing.
+    fn add_drive(&mut self, healing: bool) -> i32 {
+        self.online += 1;
+        if !healing {
+            return 0;
+        }
+        self.healing += 1;
+        1
+    }
+}
+
+// The greatest of the quorums of the pools, which the first one stands for when it is zero.
+fn maximum_quorum(quorums: &[i32]) -> i32 {
+    let mut maximum = 0;
+    for &quorum in quorums {
+        if maximum == 0 {
+            maximum = quorum;
+        }
+        if quorum > maximum {
+            maximum = quorum;
+        }
+    }
+    maximum
+}
+
+// HealthReport collects the health of the erasure sets into the result of a health check.
+struct HealthReport<'a> {
+    ctx: Ctx,
+    options: &'a HealthOptions,
+    read_quorums: Vec<i32>,
+    write_quorums: Vec<i32>,
+    result: HealthResult,
+}
+
+impl<'a> HealthReport<'a> {
+    fn new(ctx: Ctx, options: &'a HealthOptions, backend: &admin_types::BackendInfo, using_defaults: bool) -> HealthReport<'a> {
+        let read_quorums = backend.standard_sc_data.clone();
+        let write_quorums: Vec<i32> = backend.standard_sc_data.iter().map(|&data| if data == backend.standard_sc_parity { data + 1 } else { data }).collect();
+        let result = HealthResult {
+            healthy: true,
+            healthy_read: true,
+            write_quorum: maximum_quorum(&write_quorums),
+            read_quorum: maximum_quorum(&read_quorums),
+            // indicates if config was not initialized and we are using defaults on this node.
+            using_defaults,
+            ..Default::default()
+        };
+        HealthReport { ctx, options, read_quorums, write_quorums, result }
+    }
+
+    fn finish(self, drives_healing: i32) -> HealthResult {
+        let mut result = self.result;
+        if self.options.maintenance {
+            result.healthy = result.healthy && drives_healing == 0;
+            result.healthy_read = result.healthy_read && drives_healing == 0;
+            result.healing_drives = drives_healing;
+        }
+        result
+    }
+
+    fn record_set(&mut self, pool_idx: usize, set_idx: usize, set: &SetHealth) {
+        let (read_quorum, write_quorum) = (self.read_quorums[pool_idx], self.write_quorums[pool_idx]);
+        let healthy = set.online >= write_quorum;
+        let healthy_read = set.online >= read_quorum;
+        self.result.es_health.push(HealthResultESHealth {
+            maintenance: self.options.maintenance,
+            set_id: set_idx as i32,
+            pool_id: pool_idx as i32,
+            healthy,
+            healthy_read,
+            healthy_drives: set.online,
+            healing_drives: set.healing,
+            read_quorum,
+            write_quorum,
+        });
+
+        if !healthy && !self.options.no_logging {
+            storage_log_if(&self.ctx,
+                Some(&anyhow!("Write quorum could not be established on pool: {}, set: {}, expected write quorum: {}, drives-online: {}",
+                    pool_idx, set_idx, write_quorum, set.online)), &[logger::FATAL_KIND]);
+        }
+        self.result.healthy = self.result.healthy && healthy;
+
+        if !healthy_read && !self.options.no_logging {
+            storage_log_if(&self.ctx,
+                Some(&anyhow!("Read quorum could not be established on pool: {}, set: {}, expected read quorum: {}, drives-online: {}",
+                    pool_idx, set_idx, read_quorum, set.online)), &[]);
+        }
+        self.result.healthy_read = self.result.healthy_read && healthy_read;
+    }
+}
+
 impl ErasureServerPools {
     // Health - returns current status of the object layer health,
     // provides if write access exists across sets, additionally
@@ -18,134 +118,40 @@ impl ErasureServerPools {
         let req_info = Arc::new(logger::ReqInfo::default());
         req_info.append_tags("maintenance", &options.maintenance.to_string());
 
-        #[derive(Clone, Default)]
-        struct SetInfo {
-            online: i32,
-            healing: i32,
-        }
-
-        let mut drives_healing = 0;
-
-        let mut erasure_set_up_count: Vec<Vec<SetInfo>> = Vec::with_capacity(self.server_pools.len());
-        for i in 0..self.server_pools.len() {
-            erasure_set_up_count.push(vec![SetInfo::default(); self.server_pools[i].sets.len()]);
-        }
-
         let storage_info = self.storage_info(ctx, false).await;
+        let (sets, drives_healing) = self.count_set_drives(&storage_info.disks, options.maintenance);
 
-        for disk in storage_info.disks.iter() {
-            if options.maintenance {
-                let ok = self.deps.drives.contains(&disk.endpoint);
-                if ok {
-                    continue;
-                }
-            }
-
-            if disk.pool_index > -1 && disk.set_index > -1
-                && disk.state == admin_types::DRIVE_STATE_OK {
-                    let mut si = erasure_set_up_count[disk.pool_index as usize][disk.set_index as usize].clone();
-                    si.online += 1;
-                    if disk.healing {
-                        si.healing += 1;
-                        drives_healing += 1;
-                    }
-                    erasure_set_up_count[disk.pool_index as usize][disk.set_index as usize] = si;
-                }
-        }
-
-        let b = self.backend_info();
-        let mut pool_read_quorums = vec![0i32; b.standard_sc_data.len()];
-        let mut pool_write_quorums = vec![0i32; b.standard_sc_data.len()];
-        for (i, data) in b.standard_sc_data.iter().enumerate() {
-            let data = *data;
-            pool_read_quorums[i] = data;
-            pool_write_quorums[i] = data;
-            if data == b.standard_sc_parity {
-                pool_write_quorums[i] = data + 1;
-            }
-        }
-
+        let log_ctx = logger::set_req_info(ctx, req_info);
         // Check if disks are healing on in-case of VMware vsphere deployments.
         if options.maintenance && options.deployment_type == VMWARE
             && drives_healing > 0 {
-                healing_log_if(&logger::set_req_info(ctx, req_info.clone()), Some(&anyhow!("Total drives to be healed {drives_healing}")), &[]);
+                healing_log_if(&log_ctx, Some(&anyhow!("Total drives to be healed {drives_healing}")), &[]);
             }
 
-        let mut using_defaults = false;
-        if self.deps.cfg.storage_class.read().get_parity_for_sc(storageclass::STANDARD) < 0 {
-            using_defaults = true;
-        }
-
-        let mut maximum_write_quorum = 0;
-        for write_quorum in pool_write_quorums.iter() {
-            let write_quorum = *write_quorum;
-            if maximum_write_quorum == 0 {
-                maximum_write_quorum = write_quorum;
-            }
-            if write_quorum > maximum_write_quorum {
-                maximum_write_quorum = write_quorum;
+        let using_defaults = self.deps.cfg.storage_class.read().get_parity_for_sc(storageclass::STANDARD) < 0;
+        let mut report = HealthReport::new(log_ctx, &options, &self.backend_info(), using_defaults);
+        for (pool_idx, pool_sets) in sets.iter().enumerate() {
+            for (set_idx, set) in pool_sets.iter().enumerate() {
+                report.record_set(pool_idx, set_idx, set);
             }
         }
+        report.finish(drives_healing)
+    }
 
-        let mut maximum_read_quorum = 0;
-        for read_quorum in pool_read_quorums.iter() {
-            let read_quorum = *read_quorum;
-            if maximum_read_quorum == 0 {
-                maximum_read_quorum = read_quorum;
+    // The drives that are online and healing in each erasure set, and the number of drives healing.
+    fn count_set_drives(&self, disks: &[admin_types::Disk], maintenance: bool) -> (Vec<Vec<SetHealth>>, i32) {
+        let mut sets: Vec<Vec<SetHealth>> = self.server_pools.iter().map(|pool| vec![SetHealth::default(); pool.sets.len()]).collect();
+        let mut drives_healing = 0;
+        for disk in disks {
+            if maintenance && self.deps.drives.contains(&disk.endpoint) {
+                continue;
             }
-            if read_quorum > maximum_read_quorum {
-                maximum_read_quorum = read_quorum;
-            }
-        }
 
-        let mut result = HealthResult {
-            healthy: true,
-            healthy_read: true,
-            write_quorum: maximum_write_quorum,
-            read_quorum: maximum_read_quorum,
-            using_defaults: using_defaults, // indicates if config was not initialized and we are using defaults on this node.
-            ..Default::default()
-        };
-
-        for pool_idx in 0..erasure_set_up_count.len() {
-            for set_idx in 0..erasure_set_up_count[pool_idx].len() {
-                result.es_health.push(HealthResultESHealth {
-                    maintenance: options.maintenance,
-                    set_id: set_idx as i32,
-                    pool_id: pool_idx as i32,
-                    healthy: erasure_set_up_count[pool_idx][set_idx].online >= pool_write_quorums[pool_idx],
-                    healthy_read: erasure_set_up_count[pool_idx][set_idx].online >= pool_read_quorums[pool_idx],
-                    healthy_drives: erasure_set_up_count[pool_idx][set_idx].online,
-                    healing_drives: erasure_set_up_count[pool_idx][set_idx].healing,
-                    read_quorum: pool_read_quorums[pool_idx],
-                    write_quorum: pool_write_quorums[pool_idx],
-                });
-
-                let healthy = erasure_set_up_count[pool_idx][set_idx].online >= pool_write_quorums[pool_idx];
-                if !healthy && !options.no_logging {
-                    storage_log_if(&logger::set_req_info(ctx, req_info.clone()),
-                        Some(&anyhow!("Write quorum could not be established on pool: {}, set: {}, expected write quorum: {}, drives-online: {}",
-                            pool_idx, set_idx, pool_write_quorums[pool_idx], erasure_set_up_count[pool_idx][set_idx].online)), &[logger::FATAL_KIND]);
-                }
-                result.healthy = result.healthy && healthy;
-
-                let healthy_read = erasure_set_up_count[pool_idx][set_idx].online >= pool_read_quorums[pool_idx];
-                if !healthy_read && !options.no_logging {
-                    storage_log_if(&logger::set_req_info(ctx, req_info.clone()),
-                        Some(&anyhow!("Read quorum could not be established on pool: {}, set: {}, expected read quorum: {}, drives-online: {}",
-                            pool_idx, set_idx, pool_read_quorums[pool_idx], erasure_set_up_count[pool_idx][set_idx].online)), &[]);
-                }
-                result.healthy_read = result.healthy_read && healthy_read;
+            if disk.pool_index > -1 && disk.set_index > -1 && disk.state == admin_types::DRIVE_STATE_OK {
+                drives_healing += sets[disk.pool_index as usize][disk.set_index as usize].add_drive(disk.healing);
             }
         }
-
-        if options.maintenance {
-            result.healthy = result.healthy && drives_healing == 0;
-            result.healthy_read = result.healthy_read && drives_healing == 0;
-            result.healing_drives = drives_healing;
-        }
-
-        result
+        (sets, drives_healing)
     }
 
     // PutObjectMetadata - replace or add tags to an existing object
@@ -173,9 +179,10 @@ impl ErasureServerPools {
     }
 
     // PutObjectTags - replace or add tags to an existing object
-    pub async fn put_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn put_object_tags(&self, ctx: &Ctx, object: ObjectRef<'_>, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
-        let object = encode_dir_object(object);
+        let bucket = object.bucket;
+        let object = encode_dir_object(object.object);
         if self.single_pool() {
             return self.server_pools[0].put_object_tags(ObjectRef::new(bucket, &object), tags, options).await;
         }
@@ -189,7 +196,7 @@ impl ErasureServerPools {
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
 
-        let res = self.put_object_tags_locked(&ctx, bucket, &object, tags, options).await;
+        let res = self.put_object_tags_locked(&ctx, ObjectRef::new(bucket, &object), tags, options).await;
         if let Some((lk, lkctx)) = lock {
             lk.unlock_exclusive(lkctx);
         }
@@ -197,12 +204,13 @@ impl ErasureServerPools {
     }
 
     // body of PutObjectTags after the (deferred) object lock was taken
-    pub(super) async fn put_object_tags_locked(&self, ctx: &Ctx, bucket: &str, object: &str, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+    pub(super) async fn put_object_tags_locked(&self, ctx: &Ctx, object: ObjectRef<'_>, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        let ObjectRef { bucket, object } = object;
         let mut options = options;
         let copies = self.metadata_pool_infos(ctx, bucket, object, options.clone()).await?;
         // Ordinary reads and replication can return any owning pool. Persist one
         // revision beyond all copies, so the returned value and every pool agree.
-        let ts_key = format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}");
+        let ts_key = tagging_timestamp_key();
         let mut stamp = options.user_defined.get(&ts_key).cloned().unwrap_or_default();
         if !stamp.is_empty() {
             for copy in copies.iter() {
@@ -212,15 +220,12 @@ impl ErasureServerPools {
             options.user_defined.insert(ts_key.clone(), stamp);
         }
         options.no_lock = true;
-        options.version_id = copies[0].obj_info.version_id.clone();
-        if options.version_id.is_empty() {
-            options.version_id = NULL_VERSION_ID.to_string();
-        }
+        options.version_id = migration_version_key(&copies[0].obj_info.version_id);
         let mut primary = ObjectInfo::default();
         for copy in copies.iter() {
-            let oi = self.server_pools[copy.index].put_object_tags(ObjectRef::new(bucket, object), tags, options.clone()).await?;
+            let tagged = self.server_pools[copy.index].put_object_tags(ObjectRef::new(bucket, object), tags, options.clone()).await?;
             if copy.index == copies[0].index {
-                primary = oi;
+                primary = tagged;
             }
         }
         Ok(primary)
@@ -228,7 +233,7 @@ impl ErasureServerPools {
 
     // DeleteObjectTags - delete object tags from an existing object
     pub async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        self.put_object_tags(ctx, bucket, object, "", options).await
+        self.put_object_tags(ctx, ObjectRef::new(bucket, object), "", options).await
     }
 
     // GetObjectTags - get object tags from an existing object
@@ -264,15 +269,17 @@ impl ErasureServerPools {
         // Avoid transitioning an object from a pool being decommissioned.
         options.skip_decommissioned = true;
         options.no_lock = true;
-        let res: Result<()> = async {
-            let index = self.get_pool_idx_existing_with_opts(&ctx, bucket, &object, options.clone()).await?;
-
-            self.server_pools[index as usize].transition_object(&ctx, bucket, &object, options).await
-        }.await;
+        let res = self.transition_in_pool(&ctx, bucket, &object, options).await;
         if let Some((lk, lkctx)) = lock {
             lk.unlock_exclusive(lkctx);
         }
         res
+    }
+
+    async fn transition_in_pool(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
+        let index = self.get_pool_idx_existing_with_opts(ctx, bucket, object, options.clone()).await?;
+
+        self.server_pools[index as usize].transition_object(ctx, bucket, object, options).await
     }
 
     pub async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, options: admin_types::HealOpts) -> Result<()> {
@@ -295,41 +302,40 @@ impl ErasureServerPools {
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
             options.no_lock = true;
         }
+        let errs = self.abandoned_parts_errors(&ctx, ObjectRef::new(bucket, &object), &options).await;
+        if let Some((lk, lkctx)) = lock {
+            lk.unlock_exclusive(lkctx);
+        }
+        // for _, err := range errs { return err }
+        errs.into_iter().next().flatten().map_or(Ok(()), Err)
+    }
+
+    // The failure of the check of each pool; the pools that are suspended are not asked.
+    async fn abandoned_parts_errors(&self, ctx: &Ctx, object: ObjectRef<'_>, options: &admin_types::HealOpts) -> Vec<Option<Error>> {
         let mut errs: Vec<Option<Error>> = (0..self.server_pools.len()).map(|_| None).collect();
         let mut futs = Vec::new();
         for (index, pool) in self.server_pools.iter().enumerate() {
             if self.is_suspended(index) {
                 continue;
             }
-            let (ctx, object, options) = (&ctx, &object, options.clone());
+            let options = options.clone();
             futs.push(async move {
-                let err = pool.check_abandoned_parts(ctx, bucket, object, options).await;
-                let mut e = None;
-                if let Err(err) = err
-                    && !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
-                        e = Some(err);
-                    }
-                (index, e)
+                let checked = pool.check_abandoned_parts(ctx, object.bucket, object.object, options).await;
+                (index, checked.err().filter(|err| !is_err_object_not_found(err) && !is_err_version_not_found(err)))
             });
         }
-        for (index, e) in join_all(futs).await {
-            errs[index] = e;
+        for (index, err) in join_all(futs).await {
+            errs[index] = err;
         }
-        if let Some((lk, lkctx)) = lock {
-            lk.unlock_exclusive(lkctx);
-        }
-        // for _, err := range errs { return err }
-        if let Some(err) = errs.into_iter().next() {
-            return err.map_or(Ok(()), Err);
-        }
-        Ok(())
+        errs
     }
 
     // DecomTieredObject - moves tiered object to another pool during decommissioning.
-    pub async fn decom_tiered_object(&self, ctx: &Ctx, bucket: &str, object: &str, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
+    pub async fn decom_tiered_object(&self, ctx: &Ctx, object: ObjectRef<'_>, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
         let mut ctx = ctx.clone();
         let mut options = options;
-        let object = encode_dir_object(object);
+        let bucket = object.bucket;
+        let object = encode_dir_object(object.object);
         if self.single_pool() {
             return Err(anyhow!("error decommissioning {bucket}/{object}"));
         }
@@ -341,26 +347,29 @@ impl ErasureServerPools {
             lock = Some((ns, lkctx)); // defer ns.Unlock(lkctx)
             options.no_lock = true;
         }
-        let res: Result<()> = async {
-            if options.data_movement {
-                self.check_data_movement_copies(&ctx, bucket, &object, options.clone()).await?;
-            }
-            let index = self.get_pool_idx_no_lock(&ctx, bucket, &object, file_info.size).await?;
-
-            if options.data_movement && index == options.src_pool_idx {
-                return Err(DataMovementOverwriteErr {
-                    bucket: bucket.to_string(),
-                    object: object.clone(),
-                    version_id: options.version_id.clone(),
-                    err: Some(anyhow::Error::new(RebalanceError::SrcDstPoolSame).into()),
-                }.into());
-            }
-
-            self.server_pools[index as usize].decom_tiered_object(ObjectRef::new(bucket, &object), file_info, options.clone()).await
-        }.await;
+        let res = self.decom_tiered_object_locked(&ctx, ObjectRef::new(bucket, &object), file_info, options).await;
         if let Some((ns, lkctx)) = lock {
             ns.unlock_exclusive(lkctx);
         }
         res
+    }
+
+    async fn decom_tiered_object_locked(&self, ctx: &Ctx, object: ObjectRef<'_>, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
+        let ObjectRef { bucket, object } = object;
+        if options.data_movement {
+            self.check_data_movement_copies(ctx, bucket, object, options.clone()).await?;
+        }
+        let index = self.get_pool_idx_no_lock(ctx, bucket, object, file_info.size).await?;
+
+        if options.data_movement && index == options.src_pool_idx {
+            return Err(DataMovementOverwriteErr {
+                bucket: bucket.to_string(),
+                object: object.to_string(),
+                version_id: options.version_id.clone(),
+                err: Some(anyhow::Error::new(RebalanceError::SrcDstPoolSame).into()),
+            }.into());
+        }
+
+        self.server_pools[index as usize].decom_tiered_object(ObjectRef::new(bucket, object), file_info, options.clone()).await
     }
 }

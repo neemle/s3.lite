@@ -46,7 +46,7 @@ fn heal_in_pool(erasure_objects: &ErasureObjects, object_layer: Arc<dyn ObjectLa
                 return Err(anyhow!("object layer is not erasureServerPools"));
             };
             // only the success result is used here (as in Go, where the result of a failed heal is ignored)
-            match pools.heal_object_in_pool(&ctx, &erasure_objects, &bucket, &object, &version_id, options).await {
+            match pools.heal_object_in_pool(&ctx, &erasure_objects, HealTarget { object: ObjectRef::new(&bucket, &object), version_id: &version_id }, options).await {
                 (_, Some(error)) => Err(error),
                 (healed, None) => Ok(healed),
             }

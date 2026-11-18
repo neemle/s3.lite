@@ -69,59 +69,44 @@ impl ErasureServerPools {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let _g = self.pool_meta_mutex.write().await;
+        let _guard = self.pool_meta_mutex.write().await;
 
-        let fn_ = self.decommission_cancelers.lock()[index as usize].clone();
-        if fn_.is_none() {
+        let canceler = self.decommission_cancelers.lock()[index as usize].clone();
+        let Some(canceler) = canceler else {
             // canceling a decommission before it started return an error.
             return Err(anyhow::Error::new(PoolOpError::DecommissionNotStarted));
-        }
-        let fn_ = fn_.unwrap();
+        };
 
         // defer fn() // cancel any active thread.
         let res: Result<()> = async {
             let changed = self.pool_meta.write().decommission_cancel(index as usize);
             if changed {
-                let metadata = self.pool_meta.read().clone();
-                metadata.save(ctx, &self.server_pools).await?;
-                self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
+                self.persist_pool_meta(ctx).await?;
             }
             Ok(())
         }.await;
-        fn_.cancel();
+        canceler.cancel();
         res
     }
 
-    pub(crate) async fn decommission_failed(&self, ctx: &Ctx, index: i32) -> Result<()> {
-        if index < 0 {
-            return Err(anyhow::Error::new(RequestError::InvalidArgument));
-        }
-
-        if self.single_pool() {
-            return Err(anyhow::Error::new(RequestError::InvalidArgument));
-        }
-
-        let _g = self.pool_meta_mutex.write().await;
-
-        let changed = self.pool_meta.write().decommission_failed(index as usize);
-        if changed {
-            let fn_ = self.decommission_cancelers.lock()[index as usize].clone();
-            // defer fn() // cancel any active thread.
-            let res: Result<()> = async {
-                let metadata = self.pool_meta.read().clone();
-                metadata.save(ctx, &self.server_pools).await?;
-                self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
-                Ok(())
-            }.await;
-            if let Some(fn_) = fn_ {
-                fn_.cancel();
-            }
-            return res;
-        }
+    // Saves the pool metadata and tells the other nodes to read it.
+    async fn persist_pool_meta(&self, ctx: &Ctx) -> Result<()> {
+        let metadata = self.pool_meta.read().clone();
+        metadata.save(ctx, &self.server_pools).await?;
+        self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
         Ok(())
     }
 
+    pub(crate) async fn decommission_failed(&self, ctx: &Ctx, index: i32) -> Result<()> {
+        self.finish_decommission(ctx, index, PoolMeta::decommission_failed).await
+    }
+
     pub(crate) async fn complete_decommission(&self, ctx: &Ctx, index: i32) -> Result<()> {
+        self.finish_decommission(ctx, index, PoolMeta::decommission_complete).await
+    }
+
+    // Ends the decommission of a pool, with the change that mark does to its status, and cancels its routine.
+    async fn finish_decommission(&self, ctx: &Ctx, index: i32, mark: fn(&mut PoolMeta, usize) -> bool) -> Result<()> {
         if index < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -130,40 +115,27 @@ impl ErasureServerPools {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let _g = self.pool_meta_mutex.write().await;
+        let _guard = self.pool_meta_mutex.write().await;
 
-        let changed = self.pool_meta.write().decommission_complete(index as usize);
-        if changed {
-            let fn_ = self.decommission_cancelers.lock()[index as usize].clone();
-            // defer fn() // cancel any active thread.
-            let res: Result<()> = async {
-                let metadata = self.pool_meta.read().clone();
-                metadata.save(ctx, &self.server_pools).await?;
-                self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
-                Ok(())
-            }.await;
-            if let Some(fn_) = fn_ {
-                fn_.cancel();
-            }
-            return res;
+        let changed = mark(&mut self.pool_meta.write(), index as usize);
+        if !changed {
+            return Ok(());
         }
-        Ok(())
+        let canceler = self.decommission_cancelers.lock()[index as usize].clone();
+        // defer fn() // cancel any active thread.
+        let res = self.persist_pool_meta(ctx).await;
+        if let Some(canceler) = canceler {
+            canceler.cancel();
+        }
+        res
     }
 
     pub(crate) async fn get_buckets_to_decommission(&self, ctx: &Ctx) -> Result<Vec<DecomBucketInfo>> {
         let buckets = self.list_buckets(ctx, BucketOptions::default()).await?;
 
-        let mut decom_buckets: Vec<DecomBucketInfo> = Vec::with_capacity(buckets.len());
-        for i in 0..buckets.len() {
-            decom_buckets.push(DecomBucketInfo {
-                name: buckets[i].name.clone(),
-                ..Default::default()
-            });
-        }
-
         // Buckets data are dispersed in multiple zones/sets, make
         // sure to decommission the necessary metadata.
-        let mut decom_meta_buckets: Vec<DecomBucketInfo> = vec![
+        let mut decom_buckets: Vec<DecomBucketInfo> = vec![
             DecomBucketInfo {
                 name: self.sys().meta().to_string(),
                 prefix: SYS_CONFIG_PREFIX.to_string(),
@@ -174,8 +146,8 @@ impl ErasureServerPools {
             },
         ];
 
-        decom_meta_buckets.extend(decom_buckets);
-        Ok(decom_meta_buckets)
+        decom_buckets.extend(buckets.iter().map(|bucket| DecomBucketInfo { name: bucket.name.clone(), ..Default::default() }));
+        Ok(decom_buckets)
     }
 
     pub async fn start_decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
@@ -188,8 +160,23 @@ impl ErasureServerPools {
         }
 
         let decom_buckets = self.get_buckets_to_decommission(ctx).await?;
+        self.prepare_decommission_buckets(ctx, &decom_buckets).await?;
 
-        for bucket in &decom_buckets {
+        let _guard = self.pool_meta_mutex.write().await;
+
+        for index in indices {
+            let space = self.get_decommission_pool_space_info(*index).await?;
+
+            self.pool_meta.write().decommission(*index as usize, space)?;
+
+            self.pool_meta.write().queue_buckets(*index as usize, &decom_buckets);
+        }
+
+        self.persist_pool_meta(ctx).await
+    }
+
+    async fn prepare_decommission_buckets(&self, ctx: &Ctx, decom_buckets: &[DecomBucketInfo]) -> Result<()> {
+        for bucket in decom_buckets {
             let _ = self.heal_bucket(ctx, &bucket.name, admin_types::HealOpts::default()).await;
         }
 
@@ -201,42 +188,37 @@ impl ErasureServerPools {
             path_join(&[self.sys().meta(), BUCKET_META_PREFIX]),
         ] {
             if let Err(err) = self.make_bucket(ctx, &meta_bucket, MakeBucketOptions::default()).await
-                && s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
-                    return Err(err);
-                }
+                && s3lite_errkit::find::<_, BucketExists>(&err).is_none()
+            {
+                return Err(err);
+            }
         }
-
-        let _g = self.pool_meta_mutex.write().await;
-
-        for index in indices {
-            let pi = self.get_decommission_pool_space_info(*index).await?;
-
-            self.pool_meta.write().decommission(*index as usize, pi)?;
-
-            self.pool_meta.write().queue_buckets(*index as usize, &decom_buckets);
-        }
-
-        let metadata = self.pool_meta.read().clone();
-        metadata.save(ctx, &self.server_pools).await?;
-
-        self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
-
         Ok(())
     }
 }
 
-pub(crate) async fn audit_log_decom(runtime: &RuntimeState, ctx: &Ctx, api_name: &str, bucket: &str, object: &str, version_id: &str, err: Option<&Error>) {
-    let mut err_str = String::new();
-    if let Some(err) = err {
-        err_str = err.to_string();
-    }
+// An audit entry of one call of a data movement.
+#[derive(Clone, Copy)]
+pub(crate) struct MovementAudit<'a> {
+    pub api_name: &'a str,
+    pub bucket: &'a str,
+    pub object: &'a str,
+    pub version_id: &'a str,
+}
+
+// Reports a call of a data movement, decommission or rebalance, to the audit log.
+pub(crate) fn audit_log_movement(runtime: &RuntimeState, ctx: &Ctx, event: &str, audit: MovementAudit<'_>, err: Option<&Error>) {
     audit_log_internal(runtime, ctx, AuditLogOptions {
-        event: "decommission".to_string(),
-        api_name: api_name.to_string(),
-        bucket: bucket.to_string(),
-        object: object.to_string(),
-        version_id: version_id.to_string(),
-        error: err_str,
+        event: event.to_string(),
+        api_name: audit.api_name.to_string(),
+        bucket: audit.bucket.to_string(),
+        object: audit.object.to_string(),
+        version_id: audit.version_id.to_string(),
+        error: err.map(ToString::to_string).unwrap_or_default(),
         ..Default::default()
     });
+}
+
+pub(crate) async fn audit_log_decom(runtime: &RuntimeState, ctx: &Ctx, audit: MovementAudit<'_>, err: Option<&Error>) {
+    audit_log_movement(runtime, ctx, "decommission", audit, err);
 }

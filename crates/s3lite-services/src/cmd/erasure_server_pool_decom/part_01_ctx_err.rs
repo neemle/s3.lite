@@ -122,33 +122,30 @@ impl PoolDecommissionInfo {
     // Adds the bucket to the list of decommissioned buckets and updates resume numbers.
     pub(crate) fn bucket_pop(&mut self, bucket: &str) -> bool {
         self.decommissioned_buckets.push(bucket.to_string());
-        for i in 0..self.queued_buckets.len() {
-            let b = self.queued_buckets[i].clone();
-            if b == bucket {
-                // Bucket is done.
-                self.queued_buckets.remove(i);
-                // Clear tracker info.
-                if self.bucket == bucket {
-                    self.bucket = "".to_string(); // empty this out for next bucket
-                    self.prefix = "".to_string(); // empty this out for the next bucket
-                    self.object = "".to_string(); // empty this out for next object
-                }
-                return true;
-            }
+        let Some(position) = self.queued_buckets.iter().position(|queued| queued == bucket) else {
+            return false;
+        };
+        // Bucket is done.
+        self.queued_buckets.remove(position);
+        // Clear tracker info.
+        if self.bucket == bucket {
+            self.bucket = "".to_string(); // empty this out for next bucket
+            self.prefix = "".to_string(); // empty this out for the next bucket
+            self.object = "".to_string(); // empty this out for next object
         }
-        false
+        true
     }
 
     pub(crate) fn is_bucket_decommissioned(&self, bucket: &str) -> bool {
-        self.decommissioned_buckets.iter().any(|b| b == bucket)
+        self.decommissioned_buckets.iter().any(|decommissioned| decommissioned == bucket)
     }
 
     pub(crate) fn bucket_push(&mut self, bucket: &DecomBucketInfo) {
-        for b in &self.queued_buckets {
-            if self.is_bucket_decommissioned(b) {
+        for queued in &self.queued_buckets {
+            if self.is_bucket_decommissioned(queued) {
                 return;
             }
-            if *b == bucket.string() {
+            if *queued == bucket.string() {
                 return;
             }
         }

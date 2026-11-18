@@ -10,28 +10,36 @@ use crate::internal::bucket::replication;
 use crate::internal::http as xhttp;
 use super::*;
 
-// authoritativeHistory returns the versions of metas, the version lists of
-// the drives that answered, as merged newest first, when every version
-// that is not a free version has a revision that at least majority drives
-// and its readQuorum hold. It returns no versions when none is live,
-// ErasureError::ReadQuorum when the drives cannot tell the history, and the
-// error of ctx once it ends. metaVs are the metadata versions of metas,
-// metaV the one the merged result is decoded with.
-pub(crate) fn authoritative_history(ctx: &Ctx, metas: &[Vec<XlMetaV2ShallowVersion>], meta_vs: &[u8], meta_v: u8, majority: usize, read_quorum: &dyn Fn(&XlMetaV2ShallowVersion, u8) -> usize) -> Result<Option<Vec<XlMetaV2ShallowVersion>>> {
-    // Count the drives that hold each revision; a drive counts once for each
-    // version.
-    struct Revision {
-        ver: XlMetaV2ShallowVersion,
-        meta_v: u8,
-        count: usize,
+// One revision of a version and the drives that hold it.
+struct Revision {
+    ver: XlMetaV2ShallowVersion,
+    meta_v: u8,
+    count: usize,
+}
+
+// RevisionTally counts the drives that hold each revision of each version; a drive counts once for each version.
+#[derive(Default)]
+struct RevisionTally {
+    // The revision key of every version of every drive, in the order of DriveMetas.metas.
+    keys: Vec<Vec<RevisionKey>>,
+    revisions: HashMap<[u8; 16], HashMap<RevisionKey, Revision>>,
+    // The versions that are not free versions.
+    live: HashSet<[u8; 16]>,
+}
+
+impl RevisionTally {
+    fn count(ctx: &Ctx, drives: &DriveMetas) -> Result<RevisionTally> {
+        let mut tally = RevisionTally::default();
+        for (versions, &meta_v) in drives.metas.iter().zip(&drives.meta_versions) {
+            tally.count_drive(ctx, versions, meta_v)?;
+        }
+        Ok(tally)
     }
-    let mut keys: Vec<Vec<RevisionKey>> = Vec::with_capacity(metas.len());
-    let mut revisions: HashMap<[u8; 16], HashMap<RevisionKey, Revision>> = HashMap::new();
-    let mut live: HashMap<[u8; 16], bool> = HashMap::new();
-    for (i, versions) in metas.iter().enumerate() {
-        keys.push(vec![RevisionKey { header: XlMetaV2VersionHeader::default(), digest: [0u8; 32] }; versions.len()]);
-        let mut seen: HashMap<[u8; 16], bool> = HashMap::with_capacity(versions.len());
-        for (j, ver) in versions.iter().enumerate() {
+
+    fn count_drive(&mut self, ctx: &Ctx, versions: &[XlMetaV2ShallowVersion], meta_v: u8) -> Result<()> {
+        let mut drive_keys = vec![RevisionKey::default(); versions.len()];
+        let mut seen: HashSet<[u8; 16]> = HashSet::with_capacity(versions.len());
+        for (position, ver) in versions.iter().enumerate() {
             // Decoding and hashing every history has a cost; stop with the
             // request.
             if let Some(err) = context_error(ctx) {
@@ -39,35 +47,36 @@ pub(crate) fn authoritative_history(ctx: &Ctx, metas: &[Vec<XlMetaV2ShallowVersi
             }
             let id = ver.header.version_id;
             if !ver.header.free_version() {
-                live.insert(id, true);
+                self.live.insert(id);
             }
-            if seen.get(&id).copied().unwrap_or(false) {
+            if !seen.insert(id) {
                 continue;
             }
-            seen.insert(id, true);
-            let key = version_revision(ver, meta_vs[i]);
-            keys[i][j] = key.clone();
-            let r = revisions.entry(id).or_default().entry(key).or_insert_with(|| Revision { ver: ver.clone(), meta_v: meta_vs[i], count: 0 });
-            r.count += 1;
+            let key = version_revision(ver, meta_v);
+            drive_keys[position] = key.clone();
+            self.revisions.entry(id).or_default().entry(key).or_insert_with(|| Revision { ver: ver.clone(), meta_v, count: 0 }).count += 1;
         }
+        self.keys.push(drive_keys);
+        Ok(())
     }
-    let mut accepted: HashMap<[u8; 16], RevisionKey> = HashMap::with_capacity(live.len());
-    for (id, _) in &live {
-        let mut best: Option<&Revision> = None;
-        let mut best_key: Option<&RevisionKey> = None;
-        if let Some(revs) = revisions.get(id) {
-            for (key, r) in revs {
-                if !key.header.free_version() && (best.is_none() || r.count > best.unwrap().count) {
-                    best = Some(r);
-                    best_key = Some(key);
+
+    // The revision of each live version that more than half of the drives and its read quorum hold.
+    fn accept(&self, majority: usize, read_quorum: &dyn Fn(&XlMetaV2ShallowVersion, u8) -> usize) -> Result<HashMap<[u8; 16], RevisionKey>> {
+        let mut accepted: HashMap<[u8; 16], RevisionKey> = HashMap::with_capacity(self.live.len());
+        for id in &self.live {
+            // Only one revision can hold more than half of the drives.
+            match self.most_held(id) {
+                Some((key, revision)) if revision.count >= majority && revision.count >= read_quorum(&revision.ver, revision.meta_v) => {
+                    accepted.insert(*id, key.clone());
                 }
+                _ => return Err(anyhow::Error::new(ErasureError::ReadQuorum)),
             }
         }
-        // Only one revision can hold more than half of the drives.
-        if best.is_none() || best.unwrap().count < majority || best.unwrap().count < read_quorum(&best.unwrap().ver, best.unwrap().meta_v) {
-            return Err(anyhow::Error::new(ErasureError::ReadQuorum));
-        }
-        accepted.insert(*id, best_key.unwrap().clone());
+        Ok(accepted)
+    }
+
+    fn most_held(&self, id: &[u8; 16]) -> Option<(&RevisionKey, &Revision)> {
+        self.revisions.get(id)?.iter().filter(|(key, _)| !key.header.free_version()).max_by_key(|(_, revision)| revision.count)
     }
 
     // The strict merge orders the history. It has to hold exactly the
@@ -76,26 +85,48 @@ pub(crate) fn authoritative_history(ctx: &Ctx, metas: &[Vec<XlMetaV2ShallowVersi
     // accepted one, so the merge only sees the accepted revision of each
     // version and free versions as they are. It sees the headers of the
     // keys, which do not differ between the drives of a revision.
-    let mut filtered: Vec<Vec<XlMetaV2ShallowVersion>> = (0..metas.len()).map(|_| Vec::new()).collect();
-    for (i, versions) in metas.iter().enumerate() {
-        for (j, ver) in versions.iter().enumerate() {
-            let mut ver = ver.clone();
-            let key = accepted.get(&ver.header.version_id);
-            if ver.header.free_version() {
-            } else if key.is_some() && keys[i][j] == *key.unwrap() {
-                ver.header = key.unwrap().header.clone();
-            } else {
-                continue;
-            }
-            filtered[i].push(ver);
-        }
+    fn accepted_versions(&self, drives: &DriveMetas, accepted: &HashMap<[u8; 16], RevisionKey>) -> Vec<Vec<XlMetaV2ShallowVersion>> {
+        drives.metas.iter().zip(&self.keys).map(|(versions, keys)| {
+            versions.iter().zip(keys).filter_map(|(ver, key)| accepted_version(ver, key, accepted)).collect()
+        }).collect()
     }
+}
+
+// The version as the merge sees it, none when it is not the accepted revision of its version.
+fn accepted_version(ver: &XlMetaV2ShallowVersion, key: &RevisionKey, accepted: &HashMap<[u8; 16], RevisionKey>) -> Option<XlMetaV2ShallowVersion> {
+    let mut ver = ver.clone();
+    if ver.header.free_version() {
+        return Some(ver);
+    }
+    let accepted_key = accepted.get(&ver.header.version_id).filter(|accepted_key| *accepted_key == key)?;
+    ver.header = accepted_key.header.clone();
+    Some(ver)
+}
+
+// authoritativeHistory returns the versions of the drives that answered, as
+// merged newest first, when every version that is not a free version has a
+// revision that at least majority drives and its readQuorum hold. It returns
+// no versions when none is live, ErasureError::ReadQuorum when the drives
+// cannot tell the history, and the error of ctx once it ends.
+pub(crate) fn authoritative_history(ctx: &Ctx, drives: &DriveMetas, majority: usize, read_quorum: &dyn Fn(&XlMetaV2ShallowVersion, u8) -> usize) -> Result<Option<Vec<XlMetaV2ShallowVersion>>> {
+    let tally = RevisionTally::count(ctx, drives)?;
+    let accepted = tally.accept(majority, read_quorum)?;
+    let filtered = tally.accepted_versions(drives, &accepted);
     if let Some(err) = context_error(ctx) {
         return Err(err);
     }
     let merged = merge_xlv2_versions(majority, true, 0, &filtered);
-    let mut emitted: HashMap<[u8; 16], bool> = HashMap::with_capacity(accepted.len());
-    for ver in &merged {
+    verify_merged(ctx, &merged, &accepted, drives.meta_v)?;
+    if accepted.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(merged))
+}
+
+// The merge must hold each accepted revision once, and nothing else but free versions.
+fn verify_merged(ctx: &Ctx, merged: &[XlMetaV2ShallowVersion], accepted: &HashMap<[u8; 16], RevisionKey>, meta_v: u8) -> Result<()> {
+    let mut emitted: HashSet<[u8; 16]> = HashSet::with_capacity(accepted.len());
+    for ver in merged {
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
@@ -104,42 +135,65 @@ pub(crate) fn authoritative_history(ctx: &Ctx, metas: &[Vec<XlMetaV2ShallowVersi
         }
         let id = ver.header.version_id;
         match accepted.get(&id) {
-            Some(key) if !emitted.get(&id).copied().unwrap_or(false) && version_revision(ver, meta_v) == *key => {}
+            Some(key) if !emitted.contains(&id) && version_revision(ver, meta_v) == *key => {}
             _ => return Err(anyhow::Error::new(ErasureError::ReadQuorum)),
         }
-        emitted.insert(id, true);
+        emitted.insert(id);
     }
     if emitted.len() != accepted.len() {
         return Err(anyhow::Error::new(ErasureError::ReadQuorum));
     }
-    if accepted.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(merged))
+    Ok(())
 }
 
-impl ErasureObjects {
-    // versionReadQuorum returns the read quorum of the metadata of ver, as
-    // objectQuorumFromMeta derives it when all drives of the set hold it, or
-    // more than the drives when its metadata cannot be read. metaArr has one entry
-    // for each drive; no drive has an error.
-    pub(crate) fn version_read_quorum(&self, ctx: &Ctx, bucket: &str, object: &str, ver: &XlMetaV2ShallowVersion, meta_v: u8, meta_arr: &mut Vec<FileInfo>) -> usize {
-        let mut v = XlMetaV2Version::default();
-        if v.unmarshal_v(meta_v, &ver.meta).is_err() {
-            return meta_arr.len() + 1;
-        }
-        let Ok(file_info) = v.to_file_info(bucket, object, false) else {
-            return meta_arr.len() + 1;
-        };
-        for i in 0..meta_arr.len() {
-            meta_arr[i] = file_info.clone();
-        }
-        let mut errs: Vec<Option<Error>> = (0..meta_arr.len()).map(|_| None).collect();
-        match object_quorum_from_meta(ctx, meta_arr, &mut errs, self.default_parity_count as i64) {
-            Ok((read_quorum, _)) => read_quorum as usize,
-            Err(_) => meta_arr.len() + 1,
+// The error of an ILM decision that the history of the object cannot support.
+fn lifecycle_not_applicable() -> Error {
+    anyhow::Error::new(LifecycleError::LifecycleNotApplicable)
+}
+
+// The version that the copies of one version ID stand for, as the evaluator sees it.
+fn logical_version(evaluator: &lifecycle::Evaluator, mut copies: Vec<PoolObjInfo>) -> Result<ObjectInfo> {
+    // Copies with another ModTime are other writes of the version ID,
+    // such as null versions written in several pools, not duplicates of
+    // one write. The newest is the version. Data movement writes a new
+    // data dir, so only ModTime tells the duplicates of a write apart.
+    // An older write that is still protected keeps the whole object.
+    let newest = copies.iter().take_while(|copy| copy.obj_info.mod_time == copies[0].obj_info.mod_time).count();
+    for older in &copies[newest..] {
+        let options = older.obj_info.to_lifecycle_opts();
+        if evaluator.is_object_locked(&options) || evaluator.is_pending_replication(&options) {
+            return Err(lifecycle_not_applicable());
         }
     }
+    copies.truncate(newest);
+    if copies.len() == 1 {
+        return Ok(copies.swap_remove(0).obj_info);
+    }
+    // The copies must tell which protection is the newest, and no
+    // copy may carry replication state that the merge would drop.
+    if !lock_revisions_ordered(&copies) || !replication_states_agree(&copies) {
+        return Err(lifecycle_not_applicable());
+    }
+    // Count the version once, but retain independently ordered lock
+    // and tag revisions, including explicit removals, from every copy.
+    let mut merged = merged_pool_object_info(&copies);
+    set_lifecycle_lock_state(&mut merged.user_defined, &newest_lock_state(&copies));
+    Ok(merged)
+}
+
+// The copies of the versions of an object, one group for each version ID, newest first.
+fn group_copies_by_version_id(copies: Vec<PoolObjInfo>) -> Vec<Vec<PoolObjInfo>> {
+    let mut positions: HashMap<String, usize> = HashMap::with_capacity(copies.len());
+    let mut groups: Vec<Vec<PoolObjInfo>> = Vec::new();
+    for copy in copies {
+        if let Some(&position) = positions.get(&copy.obj_info.version_id) {
+            groups[position].push(copy);
+            continue;
+        }
+        positions.insert(copy.obj_info.version_id.clone(), groups.len());
+        groups.push(vec![copy]);
+    }
+    groups
 }
 
 impl ErasureServerPools {
@@ -149,24 +203,40 @@ impl ErasureServerPools {
     // leaves it, counts once, and so do other writes of its version ID.
     // (Go returns ([]ObjectInfo, []lifecycle.Event, error); the error is the Option here.)
     pub(crate) async fn lifecycle_events_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str) -> (Vec<ObjectInfo>, Vec<lifecycle::Event>, Option<Error>) {
-        let lc = match self.deps.ilm.lifecycle_sys.get_value(bucket).await {
-            Ok(lc) => lc,
-            Err(err) => {
-                if s3lite_errkit::has(&err, &BucketLifecycleNotFound { bucket: bucket.to_string(), ..Default::default() }) {
-                    return (Vec::new(), Vec::new(), Some(anyhow::Error::new(LifecycleError::LifecycleNotApplicable)));
-                }
-                return (Vec::new(), Vec::new(), Some(err));
-            }
-        };
-        let lr = match self.deps.buckets.bucket_object_lock_sys.get_value(bucket).await {
-            Ok(lr) => lr,
-            Err(err) => return (Vec::new(), Vec::new(), Some(err)),
-        };
-        let rcfg = match get_replication_config(self.deps.buckets, ctx, bucket).await {
-            Ok(rcfg) => rcfg,
-            Err(err) => return (Vec::new(), Vec::new(), Some(err)),
-        };
+        match self.evaluate_all_pools(ctx, bucket, object).await {
+            Ok((versions, events)) => (versions, events, None),
+            Err(err) => (Vec::new(), Vec::new(), Some(err)),
+        }
+    }
 
+    async fn evaluate_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<(Vec<ObjectInfo>, Vec<lifecycle::Event>)> {
+        let lifecycle_config = match self.deps.ilm.lifecycle_sys.get_value(bucket).await {
+            Ok(lifecycle_config) => lifecycle_config,
+            Err(err) if s3lite_errkit::has(&err, &BucketLifecycleNotFound { bucket: bucket.to_string(), ..Default::default() }) => return Err(lifecycle_not_applicable()),
+            Err(err) => return Err(err),
+        };
+        let retention = self.deps.buckets.bucket_object_lock_sys.get_value(bucket).await?;
+        let replication_config = get_replication_config(self.deps.buckets, ctx, bucket).await?;
+        let evaluator = lifecycle::new_evaluator(lifecycle_config.clone()).with_lock_retention(Some(retention)).with_replication_config(replication_config);
+
+        let groups = self.version_copies(ctx, bucket, object).await?;
+        let version_count = groups.len();
+        let mut object_infos: Vec<ObjectInfo> = Vec::with_capacity(version_count);
+        let mut object_opts: Vec<lifecycle::ObjectOpts> = Vec::with_capacity(version_count);
+        for (position, copies) in groups.into_iter().enumerate() {
+            let mut object_info = logical_version(&evaluator, copies)?;
+            object_info.is_latest = position == 0;
+            object_info.num_versions = version_count as _;
+            object_info.successor_mod_time = object_infos.last().map_or_else(time_zero, |newer: &ObjectInfo| newer.mod_time);
+            object_opts.push(object_info.to_lifecycle_opts());
+            object_infos.push(object_info);
+        }
+        let events = evaluator.evaluate(&object_opts)?;
+        Ok((object_infos, events))
+    }
+
+    // The versions of object in every pool, grouped by version ID, newest first.
+    async fn version_copies(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<Vec<PoolObjInfo>>> {
         // TODO(port): Go uses goroutines + WaitGroup; emulated with join_all
         let results: Vec<Result<Vec<FileInfo>>> = futures::future::join_all(self.server_pools.iter().map(|pool| {
             let set = pool.get_hashed_set(object);
@@ -174,95 +244,20 @@ impl ErasureServerPools {
                 set.object_versions(ctx, bucket, object).await
             }
         })).await;
-        let mut pool_versions: Vec<Vec<FileInfo>> = Vec::with_capacity(self.server_pools.len());
-        let mut errs: Vec<Option<Error>> = Vec::with_capacity(self.server_pools.len());
-        for r in results {
-            match r {
-                Ok(v) => { pool_versions.push(v); errs.push(None); }
-                Err(e) => { pool_versions.push(Vec::new()); errs.push(Some(e)); }
-            }
-        }
-        for err in errs.into_iter().flatten() {
-            return (Vec::new(), Vec::new(), Some(err));
-        }
+        let pool_versions = results.into_iter().collect::<Result<Vec<Vec<FileInfo>>>>()?;
 
-        let vc = self.deps.buckets.bucket_versioning_sys.get_value(bucket).await.ok();
-        let versioned = vc.as_ref().is_some_and(|vc| vc.versioned(&decode_dir_object(object)));
-        let mut all: Vec<PoolObjInfo> = Vec::new();
+        let versioning = self.deps.buckets.bucket_versioning_sys.get_value(bucket).await.ok();
+        let versioned = versioning.as_ref().is_some_and(|versioning| versioning.versioned(&decode_dir_object(object)));
+        let mut copies: Vec<PoolObjInfo> = Vec::new();
         for (pool, versions) in pool_versions.iter().enumerate() {
             for file_info in versions {
-                all.push(PoolObjInfo { index: pool, obj_info: file_info.to_object_info(self.deps.cfg, bucket, object, versioned), ..Default::default() });
+                copies.push(PoolObjInfo { index: pool, obj_info: file_info.to_object_info(self.deps.cfg, bucket, object, versioned), ..Default::default() });
             }
         }
         // Each pool lists its versions newest first. On equal times the lower
         // pool comes first, as reads choose it.
-        all.sort_by(|a, b| {
-            if a.obj_info.mod_time > b.obj_info.mod_time {
-                std::cmp::Ordering::Less
-            } else if b.obj_info.mod_time > a.obj_info.mod_time {
-                std::cmp::Ordering::Greater
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        });
-        let mut seen: HashMap<String, usize> = HashMap::with_capacity(all.len());
-        let mut versions: Vec<Vec<PoolObjInfo>> = Vec::new();
-        for copy in all {
-            if let Some(i) = seen.get(&copy.obj_info.version_id) {
-                versions[*i].push(copy);
-                continue;
-            }
-            seen.insert(copy.obj_info.version_id.clone(), versions.len());
-            versions.push(vec![copy]);
-        }
-
-        let e = lifecycle::new_evaluator(lc.clone()).with_lock_retention(Some(lr.clone())).with_replication_config(rcfg);
-        let mut obj_infos: Vec<ObjectInfo> = vec![ObjectInfo::default(); versions.len()];
-        let mut obj_opts: Vec<lifecycle::ObjectOpts> = vec![lifecycle::ObjectOpts::default(); versions.len()];
-        let nversions = versions.len();
-        for (i, mut copies) in versions.into_iter().enumerate() {
-            // Copies with another ModTime are other writes of the version ID,
-            // such as null versions written in several pools, not duplicates of
-            // one write. The newest is the version. Data movement writes a new
-            // data dir, so only ModTime tells the duplicates of a write apart.
-            // An older write that is still protected keeps the whole object.
-            let mut newest = 1;
-            while newest < copies.len() && copies[newest].obj_info.mod_time == copies[0].obj_info.mod_time {
-                newest += 1;
-            }
-            for older in &copies[newest..] {
-                let options = older.obj_info.to_lifecycle_opts();
-                if e.is_object_locked(&options) || e.is_pending_replication(&options) {
-                    return (Vec::new(), Vec::new(), Some(anyhow::Error::new(LifecycleError::LifecycleNotApplicable)));
-                }
-            }
-            copies.truncate(newest);
-            let mut oi = copies[0].obj_info.clone();
-            if copies.len() > 1 {
-                // The copies must tell which protection is the newest, and no
-                // copy may carry replication state that the merge would drop.
-                if !lock_revisions_ordered(&copies) || !replication_states_agree(&copies) {
-                    return (Vec::new(), Vec::new(), Some(anyhow::Error::new(LifecycleError::LifecycleNotApplicable)));
-                }
-                // Count the version once, but retain independently ordered lock
-                // and tag revisions, including explicit removals, from every copy.
-                oi = merged_pool_object_info(&copies);
-                set_lifecycle_lock_state(&mut oi.user_defined, &newest_lock_state(&copies));
-            }
-            oi.is_latest = i == 0;
-            oi.num_versions = nversions as _;
-            oi.successor_mod_time = time_zero();
-            if i > 0 {
-                oi.successor_mod_time = obj_infos[i - 1].mod_time;
-            }
-            obj_opts[i] = oi.to_lifecycle_opts();
-            obj_infos[i] = oi;
-        }
-        let events = match e.evaluate(&obj_opts) {
-            Ok(events) => events,
-            Err(err) => return (Vec::new(), Vec::new(), Some(err)),
-        };
-        (obj_infos, events, None)
+        copies.sort_by(|left, right| right.obj_info.mod_time.cmp(&left.obj_info.mod_time));
+        Ok(group_copies_by_version_id(copies))
     }
 }
 
@@ -270,10 +265,10 @@ impl ErasureServerPools {
 // olderThan, a missing, malformed or zero timestamp orders nothing.
 pub(crate) fn lock_revision_time(stamp: &str) -> (Timestamp, bool) {
     match DateTime::parse_from_rfc3339(stamp) {
-        Ok(t) => {
-            let t = Timestamp(t.with_timezone(&Utc));
-            let ok = !timestamp_is_zero(&t);
-            (t, ok)
+        Ok(parsed) => {
+            let revision_time = Timestamp(parsed.with_timezone(&Utc));
+            let valid = !timestamp_is_zero(&revision_time);
+            (revision_time, valid)
         }
         Err(_) => (time_zero(), false),
     }
@@ -282,9 +277,9 @@ pub(crate) fn lock_revision_time(stamp: &str) -> (Timestamp, bool) {
 // lockRevisionNewer reports whether the revision stamped newer strictly
 // supersedes the one stamped older.
 pub(crate) fn lock_revision_newer(newer: &str, older: &str) -> bool {
-    let (n, ok) = lock_revision_time(newer);
-    let (o, ok2) = lock_revision_time(older);
-    ok && ok2 && n > o
+    let (newer_time, newer_valid) = lock_revision_time(newer);
+    let (older_time, older_valid) = lock_revision_time(older);
+    newer_valid && older_valid && newer_time > older_time
 }
 
 // lifecycleLockState returns the Object Lock state of metadata as the
@@ -293,8 +288,8 @@ pub(crate) fn lock_revision_newer(newer: &str, older: &str) -> bool {
 // stored state (storedObjectLockState) only has lowercase keys.
 pub(crate) fn lifecycle_lock_state(metadata: &HashMap<String, String>) -> ObjectLockState {
     let get = |canonical: &str| -> String {
-        if let Some(v) = metadata.get(&canonical.to_lowercase()) {
-            return v.clone();
+        if let Some(value) = metadata.get(&canonical.to_lowercase()) {
+            return value.clone();
         }
         metadata.get(canonical).cloned().unwrap_or_default()
     };
@@ -339,9 +334,9 @@ pub(crate) fn newest_lock_state(copies: &[PoolObjInfo]) -> ObjectLockState {
 // replaces the one the set reads when it is strictly newer; otherwise the
 // protection the set reads stands, also when it is newer than the approval.
 pub fn checked_expiry_refused(lc: &lifecycle::Lifecycle, lr: &objectlock::Retention, rcfg: &Option<replication::Config>, goi: &ObjectInfo, approved: &ObjectLockState) -> bool {
-    let e = lifecycle::new_evaluator(lc.clone()).with_lock_retention(Some(lr.clone())).with_replication_config(rcfg.clone());
+    let evaluator = lifecycle::new_evaluator(lc.clone()).with_lock_retention(Some(lr.clone())).with_replication_config(rcfg.clone());
     let mut object = goi.to_lifecycle_opts();
-    if e.is_pending_replication(&object) {
+    if evaluator.is_pending_replication(&object) {
         return true;
     }
     let local = lifecycle_lock_state(&goi.user_defined);
@@ -353,5 +348,5 @@ pub fn checked_expiry_refused(lc: &lifecycle::Lifecycle, lr: &objectlock::Retent
         object.user_defined.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), approved.mode.clone());
         object.user_defined.insert(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase(), approved.retain_until.clone());
     }
-    e.is_object_locked(&object)
+    evaluator.is_object_locked(&object)
 }

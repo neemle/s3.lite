@@ -6,6 +6,178 @@ use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
 use super::*;
 
+// The drive handles that deleteAllDrives read, per pool.
+type PoolDrives = Vec<Option<Arc<dyn StorageAPI>>>;
+
+// DeleteAllPurge deletes every version of one object under the object lock that the caller holds.
+struct DeleteAllPurge<'a> {
+    pools: &'a ErasureServerPools,
+    ctx: &'a Ctx,
+    object: ObjectRef<'a>,
+    // The decoded name of the object.
+    name: String,
+    options: &'a ObjectOptions,
+    result: Arc<parking_lot::Mutex<DeleteAllResult>>,
+}
+
+impl DeleteAllPurge<'_> {
+    async fn run(&self) -> Result<ObjectInfo> {
+        let start = std::time::Instant::now();
+        self.purge(start).await.map_err(|err| self.fail(err))
+    }
+
+    fn fail(&self, err: Error) -> Error {
+        // A history refused for metadata that did not decode: queue a heal
+        // of each version the drives show, as deleteAllDrives does for a
+        // drive it checks, so that a later attempt finds the key whole. The
+        // purge remains refused.
+        if let Some(undecodable) = s3lite_errkit::find::<_, UndecodableHistory>(&err) {
+            for id in &undecodable.ids {
+                self.pools.deps.heal.add_partial_op(PartialOperation {
+                    bucket: self.object.bucket.to_string(),
+                    object: self.object.object.to_string(),
+                    version_id: id.clone(),
+                    queued: Timestamp::now(),
+                    ..Default::default()
+                });
+            }
+        }
+        if is_err_read_quorum(&err) {
+            return Error::new(InsufficientWriteQuorum { ..Default::default() });
+        }
+        err
+    }
+
+    async fn purge(&self, start: std::time::Instant) -> Result<ObjectInfo> {
+        let lock_enabled = self.pools.deps.buckets.bucket_object_lock_sys.get_value(self.object.bucket).await?.lock_enabled;
+        let approved = self.approved_versions().await?;
+        let history = self.confirmed_history(&approved).await?;
+        if history.is_empty() {
+            self.result.lock().complete = true;
+            return Ok(ObjectInfo { bucket: self.object.bucket.to_string(), name: self.name.clone(), ..Default::default() });
+        }
+        if let Some(latest) = &self.options.delete_all_latest
+            && !latest.matches(&history[0].copies[0].fi)
+        {
+            return Err(anyhow::Error::new(DeleteAllError::DeleteAllChanged));
+        }
+        self.record_latest(&history, &approved).await;
+
+        // Check every write before deleting any: the accepted revisions, then
+        // every revision on every drive that the purge will delete on.
+        let (ids, mut writes) = self.check_writes(&history, lock_enabled)?;
+        let drives = self.read_drives(&ids, lock_enabled, &mut writes).await?;
+        self.authorize(writes.as_ref()).await?;
+
+        // Delete the oldest version first. The latest one is the last and is
+        // only reached once every older one is gone from every pool.
+        self.delete_versions(&history, &drives, start).await?;
+        let mut result = self.result.lock();
+        result.complete = true;
+        Ok(result.latest.clone())
+    }
+
+    // Decide.
+    async fn approved_versions(&self) -> Result<Vec<ObjectInfo>> {
+        if !self.options.expiration.expire {
+            return Ok(Vec::new());
+        }
+        let mut all = LifecycleAllPools::load(self.pools, self.ctx, self.object.bucket, self.object.object).await;
+        if all.err.is_some() || !all.versions.is_empty() {
+            all.expiry_applies(self.object.bucket, self.object.object, &ObjectOptions { delete_prefix: true, ..Default::default() }).map_err(|err| {
+                // The history refused, not the rule: fail with it, which
+                // callers see as the same write quorum error.
+                all.err.take().map_or(err, |history_err| history_err.error())
+            })?;
+        }
+        Ok(all.versions)
+    }
+
+    // The placement of the approved versions. This read may only confirm
+    // them: whatever differs from the approval refuses the key.
+    async fn confirmed_history(&self, approved: &[ObjectInfo]) -> Result<Vec<DeleteAllVersion>> {
+        let history = self.pools.delete_all_history(self.ctx, self.object.bucket, self.object.object).await?;
+        if self.options.expiration.expire && !delete_all_approved(&history, approved) {
+            return Err(Error::new(InsufficientWriteQuorum { ..Default::default() }));
+        }
+        Ok(history)
+    }
+
+    async fn record_latest(&self, history: &[DeleteAllVersion], approved: &[ObjectInfo]) {
+        let mut latest = if self.options.expiration.expire {
+            approved[0].clone()
+        } else {
+            let versioning = self.pools.deps.buckets.bucket_versioning_sys.get_value(self.object.bucket).await.ok();
+            history[0].copies[0].fi.to_object_info(&NoDecrypter, self.object.bucket, self.object.object, versioning.as_ref().is_some_and(|versioning| versioning.versioned(&self.name)))
+        };
+        latest.bucket = self.object.bucket.to_string();
+        latest.name = self.name.clone();
+        self.result.lock().latest = latest;
+    }
+
+    // Returns the version IDs of the history and, for a batch expiry, the writes that it deletes.
+    fn check_writes(&self, history: &[DeleteAllVersion], lock_enabled: bool) -> Result<(HashSet<String>, Option<DeleteAllWrites>)> {
+        let mut ids: HashSet<String> = HashSet::with_capacity(history.len());
+        for version in history {
+            ids.insert(version.id.clone());
+            for copy in &version.copies {
+                delete_all_refuses(self.ctx, self.object.bucket, self.object.object, &copy.fi, lock_enabled)?;
+            }
+        }
+        // A batch expiry deletes as its submitter: every write it is about to
+        // delete, the accepted copies and every revision a drive holds, must be
+        // allowed with the version ID and tags it has now.
+        let writes = self.options.delete_all_authorize.as_ref().map(|_| {
+            let mut writes = DeleteAllWrites { bucket: self.object.bucket.to_string(), name: self.name.clone(), seen: HashSet::with_capacity(history.len()), versions: Vec::new() };
+            for copy in history.iter().flat_map(|version| &version.copies) {
+                writes.add(&copy.fi);
+            }
+            writes
+        });
+        Ok((ids, writes))
+    }
+
+    async fn read_drives(&self, ids: &HashSet<String>, lock_enabled: bool, writes: &mut Option<DeleteAllWrites>) -> Result<Vec<PoolDrives>> {
+        let check = DeleteAllCheck { ctx: self.ctx, object: self.object, ids, lock_enabled };
+        let mut drives: Vec<PoolDrives> = Vec::with_capacity(self.pools.server_pools.len());
+        for pool in &self.pools.server_pools {
+            drives.push(pool.get_hashed_set(self.object.object).delete_all_drives(check, writes).await?);
+        }
+        Ok(drives)
+    }
+
+    async fn authorize(&self, writes: Option<&DeleteAllWrites>) -> Result<()> {
+        match (&self.options.delete_all_authorize, writes) {
+            (Some(authorize), Some(writes)) => authorize(writes.versions.clone()).await,
+            _ => Ok(()),
+        }
+    }
+
+    async fn delete_versions(&self, history: &[DeleteAllVersion], drives: &[PoolDrives], start: std::time::Instant) -> Result<()> {
+        for version in history.iter().rev() {
+            if let Some(err) = context_error(self.ctx) {
+                return Err(err);
+            }
+            self.check_budget(start)?;
+            self.result.lock().started = true;
+            self.pools.delete_all_copies(self.ctx, self.object, version, drives).await?;
+            let mut result = self.result.lock();
+            result.removed += 1;
+            if version.copies[0].fi.deleted {
+                result.markers += 1;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_budget(&self, start: std::time::Instant) -> Result<()> {
+        if self.result.lock().removed >= DELETE_ALL_BUDGET.versions || start.elapsed() >= DELETE_ALL_BUDGET.duration {
+            return Err(anyhow::Error::new(DeleteAllError::DeleteAllBudget));
+        }
+        Ok(())
+    }
+}
+
 impl ErasureServerPools {
     // deleteAllVersions deletes every version of object, whose expiry of all
     // versions opts describe, and nothing else, see the comment above. The
@@ -14,144 +186,12 @@ impl ErasureServerPools {
     // versions is a success that removes nothing.
     pub async fn delete_all_versions(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         // TODO(port): Go returns (ObjectInfo{Bucket, Name}, err) on failure; only the error is returned here
-        let res = options
+        let result = options
             .delete_all_result
             .clone()
             .unwrap_or_else(|| Arc::new(parking_lot::Mutex::new(DeleteAllResult::default())));
-        *res.lock() = DeleteAllResult::default();
-        let start = std::time::Instant::now();
-        let name = decode_dir_object(object);
-        let fail = |err: Error| -> Error {
-            // A history refused for metadata that did not decode: queue a heal
-            // of each version the drives show, as deleteAllDrives does for a
-            // drive it checks, so that a later attempt finds the key whole. The
-            // purge remains refused.
-            if let Some(undecodable) = s3lite_errkit::find::<_, UndecodableHistory>(&err) {
-                for id in &undecodable.ids {
-                    self.deps.heal.add_partial_op(PartialOperation {
-                        bucket: bucket.to_string(),
-                        object: object.to_string(),
-                        version_id: id.clone(),
-                        queued: Timestamp::now(),
-                        ..Default::default()
-                    });
-                }
-            }
-            if is_err_read_quorum(&err) {
-                return Error::new(InsufficientWriteQuorum { ..Default::default() });
-            }
-            err
-        };
-
-        let lr = match self.deps.buckets.bucket_object_lock_sys.get_value(bucket).await {
-            Ok(lr) => lr,
-            Err(err) => return Err(fail(err)),
-        };
-
-        // Decide.
-        let mut approved: Vec<ObjectInfo> = Vec::new();
-        if options.expiration.expire {
-            let mut all = LifecycleAllPools::default();
-            let (versions, events, err) = self.lifecycle_events_all_pools(ctx, bucket, object).await;
-            all.versions = versions;
-            all.events = events;
-            all.err = err.map(s3lite_errkit::Shared::new);
-            if (all.err.is_some() || !all.versions.is_empty())
-                && let Err(mut err) = all.expiry_applies(bucket, object, &ObjectOptions { delete_prefix: true, ..Default::default() }) {
-                    if let Some(aerr) = all.err.take() {
-                        // The history refused, not the rule: fail with it, which
-                        // callers see as the same write quorum error.
-                        err = aerr.error();
-                    }
-                    return Err(fail(err));
-                }
-            approved = all.versions;
-        }
-        // The placement of the approved versions. This read may only confirm
-        // them: whatever differs from the approval refuses the key.
-        let history = match self.delete_all_history(ctx, bucket, object).await {
-            Ok(h) => h,
-            Err(err) => return Err(fail(err)),
-        };
-        if options.expiration.expire && !delete_all_approved(&history, &approved) {
-            return Err(fail(Error::new(InsufficientWriteQuorum { ..Default::default() })));
-        }
-        if history.is_empty() {
-            res.lock().complete = true;
-            return Ok(ObjectInfo { bucket: bucket.to_string(), name: name, ..Default::default() });
-        }
-        if let Some(latest) = &options.delete_all_latest
-            && !latest.matches(&history[0].copies[0].fi) {
-                return Err(fail(anyhow::Error::new(DeleteAllError::DeleteAllChanged)));
-            }
-        {
-            let mut r = res.lock();
-            if options.expiration.expire {
-                r.latest = approved[0].clone();
-            } else {
-                let vc = self.deps.buckets.bucket_versioning_sys.get_value(bucket).await.ok();
-                r.latest = history[0].copies[0].fi.to_object_info(&NoDecrypter, bucket, object, vc.as_ref().is_some_and(|vc| vc.versioned(&name)));
-            }
-            r.latest.bucket = bucket.to_string();
-            r.latest.name = name.clone();
-        }
-
-        // Check every write before deleting any: the accepted revisions, then
-        // every revision on every drive that the purge will delete on.
-        let mut ids: HashMap<String, bool> = HashMap::with_capacity(history.len());
-        for v in &history {
-            ids.insert(v.id.clone(), true);
-            for c in &v.copies {
-                if let Err(err) = delete_all_refuses(ctx, bucket, object, &c.fi, lr.lock_enabled) {
-                    return Err(fail(err));
-                }
-            }
-        }
-        // A batch expiry deletes as its submitter: every write it is about to
-        // delete, the accepted copies and every revision a drive holds, must be
-        // allowed with the version ID and tags it has now.
-        let mut writes: Option<DeleteAllWrites> = None;
-        if options.delete_all_authorize.is_some() {
-            writes = Some(DeleteAllWrites { bucket: bucket.to_string(), name: name.clone(), seen: HashMap::with_capacity(history.len()), versions: Vec::new() });
-            for v in &history {
-                for c in &v.copies {
-                    writes.add(&c.fi);
-                }
-            }
-        }
-        let mut drives: Vec<Vec<Option<Arc<dyn StorageAPI>>>> = Vec::with_capacity(self.server_pools.len());
-        for pool in 0..self.server_pools.len() {
-            match self.server_pools[pool].get_hashed_set(object).delete_all_drives(ctx, bucket, object, &ids, lr.lock_enabled, &mut writes).await {
-                Ok(d) => drives.push(d),
-                Err(err) => return Err(fail(err)),
-            }
-        }
-        if let Some(authorize) = &options.delete_all_authorize
-            && let Err(err) = authorize(writes.as_ref().unwrap().versions.clone()).await {
-                return Err(fail(err));
-            }
-
-        // Delete the oldest version first. The latest one is the last and is
-        // only reached once every older one is gone from every pool.
-        for i in (0..history.len()).rev() {
-            if let Some(err) = context_error(ctx) {
-                return Err(fail(err));
-            }
-            if res.lock().removed >= DELETE_ALL_BUDGET.versions || start.elapsed() >= DELETE_ALL_BUDGET.duration {
-                return Err(fail(anyhow::Error::new(DeleteAllError::DeleteAllBudget)));
-            }
-            res.lock().started = true;
-            if let Err(err) = self.delete_all_copies(ctx, bucket, object, &history[i], &drives).await {
-                return Err(fail(err));
-            }
-            res.lock().removed += 1;
-            if history[i].copies[0].fi.deleted {
-                res.lock().markers += 1;
-            }
-        }
-        res.lock().complete = true;
-        let latest = res.lock().latest.clone();
-        Ok(latest)
+        *result.lock() = DeleteAllResult::default();
+        DeleteAllPurge { pools: self, ctx, object: ObjectRef::new(bucket, object), name: decode_dir_object(object), options: &options, result }.run().await
     }
 }
 
@@ -160,26 +200,17 @@ impl ErasureServerPools {
 pub(crate) struct DeleteAllWrites {
     pub bucket: String,
     pub name: String,
-    pub seen: HashMap<(String, String), bool>,
+    pub seen: HashSet<(String, String)>,
     pub versions: Vec<ObjectInfo>,
 }
 
-// add adds the write fi unless w is nil or holds one with its version ID and
-// tags.
-// (Go: method on *deleteAllWrites tolerating a nil receiver; here on Option<deleteAllWrites>.)
-pub trait DeleteAllWritesAdd {
-    fn add(&mut self, file_info: &FileInfo);
-}
-
-impl DeleteAllWritesAdd for Option<DeleteAllWrites> {
-    fn add(&mut self, file_info: &FileInfo) {
-        let Some(w) = self else { return };
+impl DeleteAllWrites {
+    // add adds the write file_info unless the collection holds one with its version ID and tags.
+    pub fn add(&mut self, file_info: &FileInfo) {
         let key = (delete_all_version_id(&file_info.version_id), file_info.metadata.get(xhttp::AMZ_OBJECT_TAGGING).cloned().unwrap_or_default());
-        if w.seen.get(&key).copied().unwrap_or(false) {
-            return;
+        if self.seen.insert(key) {
+            self.versions.push(file_info.to_object_info(&NoDecrypter, &self.bucket, &self.name, true));
         }
-        w.seen.insert(key, true);
-        w.versions.push(file_info.to_object_info(&NoDecrypter, &w.bucket, &w.name, true));
     }
 }
 
@@ -197,6 +228,16 @@ pub(crate) fn delete_all_refuses(ctx: &Ctx, bucket: &str, object: &str, file_inf
     Ok(())
 }
 
+// DeleteAllCheck says what deleteAllDrives checks on the drives of a set.
+#[derive(Clone, Copy)]
+pub(crate) struct DeleteAllCheck<'a> {
+    pub ctx: &'a Ctx,
+    pub object: ObjectRef<'a>,
+    // The version IDs the purge approved.
+    pub ids: &'a HashSet<String>,
+    pub lock_enabled: bool,
+}
+
 impl ErasureObjects {
     // deleteAllDrives reads object on every drive of the set and checks each
     // revision of the versions ids that a drive holds with deleteAllRefuses, and
@@ -209,61 +250,78 @@ impl ErasureObjects {
     // handle names a drive, not a backend: a backend that replaces the drive
     // behind it starts empty and receives this object only from a write or a
     // heal of it, which take the object lock the purge holds.
-    pub(crate) async fn delete_all_drives(&self, ctx: &Ctx, bucket: &str, object: &str, ids: &HashMap<String, bool>, lock_enabled: bool, writes: &mut Option<DeleteAllWrites>) -> Result<Vec<Option<Arc<dyn StorageAPI>>>> {
-        let disks: Vec<Option<Arc<dyn StorageAPI>>> = self.get_disks().clone();
-        let (raws, errs) = read_all_raw_file_info(&disks, bucket, object, false).await;
-        if let Some(err) = context_error(ctx) {
+    pub(crate) async fn delete_all_drives(&self, check: DeleteAllCheck<'_>, writes: &mut Option<DeleteAllWrites>) -> Result<PoolDrives> {
+        let disks: PoolDrives = self.get_disks();
+        let (raws, errs) = read_all_raw_file_info(&disks, check.object.bucket, check.object.object, false).await;
+        if let Some(err) = context_error(check.ctx) {
             return Err(err);
         }
-        for i in 0..disks.len() {
-            if let Some(e) = &errs[i] {
-                if s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::VolumeNotFound) {
-                    continue;
-                }
-                return Err(err_delete_all_history_unavailable());
-            }
-            let mut xl = XlMetaV2::default();
-            if let Err(err) = xl.load_or_convert(raws[i].buf.as_deref().unwrap_or_default()) {
-                if s3lite_errkit::has(&err, &StorageError::FileCorrupt) {
-                    // The purge remains refused. Heal each approved version explicitly,
-                    // including a noncurrent null version, before a later attempt retries.
-                    for (id, _) in ids {
-                        self.add_partial(bucket, object, id);
-                    }
-                }
-                return Err(err_delete_all_history_unavailable());
-            }
-            let Ok(versions) = xl.list_versions(bucket, object, false) else {
-                return Err(err_delete_all_history_unavailable());
-            };
-            for file_info in &versions {
-                // A minority-drive or other-pool revision can be hidden by the
-                // logical history merge. It still owns its remote object.
-                if tier_refuses_delete_all(file_info.tier_free_version(), &file_info.transition_status, &file_info.transition_tier, &file_info.transitioned_obj_name) {
-                    return Err(anyhow::Error::new(DeleteAllError::DeleteAllTiered));
-                }
-                if file_info.tier_free_version() || !ids.get(&delete_all_version_id(&file_info.version_id)).copied().unwrap_or(false) {
-                    continue;
-                }
-                delete_all_refuses(ctx, bucket, object, file_info, lock_enabled)?;
-                writes.add(file_info);
-            }
+        for (raw, err) in raws.iter().zip(&errs) {
+            self.check_drive_history(check, err.as_ref().map_or(Ok(raw), Err), writes)?;
         }
         Ok(disks)
     }
+
+    // The purge remains refused. Heal each approved version explicitly,
+    // including a noncurrent null version, before a later attempt retries.
+    fn heal_approved_versions(&self, check: DeleteAllCheck<'_>) {
+        for id in check.ids {
+            self.add_partial(check.object.bucket, check.object.object, id);
+        }
+    }
+
+    // Checks the revisions that one drive holds, from what reading its metadata returned.
+    fn check_drive_history(&self, check: DeleteAllCheck<'_>, read: std::result::Result<&RawFileInfo, &Error>, writes: &mut Option<DeleteAllWrites>) -> Result<()> {
+        let (bucket, object) = (check.object.bucket, check.object.object);
+        let raw = match read {
+            Ok(raw) => raw,
+            Err(err) if s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::VolumeNotFound) => return Ok(()),
+            Err(_) => return Err(err_delete_all_history_unavailable()),
+        };
+        let mut xl_meta = XlMetaV2::default();
+        if let Err(err) = xl_meta.load_or_convert(raw.buf.as_deref().unwrap_or_default()) {
+            if s3lite_errkit::has(&err, &StorageError::FileCorrupt) {
+                self.heal_approved_versions(check);
+            }
+            return Err(err_delete_all_history_unavailable());
+        }
+        let Ok(versions) = xl_meta.list_versions(bucket, object, false) else {
+            return Err(err_delete_all_history_unavailable());
+        };
+        for file_info in &versions {
+            check_revision(check, file_info, writes)?;
+        }
+        Ok(())
+    }
+}
+
+// Checks one revision that a drive holds.
+fn check_revision(check: DeleteAllCheck<'_>, file_info: &FileInfo, writes: &mut Option<DeleteAllWrites>) -> Result<()> {
+    // A minority-drive or other-pool revision can be hidden by the
+    // logical history merge. It still owns its remote object.
+    if tier_refuses_delete_all(file_info.tier_free_version(), &file_info.transition_status, &file_info.transition_tier, &file_info.transitioned_obj_name) {
+        return Err(anyhow::Error::new(DeleteAllError::DeleteAllTiered));
+    }
+    if file_info.tier_free_version() || !check.ids.contains(&delete_all_version_id(&file_info.version_id)) {
+        return Ok(());
+    }
+    delete_all_refuses(check.ctx, check.object.bucket, check.object.object, file_info, check.lock_enabled)?;
+    if let Some(writes) = writes {
+        writes.add(file_info);
+    }
+    Ok(())
 }
 
 impl ErasureServerPools {
-    // deleteAllCopies deletes every copy of the version v: the older writes of
+    // deleteAllCopies deletes every copy of the version: the older writes of
     // its ID first, the copy that reads choose last, so that a failure leaves
     // what a read returned before. It deletes on the drives that drives holds
     // for the pool of a copy.
-    pub(crate) async fn delete_all_copies(&self, ctx: &Ctx, bucket: &str, object: &str, v: &DeleteAllVersion, drives: &Vec<Vec<Option<Arc<dyn StorageAPI>>>>) -> Result<()> {
-        for i in (0..v.copies.len()).rev() {
-            let pool = v.copies[i].pool;
-            let set = self.server_pools[pool].get_hashed_set(object);
-            if let Err(error) = set.purge_version(ctx, bucket, object, &v.id, &drives[pool]).await {
-                return Err(to_object_err(error, &[bucket, &decode_dir_object(object), &v.id]));
+    pub(crate) async fn delete_all_copies(&self, ctx: &Ctx, object: ObjectRef<'_>, version: &DeleteAllVersion, drives: &[PoolDrives]) -> Result<()> {
+        for copy in version.copies.iter().rev() {
+            let set = self.server_pools[copy.pool].get_hashed_set(object.object);
+            if let Err(error) = set.purge_version(ctx, object, &version.id, &drives[copy.pool]).await {
+                return Err(to_object_err(error, &[object.bucket, &decode_dir_object(object.object), &version.id]));
             }
         }
         Ok(())
@@ -278,9 +336,9 @@ impl ErasureObjects {
     // reaches its write quorum but fails on some drives, it is repeated on those
     // while the caller still holds the object lock; what remains is left to
     // heal. The caller holds the object lock.
-    pub(crate) async fn purge_version(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
+    pub(crate) async fn purge_version(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, disks: &[Option<Arc<dyn StorageAPI>>]) -> Result<()> {
         let write_quorum = disks.len() / 2 + 1;
-        let mut file_info = FileInfo { name: object.to_string(), version_id: version_id.to_string(), ..Default::default() };
+        let mut file_info = FileInfo { name: object.object.to_string(), version_id: version_id.to_string(), ..Default::default() };
         // The purge checked that no drive it deletes on holds a transitioned
         // revision. A free version would hand a remote object to the tier
         // cleanup, so none is made.
@@ -288,57 +346,40 @@ impl ErasureObjects {
 
         let mut errs: Vec<Option<Error>> = (0..disks.len()).map(|_| None).collect();
         for attempt in 0..=DELETE_ALL_RETRIES {
-            // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
-            let mut indexes: Vec<usize> = Vec::new();
-            for index in 0..disks.len() {
-                if attempt > 0 && (errs[index].is_none() || disks[index].is_none()) {
-                    continue;
-                }
-                indexes.push(index);
-            }
-            let results: Vec<Option<Error>> = futures::future::join_all(indexes.iter().map(|&index| {
-                let file_info = &file_info;
-                async move {
-                    if disks[index].is_none() {
-                        return Some(anyhow::Error::new(StorageError::DiskNotFound));
-                    }
-                    match disks[index].as_ref().unwrap().delete_version(ctx, StoragePath::new(bucket.to_string(), object.to_string()), file_info.clone(), DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await {
-                        Ok(_) => None,
-                        Err(err) => {
-                            if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) {
-                                return None;
-                            }
-                            Some(err)
-                        }
-                    }
-                }
-            })).await;
-            let mut waited: Vec<Option<Error>> = (0..disks.len()).map(|_| None).collect();
-            for (n, r) in results.into_iter().enumerate() {
-                waited[indexes[n]] = r;
-            }
-            for (index, err) in waited.into_iter().enumerate() {
-                if attempt == 0 || (errs[index].is_some() && disks[index].is_some()) {
-                    errs[index] = err;
-                }
+            let indexes: Vec<usize> = (0..disks.len()).filter(|&index| attempt == 0 || (errs[index].is_some() && disks[index].is_some())).collect();
+            let results = delete_version_on_drives(ctx, object, &file_info, disks, &indexes).await;
+            for (index, err) in indexes.into_iter().zip(results) {
+                errs[index] = err;
             }
             if let Some(err) = reduce_write_quorum_errs(ctx, &mut errs, &OBJECT_OP_IGNORED_ERRS, write_quorum as i64) {
-                self.add_partial(bucket, object, version_id);
+                self.add_partial(object.bucket, object.object, version_id);
                 return Err(err);
             }
             if !errs.iter().any(std::option::Option::is_some) {
                 return Ok(());
             }
-            let mut retry = false;
-            for (index, err) in errs.iter().enumerate() {
-                retry = retry || err.is_some() && disks[index].is_some();
-            }
-            if !retry {
+            if !errs.iter().zip(disks).any(|(err, disk)| err.is_some() && disk.is_some()) {
                 break;
             }
         }
-        self.add_partial(bucket, object, version_id);
+        self.add_partial(object.bucket, object.object, version_id);
         Ok(())
     }
+}
+
+// Deletes the version on the drives at indexes, concurrently, and returns the failure of each of them.
+// A drive without the version has nothing to delete.
+// TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
+async fn delete_version_on_drives(ctx: &Ctx, object: ObjectRef<'_>, file_info: &FileInfo, disks: &[Option<Arc<dyn StorageAPI>>], indexes: &[usize]) -> Vec<Option<Error>> {
+    futures::future::join_all(indexes.iter().map(|&index| async move {
+        let Some(disk) = &disks[index] else {
+            return Some(anyhow::Error::new(StorageError::DiskNotFound));
+        };
+        let path = StoragePath::new(object.bucket.to_string(), object.object.to_string());
+        match disk.delete_version(ctx, path, file_info.clone(), DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await {
+            Err(err) if !s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) => Some(err),
+            _ => None,
+        }
+    })).await
 }
 pub use s3lite_types::cmd::erasure_metadata_impls::tier_refuses_delete_all;

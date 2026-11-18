@@ -4,32 +4,47 @@ use crate::prelude::*;
 use rand::RngExt;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
-use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::bucket::replication;
-use crate::internal::bucket::versioning;
 use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::workers;
 use crate::domain::kernel::units;
 use super::*;
 
-impl ErasureServerPools {
+const ENV_DECOM_WORKERS: &str = "_S3LITE_DECOMMISSION_WORKERS";
 
+// PoolWalk moves the versions of the objects of one bucket out of one pool being decommissioned.
+struct PoolWalk {
+    pools: Arc<ErasureServerPools>,
+    ctx: Ctx,
+    index: usize,
+    bucket: DecomBucketInfo,
+    policy: BucketPolicy,
+    workers: workers::Workers,
+    // The snapshot versions that were verified absent from every online source drive.
+    removed: std::sync::atomic::AtomicI64,
+    // The first error of that verification wins.
+    verify_err: parking_lot::Mutex<Option<Error>>,
+}
+
+impl ErasureServerPools {
     // decommissionPoolWalk walks bucket bi of pool idx once and returns the number
     // of snapshot versions verified absent from every online source drive afterwards.
-    pub(crate) async fn decommission_pool_walk(&self, ctx: &Ctx, index: usize, pool: &Arc<ErasureSets>, bi: &DecomBucketInfo) -> Result<i64> {
+    pub(crate) async fn decommission_pool_walk(&self, ctx: &Ctx, index: usize, pool: &Arc<ErasureSets>, bucket_info: &DecomBucketInfo) -> Result<i64> {
         if let Some(err) = context_error(ctx) {
             return Err(err);
         }
-        let z = self.arc();
         let ctx = logger::set_req_info(ctx, logger::ReqInfo::default());
-        let ctx = &ctx;
+        let walk = Arc::new(PoolWalk::new(self.arc(), ctx, index, pool, bucket_info).await?);
+        walk.run(pool).await
+    }
+}
 
-        const ENV_DECOM_WORKERS: &str = "_S3LITE_DECOMMISSION_WORKERS";
+impl PoolWalk {
+    async fn new(pools: Arc<ErasureServerPools>, ctx: Ctx, index: usize, pool: &Arc<ErasureSets>, bucket_info: &DecomBucketInfo) -> Result<PoolWalk> {
         let mut worker_size = match env::get_int(ENV_DECOM_WORKERS, pool.sets.len() as i64) {
-            Ok(v) => v as usize,
+            Ok(size) => size as usize,
             Err(err) => {
-                decom_log_if(ctx, Some(&anyhow!("invalid workers value err: {}, defaulting to {}", err, pool.sets.len())), &[]);
+                decom_log_if(&ctx, Some(&anyhow!("invalid workers value err: {}, defaulting to {}", err, pool.sets.len())), &[]);
                 pool.sets.len()
             }
         };
@@ -38,399 +53,389 @@ impl ErasureServerPools {
         // add that many extra workers.
         worker_size += pool.sets.len();
 
-        let removed = Arc::new(std::sync::atomic::AtomicI64::new(0));
-        // var verifyErr error; var verifyOnce sync.Once -- the first error wins
-        let verify_err: Arc<parking_lot::Mutex<Option<Error>>> = Arc::new(parking_lot::Mutex::new(None));
+        let workers = workers::new(worker_size)?;
+        let policy = BucketPolicy::load(&pools, &ctx, &bucket_info.name).await?;
+        Ok(PoolWalk {
+            pools,
+            ctx,
+            index,
+            bucket: bucket_info.clone(),
+            policy,
+            workers,
+            removed: std::sync::atomic::AtomicI64::new(0),
+            verify_err: parking_lot::Mutex::new(None),
+        })
+    }
 
-        let wk = Arc::new(workers::new(worker_size)?);
-
-        let mut vc: Option<versioning::Versioning> = None;
-        let mut lc: Option<Arc<lifecycle::Lifecycle>> = None;
-        let mut lifecycle_updated_at = time_zero();
-        let mut lr = objectlock::Retention::default();
-        let mut rcfg: Option<replication::Config> = None;
-        if bi.name != self.sys().meta() {
-            vc = Some(self.deps.buckets.bucket_versioning_sys.get_value(&bi.name).await?);
-
-            // Check if the current bucket has a configured lifecycle policy
-            match self.deps.buckets.bucket_metadata_sys.get_lifecycle_config(&bi.name).await {
-                Ok((l, t)) => {
-                    lc = Some(l);
-                    lifecycle_updated_at = t;
-                }
-                Err(err) => {
-                    if !s3lite_errkit::has(&err, &BucketLifecycleNotFound { bucket: bi.name.clone(), ..Default::default() }) {
-                        return Err(err);
-                    }
-                }
-            }
-
-            // Check if bucket is object locked.
-            lr = self.deps.buckets.bucket_object_lock_sys.get_value(&bi.name).await?;
-
-            rcfg = get_replication_config(self.deps.buckets, ctx, &bi.name).await?;
+    async fn run(self: &Arc<Self>, pool: &Arc<ErasureSets>) -> Result<i64> {
+        for (set_index, set) in pool.sets.iter().enumerate() {
+            self.workers.take().await;
+            let (walk, set) = (self.clone(), set.clone());
+            tokio::spawn(async move {
+                walk.list_set(&set, set_index).await;
+                // defer wk.Give()
+                walk.workers.give();
+            });
         }
-
-        let vc = Arc::new(vc);
-        let lc = Arc::new(lc);
-        let rcfg = Arc::new(rcfg);
-        let lr = Arc::new(lr);
-        let bi = Arc::new(bi.clone());
-
-        for (set_idx, set) in pool.sets.iter().enumerate() {
-            let set = set.clone();
-            // filterLifecycle returns an ILM deletion that migration must handle
-            // before retiring the source copy, or NoneAction.
-            let filter_lifecycle = {
-                let (z, ctx, lc, vc, lr, rcfg) = (z.clone(), ctx.clone(), lc.clone(), vc.clone(), lr.clone(), rcfg.clone());
-                Arc::new(move |bucket: String, object: String, file_info: FileInfo, history: Arc<tokio::sync::Mutex<MigrationHistory>>| {
-                    let (z, ctx, lc, vc, lr, rcfg) = (z.clone(), ctx.clone(), lc.clone(), vc.clone(), lr.clone(), rcfg.clone());
-                    async move {
-                        let Some(lc) = lc.as_ref() else {
-                            return lifecycle::NONE_ACTION;
-                        };
-                        let mut history = history.lock().await;
-                        history.load_tier(&ctx, &z, &bucket, &object).await;
-                        let versioned = vc.as_ref().as_ref().is_some_and(|vc| vc.versioned(&object));
-                        let obj_info = file_info.to_object_info(z.deps.cfg, &bucket, &object, versioned);
-
-                        let evt = eval_action_from_lifecycle(&ctx, (**lc).clone(), (*lr).clone(), rcfg.as_ref().as_ref(), obj_info.clone()).await;
-                        if evt.action.delete_restored() {
-                            // A restored copy past its deadline is removed now, before the
-                            // version moves, as the scanner would. When that removal is
-                            // refused, the version moves like any other, with its tier
-                            // metadata and its deadline, and the scanner of the pool that
-                            // holds it then removes the copy. A version the walk neither
-                            // moves nor expires leaves the key behind, and fails it.
-                            apply_expiry_on_transitioned_object(z.deps.app, &ctx, z.clone(), obj_info.clone(), new_lifecycle_audit_event(LC_EVENT_SRC_DECOM, evt.clone())).await;
-                            return lifecycle::NONE_ACTION;
-                        } else if evt.action == lifecycle::DELETE_ACTION && versioned {
-                            // Expiring the latest version of a versioned bucket only puts
-                            // a delete marker on top of it. The version itself survives as
-                            // a noncurrent version and has to be moved like any other. The
-                            // scanner applies the expiry once it lives in another pool.
-                            return lifecycle::NONE_ACTION;
-                        } else if evt.action.delete() && !z.migration_expiry_applies(&ctx, &obj_info, &evt, &mut history).await {
-                            // Another pool holds versions with which the rule does not
-                            // apply. The version moves like any other.
-                            return lifecycle::NONE_ACTION;
-                        } else if evt.action.delete() {
-                            return evt.action;
-                        }
-                        lifecycle::NONE_ACTION
-                    }
-                })
-            };
-
-            let decommission_entry = {
-                let (z, ctx, wk, set, bi, filter_lifecycle, removed, verify_err) = (z.clone(), ctx.clone(), wk.clone(), set.clone(), bi.clone(), filter_lifecycle.clone(), removed.clone(), verify_err.clone());
-                let lifecycle_updated_at = lifecycle_updated_at;
-                Arc::new(move |entry: MetaCacheEntry| {
-                    let (z, ctx, wk, set, bi, filter_lifecycle, removed, verify_err) = (z.clone(), ctx.clone(), wk.clone(), set.clone(), bi.clone(), filter_lifecycle.clone(), removed.clone(), verify_err.clone());
-                    async move {
-                        // defer wk.Give() -- run after the body block below
-                        (async {
-                            let mut entry = entry;
-                            if entry.is_dir() {
-                                return;
-                            }
-
-                            let Ok(mut fivs) = entry.file_info_versions(&bi.name) else {
-                                return;
-                            };
-
-                            // We need a reversed order for decommissioning,
-                            // to create the appropriate stack.
-                            VersionsSorter(&mut fivs.versions).reverse();
-
-                            let mut candidates: Vec<FileInfo> = Vec::new();
-                            let mut expired: Vec<MigrationExpiredVersion> = Vec::new();
-                            // The key's history in all pools, read once for its versions.
-                            let history = Arc::new(tokio::sync::Mutex::new(MigrationHistory::default()));
-                            for version in fivs.versions.iter() {
-                                let stop_fn = DecomMetrics {}.log(&z.deps, DECOM_METRIC_DECOMMISSION_OBJECT, index, &[bi.name.clone(), version.name.clone(), version.version_id.clone()]);
-                                // Apply lifecycle rules on the objects that are expired.
-                                let action = filter_lifecycle(bi.name.clone(), version.name.clone(), version.clone(), history.clone()).await;
-                                if action.delete() {
-                                    if ilm_deletes_version_only(action) || (action.delete_all() && !version.is_remote()) {
-                                        candidates.push(version.clone());
-                                        // Run the logical expiry before retiring the source.
-                                        // A full-object expiry is safe here only for hot-tier
-                                        // metadata; transitioned objects retain their tier cleanup
-                                        // ownership in the ordinary expiry worker.
-                                        expired.push(MigrationExpiredVersion {
-                                            version: version.clone(),
-                                            event: lifecycle::Event { action: action, ..Default::default() },
-                                            lifecycle_updated_at: lifecycle_updated_at,
-                                            source: LC_EVENT_SRC_DECOM,
-                                            ..Default::default()
-                                        });
-                                    }
-                                    stop_fn(version.size, Some(&anyhow!("ILM expired object/version will be skipped")));
-                                    continue;
-                                }
-
-                                // Preserve every marker: older versions may live in another pool.
-                                let mut version_id = version.version_id.clone();
-                                if version_id.is_empty() {
-                                    version_id = NULL_VERSION_ID.to_string();
-                                }
-
-                                let mut failure = false;
-                                let mut ignore = false;
-                                if version.deleted {
-                                    let res = ErasureServerPools::delete_object(&z, &ctx,
-                                        &bi.name,
-                                        &version.name,
-                                        ObjectOptions {
-                                            // Since we are preserving a delete marker, we have to make sure this is always true.
-                                            // regardless of the current configuration of the bucket we must preserve all versions
-                                            // on the pool being decommissioned.
-                                            versioned: true,
-                                            version_id: version_id.clone(),
-                                            m_time: version.mod_time,
-                                            delete_replication: version.replication_state.clone(),
-                                            src_pool_idx: index as i32,
-                                            data_movement: true,
-                                            delete_marker: true, // make sure we create a delete marker
-                                            skip_decommissioned: true, // make sure we skip the decommissioned pool
-                                            no_audit_log: true,
-                                            ..Default::default()
-                                        }).await;
-                                    let mut err: Option<Error> = res.err();
-                                    if err.as_ref().is_some_and(is_data_movement_superseded) {
-                                        err = None;
-                                    }
-                                    if let Some(e) = &err {
-                                        // This can happen when rebalance stop races with ongoing rebalance workers.
-                                        // These rebalance failures can be ignored.
-                                        if is_err_object_not_found(e) || is_err_version_not_found(e) || is_data_movement_over_write_err(e) {
-                                            stop_fn(0, None);
-                                            continue;
-                                        }
-                                    }
-                                    stop_fn(version.size, err.as_ref());
-                                    if err.is_some() {
-                                        decom_log_if(&ctx, err.as_ref(), &[]);
-                                        failure = true;
-                                    }
-                                    {
-                                        let _g = z.pool_meta_mutex.write().await;
-                                        z.pool_meta.write().count_item(index, 0, failure);
-                                    }
-                                    if !failure {
-                                        candidates.push(version.clone());
-                                    }
-                                    audit_log_decom(&z.deps.rt, &ctx, "DecomCopyDeleteMarker", &bi.name, &version.name, &version_id, err.as_ref()).await;
-                                    continue;
-                                }
-
-                                // gr.Close() is ensured by decommissionObject().
-                                for _ in 0..3 {
-                                    if version.is_remote() {
-                                        let res = z.decom_tiered_object(&ctx, ObjectRef::new(&bi.name, &version.name), version.clone(), ObjectOptions {
-                                            version_id: version_id.clone(),
-                                            m_time: version.mod_time,
-                                            user_defined: version.metadata.clone(),
-                                            src_pool_idx: index as i32,
-                                            data_movement: true,
-                                            ..Default::default()
-                                        }).await;
-                                        let mut err: Option<Error> = res.err();
-                                        if err.as_ref().is_some_and(is_data_movement_superseded) {
-                                            err = None;
-                                        }
-                                        if let Some(e) = &err
-                                            && (is_err_object_not_found(e) || is_err_version_not_found(e) || is_data_movement_over_write_err(e)) {
-                                                ignore = true;
-                                                stop_fn(0, None);
-                                            }
-                                        if !ignore {
-                                            stop_fn(version.size, err.as_ref());
-                                            failure = err.is_some();
-                                            decom_log_if(&ctx, err.as_ref(), &[]);
-                                        }
-                                        break;
-                                    }
-                                    let gr = set.get_object_n_info(&bi.name,
-                                        &encode_dir_object(&version.name),
-                                        None,
-                                        &::http::HeaderMap::new(),
-                                        ObjectOptions {
-                                            version_id: version_id.clone(),
-                                            no_decryption: true,
-                                            no_lock: true,
-                                            no_audit_log: true,
-                                            ..Default::default()
-                                        }).await;
-                                    let mut gr = match gr {
-                                        Err(e) if is_err_object_not_found(&e) || is_err_version_not_found(&e) => {
-                                            // object deleted by the application, nothing to do here we move on.
-                                            ignore = true;
-                                            stop_fn(0, None);
-                                            break;
-                                        }
-                                        Err(e) => {
-                                            if !ignore {
-                                                // if usage-cache.bin is not readable log and ignore it.
-                                                if bi.name == z.sys().meta() && version.name.contains(DATA_USAGE_CACHE_NAME) {
-                                                    ignore = true;
-                                                    stop_fn(version.size, Some(&e));
-                                                    decom_log_if(&ctx, Some(&e), &[]);
-                                                    break;
-                                                }
-                                            }
-                                            failure = true;
-                                            decom_log_if(&ctx, Some(&e), &[]);
-                                            stop_fn(version.size, Some(&e));
-                                            continue;
-                                        }
-                                        Ok(gr) => gr,
-                                    };
-                                    if let Err(err) = z.decommission_object(&ctx, index, &bi.name, &mut gr).await
-                                        && !is_data_movement_superseded(&err) {
-                                            if is_err_object_not_found(&err) || is_err_version_not_found(&err) || is_data_movement_over_write_err(&err) {
-                                                ignore = true;
-                                                stop_fn(0, None);
-                                                break;
-                                            }
-                                            stop_fn(version.size, Some(&err));
-                                            failure = true;
-                                            decom_log_if(&ctx, Some(&err), &[]);
-                                            continue;
-                                        }
-                                    stop_fn(version.size, None);
-                                    failure = false;
-                                    break;
-                                }
-                                if ignore {
-                                    continue;
-                                }
-                                {
-                                    let _g = z.pool_meta_mutex.write().await;
-                                    z.pool_meta.write().count_item(index, version.size, failure);
-                                }
-                                if failure {
-                                    break; // break out on first error
-                                }
-                                candidates.push(version.clone());
-                            }
-
-                            // Retire only successful moves and eligible expiries. A concurrently
-                            // deleted or failed sibling must not strand the successful copies.
-                            // Skipped versions are checked for absence, never purged here.
-                            {
-                                let stop_fn = DecomMetrics {}.log(&z.deps, DECOM_METRIC_DECOMMISSION_REMOVE_OBJECT, index, &[bi.name.clone(), entry.name.clone()]);
-                                let mut err = z.retire_moved_versions(&ctx, &bi.name, &entry.name, index, &candidates, &expired).await.err();
-                                if err.is_none() {
-                                    err = z.remove_free_versions(&ctx, &bi.name, &entry.name, index, &fivs.free_versions).await.err();
-                                }
-                                // One metadata-only read of each source drive per entry, regardless
-                                // of its version count. No read error can become progress or trigger
-                                // another walk; leave the bucket queued for an explicit retry.
-                                let mut snapshot: Vec<FileInfo> = fivs.versions.clone();
-                                snapshot.extend(fivs.free_versions.iter().cloned());
-                                let (n, count_err) = match z.count_absent_migration_versions(&ctx, &bi.name, &entry.name, index, &snapshot).await {
-                                    Ok(n) => (n, None),
-                                    Err(e) => (0, Some(e)),
-                                };
-                                removed.fetch_add(n as i64, std::sync::atomic::Ordering::SeqCst);
-                                // The disposable usage cache is also excluded by the final
-                                // verification. Its unreadability still never counts as progress.
-                                if let Some(count_err) = count_err
-                                    && (bi.name != z.sys().meta() || !entry.name.contains(DATA_USAGE_CACHE_NAME)) {
-                                        let count_err = s3lite_errkit::Shared::new(count_err);
-                                        {
-                                            // verifyOnce.Do(func() { verifyErr = countErr })
-                                            let mut g = verify_err.lock();
-                                            if g.is_none() {
-                                                *g = Some(count_err.error());
-                                            }
-                                        }
-                                        if err.is_none() {
-                                            err = Some(count_err.error());
-                                        }
-                                    }
-                                stop_fn(0, err.as_ref());
-                                audit_log_decom(&z.deps.rt, &ctx, "DecomDeleteObject", &bi.name, &entry.name, "", err.as_ref()).await;
-                                if err.is_some() {
-                                    decom_log_if(&ctx, err.as_ref(), &[]);
-                                }
-                            }
-                            {
-                                let _g = z.pool_meta_mutex.write().await;
-                                // TODO(port): Go mutates z.poolMeta in place under the lock; here a snapshot is updated and stored back
-                                let mut meta = z.pool_meta.read().clone();
-                                meta.track_current_bucket_object(index, &bi.name, &entry.name);
-                                let r = meta.update_after(&ctx, index, &z.server_pools, Duration::from_secs(30)).await;
-                                *z.pool_meta.write() = meta;
-                                let (ok, err) = match r {
-                                    Ok(ok) => (ok, None),
-                                    Err(e) => (false, Some(e)),
-                                };
-                                decom_log_if(&ctx, err.as_ref(), &[]);
-                                if ok {
-                                    z.deps.notify.notification_sys.reload_pool_meta(&ctx).await;
-                                }
-                            }
-                        }).await;
-                        wk.give();
-                    }
-                })
-            };
-
-            wk.take().await;
-            {
-                let (wk, set, ctx, bi, decommission_entry) = (wk.clone(), set.clone(), ctx.clone(), bi.clone(), decommission_entry.clone());
-                tokio::spawn(async move {
-                    // defer wk.Give()
-                    let wk2 = wk.clone();
-                    let wk_take = wk.clone();
-                    let cb: Arc<dyn Fn(MetaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync> = Arc::new(move |entry: MetaCacheEntry| {
-                        // wk.Take(); go decommissionEntry(entry)
-                        let wk_take = wk_take.clone();
-                        let decommission_entry = decommission_entry.clone();
-                        Box::pin(async move {
-                            wk_take.take().await;
-                            tokio::spawn(async move {
-                                decommission_entry(entry).await;
-                            });
-                        })
-                    });
-                    // We will perpetually retry listing if it fails, since we cannot
-                    // possibly give up in this matter
-                    while !context_canceled(&ctx) {
-                        let err = set.list_objects_to_decommission(&ctx, &bi, cb.clone()).await;
-                        match err {
-                            Ok(()) => break,
-                            Err(err) if s3lite_ctx::is_canceled(&err) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) => break,
-                            Err(err) => {
-                                let set_n = units::ordinal((set_idx + 1) as i64);
-                                let retry_dur = Duration::from_secs_f64(rand::rng().random::<f64>() * 5.0);
-                                decom_log_once_if(&ctx, Some(&anyhow!("listing objects from {set_n} set failed with {err}, retrying in {retry_dur:?}")), &format!("decom-listing-failed{set_n}"), &[]);
-                                tokio::select! {
-                                    _ = ctx.cancelled() => {
-                                        wk2.give();
-                                        return;
-                                    }
-                                    _ = tokio::time::sleep(retry_dur) => {}
-                                }
-                            }
-                        }
-                    }
-                    wk2.give();
-                });
-            }
-        }
-        wk.wait().await;
-        if let Some(err) = context_error(ctx) {
-            let _ = removed.load(std::sync::atomic::Ordering::SeqCst);
+        self.workers.wait().await;
+        if let Some(err) = context_error(&self.ctx) {
             return Err(err);
         }
-        let verr = verify_err.lock().take();
-        match verr {
-            Some(e) => Err(e),
-            None => Ok(removed.load(std::sync::atomic::Ordering::SeqCst)),
+        match self.verify_err.lock().take() {
+            Some(err) => Err(err),
+            None => Ok(self.removed.load(std::sync::atomic::Ordering::SeqCst)),
         }
+    }
+
+    // Lists the set until it is done; every entry goes to a worker of its own.
+    async fn list_set(self: &Arc<Self>, set: &Arc<ErasureObjects>, set_index: usize) {
+        let callback: MetaCacheEntryCallback = {
+            let (walk, set) = (self.clone(), set.clone());
+            Arc::new(move |entry: MetaCacheEntry| Box::pin(walk.clone().spawn_entry(set.clone(), entry)))
+        };
+        // We will perpetually retry listing if it fails, since we cannot
+        // possibly give up in this matter
+        while !context_canceled(&self.ctx) {
+            match set.list_objects_to_decommission(&self.ctx, &self.bucket, callback.clone()).await {
+                Ok(()) => return,
+                Err(err) if s3lite_ctx::is_canceled(&err) || s3lite_errkit::has(&err, &StorageError::VolumeNotFound) => return,
+                Err(err) if !self.wait_before_listing_again(set_index, &err).await => return,
+                Err(_) => {}
+            }
+        }
+    }
+
+    // wk.Take(); go decommissionEntry(entry)
+    async fn spawn_entry(self: Arc<Self>, set: Arc<ErasureObjects>, entry: MetaCacheEntry) {
+        self.workers.take().await;
+        tokio::spawn(async move {
+            self.decommission_entry(&set, entry).await;
+        });
+    }
+
+    // Waits for the retry of a failed listing; false when the context ends first.
+    async fn wait_before_listing_again(&self, set_index: usize, err: &Error) -> bool {
+        let set_name = units::ordinal((set_index + 1) as i64);
+        let retry_dur = Duration::from_secs_f64(rand::rng().random::<f64>() * 5.0);
+        decom_log_once_if(&self.ctx, Some(&anyhow!("listing objects from {set_name} set failed with {err}, retrying in {retry_dur:?}")), &format!("decom-listing-failed{set_name}"), &[]);
+        tokio::select! {
+            _ = self.ctx.cancelled() => false,
+            _ = tokio::time::sleep(retry_dur) => true,
+        }
+    }
+
+    async fn decommission_entry(&self, set: &ErasureObjects, entry: MetaCacheEntry) {
+        self.move_entry(set, entry).await;
+        // defer wk.Give()
+        self.workers.give();
+    }
+
+    async fn move_entry(&self, set: &ErasureObjects, entry: MetaCacheEntry) {
+        let mut entry = entry;
+        if entry.is_dir() {
+            return;
+        }
+        let Ok(mut listed) = entry.file_info_versions(&self.bucket.name) else {
+            return;
+        };
+
+        // We need a reversed order for decommissioning,
+        // to create the appropriate stack.
+        VersionsSorter(&mut listed.versions).reverse();
+
+        let mut moves = EntryMove { walk: self, set, history: tokio::sync::Mutex::new(MigrationHistory::default()), candidates: Vec::new(), expired: Vec::new() };
+        moves.move_versions(&listed.versions).await;
+        self.retire_entry(&entry, &listed, &moves).await;
+        self.track_progress(&entry).await;
+    }
+
+    async fn count_item(&self, size: i64, failed: bool) {
+        let _guard = self.pools.pool_meta_mutex.write().await;
+        self.pools.pool_meta.write().count_item(self.index, size, failed);
+    }
+
+    // The ILM deletion that migration must handle before retiring the source copy of the version, or NoneAction.
+    async fn lifecycle_action(&self, version: &FileInfo, history: &tokio::sync::Mutex<MigrationHistory>) -> lifecycle::Action {
+        let mut history = history.lock().await;
+        let Some(evaluated) = self.policy.evaluate(&self.pools, &self.ctx, version, &mut history).await else {
+            return lifecycle::NONE_ACTION;
+        };
+        let EvaluatedVersion { event, object_info, versioned } = evaluated;
+        if event.action.delete_restored() {
+            // A restored copy past its deadline is removed now, before the
+            // version moves, as the scanner would. When that removal is
+            // refused, the version moves like any other, with its tier
+            // metadata and its deadline, and the scanner of the pool that
+            // holds it then removes the copy. A version the walk neither
+            // moves nor expires leaves the key behind, and fails it.
+            apply_expiry_on_transitioned_object(self.pools.deps.app, &self.ctx, self.pools.clone(), object_info, new_lifecycle_audit_event(LC_EVENT_SRC_DECOM, event)).await;
+            return lifecycle::NONE_ACTION;
+        }
+        // Expiring the latest version of a versioned bucket only puts
+        // a delete marker on top of it. The version itself survives as
+        // a noncurrent version and has to be moved like any other. The
+        // scanner applies the expiry once it lives in another pool.
+        if event.action == lifecycle::DELETE_ACTION && versioned {
+            return lifecycle::NONE_ACTION;
+        }
+        // Another pool holds versions with which the rule does not
+        // apply. The version moves like any other.
+        if event.action.delete() && !self.pools.migration_expiry_applies(&self.ctx, &object_info, &event, &mut history).await {
+            return lifecycle::NONE_ACTION;
+        }
+        if event.action.delete() {
+            return event.action;
+        }
+        lifecycle::NONE_ACTION
+    }
+
+    // Retire only successful moves and eligible expiries. A concurrently
+    // deleted or failed sibling must not strand the successful copies.
+    // Skipped versions are checked for absence, never purged here.
+    async fn retire_entry(&self, entry: &MetaCacheEntry, listed: &FileInfoVersions, moves: &EntryMove<'_>) {
+        let (bucket, ctx) = (self.bucket.name.as_str(), &self.ctx);
+        let stop_fn = DecomMetrics {}.log(&self.pools.deps, DECOM_METRIC_DECOMMISSION_REMOVE_OBJECT, self.index, &[bucket.to_string(), entry.name.clone()]);
+        let object = ObjectRef::new(bucket, &entry.name);
+        let retired = MovedVersions { object, source: self.index, versions: &moves.candidates };
+        let mut err = self.pools.retire_moved_versions(ctx, retired, &moves.expired).await.err();
+        if err.is_none() {
+            err = self.pools.remove_free_versions(ctx, object, &listed.free_versions).await.err();
+        }
+        // One metadata-only read of each source drive per entry, regardless
+        // of its version count. No read error can become progress or trigger
+        // another walk; leave the bucket queued for an explicit retry.
+        let mut snapshot: Vec<FileInfo> = listed.versions.clone();
+        snapshot.extend(listed.free_versions.iter().cloned());
+        match self.pools.count_absent_migration_versions(ctx, MovedVersions { object, source: self.index, versions: &snapshot }).await {
+            Ok(absent) => {
+                self.removed.fetch_add(absent as i64, std::sync::atomic::Ordering::SeqCst);
+            }
+            Err(count_err) => self.record_unverified(entry, count_err, &mut err),
+        }
+        stop_fn(0, err.as_ref());
+        audit_log_decom(&self.pools.deps.rt, ctx, MovementAudit { api_name: "DecomDeleteObject", bucket, object: &entry.name, version_id: "" }, err.as_ref()).await;
+        if err.is_some() {
+            decom_log_if(ctx, err.as_ref(), &[]);
+        }
+    }
+
+    // The disposable usage cache is also excluded by the final
+    // verification. Its unreadability still never counts as progress.
+    fn record_unverified(&self, entry: &MetaCacheEntry, count_err: Error, err: &mut Option<Error>) {
+        if self.bucket.name == self.pools.sys().meta() && entry.name.contains(DATA_USAGE_CACHE_NAME) {
+            return;
+        }
+        let count_err = s3lite_errkit::Shared::new(count_err);
+        // verifyOnce.Do(func() { verifyErr = countErr })
+        self.verify_err.lock().get_or_insert_with(|| count_err.error());
+        if err.is_none() {
+            *err = Some(count_err.error());
+        }
+    }
+
+    async fn track_progress(&self, entry: &MetaCacheEntry) {
+        let pools = &self.pools;
+        let _guard = pools.pool_meta_mutex.write().await;
+        // TODO(port): Go mutates z.poolMeta in place under the lock; here a snapshot is updated and stored back
+        let mut meta = pools.pool_meta.read().clone();
+        meta.track_current_bucket_object(self.index, &self.bucket.name, &entry.name);
+        let updated = meta.update_after(&self.ctx, self.index, &pools.server_pools, Duration::from_secs(30)).await;
+        *pools.pool_meta.write() = meta;
+        decom_log_if(&self.ctx, updated.as_ref().err(), &[]);
+        if updated.is_ok_and(|persisted| persisted) {
+            pools.deps.notify.notification_sys.reload_pool_meta(&self.ctx).await;
+        }
+    }
+}
+
+// How one attempt to move the data of a version went.
+enum Attempt {
+    Moved,
+    // The version is gone, or was overwritten by a client; there is nothing to move.
+    Ignored,
+    Failed { retry: bool },
+}
+
+// EntryMove moves the versions of one listed object, and remembers what it may retire from the source.
+struct EntryMove<'a> {
+    walk: &'a PoolWalk,
+    set: &'a ErasureObjects,
+    // The key's history in all pools, read once for its versions.
+    history: tokio::sync::Mutex<MigrationHistory>,
+    candidates: Vec<FileInfo>,
+    expired: Vec<MigrationExpiredVersion>,
+}
+
+impl EntryMove<'_> {
+    async fn move_versions(&mut self, versions: &[FileInfo]) {
+        for version in versions {
+            let stop_fn = DecomMetrics {}.log(&self.walk.pools.deps, DECOM_METRIC_DECOMMISSION_OBJECT, self.walk.index, &[self.walk.bucket.name.clone(), version.name.clone(), version.version_id.clone()]);
+            if !self.move_version(version, &stop_fn).await {
+                break; // break out on first error
+            }
+        }
+    }
+
+    // Returns false when the walk of the object stops at this version.
+    async fn move_version(&mut self, version: &FileInfo, stop_fn: &StopFn) -> bool {
+        // Apply lifecycle rules on the objects that are expired.
+        let action = self.walk.lifecycle_action(version, &self.history).await;
+        if action.delete() {
+            self.skip_expired(version, action, stop_fn);
+            return true;
+        }
+        if version.deleted {
+            self.copy_delete_marker(version, stop_fn).await;
+            return true;
+        }
+        self.move_data(version, stop_fn).await
+    }
+
+    fn skip_expired(&mut self, version: &FileInfo, action: lifecycle::Action, stop_fn: &StopFn) {
+        if ilm_deletes_version_only(action) || (action.delete_all() && !version.is_remote()) {
+            self.candidates.push(version.clone());
+            // Run the logical expiry before retiring the source.
+            // A full-object expiry is safe here only for hot-tier
+            // metadata; transitioned objects retain their tier cleanup
+            // ownership in the ordinary expiry worker.
+            self.expired.push(MigrationExpiredVersion {
+                version: version.clone(),
+                event: lifecycle::Event { action, ..Default::default() },
+                lifecycle_updated_at: self.walk.policy.lifecycle_updated_at,
+                source: LC_EVENT_SRC_DECOM,
+            });
+        }
+        stop_fn(version.size, Some(&anyhow!("ILM expired object/version will be skipped")));
+    }
+
+    // Preserve every marker: older versions may live in another pool.
+    async fn copy_delete_marker(&mut self, version: &FileInfo, stop_fn: &StopFn) {
+        let (pools, ctx, bucket) = (&self.walk.pools, &self.walk.ctx, self.walk.bucket.name.as_str());
+        let version_id = migration_version_key(&version.version_id);
+        let deleted = ErasureServerPools::delete_object(pools, ctx, bucket, &version.name, ObjectOptions {
+            // Since we are preserving a delete marker, we have to make sure this is always true.
+            // regardless of the current configuration of the bucket we must preserve all versions
+            // on the pool being decommissioned.
+            versioned: true,
+            version_id: version_id.clone(),
+            m_time: version.mod_time,
+            delete_replication: version.replication_state.clone(),
+            src_pool_idx: self.walk.index as i32,
+            data_movement: true,
+            delete_marker: true, // make sure we create a delete marker
+            skip_decommissioned: true, // make sure we skip the decommissioned pool
+            no_audit_log: true,
+            ..Default::default()
+        }).await;
+        let err = deleted.err().filter(|err| !is_data_movement_superseded(err));
+        if err.as_ref().is_some_and(is_gone_or_overwritten) {
+            // This can happen when rebalance stop races with ongoing rebalance workers.
+            // These rebalance failures can be ignored.
+            stop_fn(0, None);
+            return;
+        }
+        stop_fn(version.size, err.as_ref());
+        decom_log_if(ctx, err.as_ref(), &[]);
+        self.walk.count_item(0, err.is_some()).await;
+        if err.is_none() {
+            self.candidates.push(version.clone());
+        }
+        audit_log_decom(&pools.deps.rt, ctx, MovementAudit { api_name: "DecomCopyDeleteMarker", bucket, object: &version.name, version_id: &version_id }, err.as_ref()).await;
+    }
+
+    // Moves the data of the version, up to three times. Returns false when it failed.
+    async fn move_data(&mut self, version: &FileInfo, stop_fn: &StopFn) -> bool {
+        let mut attempt = Attempt::Failed { retry: true };
+        // gr.Close() is ensured by decommissionObject().
+        for _ in 0..3 {
+            attempt = if version.is_remote() { self.move_tiered(version, stop_fn).await } else { self.move_hot(version, stop_fn).await };
+            if !matches!(attempt, Attempt::Failed { retry: true }) {
+                break;
+            }
+        }
+        match attempt {
+            Attempt::Ignored => true,
+            Attempt::Moved => {
+                self.walk.count_item(version.size, false).await;
+                self.candidates.push(version.clone());
+                true
+            }
+            Attempt::Failed { .. } => {
+                self.walk.count_item(version.size, true).await;
+                false
+            }
+        }
+    }
+
+    async fn move_tiered(&self, version: &FileInfo, stop_fn: &StopFn) -> Attempt {
+        let walk = self.walk;
+        let options = ObjectOptions {
+            version_id: migration_version_key(&version.version_id),
+            m_time: version.mod_time,
+            user_defined: version.metadata.clone(),
+            src_pool_idx: walk.index as i32,
+            data_movement: true,
+            ..Default::default()
+        };
+        let moved = walk.pools.decom_tiered_object(&walk.ctx, ObjectRef::new(&walk.bucket.name, &version.name), version.clone(), options).await;
+        let err = moved.err().filter(|err| !is_data_movement_superseded(err));
+        if err.as_ref().is_some_and(is_gone_or_overwritten) {
+            stop_fn(0, None);
+            return Attempt::Ignored;
+        }
+        stop_fn(version.size, err.as_ref());
+        decom_log_if(&walk.ctx, err.as_ref(), &[]);
+        if err.is_some() { Attempt::Failed { retry: false } } else { Attempt::Moved }
+    }
+
+    async fn move_hot(&self, version: &FileInfo, stop_fn: &StopFn) -> Attempt {
+        let walk = self.walk;
+        let options = ObjectOptions {
+            version_id: migration_version_key(&version.version_id),
+            no_decryption: true,
+            no_lock: true,
+            no_audit_log: true,
+            ..Default::default()
+        };
+        let opened = self.set.get_object_n_info(&walk.bucket.name, &encode_dir_object(&version.name), None, &::http::HeaderMap::new(), options).await;
+        let mut reader = match opened {
+            Ok(reader) => reader,
+            Err(err) if is_err_object_not_found(&err) || is_err_version_not_found(&err) => {
+                // object deleted by the application, nothing to do here we move on.
+                stop_fn(0, None);
+                return Attempt::Ignored;
+            }
+            Err(err) => return self.open_failed(version, err, stop_fn),
+        };
+        match walk.pools.decommission_object(&walk.ctx, walk.index, &walk.bucket.name, &mut reader).await {
+            Err(err) if !is_data_movement_superseded(&err) => self.copy_failed(version, err, stop_fn),
+            _ => {
+                stop_fn(version.size, None);
+                Attempt::Moved
+            }
+        }
+    }
+
+    fn open_failed(&self, version: &FileInfo, err: Error, stop_fn: &StopFn) -> Attempt {
+        let walk = self.walk;
+        // if usage-cache.bin is not readable log and ignore it.
+        if walk.bucket.name == walk.pools.sys().meta() && version.name.contains(DATA_USAGE_CACHE_NAME) {
+            stop_fn(version.size, Some(&err));
+            decom_log_if(&walk.ctx, Some(&err), &[]);
+            return Attempt::Ignored;
+        }
+        decom_log_if(&walk.ctx, Some(&err), &[]);
+        stop_fn(version.size, Some(&err));
+        Attempt::Failed { retry: true }
+    }
+
+    fn copy_failed(&self, version: &FileInfo, err: Error, stop_fn: &StopFn) -> Attempt {
+        if is_gone_or_overwritten(&err) {
+            stop_fn(0, None);
+            return Attempt::Ignored;
+        }
+        stop_fn(version.size, Some(&err));
+        decom_log_if(&self.walk.ctx, Some(&err), &[]);
+        Attempt::Failed { retry: true }
     }
 }

@@ -71,8 +71,8 @@ pub(crate) const DELETE_ALL_RETRIES: usize = 2;
 
 
 // time.Time.IsZero(): only Go's zero time (year 1, Jan 1 00:00:00 UTC) is zero; the 1970 epoch is a real time.
-pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
 
 #[cfg(test)]
@@ -82,12 +82,12 @@ mod time_is_zero_tests {
 
     #[test]
     fn only_year_one_is_zero() {
-        let t = |s, n| Timestamp(Utc.timestamp_opt(s, n).unwrap());
+        let timestamp_at = |seconds, nanos| Timestamp(Utc.timestamp_opt(seconds, nanos).unwrap());
         assert!(timestamp_is_zero(&Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())));
-        assert!(!timestamp_is_zero(&t(0, 0)));
+        assert!(!timestamp_is_zero(&timestamp_at(0, 0)));
         assert!(timestamp_is_zero(&Timestamp::default()));
-        assert!(!timestamp_is_zero(&t(0, 1)));
-        assert!(!timestamp_is_zero(&t(1_700_000_000, 0)));
+        assert!(!timestamp_is_zero(&timestamp_at(0, 1)));
+        assert!(!timestamp_is_zero(&timestamp_at(1_700_000_000, 0)));
     }
 }
 
@@ -123,51 +123,42 @@ impl ErasureServerPools {
                 set.object_versions(ctx, bucket, object).await
             }
         })).await;
-        let mut pool_versions: Vec<Vec<FileInfo>> = Vec::with_capacity(self.server_pools.len());
-        let mut errs: Vec<Option<Error>> = Vec::with_capacity(self.server_pools.len());
-        for r in results {
-            match r {
-                Ok(v) => { pool_versions.push(v); errs.push(None); }
-                Err(e) => { pool_versions.push(Vec::new()); errs.push(Some(e)); }
-            }
-        }
-        for err in errs.into_iter().flatten() {
-            return Err(err);
-        }
+        let pool_versions = results.into_iter().collect::<Result<Vec<Vec<FileInfo>>>>()?;
 
-        let mut all: Vec<DeleteAllCopy> = Vec::new();
+        let mut copies: Vec<DeleteAllCopy> = Vec::new();
         for (pool, versions) in pool_versions.iter().enumerate() {
-            for file_info in versions {
-                if timestamp_is_zero(&file_info.mod_time) {
-                    // A write that cannot be ordered cannot be deleted in order.
-                    return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[bucket, object]));
-                }
-                all.push(DeleteAllCopy { pool, fi: file_info.clone() });
-            }
+            copies.extend(pool_copies(pool, versions, ObjectRef::new(bucket, object))?);
         }
         // The order of lifecycleEventsAllPools and of reads.
-        all.sort_by(|a, b| {
-            if a.fi.mod_time > b.fi.mod_time {
-                std::cmp::Ordering::Less
-            } else if b.fi.mod_time > a.fi.mod_time {
-                std::cmp::Ordering::Greater
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        });
-        let mut index: HashMap<String, usize> = HashMap::with_capacity(all.len());
-        let mut history: Vec<DeleteAllVersion> = Vec::new();
-        for c in all {
-            let id = delete_all_version_id(&c.fi.version_id);
-            if let Some(i) = index.get(&id) {
-                history[*i].copies.push(c);
-                continue;
-            }
-            index.insert(id.clone(), history.len());
-            history.push(DeleteAllVersion { id, copies: vec![c] });
-        }
-        Ok(history)
+        copies.sort_by(|left, right| right.fi.mod_time.cmp(&left.fi.mod_time));
+        Ok(group_copies_by_version(copies))
     }
+}
+
+// The copies of the versions that a pool holds. A write that cannot be ordered cannot be deleted in order.
+fn pool_copies(pool: usize, versions: &[FileInfo], object: ObjectRef<'_>) -> Result<Vec<DeleteAllCopy>> {
+    versions.iter().map(|file_info| {
+        if timestamp_is_zero(&file_info.mod_time) {
+            return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[object.bucket, object.object]));
+        }
+        Ok(DeleteAllCopy { pool, fi: file_info.clone() })
+    }).collect()
+}
+
+// The copies, newest first, grouped by version ID in the order in which the versions first appear.
+fn group_copies_by_version(copies: Vec<DeleteAllCopy>) -> Vec<DeleteAllVersion> {
+    let mut positions: HashMap<String, usize> = HashMap::with_capacity(copies.len());
+    let mut history: Vec<DeleteAllVersion> = Vec::new();
+    for copy in copies {
+        let id = delete_all_version_id(&copy.fi.version_id);
+        if let Some(&position) = positions.get(&id) {
+            history[position].copies.push(copy);
+            continue;
+        }
+        positions.insert(id.clone(), history.len());
+        history.push(DeleteAllVersion { id, copies: vec![copy] });
+    }
+    history
 }
 
 // deleteAllApproved reports whether history holds exactly the versions that
@@ -176,10 +167,9 @@ pub fn delete_all_approved(history: &[DeleteAllVersion], approved: &[ObjectInfo]
     if history.len() != approved.len() {
         return false;
     }
-    for (i, v) in history.iter().enumerate() {
-        let got = v.copies[0].fi.to_object_info(&s3lite_types::cmd::NoDecrypter, "", "", false);
-        let want = &approved[i];
-        if v.id != delete_all_version_id(&want.version_id) || got.mod_time != want.mod_time ||
+    for (version, want) in history.iter().zip(approved) {
+        let got = version.copies[0].fi.to_object_info(&s3lite_types::cmd::NoDecrypter, "", "", false);
+        if version.id != delete_all_version_id(&want.version_id) || got.mod_time != want.mod_time ||
             got.delete_marker != want.delete_marker || got.e_tag != want.e_tag || got.size != want.size {
             return false;
         }
