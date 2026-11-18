@@ -54,20 +54,7 @@ impl ErasureObjects {
         let storage_disks = (self.get_disks)();
         let storage_endpoints = (self.get_endpoints)();
 
-        // Initialize heal result object
-        let mut result = admin_types::HealResultItem {
-            type_: admin_types::HEAL_ITEM_OBJECT,
-            bucket: object.bucket.to_string(),
-            object: object.object.to_string(),
-            disk_count: storage_disks.len(),
-            parity_blocks: self.default_parity_count,
-            data_blocks: storage_disks.len() - self.default_parity_count,
-            object_size: 0,
-            ..Default::default()
-        };
-
-        result.before.drives = vec![admin_types::HealDriveInfo::default(); storage_disks.len()];
-        result.after.drives = vec![admin_types::HealDriveInfo::default(); storage_disks.len()];
+        let mut result = self.new_dir_heal_result(object, storage_disks.len());
 
         let errs = stat_all_dirs(ctx, &storage_disks, object.bucket, object.object).await;
         let dangling_object = is_object_dir_dangling(&errs);
@@ -93,6 +80,23 @@ impl ErasureObjects {
 
         Self::make_missing_dirs(ctx, &storage_disks, &errs, object, &mut result).await;
         (result, None)
+    }
+
+    /// Initialize heal result object
+    fn new_dir_heal_result(&self, object: ObjectRef<'_>, disk_count: usize) -> admin_types::HealResultItem {
+        let mut result = admin_types::HealResultItem {
+            type_: admin_types::HEAL_ITEM_OBJECT,
+            bucket: object.bucket.to_string(),
+            object: object.object.to_string(),
+            disk_count,
+            parity_blocks: self.default_parity_count,
+            data_blocks: disk_count - self.default_parity_count,
+            object_size: 0,
+            ..Default::default()
+        };
+        result.before.drives = vec![admin_types::HealDriveInfo::default(); disk_count];
+        result.after.drives = vec![admin_types::HealDriveInfo::default(); disk_count];
+        result
     }
 
     /// Creates the directory on the drives where the bucket or the prefix is missing.

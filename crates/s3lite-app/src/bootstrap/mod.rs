@@ -36,9 +36,7 @@ fn install_panic_hook() {
 /// Process-wide hooks: the panic reporter and the TLS crypto provider.
 fn install_process_hooks() {
     install_panic_hook();
-    // Rust-only: rustls 0.23 cannot pick a process-level CryptoProvider when both `ring` and
-    // `aws-lc-rs` are compiled in (reqwest + tokio-rustls), so install one explicitly.
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    s3lite_tlskit::install_default_crypto_provider();
 }
 
 /// The lower crates sit below the logger: hand each the sink it reports through.

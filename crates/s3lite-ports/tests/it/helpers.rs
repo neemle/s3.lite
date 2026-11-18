@@ -55,3 +55,9 @@ fn the_fake_drive_behaves_like_a_drive_for_the_helpers_that_use_one() {
     assert_eq!(state.get_disk_id().unwrap(), "drive-2");
     assert_eq!(state.get_disk_loc(), (0, 1, 2));
 }
+
+#[test]
+fn a_drive_that_does_not_count_waiting_calls_has_none() {
+    let state: Arc<dyn StorageAPI> = Arc::new(FakeStorage::new("d"));
+    assert_eq!(state.waiting_calls(), 0);
+}

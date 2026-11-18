@@ -17,11 +17,6 @@ pub struct BatchJobYamlErr {
 }
 
 impl BatchJobYamlErr {
-    // message returns the error message excluding line, col information.
-    // Intended to be used in unit tests.
-    pub fn message(&self) -> String {
-        self.msg.clone()
-    }
 
     // Error implements Error interface
     pub fn error(&self) -> String {

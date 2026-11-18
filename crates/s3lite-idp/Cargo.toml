@@ -10,7 +10,6 @@ publish = false
 [dependencies]
 s3lite-time = { path = "../s3lite-time" }
 s3lite-tlskit = { path = "../s3lite-tlskit" }
-s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-s3client = { path = "../s3lite-s3client" }
 s3lite-auth = { path = "../s3lite-auth" }
@@ -18,7 +17,6 @@ s3lite-ldap = { path = "../s3lite-ldap" }
 s3lite-policy = { path = "../s3lite-policy" }
 s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-config = { path = "../s3lite-config" }
-s3lite-logger = { path = "../s3lite-logger" }
 
 anyhow = { workspace = true }
 base64 = { workspace = true }
@@ -27,7 +25,6 @@ chrono = { workspace = true, features = ["serde"] }
 num-bigint = { workspace = true }
 num-traits = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-regex = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "json"] }
 rsa = { workspace = true }
 rustls = { workspace = true }
@@ -39,7 +36,6 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 tokio-util = { workspace = true }
 url = { workspace = true }
-async-trait = { workspace = true }
 
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit", features = ["ldap-server", "oidc-provider"] }

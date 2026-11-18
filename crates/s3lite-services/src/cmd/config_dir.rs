@@ -37,8 +37,8 @@ pub struct ConfigDir {
     pub path: String,
 }
 
-pub(crate) fn filepath_join(a: &str, b: &str) -> String {
-    Path::new(a).join(b).to_string_lossy().to_string()
+pub(crate) fn filepath_join(base: &str, name: &str) -> String {
+    Path::new(base).join(name).to_string_lossy().to_string()
 }
 
 pub(crate) fn select_default_config_dir(home_dir: &str) -> (String, DefaultConfigDirState) {
@@ -48,7 +48,7 @@ pub(crate) fn select_default_config_dir(home_dir: &str) -> (String, DefaultConfi
     let srv_err = std::fs::metadata(&legacy_dir);
 
     // os.IsNotExist(err)
-    let is_not_exist = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+    let is_not_exist = |error: &std::io::Error| error.kind() == std::io::ErrorKind::NotFound;
     let native_exists = native_err.is_ok() || !is_not_exist(native_err.as_ref().err().unwrap());
     let legacy_exists = srv_err.is_ok() || !is_not_exist(srv_err.as_ref().err().unwrap());
     if native_exists && legacy_exists {
@@ -65,7 +65,7 @@ pub(crate) fn select_default_config_dir(home_dir: &str) -> (String, DefaultConfi
 pub(crate) fn get_default_config_dir() -> (String, DefaultConfigDirState) {
     // homedir.Dir()
     let home_dir = match dirs::home_dir() {
-        Some(h) => h.to_string_lossy().to_string(),
+        Some(home) => home.to_string_lossy().to_string(),
         None => return (String::new(), DefaultConfigDirNew),
     };
 
@@ -89,17 +89,17 @@ impl ConfigDir {
 /// Attempts to create all directories, ignores any permission denied errors.
 pub fn mkdir_all_ignore_perm(path: &str) -> Result<()> {
     // os.MkdirAll(path, 0o700)
-    let mut b = std::fs::DirBuilder::new();
-    b.recursive(true);
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
     {
         use std::os::unix::fs::DirBuilderExt;
-        b.mode(0o700);
+        builder.mode(0o700);
     }
-    let mut error: Result<()> = b.create(path).map_err(std::convert::Into::into);
-    if let Err(e) = &error {
+    let mut error: Result<()> = builder.create(path).map_err(std::convert::Into::into);
+    if let Err(creation_error) = &error {
         // It is possible in kubernetes like deployments this directory
         // is already mounted and is not writable, ignore any write errors.
-        if os_is_permission(e) {
+        if os_is_permission(creation_error) {
             error = Ok(());
         }
     }

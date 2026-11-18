@@ -27,8 +27,7 @@ pub fn compression_index_encrypter(
     })
 }
 
-#[expect(async_fn_in_trait, reason = "only implemented for ObjectInfo and never used as a trait object")]
-pub trait ObjectInfoCompressionIndex {
+pub(crate) trait ObjectInfoCompressionIndex {
     async fn compression_index_decrypt(&self, config: &'static ConfigState, input: &[u8], headers: &::http::HeaderMap) -> Result<Vec<u8>>;
 }
 

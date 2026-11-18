@@ -340,7 +340,7 @@ fn parse_mountinfo(line: &str) -> Option<MountEntry> {
         return None;
     }
     let mut options: Vec<String> = left_fields[5].split(',').map(std::string::ToString::to_string).collect();
-    if !left_fields[3].is_empty() && left_fields[3] != "/" {
+    if left_fields[3] != "/" {
         options.push("bind".to_string());
     }
     Some(MountEntry { device: right_fields[1].to_string(), mountpoint: unescape_fstab(left_fields[4]), fstype: right_fields[0].to_string(), opts: options })

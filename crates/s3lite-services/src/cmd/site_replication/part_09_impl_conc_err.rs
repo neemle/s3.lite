@@ -2,21 +2,10 @@
 use super::super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
-use std::sync::Arc;
 use crate::admin_types;
 use crate::s3_client;
 use futures::future::BoxFuture;
 use super::*;
-
-impl ConcErr {
-    pub fn error(&self) -> String {
-        if let Some(summary) = &self.summary_err {
-            return summary.to_string();
-        }
-        "<nil>".to_string()
-    }
-
-}
 
 pub(crate) type SelfActionFn<'a> = Box<dyn Fn() -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
 pub(crate) type PeerActionFn<'a> = Box<dyn Fn(String, admin_types::PeerInfo) -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
@@ -51,11 +40,6 @@ impl SrState {
         Err(anyhow!("Site replication error(s): \n{}", msgs.join("\n")))
     }
 
-    pub(crate) fn new_conc_err(&self, err_map: &HashMap<String, Result<()>>, action_name: &str) -> ConcErr {
-        let summary_err = self.to_error_from_err_map(err_map, action_name).err().map(Arc::new);
-        ConcErr { summary_err }
-    }
-
     /// concDo calls actions concurrently. selfActionFn is run for the current
     /// cluster and peerActionFn is run for each peer replication cluster. The state
     /// must be a snapshot or remain protected by the caller throughout the call.
@@ -71,7 +55,7 @@ impl SrState {
             }
             err_map.insert(deployment_id, result);
         }
-        Err(self.new_conc_err(&err_map, action_name).into())
+        self.to_error_from_err_map(&err_map, action_name)
     }
 
     /// Runs the action of this site when `deployment_id` is `self_id`, else the action of the peer.

@@ -8,9 +8,9 @@ use super::*;
 /// A version of an object: the address the restore code works on.
 #[derive(Clone, Copy)]
 pub(crate) struct VersionRef<'a> {
-    pub bucket: &'a str,
-    pub object: &'a str,
-    pub version_id: &'a str,
+    pub(crate) bucket: &'a str,
+    pub(crate) object: &'a str,
+    pub(crate) version_id: &'a str,
 }
 
 impl VersionRef<'_> {

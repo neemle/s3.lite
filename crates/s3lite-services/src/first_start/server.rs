@@ -1,9 +1,9 @@
 //! First-start bootstrap from environment variables (DOS-81): the server-facing half.
 //!
 //! `spec_from_process_env` is called once the root credentials are known; `run_server_bootstrap` is called
-//! by `serverMain` right after the IAM system finished initialising. Both abort the process with a precise
-//! message on invalid input (secrets are never part of any message). `ServerPorts` implements the applier
-//! ports over the object layer (make bucket), the IAM store (access keys) and the namespace lock.
+//! by `serverMain` right after the IAM system finished initialising. Both return a precise message on invalid
+//! input (secrets are never part of any message), the caller aborts the start-up with it. `ServerPorts` implements
+//! the applier ports over the object layer (make bucket), the IAM store (access keys) and the namespace lock.
 use super::apply::{apply, BootstrapPorts, BucketOutcome, KeyState, ReportItem};
 use super::spec::{parse_env, AccessKeySpec, BootstrapSpec, BucketSpec};
 use crate::cmd::*;
@@ -31,21 +31,11 @@ fn process_env(key: &str) -> Option<String> {
 }
 
 /// spec_from_process_env parses and validates the bootstrap variables. `None` means none of them is set,
-/// so the server behaves exactly as before. Invalid or conflicting values abort the startup.
-pub fn spec_from_process_env(root_access_key: &str) -> Option<BootstrapSpec> {
-    let spec = match parse_env(&process_env) {
-        Ok(spec) => spec,
-        Err(errs) => fatal_start(&anyhow!("{errs}")),
-    };
-    if let Err(error) = spec.check_against_root(root_access_key) {
-        fatal_start(&anyhow!("{error}"));
-    }
-    (!spec.is_empty()).then_some(spec)
-}
-
-fn fatal_start(err: &anyhow::Error) -> ! {
-    logger::log_fatal(err, "Invalid first-start bootstrap configuration", &[]);
-    std::process::exit(1)
+/// so the server behaves exactly as before. Invalid or conflicting values are an error (the startup aborts).
+pub fn spec_from_process_env(root_access_key: &str) -> Result<Option<BootstrapSpec>> {
+    let spec = parse_env(&process_env).map_err(|errors| anyhow!("{errors}"))?;
+    spec.check_against_root(root_access_key).map_err(|error| anyhow!("{error}"))?;
+    Ok((!spec.is_empty()).then_some(spec))
 }
 
 /// What the bootstrap reads from the running server, built once by the composition root (`BootstrapEnv::of`).
@@ -69,17 +59,15 @@ impl BootstrapEnv {
     }
 }
 
-/// run_server_bootstrap applies `spec` and logs one line per item; any failure aborts the startup.
-pub async fn run_server_bootstrap(spec: &BootstrapSpec, object: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>, env: BootstrapEnv) {
+/// run_server_bootstrap applies `spec` and logs one line per item; any failure is an error (the startup aborts).
+pub async fn run_server_bootstrap(spec: &BootstrapSpec, object: Arc<dyn ObjectLayer>, iam: Arc<IAMSys>, env: BootstrapEnv) -> Result<()> {
     if env.federated {
-        let message = anyhow!("S3LITE_DEFAULT_BUCKETS cannot be combined with bucket federation (etcd + S3LITE_DOMAIN)");
-        fatal_start(&message);
+        return Err(anyhow!("S3LITE_DEFAULT_BUCKETS cannot be combined with bucket federation (etcd + S3LITE_DOMAIN)"));
     }
     let ports = ServerPorts::new(object, iam, env.notify);
-    match apply(spec, &env.root_access_key, &ports).await {
-        Ok(report) => report.iter().for_each(log_item),
-        Err(error) => fatal_start(&error),
-    }
+    let report = apply(spec, &env.root_access_key, &ports).await?;
+    report.iter().for_each(log_item);
+    Ok(())
 }
 
 fn log_item(item: &ReportItem) {

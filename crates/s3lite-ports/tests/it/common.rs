@@ -61,6 +61,8 @@ pub struct FakeStorage {
     pub files: Mutex<BTreeMap<(String, String), Vec<u8>>>,
     pub vols: Mutex<Vec<String>>,
     pub deletes: Mutex<Vec<(String, String, bool)>>,
+    /// `get_disk_id` fails with this message.
+    pub id_error: Mutex<Option<String>>,
 }
 
 impl FakeStorage {
@@ -72,6 +74,7 @@ impl FakeStorage {
             files: Mutex::new(BTreeMap::new()),
             vols: Mutex::new(Vec::new()),
             deletes: Mutex::new(Vec::new()),
+            id_error: Mutex::new(None),
         }
     }
     pub fn file(&self, volume: &str, path: &str) -> Option<Vec<u8>> {
@@ -103,6 +106,9 @@ impl StorageAPI for FakeStorage {
         Ok(())
     }
     fn get_disk_id(&self) -> Result<String> {
+        if let Some(message) = self.id_error.lock().unwrap().clone() {
+            return Err(anyhow!(message));
+        }
         Ok(self.id.lock().unwrap().clone())
     }
     fn set_disk_id(&self, id: &str) {

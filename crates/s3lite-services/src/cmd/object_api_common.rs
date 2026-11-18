@@ -34,10 +34,10 @@ use s3lite_xl_storage::host::XlStorageHost;
 /// What the drives of a node are opened with: the hosts of the local and the remote drives, the grid of the remote ones
 /// and the system directory.
 pub(crate) struct StorageHosts<'a> {
-    pub rpc: Arc<dyn RpcClientHost>,
-    pub xl: Arc<dyn XlStorageHost>,
-    pub grid: &'a arc_swap::ArcSwapOption<crate::internal::grid::Manager>,
-    pub sys: SysDirs,
+    pub(crate) rpc: Arc<dyn RpcClientHost>,
+    pub(crate) xl: Arc<dyn XlStorageHost>,
+    pub(crate) grid: &'a arc_swap::ArcSwapOption<crate::internal::grid::Manager>,
+    pub(crate) sys: SysDirs,
 }
 
 /// The adapters behind `newStorageAPI` (the engine calls this through `EngineHost::new_storage_api`).

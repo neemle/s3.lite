@@ -23,3 +23,11 @@ pub use config::{
 };
 pub use peer::{summarize, verify_client_chain, CertSummary, TlsConnInfo};
 pub use rustls::{CipherSuite, RootCertStore};
+
+/// Installs the aws-lc-rs provider as the process-wide rustls crypto provider. rustls 0.23 cannot choose one by itself when
+/// more than one backend is compiled in (aws-lc-rs and ring both are, through reqwest, tonic and the MQTT client), and then
+/// every `ServerConfig::builder()` without an explicit provider panics. The server calls this once at start-up; tests that
+/// reach such a builder call it too. A provider that is already installed stays.
+pub fn install_default_crypto_provider() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+}

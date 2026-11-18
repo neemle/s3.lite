@@ -85,3 +85,24 @@ pub fn cfg(lines: &[&str]) -> Config {
 pub fn client() -> reqwest::Client {
     reqwest::Client::builder().no_proxy().build().unwrap()
 }
+
+/// Restores the defaults of a sub-system that a test took out of the global registry.
+struct Unregistered {
+    sub_sys: String,
+    defaults: Option<KVS>,
+}
+
+impl Drop for Unregistered {
+    fn drop(&mut self) {
+        if let Some(defaults) = self.defaults.take() {
+            config::DEFAULT_KVS.write().insert(self.sub_sys.clone(), defaults);
+        }
+    }
+}
+
+/// Runs `body` while the defaults of `sub_sys` are missing from the global registry (like in a process that never
+/// registered them). The registry is shared, so the caller holds the env lock (`held`).
+pub fn without_defaults<R>(_held: &Env, sub_sys: &str, body: impl FnOnce() -> R) -> R {
+    let _restore = Unregistered { sub_sys: sub_sys.to_string(), defaults: config::DEFAULT_KVS.write().remove(sub_sys) };
+    body()
+}

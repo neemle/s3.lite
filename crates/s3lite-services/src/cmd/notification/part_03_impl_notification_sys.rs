@@ -6,10 +6,6 @@ use super::*;
 impl NotificationSys {
 
     // SignalService - calls signal service RPC call on all peers.
-    pub async fn signal_service(&self, signal: ServiceSignal) -> Vec<NotificationPeerErr> {
-        // force == true preserves the current behavior
-        self.call_peers(&GLOBAL_CONTEXT, with_n_peers(self.peer_clients.len()), move |client, _| Box::pin(async move { client.signal_service(signal, "", false, None).await })).await
-    }
 
     // SignalServiceV2 - calls signal service RPC call on all peers with v2 API
     pub async fn signal_service_v2(&self, signal: ServiceSignal, dry_run: bool, exec_at: Option<Timestamp>) -> Vec<NotificationPeerErr> {

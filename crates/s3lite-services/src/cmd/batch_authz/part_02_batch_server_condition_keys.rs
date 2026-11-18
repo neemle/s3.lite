@@ -207,7 +207,7 @@ impl BatchJobPrincipal {
             None => (mapped, session, false),
         };
         if let Some(plugin) = plugin {
-            let allowed = plugin.is_allowed_context(ctx.to_token(), args.clone()).await.map_err(|err| batch_unavailable("authorization plugin", Some(err)).unwrap())?;
+            let allowed = plugin.is_allowed(args.clone()).await.map_err(|err| batch_unavailable("authorization plugin", Some(err)).unwrap())?;
             // The plugin does not see a session policy; it only limits further.
             if !allowed || self.session_denies(&args, &session, session_narrowed) {
                 return Err(denied.into());

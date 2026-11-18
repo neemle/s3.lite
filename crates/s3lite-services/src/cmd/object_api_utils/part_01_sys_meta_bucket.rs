@@ -16,7 +16,7 @@ pub(crate) const COMP_READ_AHEAD_BUFFERS: usize = 5;
 // Size of each buffer.
 pub(crate) const COMP_READ_AHEAD_BUF_SIZE: usize = 1 << 20;
 // Pad Encrypted+Compressed files to a multiple of this.
-pub const COMP_PAD_ENCRYPTED: usize = 256;
+pub(crate) const COMP_PAD_ENCRYPTED: usize = 256;
 // Disable compressed file indices below this size
 pub const COMP_MIN_INDEX_SIZE: i64 = 8 << 20;
 
@@ -38,7 +38,7 @@ pub(crate) fn is_valid_bucket_or_sys_name(sys_dirs: &SysDirs, bucket: &str) -> b
 // letters, decimal digits and hyphens, but must not begin or end with
 // a hyphen. See:
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/BucketRestrictions.html
-pub fn is_valid_bucket_name(bucket: &str) -> bool {
+pub(crate) fn is_valid_bucket_name(bucket: &str) -> bool {
     if bucket.len() < 3 || bucket.len() > 63 {
         return false;
     }
@@ -116,7 +116,7 @@ pub(crate) fn paths_join_prefix(prefix: &str, element: &[&str]) -> Vec<String> {
 }
 
 // string concat alternative to s1 + s2 with low overhead.
-pub fn concat(ss: &[&str]) -> String {
+pub(crate) fn concat(ss: &[&str]) -> String {
     let length = ss.len();
     if length == 0 {
         return String::new();
@@ -134,7 +134,7 @@ pub fn concat(ss: &[&str]) -> String {
     unsafe { String::from_utf8_unchecked(joined) }
 }
 
-pub use s3lite_kernel::domain::kernel::pathjoin::{has_suffix_byte, path_join, path_needs_clean};
+pub use s3lite_kernel::domain::kernel::pathjoin::{has_suffix_byte, path_join};
 
 // Create an s3 compatible MD5sum for complete multipart transaction.
 pub(crate) fn get_complete_multipart_md5(parts: &[CompletePart]) -> String {

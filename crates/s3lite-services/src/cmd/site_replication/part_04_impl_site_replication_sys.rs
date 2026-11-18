@@ -19,7 +19,7 @@ impl SiteReplicationSys {
 
     /// PeerBucketMakeWithVersioningHandler - creates bucket and enables versioning.
     pub(crate) async fn peer_bucket_make_with_versioning_handler(&self, bucket: &str, options: MakeBucketOptions) -> Result<()> {
-        let Some(obj_api) = self.deps().infra.object_layer() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
+        let obj_api = self.object_layer()?;
 
         self.create_bucket_if_absent(&obj_api, bucket, &options).await.map_err(|error| self.make_bucket_failure(error))?;
         let (_lock_ctx, unlock) = lock_bucket_metadata(self.deps().app, &GLOBAL_CONTEXT, &obj_api, bucket).await.map_err(|error| self.make_bucket_failure(error))?;
@@ -84,7 +84,7 @@ impl SiteReplicationSys {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
 
-        let Some(obj_api) = self.deps().infra.object_layer() else { return Err(sentinel!(PeerError::ServerNotInitialized)) };
+        let obj_api = self.object_layer()?;
 
         if let Some(dns) = self.deps().cfg.dns_config.as_ref() {
             dns.delete(bucket).await?;
@@ -183,7 +183,7 @@ impl SiteReplicationSys {
                 REPLICATE_IAM_ITEM,
             )
             .await;
-        errors_unwrap(conc_result)
+        conc_result
     }
 
     /// PeerAddPolicyHandler - copies IAM policy to local. A nil policy argument,

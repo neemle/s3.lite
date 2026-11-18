@@ -5,7 +5,6 @@ use crate::idp::{b64, jwk_of, Idp, KID};
 use s3lite_config::internal::config;
 use s3lite_idp::internal::config::identity::openid::{self, CryptoPublicKey, DUMMY_ROLE_ARN};
 use s3lite_kernel::domain::kernel::arn;
-use serde_json::json;
 use sha1::Digest;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -38,11 +37,9 @@ async fn discovery_and_jwks_are_fetched_once_and_the_key_is_decoded() {
     assert!(c.enabled);
     assert_eq!(c.provider_cfgs.len(), 1);
     let p = &c.provider_cfgs["_"];
-    assert_eq!(p.discovery_doc.issuer, idp.srv.base());
     assert_eq!(p.discovery_doc.jwks_uri, format!("{}/keys", idp.srv.base()));
     assert_eq!(p.discovery_doc.user_info_endpoint, format!("{}/userinfo", idp.srv.base()));
-    assert_eq!(p.discovery_doc.scopes_supported, vec!["openid", "profile"]);
-    assert_eq!(p.jwks.url.as_ref().unwrap().string(), format!("{}/keys", idp.srv.base()));
+    assert_eq!(p.jwks_url.string(), format!("{}/keys", idp.srv.base()));
     assert_eq!(idp.srv.requests_to("/.well-known/openid-configuration").len(), 1);
     assert_eq!(idp.srv.requests_to("/keys").len(), 1);
     match c.pub_keys.get(KID).expect("key k1 loaded") {
@@ -136,12 +133,11 @@ async fn settings_expose_hashed_secrets_per_role_and_for_the_claim_provider() {
 }
 
 #[tokio::test]
-async fn scopes_replace_the_scopes_of_the_discovery_document() {
+async fn scopes_are_a_comma_separated_list_without_empty_entries() {
     let _e = clean();
     let idp = Idp::start();
     let line = format!("{} scopes=\"openid, email\"", claim_cfg(&idp));
-    let c = lookup(&[&line], "").await.unwrap();
-    assert_eq!(c.provider_cfgs["_"].discovery_doc.scopes_supported, vec!["openid", "email"]);
+    lookup(&[&line], "").await.unwrap();
     let bad = format!("{} scopes=\"openid,,email\"", claim_cfg(&idp));
     assert!(lookup_err(&[&bad]).await.contains("empty scope value is not allowed"));
 }
@@ -254,31 +250,6 @@ async fn config_info_reports_stored_and_env_values_sorted_by_key() {
 }
 
 #[tokio::test]
-async fn user_info_posts_the_bearer_token_and_returns_the_claims() {
-    let _e = clean();
-    let idp = Idp::start();
-    let c = lookup(&[&claim_cfg(&idp)], "").await.unwrap();
-    let p = &c.provider_cfgs["_"];
-    let claims = p.user_info("tok-1", Some(client())).await.unwrap();
-    assert_eq!(claims["sub"], json!("u1"));
-    assert_eq!(claims["email"], json!("u1@example.org"));
-    let reqs = idp.srv.requests_to("/userinfo");
-    assert_eq!(reqs[0].method, "POST");
-    assert_eq!(reqs[0].header("authorization"), Some("Bearer tok-1"));
-    assert_eq!(reqs[0].header("content-type"), Some("application/x-www-form-urlencoded"));
-
-    idp.state.lock().unwrap().userinfo_status = 401;
-    let e = p.user_info("tok-1", Some(client())).await.err().unwrap().to_string();
-    assert!(e.contains("401"), "{e}");
-    idp.state.lock().unwrap().userinfo_status = 200;
-    idp.state.lock().unwrap().userinfo = json!(["not", "an", "object"]);
-    assert!(p.user_info("tok-1", Some(client())).await.is_err());
-
-    let none = openid::ProviderCfg::default();
-    assert_eq!(none.user_info("t", None).await.err().unwrap().to_string(), "openid not configured");
-}
-
-#[tokio::test]
 async fn jwks_documents_with_several_keys_load_every_key() {
     let _e = clean();
     let idp = Idp::start();
@@ -309,7 +280,41 @@ fn default_expiration_follows_the_sts_duration_variable_when_set() {
 }
 
 #[test]
-fn a_sts_duration_below_the_minimum_is_invalid() {
-    let _e = env_with(&[(config::ENV_SRV_STS_DURATION, "1m")]);
-    assert!(openid::get_default_expiration("").is_err());
+fn a_sts_duration_outside_the_allowed_range_is_invalid() {
+    for (variable, valid) in [("1m", false), ("15m", true), ("8760h", true), ("8761h", false)] {
+        let _e = env_with(&[(config::ENV_SRV_STS_DURATION, variable)]);
+        assert_eq!(openid::get_default_expiration("").is_ok(), valid, "{variable}");
+    }
+}
+
+#[test]
+fn an_unparsable_sts_duration_variable_counts_as_one_hour() {
+    let _e = env_with(&[(config::ENV_SRV_STS_DURATION, "soon")]);
+    assert_eq!(openid::get_default_expiration("900").unwrap(), Duration::from_secs(3600));
+}
+
+#[tokio::test]
+async fn claim_providers_have_no_role_arn_and_use_the_subject_as_the_user_id_unless_told_otherwise() {
+    let _e = clean();
+    let idp = Idp::start();
+    let c = lookup(&[&claim_cfg(&idp)], "").await.unwrap();
+    assert_eq!(c.provider_cfgs["_"].get_role_arn(), "");
+    assert_eq!(c.get_user_id_claim("_"), "sub");
+    let list = c.get_config_list(&cfg(&[&claim_cfg(&idp)])).unwrap();
+    assert_eq!((list[0].enabled, list[0].role_arn.as_str()), (true, ""));
+    // without providers there is nothing to enable, and nothing is reported for an unknown entry
+    let mut off = c.duplicate();
+    off.enabled = false;
+    assert!(!off.provider_enabled());
+    let none = openid::Config::default();
+    let info = none.get_config_info(&cfg(&[]), "_").unwrap();
+    assert!(info.iter().all(|entry| entry.key != "enable"), "{info:?}");
+}
+
+#[test]
+fn the_openid_sub_system_is_enabled_by_its_config_url() {
+    let mut kvs = openid::DEFAULT_KVS.clone();
+    assert!(!openid::enabled(&kvs));
+    kvs.set("config_url", "https://idp.example.org/.well-known/openid-configuration");
+    assert!(openid::enabled(&kvs));
 }

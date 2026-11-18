@@ -101,9 +101,6 @@ pub const BATCH_JOB_EXPIRE: BatchJobType = BatchJobType("expire");
 // BatchJobCatalog batch job type for catalog
 pub const BATCH_JOB_CATALOG: BatchJobType = BatchJobType("catalog");
 
-// SupportedJobTypes supported job types
-pub const SUPPORTED_JOB_TYPES: [BatchJobType; 4] = [BATCH_JOB_REPLICATE, BATCH_JOB_KEY_ROTATE, BATCH_JOB_EXPIRE, BATCH_JOB_CATALOG];
-
 // BatchJobResult returned by StartBatchJob
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BatchJobResult {

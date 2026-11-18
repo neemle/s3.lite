@@ -39,7 +39,7 @@ pub(super) fn split_host_port_loose(host_port: &str) -> (String, String) {
             host = host_port[..colon].to_string();
             port = host_port[colon + 1..].to_string();
         }
-    if host.starts_with('[') && host.ends_with(']') && host.len() >= 2 {
+    if host.starts_with('[') && host.ends_with(']') {
         host = host[1..host.len() - 1].to_string();
     }
     (host, port)
@@ -207,23 +207,6 @@ impl URL {
         }
         // Like pkg, the bare name is used (an IPv6 literal loses its brackets).
         Some(host.name)
-    }
-
-    /// MarshalJSON - converts to JSON string data.
-    pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.string()).unwrap_or_default())
-    }
-
-    /// UnmarshalJSON - parses given data into URL.
-    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let text: String = serde_json::from_slice(data)?;
-        // Allow empty string
-        if text.is_empty() {
-            *self = URL::default();
-            return Ok(());
-        }
-        *self = parse_url(&text)?;
-        Ok(())
     }
 
 }

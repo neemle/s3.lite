@@ -73,3 +73,6 @@ impl LastDayTierStats {
         Ok(bytes)
     }
 }
+
+#[cfg(test)]
+mod tests;

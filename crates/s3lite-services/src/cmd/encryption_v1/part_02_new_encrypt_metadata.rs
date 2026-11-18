@@ -246,41 +246,24 @@ pub(crate) async fn decrypt_blocks_request_r(config: &ConfigState, input_reader:
         return decrypt_request_with_sequence_number_r(config, input_reader, headers, &source).await;
     }
 
-    let part_dec_rel_offset = seq_number as i64 * SSEDARE_PACKAGE_BLOCK_SIZE;
-    let part_enc_rel_offset = seq_number as i64 * (SSEDARE_PACKAGE_BLOCK_SIZE + SSEDARE_PACKAGE_META_SIZE);
-
-    let mut w = DecryptBlocksReader {
-        reader: Arc::new(parking_lot::Mutex::new(input_reader)),
-        decrypter: None,
-        start_seq_num: seq_number,
-        part_index: part_start,
-        parts: oi.parts.clone(),
-        object_encryption_key: Vec::new(),
-        part_dec_rel_offset: part_dec_rel_offset,
-        part_enc_rel_offset: part_enc_rel_offset,
-    };
-
-    // In case of SSE-C, we have to decrypt the OEK using the client-provided key.
-    // In case of a SSE-C server-side copy, the client might provide two keys,
-    // one for the source and one for the target. This reader is the source.
-    let mut ssec_client_key: Vec<u8> = Vec::new();
-    if crypto::SSEC.is_encrypted(&oi.user_defined) {
-        if copy_source && crypto::SSE_COPY.is_requested(headers) {
-            let key = crypto::SSE_COPY.parse_http(headers)?;
-            ssec_client_key = key[..].to_vec();
-        } else {
-            let key = crypto::SSEC.parse_http(headers)?;
-            ssec_client_key = key[..].to_vec();
-        }
-    }
-
+    let ssec_client_key = source_client_key(headers, oi, copy_source)?;
     // Decrypt the OEK once and reuse it for all subsequent parts.
     let object_encryption_key = decrypt_object_meta_with(config, &ssec_client_key, &oi.bucket, &oi.name, &oi.user_defined).await?;
-    w.object_encryption_key = object_encryption_key;
+    let mut reader = DecryptBlocksReader::new(input_reader, seq_number, part_start, oi.parts.clone(), object_encryption_key);
+    let count = reader.parts[reader.part_index].number;
+    reader.build_decrypter(count as i32)?;
+    Ok(Box::new(reader))
+}
 
-    let count = w.parts[w.part_index].number;
-    w.build_decrypter(count as i32)?;
-    Ok(Box::new(w))
+/// In case of SSE-C, we have to decrypt the OEK using the client-provided key.
+/// In case of a SSE-C server-side copy, the client might provide two keys,
+/// one for the source and one for the target. This reader is the source.
+fn source_client_key(headers: &::http::HeaderMap, object_info: &ObjectInfo, copy_source: bool) -> Result<Vec<u8>> {
+    if !crypto::SSEC.is_encrypted(&object_info.user_defined) {
+        return Ok(Vec::new());
+    }
+    let key = if copy_source && crypto::SSE_COPY.is_requested(headers) { crypto::SSE_COPY.parse_http(headers)? } else { crypto::SSEC.parse_http(headers)? };
+    Ok(key[..].to_vec())
 }
 
 // helper for the Go pattern of wrapping one io.Reader repeatedly (io.LimitReader(d.reader, n))
@@ -312,6 +295,20 @@ pub(crate) struct DecryptBlocksReader {
 }
 
 impl DecryptBlocksReader {
+    /// A reader that starts at the DARE package `seq_number` of the part `part_index` of the encrypted stream.
+    fn new(reader: Box<dyn Read + Send>, seq_number: u32, part_index: usize, parts: Vec<ObjectPartInfo>, object_encryption_key: Vec<u8>) -> Self {
+        Self {
+            reader: Arc::new(parking_lot::Mutex::new(reader)),
+            decrypter: None,
+            start_seq_num: seq_number,
+            part_index,
+            parts,
+            object_encryption_key,
+            part_dec_rel_offset: seq_number as i64 * SSEDARE_PACKAGE_BLOCK_SIZE,
+            part_enc_rel_offset: seq_number as i64 * (SSEDARE_PACKAGE_BLOCK_SIZE + SSEDARE_PACKAGE_META_SIZE),
+        }
+    }
+
     pub(crate) fn build_decrypter(&mut self, part_id: i32) -> Result<()> {
         let part_i_dbin: [u8; 4] = (part_id as u32).to_le_bytes(); // marshal part ID
 
@@ -327,54 +324,58 @@ impl DecryptBlocksReader {
         self.decrypter = Some(decrypter);
         Ok(())
     }
+
+    /// Reads from the current part, which holds more than the buffer.
+    fn read_in_part(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let count = self.decrypter.as_mut().unwrap().read(buffer)?;
+        if count == 0 && !buffer.is_empty() {
+            return Ok(0); // io.EOF
+        }
+        self.part_dec_rel_offset += count as i64;
+        Ok(count)
+    }
+
+    /// Reads the rest of the current part and goes on in the next one.
+    fn read_to_part_end(&mut self, buffer: &mut [u8], unread_len: usize) -> std::io::Result<usize> {
+        self.decrypter.as_mut().unwrap().read_exact(&mut buffer[..unread_len])?;
+
+        // We should now proceed to next part, reset all
+        // values appropriately.
+        self.part_enc_rel_offset = 0;
+        self.part_dec_rel_offset = 0;
+        self.start_seq_num = 0;
+
+        self.part_index += 1;
+        if self.part_index == self.parts.len() {
+            return Ok(unread_len); // Go: return n1, io.EOF
+        }
+
+        let count = self.parts[self.part_index].number;
+        self.build_decrypter(count as i32).map_err(|err| std::io::Error::new(std::io::ErrorKind::Other, err.to_string()))?;
+
+        let next_len = self.decrypter.as_mut().unwrap().read(&mut buffer[unread_len..])?;
+        if next_len == 0 && !buffer[unread_len..].is_empty() {
+            return Ok(unread_len); // io.EOF of the next part right away: hand out what we have
+        }
+
+        self.part_dec_rel_offset += next_len as i64;
+        Ok(unread_len + next_len)
+    }
 }
 
 impl Read for DecryptBlocksReader {
+    // Go returns len(p) because sio's DecryptReader always fills p; the Rust sio reader may return short reads
+    // (e.g. at a DARE package boundary), so report the number of bytes actually produced.
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         if self.part_index >= self.parts.len() {
             // (Go would index out of range; after EOF has been returned we keep returning EOF)
             return Ok(0);
         }
-        let n1: usize;
-        // Go returns len(p) because sio's DecryptReader always fills p; the Rust sio reader may return short reads
-        // (e.g. at a DARE package boundary), so report the number of bytes actually produced.
-        let total: usize;
         let dec_part_size = sio::decrypted_size(self.parts[self.part_index].size as u64).unwrap_or_default();
         let unread_part_len = dec_part_size as i64 - self.part_dec_rel_offset;
         if (buffer.len() as i64) < unread_part_len {
-            n1 = self.decrypter.as_mut().unwrap().read(buffer)?;
-            if n1 == 0 && !buffer.is_empty() {
-                return Ok(0); // io.EOF
-            }
-            self.part_dec_rel_offset += n1 as i64;
-            total = n1;
-        } else {
-            let ul = unread_part_len as usize;
-            self.decrypter.as_mut().unwrap().read_exact(&mut buffer[..ul])?;
-            n1 = ul;
-
-            // We should now proceed to next part, reset all
-            // values appropriately.
-            self.part_enc_rel_offset = 0;
-            self.part_dec_rel_offset = 0;
-            self.start_seq_num = 0;
-
-            self.part_index += 1;
-            if self.part_index == self.parts.len() {
-                return Ok(n1); // Go: return n1, io.EOF
-            }
-
-            let count = self.parts[self.part_index].number;
-            self.build_decrypter(count as i32).map_err(|err| std::io::Error::new(std::io::ErrorKind::Other, err.to_string()))?;
-
-            let n2 = self.decrypter.as_mut().unwrap().read(&mut buffer[ul..])?;
-            if n2 == 0 && !buffer[ul..].is_empty() {
-                return Ok(ul); // io.EOF of the next part right away: hand out what we have
-            }
-
-            self.part_dec_rel_offset += n2 as i64;
-            total = ul + n2;
+            return self.read_in_part(buffer);
         }
-        Ok(total)
+        self.read_to_part_end(buffer, unread_part_len as usize)
     }
 }

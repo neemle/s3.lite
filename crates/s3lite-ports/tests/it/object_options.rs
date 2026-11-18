@@ -286,3 +286,10 @@ fn a_completed_purge_stays_a_purge_and_a_replica_delete_needs_a_replication_requ
         assert!(reason(options).contains("options of other deletes"), "callback {index}");
     }
 }
+
+#[test]
+fn a_version_whose_purge_is_still_pending_is_no_purge() {
+    let mut pending = ObjectOptions { version_id: VID.to_string(), ..Default::default() };
+    pending.delete_replication.version_purge_status_internal = "PENDING".to_string();
+    assert!(!pending.is_version_purge());
+}

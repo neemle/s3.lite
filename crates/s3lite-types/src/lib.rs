@@ -31,3 +31,8 @@ pub(crate) mod pkg {
     pub use s3lite_kernel::domain::kernel::{ellipses, net, set, wildcard};
     pub use s3lite_kernel::pkg::env;
 }
+
+#[cfg(test)]
+mod codec_tests;
+#[cfg(test)]
+mod logic_tests;

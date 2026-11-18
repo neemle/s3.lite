@@ -231,11 +231,17 @@ async fn init_root_credentials(app: App) {
 /// First-start bootstrap (DOS-81): validate S3LITE_DEFAULT_BUCKETS / S3LITE_DEFAULT_ACCESS_KEY / _SECRET_KEY now so a bad
 /// value fails the startup, and hold S3 requests until the buckets and the key exist (released by `run`).
 fn first_start_spec(app: App) -> Option<BootstrapSpec> {
-    let spec = s3lite_services::first_start::server::spec_from_process_env(&app.iam.active_cred.read().access_key);
+    let spec = s3lite_services::first_start::server::spec_from_process_env(&app.iam.active_cred.read().access_key).unwrap_or_else(|error| fatal_first_start(&error));
     if spec.is_some() {
         app.life.freeze_services();
     }
     spec
+}
+
+/// An invalid or failed first-start bootstrap aborts the startup with the reason.
+fn fatal_first_start(error: &Error) -> ! {
+    logger::log_fatal(error, "Invalid first-start bootstrap configuration", &[]);
+    std::process::exit(1)
 }
 
 /// S8-S9: the help registry and the service shells (`wire`).
@@ -493,7 +499,9 @@ async fn init_iam(app: App, new_object: &Obj, env_bootstrap: Option<BootstrapSpe
         bootstrap_trace(app, "envBootstrap", async {
             let iam_sys = app.iam.iam_sys.read().clone().unwrap();
             let env = s3lite_services::first_start::server::BootstrapEnv::of(app);
-            s3lite_services::first_start::server::run_server_bootstrap(&spec, new_object.clone(), iam_sys, env).await;
+            if let Err(error) = s3lite_services::first_start::server::run_server_bootstrap(&spec, new_object.clone(), iam_sys, env).await {
+                fatal_first_start(&error);
+            }
         }).await;
         app.life.unfreeze_services();
     }

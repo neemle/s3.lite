@@ -278,13 +278,6 @@ impl DataUsageHash {
         remaining
     }
 
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bytes = bytes;
-        let (value, rest) = msgp::wrap(msgp::read_string_bytes(bytes), &["dataUsageHash"])?;
-        self.0 = value.into();
-        bytes = rest;
-        Ok(bytes)
-    }
 }
 
 impl SizeHistogram {

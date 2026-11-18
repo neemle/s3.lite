@@ -45,14 +45,14 @@ fn kms_put_opts(headers: &::http::HeaderMap, metadata: HashMap<String, String>) 
     Ok(ObjectOptions { server_side_encryption: Some(sse_kms), user_defined: metadata, ..Default::default() })
 }
 
-pub(crate) fn put_opts_from_headers(_ctx: &Ctx, headers: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trusted_replication: bool) -> Result<ObjectOptions> {
+pub(crate) fn put_opts_from_headers(headers: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trusted_replication: bool) -> Result<ObjectOptions> {
     let source = ReplicationSource::from_headers(headers, trusted_replication)?;
     let metadata = metadata.unwrap_or_default();
     let mut options = if crypto::S3KMS.is_requested(headers) {
         kms_put_opts(headers, metadata)?
     } else {
         // default case of passing encryption headers and UserDefined metadata to backend
-        get_default_opts(headers, false, Some(metadata))?
+        get_default_opts(headers, Some(metadata))?
     };
     options.m_time = source.m_time;
     options.replication_request = trusted_replication;
@@ -73,7 +73,7 @@ pub async fn copy_dst_opts(buckets: &BucketsState, ctx: &Ctx, request_head: &Req
 // get ObjectOptions for Copy calls with encryption headers provided on the source side
 pub fn copy_src_opts(ctx: &Ctx, request_head: &ReqHead, _bucket: &str, _object: &str) -> Result<ObjectOptions> {
     // default case of passing encryption headers to backend
-    let mut options = get_default_opts(&request_head.headers, false, None)?;
+    let mut options = get_default_opts(&request_head.headers, None)?;
     options.replication_request = is_replica_trusted(ctx);
     Ok(options)
 }

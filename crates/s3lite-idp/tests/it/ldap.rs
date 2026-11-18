@@ -1,7 +1,7 @@
 //! LDAP identity (`identity::ldap`): configuration lookup from KVS and environment, binds, DN validation, group
 //! lookups and expiry rules, against the fake LDAP server of `s3lite-ldap`'s tests (shared through `#[path]`).
-use crate::common::{cfg, clean, env_with};
-use crate::fake::{Dir, Server};
+use crate::common::{cfg, clean, env_with, without_defaults};
+use crate::fake::Server;
 use crate::testdir::{self, ALICE, BOB, GROUPS, PEOPLE, SVC_DN, SVC_PW};
 use s3lite_config::internal::config;
 use s3lite_idp::internal::config::identity::ldap::{self, is_auth_error};
@@ -10,7 +10,7 @@ use std::time::Duration;
 
 const GROUP_FILTER: &str = "(&(objectClass=groupOfNames)(member=%d))";
 
-fn lines(address: &str) -> String {
+pub fn lines(address: &str) -> String {
     format!(
         "identity_ldap server_addr={address} server_insecure=on lookup_bind_dn=\"{SVC_DN}\" lookup_bind_password={SVC_PW} \
          user_dn_search_base_dn=\"{PEOPLE}\" user_dn_search_filter=\"(uid=%s)\" user_dn_attributes=\"cn, mail\" \
@@ -18,7 +18,7 @@ fn lines(address: &str) -> String {
     )
 }
 
-fn lookup(srv: &Server) -> ldap::Config {
+pub fn lookup(srv: &Server) -> ldap::Config {
     let mut c = cfg(&[&lines(&srv.addr())]);
     let (l, error) = ldap::lookup(&mut c, None);
     assert!(error.is_none(), "{error:?}");
@@ -204,12 +204,13 @@ fn dn_helpers_classify_and_normalize() {
     let l = lookup(&srv);
     assert!(l.parses_as_dn(ALICE) && !l.parses_as_dn("alice"));
     assert!(l.is_ldap_user_dn(ALICE) && !l.is_ldap_user_dn(&format!("cn=admins,{GROUPS}")) && !l.is_ldap_user_dn("alice"));
-    assert!(l.is_ldap_group_dn(&format!("cn=admins,{GROUPS}")) && !l.is_ldap_group_dn(ALICE));
+    assert!(l.is_ldap_group_dn(&format!("cn=admins,{GROUPS}")) && !l.is_ldap_group_dn(ALICE) && !l.is_ldap_group_dn("admins"));
     // attribute types are lower-cased and blanks removed, values keep their spelling
     assert_eq!(l.quick_normalize_dn("UID=Alice, OU=People,DC=Example,DC=Org"), "uid=Alice,ou=People,dc=Example,dc=Org");
     assert_eq!(l.quick_normalize_dn("not a dn"), "not a dn");
     assert_eq!(l.decode_dn("uid=al\\69ce,dc=x"), "uid=alice,dc=x");
-    assert_eq!(l.decode_dn("not a dn"), "not a dn");
+    // an escape that no character follows cannot be decoded: the input comes back
+    assert_eq!(l.decode_dn("uid=bad\\zz,dc=x"), "uid=bad\\zz,dc=x");
 }
 
 #[test]
@@ -291,19 +292,25 @@ fn the_legacy_v33_settings_migrate_into_the_default_target() {
     assert!(ldap::enabled(kv));
     let json: ldap::LegacyConfig = serde_json::from_str(r#"{"enabled":true,"serverAddr":"a:1","lookupBindDN":"cn=x"}"#).unwrap();
     assert_eq!((json.server_addr.as_str(), json.lookup_bind_dn.as_str()), ("a:1", "cn=x"));
+    // the legacy settings are written back the way they were read
+    let written = serde_json::to_value(json.clone()).unwrap();
+    assert_eq!((written["serverAddr"].as_str(), written["lookupBindDN"].as_str()), (Some("a:1"), Some("cn=x")));
 }
 
 #[test]
-fn authentication_errors_keep_their_message_and_are_recognized_through_wrapping() {
+fn only_authentication_failures_of_a_bind_are_auth_errors() {
     let plain = anyhow::anyhow!("boom");
     assert!(!is_auth_error(&plain));
-    let wrapped = ldap::wrap_auth_error(Some(anyhow::anyhow!("LDAP auth failed"))).unwrap();
-    assert_eq!(wrapped.to_string(), "LDAP auth failed");
-    assert!(is_auth_error(&wrapped));
-    assert!(ldap::wrap_auth_error(None).is_none());
-    assert!(is_auth_error(&ldap::err_authentication()));
-    assert_eq!(ldap::err_authentication().to_string(), "ldap authentication failed");
-    assert!(ldap::is_user_dn_not_found_error(Some(&anyhow::anyhow!("User DN not found for: x"))));
-    assert!(!ldap::is_user_dn_not_found_error(Some(&plain)) && !ldap::is_user_dn_not_found_error(None));
-    let _ = Dir::default();
+    assert!(!is_auth_error(&plain.context("while binding")));
+}
+
+#[test]
+fn describing_the_configuration_fails_without_registered_defaults() {
+    let held = clean();
+    let srv = Server::dir(testdir::standard());
+    let l = lookup(&srv);
+    let s = cfg(&[&lines(&srv.addr())]);
+    without_defaults(&held, config::IDENTITY_LDAP_SUB_SYS, || {
+        assert!(l.get_config_info(&s, "_").is_err());
+    });
 }

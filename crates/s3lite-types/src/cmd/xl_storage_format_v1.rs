@@ -213,16 +213,6 @@ pub(crate) struct ChecksumInfoJSON {
 }
 
 impl ChecksumInfo {
-    /// MarshalJSON marshals the ChecksumInfo struct
-    pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        let checksum_info = self;
-        let info = ChecksumInfoJSON {
-            name: format!("part.{}", checksum_info.part_number),
-            algorithm: checksum_info.algorithm.string(),
-            hash: hex::encode(&checksum_info.hash),
-        };
-        Ok(serde_json::to_vec(&info)?)
-    }
 
     /// UnmarshalJSON - custom checksum info unmarshaller
     pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {

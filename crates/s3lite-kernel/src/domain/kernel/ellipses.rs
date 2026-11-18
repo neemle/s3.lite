@@ -116,13 +116,7 @@ pub fn arg_expander(lbls: &[Vec<String>]) -> Vec<Vec<String>> {
 
 /// HasEllipses - returns true if all of the given args have a ellipses pattern.
 pub fn has_ellipses(args: &[&str]) -> bool {
-    let mut ok = true;
-    for arg in args.iter() {
-        ok = ok
-            && (arg.matches(ELLIPSES).count() > 0
-                || (arg.matches(OPEN_BRACES).count() > 0 && arg.matches(CLOSE_BRACES).count() > 0));
-    }
-    ok
+    args.iter().all(|arg| arg.contains(ELLIPSES) || (arg.contains(OPEN_BRACES) && arg.contains(CLOSE_BRACES)))
 }
 
 /// HasList - returns true if the arg has a list type pattern {1,3,5}.

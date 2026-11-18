@@ -54,6 +54,24 @@ pub struct TierConfigMgr {
     pub app: &'static AppState,
 }
 
+/// When the manager reloads the tier configuration from the object layer: every `period` plus a random part of `jitter`, so
+/// that the nodes of a deployment do not all read the configuration object at the same time.
+#[derive(Debug, Clone, Copy)]
+pub struct RefreshSchedule {
+    pub period: Duration,
+    pub jitter: Duration,
+}
+
+impl RefreshSchedule {
+    /// A reload every 15 minutes, spread over 5 more seconds.
+    pub const PRODUCTION: RefreshSchedule = RefreshSchedule { period: Duration::from_secs(15 * 60), jitter: Duration::from_secs(5) };
+
+    /// The wait until the next reload.
+    pub(crate) fn next_wait(&self) -> Duration {
+        self.period + self.jitter.mul_f64(rand::random::<f64>())
+    }
+}
+
 // struct { success, failure int64 }
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct TierRequestsStat {

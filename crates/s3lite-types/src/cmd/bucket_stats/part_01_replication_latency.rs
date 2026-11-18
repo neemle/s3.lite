@@ -114,10 +114,6 @@ pub fn new_bucket_replication_stats() -> Box<BucketReplicationStats> {
 }
 
 impl BucketReplicationStats {
-    /// Empty returns true if there are no target stats
-    pub fn empty(&self) -> bool {
-        self.stats.len() == 0 && self.replica_size == 0
-    }
 
     /// Clone creates a new BucketReplicationStats copy
     pub fn duplicate(&self) -> BucketReplicationStats {

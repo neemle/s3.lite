@@ -244,13 +244,6 @@ pub struct InfoMessage {
     pub pools: HashMap<i64, HashMap<i64, ErasureSetInfo>>,
 }
 
-impl InfoMessage {
-    /// BackendType returns the type of backend (erasure) in use.
-    pub fn backend_type(&self) -> BackendTypeName {
-        self.backend.type_
-    }
-}
-
 // ---------------------------------------------------------------------------
 // health.go / hardware info (gap-fill: nobody else owns these files)
 // ---------------------------------------------------------------------------

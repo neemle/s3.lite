@@ -89,7 +89,7 @@ fn apply_cors_update(item: &admin_types::SRBucketMeta, metadata: &mut BucketMeta
 impl SiteReplicationSys {
     /// PeerBucketMetadataUpdateHandler - merges the bucket metadata, save and ping other nodes
     pub(crate) async fn peer_bucket_metadata_update_handler(&self, mut item: admin_types::SRBucketMeta) -> Result<()> {
-        let Some(object_api) = self.deps().infra.object_layer() else { return Err(ERR_SR_OBJECT_LAYER_NOT_READY.clone().into()) };
+        let object_api = self.object_layer()?;
 
         if item.bucket.is_empty() || time_is_zero(&item.updated_at) {
             return Err(wrap_sr_err(sentinel!(RequestError::InvalidArgument)).into());

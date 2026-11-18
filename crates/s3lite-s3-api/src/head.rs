@@ -9,7 +9,7 @@ use http::HeaderMap;
 use s3lite_http::internal::http as xhttp;
 use s3lite_services::cmd::{
     authorize_versioned_request_with_potential_tags, current_replication_stats, get_proxy_targets, HEAD_OBJECT_API, is_replica_trusted,
-    LC_EVENT_SRC_S3_HEAD_OBJECT, proxy_head_to_replication_target, ProxyResult, send_event_to, decrypt_object_info,
+    LC_EVENT_SRC_S3_HEAD_OBJECT, proxy_head_to_replication_target, ProxyRequest, ProxyResult, send_event_to, decrypt_object_info,
 };
 use s3lite_services::internal::crypto::Type;
 use s3lite_services::internal::{crypto, event};
@@ -69,7 +69,8 @@ async fn proxy_head(reader: &Read, oi: &mut ObjectInfo) -> ProxyResult {
     }
     let stats = current_replication_stats(&state.repl);
     stats.inc_proxy(&reader.bucket, HEAD_OBJECT_API, false);
-    let (found, proxy) = proxy_head_to_replication_target(&state.repl, &context.ctx, &reader.bucket, &reader.key, reader.rs.as_ref(), &reader.opts, &targets).await;
+    let request = ProxyRequest { ctx: &context.ctx, bucket: &reader.bucket, object: &reader.key, options: &reader.opts, targets: &targets };
+    let (found, proxy) = proxy_head_to_replication_target(&state.repl, &request, reader.rs.as_ref()).await;
     if proxy.proxy && proxy.err.is_none() {
         *oi = found;
     }

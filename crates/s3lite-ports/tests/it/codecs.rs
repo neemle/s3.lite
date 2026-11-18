@@ -176,3 +176,28 @@ fn every_codec_skips_the_keys_it_does_not_know() {
     let tracker = new_healing_tracker().marshal_msg(Vec::new()).unwrap();
     assert_unknown_keys_are_skipped_and_broken_ones_rejected(&tracker, |bytes| new_healing_tracker().unmarshal_msg(bytes).is_ok());
 }
+
+/// A one entry map `{key: value}` with the value as the raw bytes `value`.
+fn single_entry_map(key: &str, value: &[u8]) -> Vec<u8> {
+    let mut out = vec![0x81, 0xa0 | key.len() as u8];
+    out.extend_from_slice(key.as_bytes());
+    out.extend_from_slice(value);
+    out
+}
+
+#[test]
+fn a_value_of_the_wrong_type_is_an_error_of_the_field() {
+    let a_bool = [0xc3u8];
+    let an_int = [0x05u8];
+    for key in ["PoolIndex", "SetIndex", "DiskIndex"] {
+        let error = new_healing_tracker().unmarshal_msg(&single_entry_map(key, &a_bool)).unwrap_err();
+        assert!(error.to_string().contains(key), "{key}: {error}");
+    }
+    for key in ["Path", "Endpoint"] {
+        let error = new_healing_tracker().unmarshal_msg(&single_entry_map(key, &an_int)).unwrap_err();
+        assert!(error.to_string().contains(key), "{key}: {error}");
+    }
+    // an element of the list of healed buckets that is no string
+    assert!(new_healing_tracker().unmarshal_msg(&single_entry_map("HealedBuckets", &[0x91, 0x05])).is_err());
+    assert!(WalkOptions::default().unmarshal_msg(&single_entry_map("Marker", &an_int)).is_err());
+}

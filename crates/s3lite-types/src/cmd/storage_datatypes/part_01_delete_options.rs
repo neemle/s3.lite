@@ -159,14 +159,6 @@ pub struct FilesInfo {
 }
 
 impl FileInfoVersions {
-    // Size returns size of all versions for the object 'Name'
-    pub fn size(&self) -> i64 {
-        let mut size: i64 = 0;
-        for version in self.versions.iter() {
-            size += version.size;
-        }
-        size
-    }
 }
 
 // FileInfoVersions represent a list of versions for a given file.

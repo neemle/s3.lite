@@ -191,7 +191,8 @@ mod tests {
         assert!(matches!(own.to_stored("x-amz-meta-foo"), Cow::Borrowed(_)));
         assert!(matches!(own.to_stored("x-s3lite-internal-a"), Cow::Borrowed(_)));
         assert_eq!(to_logical("x-minio-internal-a"), "x-s3lite-internal-a");
-        assert!(own.changes("x-minio-internal-a") && !own.changes("x-s3lite-internal-a"));
+        assert!(own.changes("x-minio-internal-a"));
+        assert!(!own.changes("x-s3lite-internal-a"));
     }
 
     #[test]
@@ -199,13 +200,16 @@ mod tests {
         for k in ["x-s3lite-internal-a", "X-S3lite-Internal-A", "x-minio-internal-a", "X-Minio-Internal-a", "X-MINIO-INTERNAL-"] {
             assert!(has_internal_prefix(k), "{k:?}");
         }
-        assert!(!has_internal_prefix("x-amz-meta-x-minio-internal-a") && !has_internal_prefix("x-minio-int"));
+        assert!(!has_internal_prefix("x-amz-meta-x-minio-internal-a"));
+        assert!(!has_internal_prefix("x-minio-int"));
     }
 
     #[test]
     fn the_longer_form_and_odd_input_are_handled() {
-        assert!(has_internal_prefix_longer("x-minio-internal-a") && !has_internal_prefix_longer("x-minio-internal-"));
-        assert!(!has_internal_prefix("\u{e9}x-minio-internal-a") && !has_internal_prefix("x-minio-internal\u{e9}"));
+        assert!(has_internal_prefix_longer("x-minio-internal-a"));
+        assert!(!has_internal_prefix_longer("x-minio-internal-"));
+        assert!(!has_internal_prefix("\u{e9}x-minio-internal-a"));
+        assert!(!has_internal_prefix("x-minio-internal\u{e9}"));
     }
 
     #[test]

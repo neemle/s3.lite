@@ -85,7 +85,7 @@ impl Config {
     fn lookup_login_name(&self, connection: &mut ldap::Conn, username: &str) -> Result<Option<xldap::DNSearchResult>> {
         match self.ldap.lookup_username(connection, username) {
             Ok(lookup) => Ok(Some(lookup)),
-            Err(error) if is_user_dn_not_found_error(Some(&error)) => Ok(None),
+            Err(error) if is_user_dn_not_found_error(&error) => Ok(None),
             Err(error) => Err(anyhow!("Unable to find user DN: {}", error)),
         }
     }
@@ -149,19 +149,10 @@ impl Config {
             return Ok((None, false));
         };
 
-        // This will not return an error as the argument is validated to be a DN.
-        let pdn = ldap::parse_dn(&search_res.norm_dn).ok();
-
         // Check that the DN is under a configured base DN in the LDAP
         // directory.
-        for base_dn in base_dn_list {
-            if base_dn.parsed.ancestor_of(pdn.as_ref().unwrap()) {
-                return Ok((Some(search_res), true));
-            }
-        }
-
-        // Not under any configured base DN so return false.
-        Ok((Some(search_res), false))
+        let is_under_base_dn = base_dn_list.iter().any(|base_dn| base_dn.parsed.ancestor_of(&search_res.parsed));
+        Ok((Some(search_res), is_under_base_dn))
     }
 
     /// GetValidatedDNWithGroups - Gets validated DN from given DN or short username
@@ -187,12 +178,11 @@ impl Config {
         } else {
             // Since the username parses as a valid DN, check that it exists and is
             // under a configured base DN in the LDAP directory.
-            let (lookup, is_under_base_dn) = self.get_validated_user_dn(&mut connection, username)?;
-            if !is_under_base_dn {
+            let (Some(lookup), true) = self.get_validated_user_dn(&mut connection, username)? else {
                 // Go: fmt.Errorf("Unable to find user DN: %w", err) with err == nil
                 return Err(anyhow!("Unable to find user DN: %!w(<nil>)"));
-            }
-            (lookup.unwrap(), "")
+            };
+            (lookup, "")
         };
 
         let groups = self.ldap.search_for_user_groups(&mut connection, short_username, &lookup_res.actual_dn)?;
@@ -213,8 +203,8 @@ impl Config {
             Ok(lookup) => lookup,
             Err(error) => {
                 let err_ret = anyhow!("Unable to find user DN: {}", error);
-                if is_user_dn_not_found_error(Some(&error)) {
-                    return Err(wrap_auth_error(Some(err_ret)).unwrap());
+                if is_user_dn_not_found_error(&error) {
+                    return Err(wrap_auth_error(err_ret));
                 }
                 return Err(err_ret);
             }
@@ -223,7 +213,7 @@ impl Config {
         // Authenticate the user credentials.
         if let Err(error) = connection.bind(&lookup_result.actual_dn, password) {
             let err_ret = anyhow!("LDAP auth failed for DN {}: {}", lookup_result.actual_dn, error);
-            return Err(wrap_auth_error(Some(err_ret)).unwrap());
+            return Err(wrap_auth_error(err_ret));
         }
 
         // Bind to the lookup user account again to perform group search.

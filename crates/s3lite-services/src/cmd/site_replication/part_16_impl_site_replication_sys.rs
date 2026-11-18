@@ -30,49 +30,57 @@ impl SiteReplicationSys {
                 continue;
             }
             let leader_ctx = merge_context(&leadership.context(), &Ctx::from(&ctx));
-    let cancel = leader_ctx.clone();
-            self.heal_with_leadership(replication, &leader_ctx, obj_api.clone()).await;
+            let cancel = leader_ctx.clone();
+            self.heal_with_leadership(replication, &leader_ctx, obj_api.clone(), HealSchedule::default()).await;
             cancel.cancel();
             // Quorum loss cancels a leadership lease, not the subsystem. Wait
             // for a new lease so revocations can still reach offline sites.
         }
     }
 
-    pub(crate) async fn heal_with_leadership(&self, replication: &ReplState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
+    /// Heals the IAM system and the buckets on every tick of the schedule until the context ends.
+    pub async fn heal_with_leadership(&self, replication: &ReplState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, schedule: HealSchedule) {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-        let mut heal_timer = Box::pin(tokio::time::sleep(SITE_HEAL_TIME_INTERVAL));
-
-        let max_refresh_duration_seconds_for_log: f64 = 10.0; // 10 seconds..
-
+        let mut heal_timer = Box::pin(tokio::time::sleep(schedule.interval));
         loop {
             tokio::select! {
                 _ = &mut heal_timer => {
-                    let enabled = {
-                        let _g = self.r_lock();
-                        *self.enabled.read()
-                    };
-                    if enabled {
-                        let refresh_start = std::time::Instant::now();
-                        let _ = self.heal_iam_system(replication, &obj_api).await; // heal IAM system first
-                        let _ = self.heal_buckets(&obj_api).await;   // heal buckets subsequently
-
-                        let took = refresh_start.elapsed().as_secs_f64();
-                        if took > max_refresh_duration_seconds_for_log {
-                            // Log if we took a lot of time.
-                            logger::info(&format!("Site replication healing refresh took {took:.2}s"), &[]);
-                        }
-
-                        // wait for 200 millisecond, if we are experience lot of I/O
-                        wait_for_low_io(num_cpus::get() as i64, Duration::from_millis(200), || current_httpio(self.deps().app)).await;
-                    }
-                    heal_timer.as_mut().reset(tokio::time::Instant::now() + SITE_HEAL_TIME_INTERVAL);
+                    self.heal_tick(replication, &obj_api, &schedule).await;
+                    heal_timer.as_mut().reset(tokio::time::Instant::now() + schedule.interval);
                 }
-
-                _ = ctx.cancelled() => {
-                    return;
-                }
+                _ = ctx.cancelled() => return,
             }
         }
+    }
+
+    /// One refresh: the IAM system first, the buckets subsequently; nothing when site replication is not enabled.
+    async fn heal_tick(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, schedule: &HealSchedule) {
+        if !self.is_enabled() {
+            return;
+        }
+        let refresh_start = std::time::Instant::now();
+        let _ = self.heal_iam_system(replication, obj_api).await;
+        let _ = self.heal_buckets(obj_api).await;
+        let took = refresh_start.elapsed();
+        if took > schedule.slow_refresh {
+            // Log if we took a lot of time.
+            logger::info(&format!("Site replication healing refresh took {:.2}s", took.as_secs_f64()), &[]);
+        }
+        // wait for 200 millisecond, if we are experience lot of I/O
+        wait_for_low_io(num_cpus::get() as i64, Duration::from_millis(200), || current_httpio(self.deps().app)).await;
+    }
+}
+
+/// How often the healing runs and how long a refresh may take before it is logged.
+#[derive(Clone, Copy, Debug)]
+pub struct HealSchedule {
+    pub interval: Duration,
+    pub slow_refresh: Duration,
+}
+
+impl Default for HealSchedule {
+    fn default() -> Self {
+        Self { interval: SITE_HEAL_TIME_INTERVAL, slow_refresh: Duration::from_secs(10) }
     }
 }
 

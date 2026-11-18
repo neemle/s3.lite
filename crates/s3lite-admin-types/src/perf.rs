@@ -20,18 +20,6 @@ mod dur_ns {
 // Client perf (client -> server "dev null" test)
 // ---------------------------------------------------------------------------
 
-fn is_zero_i64(value: &i64) -> bool {
-    *value == 0
-}
-
-/// ClientPerfExtraTime - extra time (ns) the last client perf test had to wait for the lock.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ClientPerfExtraTime {
-    #[serde(rename = "dur", skip_serializing_if = "is_zero_i64")]
-    pub time_spent: i64,
-}
-
 // ---------------------------------------------------------------------------
 // Timings / TimeDurations
 // ---------------------------------------------------------------------------

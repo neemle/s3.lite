@@ -152,3 +152,6 @@ pub(crate) async fn delete_object_from_remote_tier(tiers: &TiersState, ctx: &Ctx
     let w = tiers.tier_config_mgr.get_driver(ctx, tier_name).await?;
     w.remove_entries(obj_name, RemoteVersionID(rv_id.to_string())).await
 }
+
+#[cfg(test)]
+mod tests;

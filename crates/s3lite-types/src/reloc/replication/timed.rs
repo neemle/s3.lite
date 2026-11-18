@@ -24,11 +24,6 @@ impl ReplicationLastMinute {
         self.last_minute.add_all(now - 1, AccElem { total: now - 1, size: n, n: 1 });
     }
 
-    pub fn string(&self) -> String {
-        let total = self.get_total();
-        format!("ReplicationLastMinute sz= {}, n={} , dur={}", total.size, total.n, total.total)
-    }
-
     pub fn get_total(&self) -> AccElem {
         let mut lm = self.last_minute; // lastMinuteLatency is Copy; getTotal forwards the window
         lm.get_total()
@@ -150,11 +145,6 @@ pub struct RTimedMetrics {
 }
 
 impl RTimedMetrics {
-    pub fn string(&self) -> String {
-        let runtime = self;
-        let metric = runtime.to_metric();
-        format!("Errors in LastMinute: {}, LastHour: {}, SinceUptime: {}", metric.last_minute.count, metric.last_hour.count, metric.totals.count)
-    }
 
     pub fn to_metric(&self) -> admin_types::TimedErrStats {
         let runtime = self;

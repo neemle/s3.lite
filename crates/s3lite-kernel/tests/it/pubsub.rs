@@ -71,15 +71,12 @@ fn mask_mutators() {
     assert_eq!(m, Mask(4));
     m.merge(Mask(1));
     assert_eq!(m, Mask(5));
-    m.merge_maskable(&ev(2, "x"));
+    m.merge(Mask(2));
     assert_eq!(m, Mask(7));
     m.set_if(false, Mask(8));
     assert_eq!(m, Mask(7));
     m.set_if(true, Mask(8));
     assert_eq!(m, Mask(15));
-    assert_eq!(mask_from_maskable(&ev(6, "y")), Mask(6));
-    let dynamic: &dyn Maskable = &Mask(9);
-    assert_eq!(mask_from_maskable(dynamic), Mask(9));
 }
 
 #[tokio::test]

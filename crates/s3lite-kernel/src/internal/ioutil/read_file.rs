@@ -8,12 +8,6 @@ use std::io::Read;
 // OpenFileDirectIO allows overriding default function.
 pub use s3lite_sysio::disk::open_file_direct_io;
 
-// OsOpen allows overriding default function.
-// os.Open
-pub fn os_open(name: &str) -> std::io::Result<std::fs::File> {
-    std::fs::File::open(name)
-}
-
 // OsOpenFile allows overriding default function.
 // os.OpenFile(name, flag, perm)
 pub fn os_open_file(name: &str, flag: i32, perm: u32) -> std::io::Result<std::fs::File> {

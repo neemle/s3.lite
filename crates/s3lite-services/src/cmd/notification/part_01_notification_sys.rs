@@ -19,10 +19,10 @@ use crate::internal::ioutil as xioutil;
 
 // NotificationSys - notification system.
 pub struct NotificationSys {
-    pub peer_clients: Vec<Option<Arc<PeerRESTClient>>>,    // Excludes self
-    pub all_peer_clients: Vec<Option<Arc<PeerRESTClient>>>, // Includes nil client for self
+    pub(crate) peer_clients: Vec<Option<Arc<PeerRESTClient>>>,    // Excludes self
+    pub(crate) all_peer_clients: Vec<Option<Arc<PeerRESTClient>>>, // Includes nil client for self
     // The state the system reports on and reaches into (bucket metadata, targets, replication, runtime, telemetry).
-    pub app: &'static AppState,
+    pub(crate) app: &'static AppState,
 }
 
 // NotificationPeerErr returns error associated for a remote peer.
@@ -36,15 +36,15 @@ pub struct NotificationPeerErr {
 // the same overall task.
 //
 // A zero NotificationGroup is valid and does not cancel on error.
-pub struct NotificationGroup {
-    pub workers: Option<Arc<workers::Workers>>,
-    pub errs: Arc<parking_lot::Mutex<Vec<NotificationPeerErr>>>,
-    pub retry_count: i32,
+pub(crate) struct NotificationGroup {
+    pub(crate) workers: Option<Arc<workers::Workers>>,
+    pub(crate) errs: Arc<parking_lot::Mutex<Vec<NotificationPeerErr>>>,
+    pub(crate) retry_count: i32,
 }
 
 // WithNPeers returns a new NotificationGroup with length of errs slice upto nerrs,
 // upon Wait() errors are returned collected from all tasks.
-pub fn with_n_peers(nerrs: usize) -> NotificationGroup {
+pub(crate) fn with_n_peers(nerrs: usize) -> NotificationGroup {
     let mut nerrs = nerrs;
     if nerrs <= 0 {
         nerrs = 1;
@@ -85,7 +85,7 @@ impl NotificationGroup {
 
     // Wait blocks until all function calls from the Go method have returned, then
     // returns the slice of errors from all function calls.
-    pub async fn wait(&self) -> Vec<NotificationPeerErr> {
+    pub(crate) async fn wait(&self) -> Vec<NotificationPeerErr> {
         self.workers.as_ref().unwrap().wait().await;
         std::mem::take(&mut *self.errs.lock())
     }
@@ -94,7 +94,7 @@ impl NotificationGroup {
     //
     // The first call to return a non-nil error will be
     // collected in errs slice and returned by Wait().
-    pub async fn go<F>(&self, ctx: &Ctx, call: F, index: usize, address: xnet::Host)
+    pub(crate) async fn go<F>(&self, ctx: &Ctx, call: F, index: usize, address: xnet::Host)
     where
         F: Fn() -> BoxFuture<'static, Result<()>> + Send + Sync + 'static,
     {

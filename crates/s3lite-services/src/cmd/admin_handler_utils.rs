@@ -116,7 +116,7 @@ const TYPED_ERRORS: &[fn(&Error) -> Option<APIError>] = &[
             ..Default::default()
         })
     },
-    |err| s3lite_errkit::find::<_, SRError>(err).map(|replication_error| ERROR_CODES.to_api_err_with_err(replication_error.code, replication_error.cause.as_deref())),
+    |err| s3lite_errkit::find::<_, SRError>(err).map(|replication_error| ERROR_CODES.to_api_err_with_err(replication_error.code, Some(replication_error.cause.as_ref()))),
     |err| {
         s3lite_errkit::find::<_, DecomError>(err).map(|decommission_error| APIError {
             code: "XMinioDecommissionNotAllowed".to_string(),

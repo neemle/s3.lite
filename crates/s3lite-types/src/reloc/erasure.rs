@@ -460,15 +460,7 @@ pub const BLAKE2B512: BitrotAlgorithm = BitrotAlgorithm(1 + 3);
 pub const DEFAULT_BITROT_ALGORITHM: BitrotAlgorithm = HIGHWAY_HASH256_S;
 
 impl BitrotAlgorithm {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(msgp::append_uint(bytes, self.0 as u64))
-    }
 
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let (value, rest) = msgp::wrap(msgp::read_uint_bytes(bytes), &[])?;
-        self.0 = value as u32;
-        Ok(rest)
-    }
 }
 
 // ---- bitrot verification (moved from cmd::bitrot: the local drive's VerifyFile / CheckParts call it) ----

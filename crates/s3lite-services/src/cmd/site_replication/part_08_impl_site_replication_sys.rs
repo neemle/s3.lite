@@ -14,14 +14,14 @@ impl SiteReplicationSys {
     pub async fn list_buckets(&self) -> Result<Vec<BucketInfo>> {
         // If local has buckets, enable versioning on them, create them on peers
         // and setup replication rules.
-        let Some(obj_api) = self.deps().infra.object_layer() else { return Err(ERR_SR_OBJECT_LAYER_NOT_READY.clone().into()) };
+        let obj_api = self.object_layer()?;
         obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions { deleted: true, ..Default::default() }).await
     }
 
     /// syncToAllPeers is used for syncing local data to all remote peers, it is
     /// called once during initial "AddPeerClusters" request.
     pub(crate) async fn sync_to_all_peers(&self, replication: &ReplState, add_opts: admin_types::SRAddOptions) -> Result<()> {
-        let Some(obj_api) = self.deps().infra.object_layer() else { return Err(ERR_SR_OBJECT_LAYER_NOT_READY.clone().into()) };
+        let obj_api = self.object_layer()?;
 
         let buckets = obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions::default()).await?;
         for bucket_info in buckets.iter() {
@@ -206,18 +206,3 @@ impl SiteReplicationSys {
         Ok(())
     }
 }
-
-// Concurrency helpers
-
-#[derive(Debug)]
-pub(crate) struct ConcErr {
-    pub summary_err: Option<Arc<anyhow::Error>>,
-}
-
-impl std::fmt::Display for ConcErr {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.error())
-    }
-}
-
-impl std::error::Error for ConcErr {}

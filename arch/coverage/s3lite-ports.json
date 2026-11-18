@@ -1,36 +1,36 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-ports",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 1372,
-  "total": 1372,
+  "covered": 1375,
+  "total": 1375,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 249,
-  "total": 249,
+  "covered": 250,
+  "total": 250,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 1909,
-  "total": 1926,
-  "percent": 99.1173,
-  "uncovered": 17
+  "covered": 1929,
+  "total": 1929,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 265,
+  "covered": 268,
   "total": 268,
-  "percent": 98.8806,
-  "uncovered": 3
+  "percent": 100.0,
+  "uncovered": 0
  },
  "files": {
   "crates/s3lite-ports/src/cmd/background_newdisks_heal_ops_gen.rs": {
    "lines": [182, 182],
    "functions": [2, 2],
-   "regions": [369, 375],
+   "regions": [375, 375],
    "branches": [2, 2]
   },
   "crates/s3lite-ports/src/cmd/engine_vocab.rs": {
@@ -42,14 +42,14 @@
   "crates/s3lite-ports/src/cmd/healing_tracker.rs": {
    "lines": [191, 191],
    "functions": [24, 24],
-   "regions": [210, 211],
+   "regions": [211, 211],
    "branches": [20, 20]
   },
   "crates/s3lite-ports/src/cmd/iam_cache.rs": {
    "lines": [356, 356],
    "functions": [54, 54],
-   "regions": [497, 506],
-   "branches": [126, 128]
+   "regions": [506, 506],
+   "branches": [128, 128]
   },
   "crates/s3lite-ports/src/cmd/local_drives.rs": {
    "lines": [68, 68],
@@ -66,14 +66,14 @@
   "crates/s3lite-ports/src/cmd/object_api_interface_gen.rs": {
    "lines": [111, 111],
    "functions": [8, 8],
-   "regions": [220, 221],
+   "regions": [221, 221],
    "branches": [6, 6]
   },
   "crates/s3lite-ports/src/cmd/object_options_impls.rs": {
    "lines": [55, 55],
    "functions": [3, 3],
    "regions": [71, 71],
-   "branches": [79, 80]
+   "branches": [80, 80]
   },
   "crates/s3lite-ports/src/cmd/storage_interface.rs": {
    "lines": [3, 3],
@@ -100,9 +100,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-ports/src/ports/storage.rs": {
-   "lines": [9, 9],
-   "functions": [2, 2],
-   "regions": [6, 6],
+   "lines": [12, 12],
+   "functions": [3, 3],
+   "regions": [9, 9],
    "branches": [0, 0]
   }
  },

@@ -12,578 +12,716 @@ use crate::domain::kernel::pathx;
 use super::*;
 
 impl FolderScanner {
-
     // scanFolder will scan the provided folder.
     // Files found in the folders will be added to f.newCache.
     // If final is provided folders will be put into f.newFolders or f.existingFolders.
     // If final is not provided the folders found are returned from the function.
     pub fn scan_folder<'a>(&'a mut self, ctx: &'a Ctx, folder: CachedFolder, into: &'a mut DataUsageEntry) -> futures::future::BoxFuture<'a, Result<()>> {
-        Box::pin(async move {
-            let f = self;
-            let folder = folder;
-            let scanner_log_prefix = color::green("folder-scanner:");
+        Box::pin(async move { FolderScan::new(self, ctx, folder, into).run().await })
+    }
+}
 
-            let this_hash = hash_path(&folder.name);
-            // Store initial compaction state.
-            let was_compacted = into.compacted;
+/// The lifecycle and replication rules in force for the prefix of a folder.
+struct PrefixRules {
+    life_cycle: Option<Arc<lifecycle::Lifecycle>>,
+    replication: ReplicationConfig,
+}
 
-            loop {
-                if ctx.is_cancelled() {
-                    return Err(anyhow!("context canceled"));
-                }
-                let mut abandoned_children: DataUsageHashMap = DataUsageHashMap::default();
-                if !into.compacted {
-                    abandoned_children = f.old_cache.find_children_copy(&this_hash);
-                }
+/// An entry of the folder in the bucket namespace.
+struct FolderEntry {
+    name: String,
+    bucket: String,
+    prefix: String,
+}
 
-                // If there are lifecycle rules for the prefix.
-                let (_, prefix) = path2_bucket_object_with_base_path(&f.root, &folder.name);
-                let mut active_life_cycle: Option<Arc<lifecycle::Lifecycle>> = None;
-                if f.old_cache.info.life_cycle.is_some() && f.old_cache.info.life_cycle.as_ref().unwrap().has_active_rules(&prefix) {
-                    if f.data_usage_scanner_debug {
-                        console::debugf(&format!("{scanner_log_prefix} Prefix {prefix:?} has active rules\n"));
-                    }
-                    active_life_cycle = f.old_cache.info.life_cycle.clone();
-                }
-                // If there are replication rules for the prefix.
-                let mut replication_cfg = ReplicationConfig::default();
-                if !f.old_cache.info.replication.empty() && f.old_cache.info.replication.config.as_ref().unwrap().has_active_rules(&prefix, true) {
-                    replication_cfg = f.old_cache.info.replication.clone();
-                }
+/// What the listing of a folder found: the subfolders (known and new), whether it holds objects, and the children of
+/// the previous cycle that the listing did not see (the candidates of the heal check).
+#[derive(Default)]
+struct FolderListing {
+    existing: Vec<CachedFolder>,
+    new: Vec<CachedFolder>,
+    found_objects: bool,
+    abandoned: DataUsageHashMap,
+}
 
-                if (f.we_sleep)() {
-                    f.svc.sleep(ctx, DATA_SCANNER_SLEEP_PER_FOLDER).await;
-                }
+impl FolderListing {
+    fn total_folders(&self) -> usize {
+        self.existing.len() + self.new.len()
+    }
+}
 
-                let mut existing_folders: Vec<CachedFolder> = Vec::new();
-                let mut new_folders: Vec<CachedFolder> = Vec::new();
-                let mut found_objects = false;
-                let err = read_dir_fn(&f.svc.host, &path_join(&[&f.root, &folder.name]), |ent_name: String, typ: FileMode| -> Result<()> {
-                    // Parse
-                    let ent_name = path_clean(&path_join(&[&folder.name, &ent_name]));
-                    if ent_name.is_empty() || ent_name == folder.name {
-                        if f.data_usage_scanner_debug {
-                            console::debugf(&format!("{} no entity ({},{})\n", scanner_log_prefix, f.root, ent_name));
-                        }
-                        return Ok(());
-                    }
-                    let (bucket, prefix) = path2_bucket_object_with_base_path(&f.root, &ent_name);
-                    if bucket.is_empty() {
-                        if f.data_usage_scanner_debug {
-                            console::debugf(&format!("{} no bucket ({},{})\n", scanner_log_prefix, f.root, ent_name));
-                        }
-                        return Err(anyhow::Error::new(StorageError::DoneForNow));
-                    }
+/// One scan of a folder: lists it, sizes its objects, scans the subfolders and compacts the result.
+struct FolderScan<'a> {
+    scanner: &'a mut FolderScanner,
+    ctx: &'a Ctx,
+    folder: CachedFolder,
+    into: &'a mut DataUsageEntry,
+    this_hash: DataUsageHash,
+    log_prefix: String,
+}
 
-                    if is_reserved_or_invalid_bucket(&bucket, false, &f.svc.rt.sys_dirs()) {
-                        if f.data_usage_scanner_debug {
-                            console::debugf(&format!("{scanner_log_prefix} invalid bucket: {bucket}, entry: {ent_name}\n"));
-                        }
-                        return Err(anyhow::Error::new(StorageError::DoneForNow));
-                    }
+impl<'a> FolderScan<'a> {
+    fn new(scanner: &'a mut FolderScanner, ctx: &'a Ctx, folder: CachedFolder, into: &'a mut DataUsageEntry) -> Self {
+        let this_hash = hash_path(&folder.name);
+        Self { scanner, ctx, folder, into, this_hash, log_prefix: color::green("folder-scanner:") }
+    }
 
-                    if ctx.is_cancelled() {
-                        return Err(anyhow::Error::new(StorageError::DoneForNow));
-                    }
+    async fn run(mut self) -> Result<()> {
+        // Store initial compaction state.
+        let was_compacted = self.into.compacted;
+        self.scan_entries().await?;
+        if !was_compacted {
+            self.scanner.new_cache.replace_hashed(&self.this_hash, self.folder.parent.as_ref(), self.into.clone());
+        }
+        self.compact_folder();
+        // Compact if too many children...
+        if !self.into.compacted {
+            let is_bucket_root = self.scanner.new_cache.info.name != self.folder.name;
+            self.scanner.new_cache.reduce_children_of(&self.this_hash, DATA_SCANNER_COMPACT_AT_CHILDREN, is_bucket_root);
+        }
+        if !was_compacted {
+            self.refresh_update_cache();
+        }
+        Ok(())
+    }
 
-                    if typ.is_dir() {
-                        let hash = hash_path(&ent_name);
-                        let exists = f.old_cache.cache.contains_key(&hash.key());
-                        if hash == this_hash {
-                            return Ok(());
-                        }
-                        let this = CachedFolder { name: ent_name, parent: Some(this_hash.clone()), object_heal_prob_div: folder.object_heal_prob_div };
-                        abandoned_children.remove(&hash.key()); // h.Key() already accounted for.
-                        if exists {
-                            existing_folders.push(this);
-                            f.update_cache.copy_with_children(&f.old_cache, &hash, Some(&this_hash));
-                        } else {
-                            new_folders.push(this);
-                        }
-                        return Ok(());
-                    }
+    fn debug(&self, message: std::fmt::Arguments<'_>) {
+        if self.scanner.data_usage_scanner_debug {
+            console::debugf(&message.to_string());
+        }
+    }
 
-                    let mut wait: SleeperWait = Box::pin(async { None });
-                    if (f.we_sleep)() {
-                        // Dynamic time delay.
-                        wait = f.svc.timer(ctx);
-                    }
+    /// Lists the folder, then scans the subfolders and heals what vanished.
+    async fn scan_entries(&mut self) -> Result<()> {
+        if self.ctx.is_cancelled() {
+            return Err(anyhow!("context canceled"));
+        }
+        let rules = self.prefix_rules();
+        if (self.scanner.we_sleep)() {
+            self.scanner.svc.sleep(self.ctx, DATA_SCANNER_SLEEP_PER_FOLDER).await;
+        }
+        let mut listing = self.read_folder(&rules)?;
+        if listing.found_objects && self.scanner.svc.rt.is_erasure.load(Ordering::SeqCst) {
+            // If we found an object in erasure mode, we skip subdirs (only datadirs)...
+            return Ok(());
+        }
+        self.report_many_folders(&listing);
+        self.compact_listing(&mut listing);
+        self.transfer_existing(&listing.existing);
+        self.scan_new_folders(listing.new).await;
+        self.scan_existing_folders(listing.existing).await;
+        self.heal_abandoned(listing.abandoned).await;
+        Ok(())
+    }
 
-                    // Get file size, ignore errors.
-                    let mut item = ScannerItem {
-                        path: path_join(&[&f.root, &ent_name]),
-                        bucket: bucket.clone(),
-                        prefix: pathx::dir(&prefix),
-                        object_name: pathx::base(&ent_name),
-                        debug: f.data_usage_scanner_debug,
-                        life_cycle: active_life_cycle.clone(),
-                        replication: replication_cfg.clone(),
-                        ..Default::default()
-                    };
+    /// The rules of the prefix of the folder.
+    fn prefix_rules(&self) -> PrefixRules {
+        let (_, prefix) = path2_bucket_object_with_base_path(&self.scanner.root, &self.folder.name);
+        let info = &self.scanner.old_cache.info;
+        let life_cycle = info.life_cycle.clone().filter(|life_cycle| life_cycle.has_active_rules(&prefix));
+        if life_cycle.is_some() {
+            self.debug(format_args!("{} Prefix {prefix:?} has active rules\n", self.log_prefix));
+        }
+        let has_replication = !info.replication.empty() && info.replication.config.as_ref().unwrap().has_active_rules(&prefix, true);
+        let replication = if has_replication { info.replication.clone() } else { ReplicationConfig::default() };
+        PrefixRules { life_cycle, replication }
+    }
 
-                    item.heal.enabled = this_hash.mod_alt(f.old_cache.info.next_cycle / folder.object_heal_prob_div, f.heal_object_select / folder.object_heal_prob_div) && (f.should_heal)();
-                    item.heal.bitrot = f.scan_mode == admin_types::HEAL_DEEP_SCAN;
+    /// Lists the directory of the folder: sizes its objects into the entry and collects its subfolders.
+    fn read_folder(&mut self, rules: &PrefixRules) -> Result<FolderListing> {
+        let mut listing = FolderListing::default();
+        if !self.into.compacted {
+            listing.abandoned = self.scanner.old_cache.find_children_copy(&self.this_hash);
+        }
+        let svc = self.scanner.svc;
+        let directory = path_join(&[&self.scanner.root, &self.folder.name]);
+        read_dir_fn(&svc.host, &directory, |entry_name: String, file_mode: FileMode| self.visit_entry(&mut listing, rules, entry_name, file_mode))?;
+        Ok(listing)
+    }
 
-                    let (sz, err) = match (f.get_size)(item.clone()) {
-                        Ok(sz) => (sz, None),
-                        Err(err) => (SizeSummary::default(), Some(err)),
-                    };
-                    let is_ignore = err.as_ref().is_some_and(|err| s3lite_errkit::has(err, &StorageError::IgnoreFileContrib));
-                    if let Some(err) = err.as_ref()
-                        && !is_ignore
-                    {
-                        s3lite_rt::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
-                        if !s3lite_errkit::has(err, &StorageError::SkipFile) && f.data_usage_scanner_debug {
-                            console::debugf(&format!("{} getSize \"{}/{}\" returned err: {}\n", scanner_log_prefix, bucket, item.object_path(), err));
-                        }
-                        return Ok(());
-                    }
+    fn visit_entry(&mut self, listing: &mut FolderListing, rules: &PrefixRules, entry_name: String, file_mode: FileMode) -> Result<()> {
+        let name = path_clean(&path_join(&[&self.folder.name, &entry_name]));
+        if name.is_empty() || name == self.folder.name {
+            self.debug(format_args!("{} no entity ({},{})\n", self.log_prefix, self.scanner.root, name));
+            return Ok(());
+        }
+        let (bucket, prefix) = path2_bucket_object_with_base_path(&self.scanner.root, &name);
+        self.check_bucket(&bucket, &name)?;
+        if self.ctx.is_cancelled() {
+            return Err(anyhow::Error::new(StorageError::DoneForNow));
+        }
+        if file_mode.is_dir() {
+            self.visit_directory(listing, name);
+            return Ok(());
+        }
+        self.visit_object(listing, rules, FolderEntry { name, bucket, prefix })
+    }
 
-                    // successfully read means we have a valid object.
-                    found_objects = true;
-                    // Remove filename i.e is the meta file to construct object name
-                    item.transform_meta_dir();
+    /// Stops the listing when the entry is outside of a valid bucket.
+    fn check_bucket(&self, bucket: &str, entry_name: &str) -> Result<()> {
+        if bucket.is_empty() {
+            self.debug(format_args!("{} no bucket ({},{})\n", self.log_prefix, self.scanner.root, entry_name));
+            return Err(anyhow::Error::new(StorageError::DoneForNow));
+        }
+        if is_reserved_or_invalid_bucket(bucket, false, &self.scanner.svc.rt.sys_dirs()) {
+            self.debug(format_args!("{} invalid bucket: {bucket}, entry: {entry_name}\n", self.log_prefix));
+            return Err(anyhow::Error::new(StorageError::DoneForNow));
+        }
+        Ok(())
+    }
 
-                    // Object already accounted for, remove from heal map,
-                    // simply because getSize() function already heals the
-                    // object.
-                    abandoned_children.remove(&path_join(&[&item.bucket, &item.object_path()]));
+    fn visit_directory(&mut self, listing: &mut FolderListing, name: String) {
+        let hash = hash_path(&name);
+        let exists = self.scanner.old_cache.cache.contains_key(&hash.key());
+        if hash == self.this_hash {
+            return;
+        }
+        let subfolder = CachedFolder { name, parent: Some(self.this_hash.clone()), object_heal_prob_div: self.folder.object_heal_prob_div };
+        listing.abandoned.remove(&hash.key()); // h.Key() already accounted for.
+        if !exists {
+            listing.new.push(subfolder);
+            return;
+        }
+        listing.existing.push(subfolder);
+        self.scanner.update_cache.copy_with_children(&self.scanner.old_cache, &hash, Some(&self.this_hash));
+    }
 
-                    if !is_ignore {
-                        into.add_sizes(&sz);
-                        into.objects += 1;
-                    }
+    /// The wait of the dynamic sleeper after an entry, when the scanner sleeps at all.
+    fn sleeper_wait(&self) -> SleeperWait {
+        if (self.scanner.we_sleep)() {
+            return self.scanner.svc.timer(self.ctx);
+        }
+        Box::pin(async { None })
+    }
 
-                    s3lite_rt::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
+    fn scanner_item(&self, rules: &PrefixRules, entry: &FolderEntry) -> ScannerItem {
+        let scanner = &*self.scanner;
+        let mut item = ScannerItem {
+            path: path_join(&[&scanner.root, &entry.name]),
+            bucket: entry.bucket.clone(),
+            prefix: pathx::dir(&entry.prefix),
+            object_name: pathx::base(&entry.name),
+            debug: scanner.data_usage_scanner_debug,
+            life_cycle: rules.life_cycle.clone(),
+            replication: rules.replication.clone(),
+            ..Default::default()
+        };
+        let probability_divisor = self.folder.object_heal_prob_div;
+        item.heal.enabled = self.this_hash.mod_alt(scanner.old_cache.info.next_cycle / probability_divisor, scanner.heal_object_select / probability_divisor) && (scanner.should_heal)();
+        item.heal.bitrot = scanner.scan_mode == admin_types::HEAL_DEEP_SCAN;
+        item
+    }
 
-                    Ok(())
-                });
-                err?;
+    /// Sizes an object of the folder into the entry.
+    fn visit_object(&mut self, listing: &mut FolderListing, rules: &PrefixRules, entry: FolderEntry) -> Result<()> {
+        let wait = self.sleeper_wait();
+        // Get file size, ignore errors.
+        let mut item = self.scanner_item(rules, &entry);
+        let (size, error) = match (self.scanner.get_size)(item.clone()) {
+            Ok(size) => (size, None),
+            Err(error) => (SizeSummary::default(), Some(error)),
+        };
+        let is_ignored = error.as_ref().is_some_and(|error| s3lite_errkit::has(error, &StorageError::IgnoreFileContrib));
+        if let Some(error) = error.as_ref()
+            && !is_ignored
+        {
+            s3lite_rt::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
+            self.report_size_error(&entry.bucket, &item, error);
+            return Ok(());
+        }
 
-                if found_objects && f.svc.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                    // If we found an object in erasure mode, we skip subdirs (only datadirs)...
-                    break;
-                }
+        // successfully read means we have a valid object.
+        listing.found_objects = true;
+        // Remove filename i.e is the meta file to construct object name
+        item.transform_meta_dir();
 
-                // If we have many subfolders, compact ourself.
-                let should_compact = f.new_cache.info.name != folder.name
-                    && existing_folders.len() + new_folders.len() >= DATA_SCANNER_COMPACT_AT_FOLDERS
-                    || existing_folders.len() + new_folders.len() >= DATA_SCANNER_FORCE_COMPACT_AT_FOLDERS;
+        // Object already accounted for, remove from heal map,
+        // simply because getSize() function already heals the
+        // object.
+        listing.abandoned.remove(&path_join(&[&item.bucket, &item.object_path()]));
 
-                let total_folders = existing_folders.len() + new_folders.len();
-                if total_folders > f.svc.scanner.scanner_excess_folders.load(Ordering::SeqCst) as usize {
-                    let prefix_name = format!("{}/", folder.name.trim_end_matches('/'));
-                    send_event_to(f.svc.app, EventArgs {
-                        event_name: event::PREFIX_MANY_FOLDERS,
-                        bucket_name: f.root.clone(),
-                        object: ObjectInfo {
-                            name: prefix_name.clone(),
-                            size: total_folders as i64,
-                            ..Default::default()
-                        },
-                        user_agent: "Scanner".to_string(),
-                        host: f.svc.rt.srv_host.read().clone(),
-                        ..Default::default()
-                    });
-                    audit_log_internal(
-                        &f.svc.rt,
-                        &Ctx::default(),
-                        AuditLogOptions {
-                            event: "scanner:manyprefixes".to_string(),
-                            api_name: "Scanner".to_string(),
-                            bucket: f.root.clone(),
-                            object: prefix_name,
-                            tags: HashMap::from([("x-minio-prefixes-total".to_string(), total_folders.to_string())]),
-                            ..Default::default()
-                        },
-                    );
-                }
-                if !into.compacted && should_compact {
-                    into.compacted = true;
-                    new_folders.extend(existing_folders.drain(..));
-                    existing_folders = Vec::new();
-                    if f.data_usage_scanner_debug {
-                        console::debugf(&format!("{} Preemptively compacting: {}, entries: {}\n", scanner_log_prefix, folder.name, existing_folders.len() + new_folders.len()));
-                    }
-                }
+        if !is_ignored {
+            self.into.add_sizes(&size);
+            self.into.objects += 1;
+        }
+        s3lite_rt::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
+        Ok(())
+    }
 
-                // local closure `scanFolder := func(folder cachedFolder)` expanded as a macro
-                macro_rules! scan_folder {
-                    ($folder:expr_2021) => {{
-                        let folder: CachedFolder = $folder;
-                        if ctx.is_cancelled() {
-                            // return
-                        } else {
-                            let mut tmp_dst = DataUsageEntry { compacted: false, ..Default::default() };
-                            let ok = if !into.compacted {
-                                f.scan_folder(ctx, folder.clone(), &mut tmp_dst).await.is_ok()
-                            } else {
-                                f.scan_folder(ctx, folder.clone(), &mut *into).await.is_ok()
-                            };
-                            if ok {
-                                if !into.compacted {
-                                    let hash = DataUsageHash(folder.name.clone());
-                                    into.add_child(&hash);
-                                    // We scanned a folder, optionally send update.
-                                    f.update_cache.delete_recursive(&hash);
-                                    f.update_cache.copy_with_children(&f.new_cache, &hash, folder.parent.as_ref());
-                                    f.send_update();
-                                }
-                            }
-                        }
-                    }};
-                }
+    fn report_size_error(&self, bucket: &str, item: &ScannerItem, error: &Error) {
+        if s3lite_errkit::has(error, &StorageError::SkipFile) {
+            return;
+        }
+        self.debug(format_args!("{} getSize \"{}/{}\" returned err: {}\n", self.log_prefix, bucket, item.object_path(), error));
+    }
 
-                // Transfer existing
-                if !into.compacted {
-                    for folder in existing_folders.iter() {
-                        let hash = hash_path(&folder.name);
-                        f.update_cache.copy_with_children(&f.old_cache, &hash, folder.parent.as_ref());
-                    }
-                }
-                // Scan new...
-                for folder in new_folders.iter().cloned() {
-                    let hash = hash_path(&folder.name);
-                    // Add new folders to the update tree so totals update for these.
-                    if !into.compacted {
-                        let mut found_any = false;
-                        let mut parent = this_hash.clone();
-                        while parent != hash_path(&f.update_cache.info.name) {
-                            let err = f.update_cache.find(&parent.key());
-                            if err.is_none() || err.as_ref().unwrap().compacted {
-                                found_any = true;
-                                break;
-                            }
-                            let next = f.update_cache.search_parent(&parent);
-                            if next.is_none() {
-                                found_any = true;
-                                break;
-                            }
-                            parent = next.unwrap();
-                        }
-                        if !found_any {
-                            // Add non-compacted empty entry.
-                            f.update_cache.replace_hashed(&hash, Some(&this_hash), DataUsageEntry::default());
-                        }
-                    }
-                    (f.update_current_path)(&folder.name);
-                    let stop_fn = f.svc.scanner.scanner_metrics.log(f.svc.app, ScannerMetricScanFolder, &[&f.root, &folder.name]);
-                    scan_folder!(folder.clone());
-                    stop_fn(HashMap::from([("type".to_string(), "new".to_string())]));
+    /// Reports the folders with more subfolders than the scanner tolerates.
+    fn report_many_folders(&self, listing: &FolderListing) {
+        let total_folders = listing.total_folders();
+        if total_folders <= self.scanner.svc.scanner.scanner_excess_folders.load(Ordering::SeqCst) as usize {
+            return;
+        }
+        let prefix_name = format!("{}/", self.folder.name.trim_end_matches('/'));
+        self.send_many_folders_event(&prefix_name, total_folders);
+        self.audit_many_folders(prefix_name, total_folders);
+    }
 
-                    // Add new folders if this is new and we don't have existing.
-                    if !into.compacted {
-                        let parent = f.update_cache.find(&this_hash.key());
-                        if parent.is_some() && !parent.as_ref().unwrap().compacted {
-                            f.update_cache.delete_recursive(&hash);
-                            f.update_cache.copy_with_children(&f.new_cache, &hash, Some(&this_hash));
-                        }
-                    }
-                }
+    fn send_many_folders_event(&self, prefix_name: &str, total_folders: usize) {
+        let svc = self.scanner.svc;
+        send_event_to(svc.app, EventArgs {
+            event_name: event::PREFIX_MANY_FOLDERS,
+            bucket_name: self.scanner.root.clone(),
+            object: ObjectInfo { name: prefix_name.to_string(), size: total_folders as i64, ..Default::default() },
+            user_agent: "Scanner".to_string(),
+            host: svc.rt.srv_host.read().clone(),
+            ..Default::default()
+        });
+    }
 
-                // Scan existing...
-                for mut folder in existing_folders.iter().cloned() {
-                    let hash = hash_path(&folder.name);
-                    // Check if we should skip scanning folder...
-                    // We can only skip if we are not indexing into a compacted destination
-                    // and the entry itself is compacted.
-                    if !into.compacted && f.old_cache.is_compacted(&hash) {
-                        if !hash.mod_(f.old_cache.info.next_cycle, DATA_USAGE_UPDATE_DIR_CYCLES as u32) {
-                            // Transfer and add as child...
-                            f.new_cache.copy_with_children(&f.old_cache, &hash, folder.parent.as_ref());
-                            into.add_child(&hash);
-                            continue;
-                        }
-                        // Adjust the probability of healing.
-                        // This first removes lowest x from the mod check and makes it x times more likely.
-                        // So if duudc = 10 and we want heal check every 50 cycles, we check
-                        // if (cycle/10) % (50/10) == 0, which would make heal checks run once every 50 cycles,
-                        // if the objects are pre-selected as 1:10.
-                        folder.object_heal_prob_div = DATA_USAGE_UPDATE_DIR_CYCLES as u32;
-                    }
-                    (f.update_current_path)(&folder.name);
-                    let stop_fn = f.svc.scanner.scanner_metrics.log(f.svc.app, ScannerMetricScanFolder, &[&f.root, &folder.name]);
-                    scan_folder!(folder.clone());
-                    stop_fn(HashMap::from([("type".to_string(), "existing".to_string())]));
-                }
+    fn audit_many_folders(&self, prefix_name: String, total_folders: usize) {
+        audit_log_internal(
+            &self.scanner.svc.rt,
+            &Ctx::default(),
+            AuditLogOptions {
+                event: "scanner:manyprefixes".to_string(),
+                api_name: "Scanner".to_string(),
+                bucket: self.scanner.root.clone(),
+                object: prefix_name,
+                tags: HashMap::from([("x-minio-prefixes-total".to_string(), total_folders.to_string())]),
+                ..Default::default()
+            },
+        );
+    }
 
-                // Scan for healing
-                if abandoned_children.is_empty() || !(f.should_heal)() {
-                    // If we are not heal scanning, return now.
-                    break;
-                }
+    /// If we have many subfolders, compact ourself.
+    fn compact_listing(&mut self, listing: &mut FolderListing) {
+        let total_folders = listing.total_folders();
+        let should_compact = self.scanner.new_cache.info.name != self.folder.name && total_folders >= DATA_SCANNER_COMPACT_AT_FOLDERS || total_folders >= DATA_SCANNER_FORCE_COMPACT_AT_FOLDERS;
+        if self.into.compacted || !should_compact {
+            return;
+        }
+        self.into.compacted = true;
+        listing.new.append(&mut listing.existing);
+        self.debug(format_args!("{} Preemptively compacting: {}, entries: {}\n", self.log_prefix, self.folder.name, total_folders));
+    }
 
-                if f.disks.is_empty() || f.disks_quorum == 0 {
-                    break;
-                }
+    /// Transfer existing
+    fn transfer_existing(&mut self, existing: &[CachedFolder]) {
+        if self.into.compacted {
+            return;
+        }
+        for folder in existing {
+            let hash = hash_path(&folder.name);
+            self.scanner.update_cache.copy_with_children(&self.scanner.old_cache, &hash, folder.parent.as_ref());
+        }
+    }
 
-                let bg_seq = match f.svc.heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID) {
-                    (Some(cached), true) => cached,
-                    _ => break,
-                };
+    /// Scan new...
+    async fn scan_new_folders(&mut self, folders: Vec<CachedFolder>) {
+        for folder in folders {
+            let hash = hash_path(&folder.name);
+            self.register_new_folder(&hash);
+            self.scan_subfolder(folder, "new").await;
+            self.adopt_new_folder(&hash);
+        }
+    }
 
-                // Whatever remains in 'abandonedChildren' are folders at this level
-                // that existed in the previous run but wasn't found now.
-                //
-                // This may be because of 2 reasons:
-                //
-                // 1) The folder/object was deleted.
-                // 2) We come from another disk and this disk missed the write.
-                //
-                // We therefore perform a heal check.
-                // If that doesn't bring it back we remove the folder and assume it was deleted.
-                // This means that the next run will not look for it.
-                // How to resolve results.
-                let resolver = Arc::new(parking_lot::Mutex::new(MetadataResolutionParams {
-                    dir_quorum: f.disks_quorum as i32,
-                    obj_quorum: f.disks_quorum as i32,
-                    bucket: String::new(),
-                    strict: false,
-                    ..Default::default()
-                }));
+    /// Whether the update cache tracks this folder or an ancestor of it (as a compacted entry or as the root).
+    fn update_cache_tracks_folder(&self) -> bool {
+        let cache = &self.scanner.update_cache;
+        let root = hash_path(&cache.info.name);
+        let mut parent = self.this_hash.clone();
+        while parent != root {
+            if cache.find(&parent.key()).is_none_or(|entry| entry.compacted) {
+                return true;
+            }
+            let Some(next) = cache.search_parent(&parent) else {
+                return true;
+            };
+            parent = next;
+        }
+        false
+    }
 
-                let heal_objects_prefix = color::green("healObjects:");
-                for k in abandoned_children.iter().cloned().collect::<Vec<String>>() {
-                    if !(f.should_heal)() {
-                        break;
-                    }
-                    let (bucket, prefix) = path2_bucket_object(&k);
-                    let stop_fn = f.svc.scanner.scanner_metrics.time(ScannerMetricCheckMissing);
-                    (f.update_current_path)(&k);
+    /// Add new folders to the update tree so totals update for these.
+    fn register_new_folder(&mut self, hash: &DataUsageHash) {
+        if self.into.compacted || self.update_cache_tracks_folder() {
+            return;
+        }
+        // Add non-compacted empty entry.
+        self.scanner.update_cache.replace_hashed(hash, Some(&self.this_hash), DataUsageEntry::default());
+    }
 
-                    if bucket != resolver.lock().bucket {
-                        // Bucket might be missing as well with abandoned children.
-                        // make sure it is created first otherwise healing won't proceed
-                        // for objects.
-                        // Go ignores the returned error here.
-                        let _ = bg_seq.queue_heal_task(HealSource { bucket: bucket.clone(), ..Default::default() }, admin_types::HEAL_ITEM_BUCKET).await;
-                    }
+    /// Add new folders if this is new and we don't have existing.
+    fn adopt_new_folder(&mut self, hash: &DataUsageHash) {
+        if self.into.compacted {
+            return;
+        }
+        let parent = self.scanner.update_cache.find(&self.this_hash.key());
+        if parent.is_some_and(|entry| !entry.compacted) {
+            self.scanner.update_cache.delete_recursive(hash);
+            self.scanner.update_cache.copy_with_children(&self.scanner.new_cache, hash, Some(&self.this_hash));
+        }
+    }
 
-                    resolver.lock().bucket = bucket.clone();
+    /// Scan existing...
+    async fn scan_existing_folders(&mut self, folders: Vec<CachedFolder>) {
+        for mut folder in folders {
+            if self.transfer_unchanged(&mut folder) {
+                continue;
+            }
+            self.scan_subfolder(folder, "existing").await;
+        }
+    }
 
-                    let found_objs = Arc::new(AtomicBool::new(false));
-                    let ctx = ctx.child(); let cancel = ctx.clone();
+    /// Check if we should skip scanning folder...
+    /// We can only skip if we are not indexing into a compacted destination
+    /// and the entry itself is compacted. Returns whether the totals of the folder were transferred.
+    fn transfer_unchanged(&mut self, folder: &mut CachedFolder) -> bool {
+        let hash = hash_path(&folder.name);
+        if self.into.compacted || !self.scanner.old_cache.is_compacted(&hash) {
+            return false;
+        }
+        if !hash.mod_(self.scanner.old_cache.info.next_cycle, DATA_USAGE_UPDATE_DIR_CYCLES as u32) {
+            // Transfer and add as child...
+            self.scanner.new_cache.copy_with_children(&self.scanner.old_cache, &hash, folder.parent.as_ref());
+            self.into.add_child(&hash);
+            return true;
+        }
+        // Adjust the probability of healing.
+        // This first removes lowest x from the mod check and makes it x times more likely.
+        // So if duudc = 10 and we want heal check every 50 cycles, we check
+        // if (cycle/10) % (50/10) == 0, which would make heal checks run once every 50 cycles,
+        // if the objects are pre-selected as 1:10.
+        folder.object_heal_prob_div = DATA_USAGE_UPDATE_DIR_CYCLES as u32;
+        false
+    }
 
-                    let update_current_path = f.update_current_path.clone();
-                    let should_heal = f.should_heal.clone();
-                    let we_sleep = f.we_sleep.clone();
-                    let data_usage_scanner_debug = f.data_usage_scanner_debug;
-                    let svc = f.svc;
-                    let froot = f.root.clone();
+    /// Scans a subfolder with the current path and the metrics of the scan.
+    async fn scan_subfolder(&mut self, folder: CachedFolder, kind: &str) {
+        (self.scanner.update_current_path)(&folder.name);
+        let svc = self.scanner.svc;
+        let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricScanFolder, &[&self.scanner.root, &folder.name]);
+        self.scan_child(folder).await;
+        stop_fn(HashMap::from([("type".to_string(), kind.to_string())]));
+    }
 
-                    let err = list_path_raw(
-                        &ctx,
-                        ListPathRawOptions {
-                            disks: f.disks.iter().cloned().map(Some).collect(),
-                            bucket: bucket.clone(),
-                            path: prefix.clone(),
-                            recursive: true,
-                            report_not_found: true,
-                            min_disks: f.disks_quorum as i32,
-                            agreed: Some(Box::new({
-                                let update_current_path = update_current_path.clone();
-                                let heal_objects_prefix = heal_objects_prefix.clone();
-                                move |entry: MetaCacheEntry| -> futures::future::BoxFuture<'static, ()> {
-                                    update_current_path(&entry.name);
-                                    if data_usage_scanner_debug {
-                                        console::debugf(&format!("{} got agreement: {}\n", heal_objects_prefix, entry.name));
-                                    }
-                                    Box::pin(std::future::ready(()))
-                                }
-                            })),
-                            // Some disks have data for this.
-                            partial: Some(Box::new({
-                                let update_current_path = update_current_path.clone();
-                                let should_heal = should_heal.clone();
-                                let we_sleep = we_sleep.clone();
-                                let heal_objects_prefix = heal_objects_prefix.clone();
-                                let found_objs = found_objs.clone();
-                                let resolver = resolver.clone();
-                                let bg_seq = bg_seq.clone();
-                                let bucket = bucket.clone();
-                                let froot = froot.clone();
-                                let ctx = ctx.clone();
-                                let cancel = cancel.clone();
-                                move |entries: &mut MetaCacheEntries, _errs: &[Option<Error>]| -> futures::future::BoxFuture<'static, ()> {
-                                    if !should_heal() {
-                                        cancel.cancel();
-                                        return Box::pin(std::future::ready(()));
-                                    }
-                                    let mut entry = match entries.resolve(&mut resolver.lock()) {
-                                        (Some(err), _) => err,
-                                        _ => {
-                                            // check if we can get one entry at least
-                                            // proceed to heal nonetheless, since
-                                            // this object might be dangling.
-                                            match entries.first_found().0.cloned() {
-                                                Some(err) => err,
-                                                None => return Box::pin(std::future::ready(())),
-                                            }
-                                        }
-                                    };
-                                    let mut wait: SleeperWait = Box::pin(async { None });
-                                    if we_sleep() {
-                                        // wait timer per object.
-                                        wait = svc.timer(&ctx);
-                                    }
-                                    let update_current_path = update_current_path.clone();
-                                    let heal_objects_prefix = heal_objects_prefix.clone();
-                                    let found_objs = found_objs.clone();
-                                    let bg_seq = bg_seq.clone();
-                                    let bucket = bucket.clone();
-                                    let froot = froot.clone();
-                                    let ctx = ctx.clone();
-                                    Box::pin(async move {
-                                    // defer wait()
-                                    update_current_path(&entry.name);
-                                    let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricHealAbandonedObject, &[&froot, &entry.name]);
-                                    let mut custom: HashMap<String, String> = HashMap::new();
-                                    // defer stopFn(custom) -- body below is an immediately-invoked closure so early returns still run the defers
-                                    async {
-                                        if data_usage_scanner_debug {
-                                            console::debugf(&format!("{} resolved to: {}, dir: {}\n", heal_objects_prefix, entry.name, entry.is_dir()));
-                                        }
+    /// Scans a subfolder into the entry (compacted) or into a scratch entry that becomes a child.
+    async fn scan_child(&mut self, folder: CachedFolder) {
+        if self.ctx.is_cancelled() {
+            return;
+        }
+        let scanned = if self.into.compacted {
+            self.scanner.scan_folder(self.ctx, folder.clone(), &mut *self.into).await.is_ok()
+        } else {
+            let mut scratch = DataUsageEntry { compacted: false, ..Default::default() };
+            self.scanner.scan_folder(self.ctx, folder.clone(), &mut scratch).await.is_ok()
+        };
+        if !scanned || self.into.compacted {
+            return;
+        }
+        let hash = DataUsageHash(folder.name.clone());
+        self.into.add_child(&hash);
+        // We scanned a folder, optionally send update.
+        self.scanner.update_cache.delete_recursive(&hash);
+        self.scanner.update_cache.copy_with_children(&self.scanner.new_cache, &hash, folder.parent.as_ref());
+        self.scanner.send_update();
+    }
 
-                                        if entry.is_dir() {
-                                            return;
-                                        }
-
-                                        // We got an entry which we should be able to heal.
-                                        let Ok(fiv) = entry.all_file_info_versions(&bucket) else {
-                                            let err = bg_seq
-                                                .queue_heal_task(
-                                                    HealSource {
-                                                        bucket: bucket.clone(),
-                                                        object: entry.name.clone(),
-                                                        version_id: String::new(),
-                                                        ..Default::default()
-                                                    },
-                                                    admin_types::HEAL_ITEM_OBJECT,
-                                                )
-                                                .await;
-                                            if let Err(err) = &err
-                                                && !is_err_object_not_found(err)
-                                                && !is_err_version_not_found(err)
-                                            {
-                                                scanner_log_if(&ctx, &err, &[]);
-                                            }
-                                            found_objs.store(
-                                                found_objs.load(Ordering::SeqCst) || err.is_ok(),
-                                                Ordering::SeqCst,
-                                            );
-                                            return;
-                                        };
-
-                                        custom.insert("versions".to_string(), fiv.versions.len().to_string());
-                                        let (mut success_versions, mut fail_versions) = (0, 0);
-                                        for ver in fiv.versions.iter() {
-                                            let stop_fn = svc.scanner.scanner_metrics.time_size(ScannerMetricHealAbandonedVersion);
-                                            let err = bg_seq.queue_heal_task(
-                                                HealSource { bucket: bucket.clone(), object: fiv.name.clone(), version_id: ver.version_id.clone(), ..Default::default() },
-                                                admin_types::HEAL_ITEM_OBJECT,
-                                            ).await;
-                                            stop_fn(ver.size as i32);
-                                            if let Err(err) = &err
-                                                && !is_err_object_not_found(err) && !is_err_version_not_found(err) {
-                                                    scanner_log_if(&ctx, anyhow!("{}, Object {}/{}/{}", err, bucket, fiv.name, ver.version_id), &[]);
-                                                }
-                                            if err.is_ok() {
-                                                success_versions += 1;
-                                            } else {
-                                                fail_versions += 1;
-                                            }
-                                            found_objs.store(found_objs.load(Ordering::SeqCst) || err.is_ok(), Ordering::SeqCst);
-                                        }
-                                        custom.insert("success_versions".to_string(), success_versions.to_string());
-                                        custom.insert("failed_versions".to_string(), fail_versions.to_string());
-                                    }.await;
-                                    stop_fn(custom);
-                                    wait.await;
-                                    })
-                                }
-                            })),
-                            // Too many disks failed.
-                            finished: Some(Box::new({
-                                let heal_objects_prefix = heal_objects_prefix.clone();
-                                let cancel = cancel.clone();
-                                move |errs: &[Option<Error>]| {
-                                    if data_usage_scanner_debug {
-                                        console::debugf(&format!("{heal_objects_prefix} too many errors: {errs:?}\n"));
-                                    }
-                                    cancel.cancel();
-                                }
-                            })),
-                            ..Default::default()
-                        },
-                    )
-                    .await;
-                    cancel.cancel();
-
-                    stop_fn();
-                    if let Err(err) = &err
-                        && f.data_usage_scanner_debug && !s3lite_errkit::has(err, &StorageError::FileNotFound) {
-                            console::debugf(&format!("{heal_objects_prefix} checking returned value {err} ({err:?})\n"));
-                        }
-
-                    // Add unless healing returned an error.
-                    if found_objs.load(Ordering::SeqCst) {
-                        let this = CachedFolder { name: k.clone(), parent: Some(this_hash.clone()), object_heal_prob_div: 1 };
-                        let stop_fn = f.svc.scanner.scanner_metrics.log(f.svc.app, ScannerMetricScanFolder, &[&f.root, &this.name, "HEALED"]);
-                        scan_folder!(this);
-                        stop_fn(HashMap::from([("type".to_string(), "healed".to_string())]));
-                    }
-                }
+    /// Whatever remains in 'abandoned' are folders at this level that existed in the previous run but wasn't found now.
+    ///
+    /// This may be because of 2 reasons:
+    ///
+    /// 1) The folder/object was deleted.
+    /// 2) We come from another disk and this disk missed the write.
+    ///
+    /// We therefore perform a heal check.
+    /// If that doesn't bring it back we remove the folder and assume it was deleted.
+    /// This means that the next run will not look for it.
+    async fn heal_abandoned(&mut self, abandoned: DataUsageHashMap) {
+        // If we are not heal scanning, return now.
+        if abandoned.is_empty() || !(self.scanner.should_heal)() {
+            return;
+        }
+        if self.scanner.disks.is_empty() || self.scanner.disks_quorum == 0 {
+            return;
+        }
+        let sequence = match self.scanner.svc.heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID) {
+            (Some(cached), true) => cached,
+            _ => return,
+        };
+        let healer = Arc::new(AbandonedHealer::new(self.scanner, sequence));
+        for key in abandoned.iter().cloned().collect::<Vec<String>>() {
+            if !(self.scanner.should_heal)() {
                 break;
             }
-            if !was_compacted {
-                f.new_cache.replace_hashed(&this_hash, folder.parent.as_ref(), into.clone());
+            // Add unless healing returned an error.
+            if healer.heal_folder(self.ctx, &self.scanner.disks, &key).await {
+                self.scan_healed_folder(key).await;
             }
+        }
+    }
 
-            if !into.compacted && f.new_cache.info.name != folder.name {
-                let mut flat = f.new_cache.size_recursive(&this_hash.key()).unwrap();
-                flat.compacted = true;
-                let mut compact;
-                if (flat.objects as usize) < DATA_SCANNER_COMPACT_LEAST_OBJECT {
-                    compact = true;
-                } else {
-                    // Compact if we only have objects as children...
-                    compact = true;
-                    for k in into.children.iter() {
-                        if let Some(existing) = f.new_cache.cache.get(k)
-                            && (!existing.children.is_empty() || existing.objects > 1) {
-                                compact = false;
-                                break;
-                            }
-                    }
-                }
+    async fn scan_healed_folder(&mut self, name: String) {
+        let healed = CachedFolder { name, parent: Some(self.this_hash.clone()), object_heal_prob_div: 1 };
+        let svc = self.scanner.svc;
+        let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricScanFolder, &[&self.scanner.root, &healed.name, "HEALED"]);
+        self.scan_child(healed).await;
+        stop_fn(HashMap::from([("type".to_string(), "healed".to_string())]));
+    }
 
-                if compact {
-                    let stop = f.svc.scanner.scanner_metrics.log(f.svc.app, ScannerMetricCompactFolder, &[&folder.name]);
-                    f.new_cache.delete_recursive(&this_hash);
-                    f.new_cache.replace_hashed(&this_hash, folder.parent.as_ref(), flat.clone());
-                    let mut total_m: HashMap<String, String> = HashMap::from([
-                        ("objects".to_string(), flat.objects.to_string()),
-                        ("size".to_string(), flat.size.to_string()),
-                    ]);
-                    if flat.versions > 0 {
-                        total_m.insert("versions".to_string(), flat.versions.to_string());
-                    }
-                    stop(total_m);
-                }
-            }
-            // Compact if too many children...
-            if !into.compacted {
-                f.new_cache.reduce_children_of(&this_hash, DATA_SCANNER_COMPACT_AT_CHILDREN, f.new_cache.info.name != folder.name);
-            }
-            if !was_compacted && f.update_cache.cache.contains_key(&this_hash.key()) {
-                // Replace if existed before.
-                if let Some(flat) = f.new_cache.size_recursive(&this_hash.key()) {
-                    f.update_cache.delete_recursive(&this_hash);
-                    f.update_cache.replace_hashed(&this_hash, folder.parent.as_ref(), flat);
-                }
-            }
+    /// Compact the folder when it only holds few objects or only objects.
+    fn compact_folder(&mut self) {
+        if self.into.compacted || self.scanner.new_cache.info.name == self.folder.name {
+            return;
+        }
+        let mut flat = self.scanner.new_cache.size_recursive(&self.this_hash.key()).unwrap();
+        flat.compacted = true;
+        if !self.is_compactable(&flat) {
+            return;
+        }
+        let svc = self.scanner.svc;
+        let stop = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricCompactFolder, &[&self.folder.name]);
+        self.scanner.new_cache.delete_recursive(&self.this_hash);
+        self.scanner.new_cache.replace_hashed(&self.this_hash, self.folder.parent.as_ref(), flat.clone());
+        let mut totals: HashMap<String, String> = HashMap::from([
+            ("objects".to_string(), flat.objects.to_string()),
+            ("size".to_string(), flat.size.to_string()),
+        ]);
+        if flat.versions > 0 {
+            totals.insert("versions".to_string(), flat.versions.to_string());
+        }
+        stop(totals);
+    }
 
-            Ok(())
-        })
+    fn is_compactable(&self, flat: &DataUsageEntry) -> bool {
+        if (flat.objects as usize) < DATA_SCANNER_COMPACT_LEAST_OBJECT {
+            return true;
+        }
+        // Compact if we only have objects as children...
+        let cache = &self.scanner.new_cache.cache;
+        self.into.children.iter().all(|child| cache.get(child).is_none_or(|existing| existing.children.is_empty() && existing.objects <= 1))
+    }
+
+    /// Replace if existed before.
+    fn refresh_update_cache(&mut self) {
+        if !self.scanner.update_cache.cache.contains_key(&self.this_hash.key()) {
+            return;
+        }
+        if let Some(flat) = self.scanner.new_cache.size_recursive(&self.this_hash.key()) {
+            self.scanner.update_cache.delete_recursive(&self.this_hash);
+            self.scanner.update_cache.replace_hashed(&self.this_hash, self.folder.parent.as_ref(), flat);
+        }
+    }
+}
+
+/// Heals the folders and objects that the previous cycle knew and this one did not find.
+struct AbandonedHealer {
+    svc: ScannerService,
+    root: String,
+    verbose: bool,
+    quorum: i32,
+    log_prefix: String,
+    update_current_path: Arc<dyn Fn(&str) + Send + Sync>,
+    should_heal: Arc<dyn Fn() -> bool + Send + Sync>,
+    we_sleep: Arc<dyn Fn() -> bool + Send + Sync>,
+    sequence: Arc<HealSequence>,
+    resolver: Arc<parking_lot::Mutex<MetadataResolutionParams>>,
+}
+
+impl AbandonedHealer {
+    fn new(scanner: &FolderScanner, sequence: Arc<HealSequence>) -> Self {
+        // How to resolve results.
+        let resolver = MetadataResolutionParams {
+            dir_quorum: scanner.disks_quorum as i32,
+            obj_quorum: scanner.disks_quorum as i32,
+            bucket: String::new(),
+            strict: false,
+            ..Default::default()
+        };
+        Self {
+            svc: scanner.svc,
+            root: scanner.root.clone(),
+            verbose: scanner.data_usage_scanner_debug,
+            quorum: scanner.disks_quorum as i32,
+            log_prefix: color::green("healObjects:"),
+            update_current_path: scanner.update_current_path.clone(),
+            should_heal: scanner.should_heal.clone(),
+            we_sleep: scanner.we_sleep.clone(),
+            sequence,
+            resolver: Arc::new(parking_lot::Mutex::new(resolver)),
+        }
+    }
+
+    fn debug(&self, message: std::fmt::Arguments<'_>) {
+        if self.verbose {
+            console::debugf(&message.to_string());
+        }
+    }
+
+    /// Lists the folder on the drives and heals what the drives disagree about. Returns whether an object was healed.
+    async fn heal_folder(self: &Arc<Self>, ctx: &Ctx, disks: &[Arc<dyn StorageAPI>], key: &str) -> bool {
+        let (bucket, prefix) = path2_bucket_object(key);
+        let stop_fn = self.svc.scanner.scanner_metrics.time(ScannerMetricCheckMissing);
+        (self.update_current_path)(key);
+        self.prepare_bucket(&bucket).await;
+        let heal = FolderHeal { healer: self.clone(), bucket, ctx: ctx.child(), found: Arc::new(AtomicBool::new(false)) };
+        let listed = list_path_raw(&heal.ctx, heal.options(disks, prefix)).await;
+        heal.ctx.cancel();
+
+        stop_fn();
+        if let Err(error) = &listed
+            && !s3lite_errkit::has(error, &StorageError::FileNotFound)
+        {
+            self.debug(format_args!("{} checking returned value {error} ({error:?})\n", self.log_prefix));
+        }
+        heal.found.load(Ordering::SeqCst)
+    }
+
+    /// Bucket might be missing as well with abandoned children: make sure it is created first otherwise healing
+    /// won't proceed for objects.
+    async fn prepare_bucket(&self, bucket: &str) {
+        if bucket != self.resolver.lock().bucket {
+            // Go ignores the returned error here.
+            let _ = self.sequence.queue_heal_task(HealSource { bucket: bucket.to_string(), ..Default::default() }, admin_types::HEAL_ITEM_BUCKET).await;
+        }
+        self.resolver.lock().bucket = bucket.to_string();
+    }
+}
+
+/// The heal of one abandoned folder: the callbacks of the raw listing of it.
+#[derive(Clone)]
+struct FolderHeal {
+    healer: Arc<AbandonedHealer>,
+    bucket: String,
+    ctx: Ctx,
+    found: Arc<AtomicBool>,
+}
+
+impl FolderHeal {
+    fn options(&self, disks: &[Arc<dyn StorageAPI>], prefix: String) -> ListPathRawOptions {
+        let (agreed, partial, finished) = (self.clone(), self.clone(), self.clone());
+        ListPathRawOptions {
+            disks: disks.iter().cloned().map(Some).collect(),
+            bucket: self.bucket.clone(),
+            path: prefix,
+            recursive: true,
+            report_not_found: true,
+            min_disks: self.healer.quorum,
+            agreed: Some(Box::new(move |entry: MetaCacheEntry| -> futures::future::BoxFuture<'static, ()> { agreed.on_agreed(&entry) })),
+            // Some disks have data for this.
+            partial: Some(Box::new(move |entries: &mut MetaCacheEntries, _errs: &[Option<Error>]| -> futures::future::BoxFuture<'static, ()> { partial.on_partial(entries) })),
+            // Too many disks failed.
+            finished: Some(Box::new(move |errs: &[Option<Error>]| finished.on_finished(errs))),
+            ..Default::default()
+        }
+    }
+
+    fn on_agreed(&self, entry: &MetaCacheEntry) -> futures::future::BoxFuture<'static, ()> {
+        (self.healer.update_current_path)(&entry.name);
+        self.healer.debug(format_args!("{} got agreement: {}\n", self.healer.log_prefix, entry.name));
+        Box::pin(std::future::ready(()))
+    }
+
+    fn on_finished(&self, errs: &[Option<Error>]) {
+        self.healer.debug(format_args!("{} too many errors: {errs:?}\n", self.healer.log_prefix));
+        self.ctx.cancel();
+    }
+
+    fn on_partial(&self, entries: &mut MetaCacheEntries) -> futures::future::BoxFuture<'static, ()> {
+        if !(self.healer.should_heal)() {
+            self.ctx.cancel();
+            return Box::pin(std::future::ready(()));
+        }
+        let Some(entry) = self.resolve(entries) else {
+            return Box::pin(std::future::ready(()));
+        };
+        let mut wait: SleeperWait = Box::pin(async { None });
+        if (self.healer.we_sleep)() {
+            // wait timer per object.
+            wait = self.healer.svc.timer(&self.ctx);
+        }
+        let heal = self.clone();
+        Box::pin(async move { heal.heal_entry(entry, wait).await })
+    }
+
+    fn resolve(&self, entries: &mut MetaCacheEntries) -> Option<MetaCacheEntry> {
+        match entries.resolve(&mut self.healer.resolver.lock()) {
+            (Some(entry), _) => Some(entry),
+            // check if we can get one entry at least
+            // proceed to heal nonetheless, since
+            // this object might be dangling.
+            _ => entries.first_found().0.cloned(),
+        }
+    }
+
+    async fn heal_entry(&self, mut entry: MetaCacheEntry, wait: SleeperWait) {
+        let svc = self.healer.svc;
+        // defer wait()
+        (self.healer.update_current_path)(&entry.name);
+        let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricHealAbandonedObject, &[&self.healer.root, &entry.name]);
+        let mut custom: HashMap<String, String> = HashMap::new();
+        self.heal_versions(&mut entry, &mut custom).await;
+        stop_fn(custom);
+        wait.await;
+    }
+
+    async fn heal_versions(&self, entry: &mut MetaCacheEntry, custom: &mut HashMap<String, String>) {
+        self.healer.debug(format_args!("{} resolved to: {}, dir: {}\n", self.healer.log_prefix, entry.name, entry.is_dir()));
+        if entry.is_dir() {
+            return;
+        }
+        // We got an entry which we should be able to heal.
+        let Ok(versions) = entry.all_file_info_versions(&self.bucket) else {
+            self.heal_unreadable(&entry.name).await;
+            return;
+        };
+        custom.insert("versions".to_string(), versions.versions.len().to_string());
+        let (mut success_versions, mut fail_versions) = (0, 0);
+        for version in versions.versions.iter() {
+            if self.heal_version(&versions.name, version).await {
+                success_versions += 1;
+            } else {
+                fail_versions += 1;
+            }
+        }
+        custom.insert("success_versions".to_string(), success_versions.to_string());
+        custom.insert("failed_versions".to_string(), fail_versions.to_string());
+    }
+
+    async fn queue_object(&self, object: &str, version_id: &str) -> Result<()> {
+        let source = HealSource { bucket: self.bucket.clone(), object: object.to_string(), version_id: version_id.to_string(), ..Default::default() };
+        self.healer.sequence.queue_heal_task(source, admin_types::HEAL_ITEM_OBJECT).await
+    }
+
+    fn note_outcome(&self, outcome: &Result<()>) {
+        self.found.store(self.found.load(Ordering::SeqCst) || outcome.is_ok(), Ordering::SeqCst);
+    }
+
+    /// Heals an object whose versions cannot be read from the entry.
+    async fn heal_unreadable(&self, object: &str) {
+        let outcome = self.queue_object(object, "").await;
+        if let Err(error) = &outcome
+            && !is_err_object_not_found(error)
+            && !is_err_version_not_found(error)
+        {
+            scanner_log_if(&self.ctx, &error, &[]);
+        }
+        self.note_outcome(&outcome);
+    }
+
+    /// Heals one version of an object. Returns whether it succeeded.
+    async fn heal_version(&self, object: &str, version: &FileInfo) -> bool {
+        let stop_fn = self.healer.svc.scanner.scanner_metrics.time_size(ScannerMetricHealAbandonedVersion);
+        let outcome = self.queue_object(object, &version.version_id).await;
+        stop_fn(version.size as i32);
+        if let Err(error) = &outcome
+            && !is_err_object_not_found(error)
+            && !is_err_version_not_found(error)
+        {
+            scanner_log_if(&self.ctx, anyhow!("{}, Object {}/{}/{}", error, self.bucket, object, version.version_id), &[]);
+        }
+        self.note_outcome(&outcome);
+        outcome.is_ok()
     }
 }

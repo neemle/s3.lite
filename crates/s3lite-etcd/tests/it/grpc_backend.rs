@@ -164,6 +164,7 @@ fn tls_files(name: &str) -> String {
 }
 
 async fn tls_fake() -> FakeEtcd {
+    s3lite_tlskit::install_default_crypto_provider();
     let identity = tonic::transport::Identity::from_pem(SERVER_CERTIFICATE, SERVER_KEY);
     let builder = tonic::transport::Server::builder().tls_config(tonic::transport::ServerTlsConfig::new().identity(identity)).unwrap();
     FakeEtcd::start_with(builder).await

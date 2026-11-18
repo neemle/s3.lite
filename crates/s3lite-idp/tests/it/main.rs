@@ -16,12 +16,17 @@ use s3lite_testkit::ldap_server::standard_directory as testdir;
 use s3lite_testkit::ldap_server::fake;
 use s3lite_testkit::oidc_provider as idp;
 
+mod async_http;
 mod common;
 
 mod jwt_algs;
 mod keycloak;
 mod ldap;
+mod ldap_failures;
+mod jwks;
 mod openid;
+mod openid_failures;
 mod panics;
+mod plugin_failures;
 mod plugins;
 mod validate;

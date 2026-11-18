@@ -300,10 +300,3 @@ fn realtime_metrics_merge_everything() {
     assert_eq!(a.aggregated.rpc.as_ref().unwrap().connected, 12);
 }
 
-#[test]
-fn metrics_options_are_plain_values() {
-    let o = MetricsOptions { type_: METRICS_ALL, n: 3, interval: Duration::from_secs(1), by_host: true, ..Default::default() };
-    assert_eq!(o.clone(), o);
-    assert_ne!(o, MetricsOptions::default());
-    assert!(format!("{o:?}").contains("by_host"));
-}

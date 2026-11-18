@@ -8,19 +8,24 @@ use crate::admin_types;
 
 pub use s3lite_ports::cmd::warm_backend::*;
 
+/// The backend specific part of a tier configuration (its type names which one is set).
+fn section_of<Section: Clone>(section: &Option<Section>, tier: &str) -> Result<Section> {
+    section.clone().ok_or_else(|| anyhow!("the backend configuration of tier {tier} is missing"))
+}
+
 /// newWarmBackend instantiates the tier type specific WarmBackend, runs
 /// checkWarmBackend on it.
 pub async fn new_warm_backend(replication: &ReplState, tier: admin_types::TierConfig, probe: bool) -> Result<Box<dyn WarmBackend>> {
-    let backend: Result<Box<dyn WarmBackend>> = if tier.type_ == admin_types::S3 {
-        new_warm_backend_s3(replication, tier.s3.clone().unwrap(), &tier.name).map(|adapter| Box::new(adapter) as Box<dyn WarmBackend>)
-    } else if tier.type_ == admin_types::AZURE {
-        new_warm_backend_azure(tier.azure.clone().unwrap(), &tier.name).map(|adapter| Box::new(adapter) as Box<dyn WarmBackend>)
-    } else if tier.type_ == admin_types::GCS {
-        new_warm_backend_gcs(tier.gcs.clone().unwrap(), &tier.name).await.map(|adapter| Box::new(adapter) as Box<dyn WarmBackend>)
-    } else if tier.type_ == admin_types::SRV {
-        new_warm_backend_srv(replication, tier.srv.clone().unwrap(), &tier.name).map(|adapter| Box::new(adapter) as Box<dyn WarmBackend>)
-    } else {
-        return Err(anyhow::Error::new(ERR_TIER_TYPE_UNSUPPORTED.clone()));
+    let name = tier.name.as_str();
+    let backend: Result<Box<dyn WarmBackend>> = match tier.type_ {
+        admin_types::S3 => section_of(&tier.s3, name).and_then(|conf| new_warm_backend_s3(replication, conf, name)).map(|adapter| Box::new(adapter) as Box<dyn WarmBackend>),
+        admin_types::AZURE => section_of(&tier.azure, name).and_then(|conf| new_warm_backend_azure(conf, name)).map(|adapter| Box::new(adapter) as Box<dyn WarmBackend>),
+        admin_types::GCS => match section_of(&tier.gcs, name) {
+            Ok(conf) => new_warm_backend_gcs(conf, name).await.map(|adapter| Box::new(adapter) as Box<dyn WarmBackend>),
+            Err(error) => Err(error),
+        },
+        admin_types::SRV => section_of(&tier.srv, name).and_then(|conf| new_warm_backend_srv(replication, conf, name)).map(|adapter| Box::new(adapter) as Box<dyn WarmBackend>),
+        _ => return Err(anyhow::Error::new(ERR_TIER_TYPE_UNSUPPORTED.clone())),
     };
     let Ok(backend) = backend.inspect_err(|err| tier_log_if(&GLOBAL_CONTEXT, err, &[])) else {
         return Err(anyhow::Error::new(ERR_TIER_INVALID_CONFIG.clone()));

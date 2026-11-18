@@ -39,9 +39,6 @@ pub struct RestoreResetError {
 }
 
 impl RestoreResetError {
-    pub fn unwrap(&self) -> &Error {
-        &self.error
-    }
 }
 
 impl std::fmt::Display for RestoreResetError {
@@ -87,11 +84,6 @@ pub fn new_restore_attempt(oi: &ObjectInfo) -> RestoreAttempt {
 }
 
 impl RestoreAttempt {
-    pub fn string(&self) -> String {
-        let restore_attempt = self;
-        let bytes = serde_json::to_vec(restore_attempt).unwrap_or_default();
-        String::from_utf8_lossy(&bytes).to_string()
-    }
 
     // targets reports whether oi is still the version the attempt was made for.
     // A replacement under the same version ID differs in ETag, size or ModTime.

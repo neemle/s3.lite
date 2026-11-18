@@ -35,11 +35,11 @@ pub(crate) const RESTORE_CAPABILITY_TIMEOUT: Duration = Duration::from_secs(5);
 // the server.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct NativeRestoreUnreachableError {
-    pub server: String,
+    pub(crate) server: String,
 }
 
 impl NativeRestoreUnreachableError {
-    pub fn error(&self) -> String {
+    pub(crate) fn error(&self) -> String {
         let server = if self.server.is_empty() { "a server of the cluster".to_string() } else { format!("server {}", self.server) };
         format!("native restore is unavailable: {server} is not reachable, so it cannot be shown to have stopped an older restore")
     }
@@ -61,7 +61,7 @@ pub fn restore_capability_handler(_: &mut grid::MSS) -> (grid::MSS, Option<grid:
 
 // restoreCapabilityPeer is another server of the cluster.
 #[async_trait]
-pub trait RestoreCapabilityPeer: Send + Sync {
+pub(crate) trait RestoreCapabilityPeer: Send + Sync {
     // restoreServer names the server, for messages; empty when unknown.
     fn restore_server(&self) -> String;
     // restoreConnection identifies the current connection to the server; it
@@ -72,18 +72,17 @@ pub trait RestoreCapabilityPeer: Send + Sync {
 }
 
 pub(crate) struct RestorePeerClient {
-    pub peer_rest_client: Option<Arc<PeerRESTClient>>,
+    pub(crate) peer_rest_client: Arc<PeerRESTClient>,
 }
 
 #[async_trait]
 impl RestoreCapabilityPeer for RestorePeerClient {
     fn restore_server(&self) -> String {
-        self.peer_rest_client.as_ref().map_or_default(|client| client.host.string())
+        self.peer_rest_client.host.string()
     }
 
     fn restore_connection(&self) -> (String, bool) {
-        let Some(client) = &self.peer_rest_client else { return (String::new(), false) };
-        let connection = (client.grid_conn)();
+        let connection = (self.peer_rest_client.grid_conn)();
         let Some(connection) = connection else { return (String::new(), false) };
         let state = connection.stats();
         if state.connected == 0 {
@@ -95,8 +94,7 @@ impl RestoreCapabilityPeer for RestorePeerClient {
     }
 
     async fn restore_capability(&self, ctx: &Ctx) -> Result<String> {
-        let client = self.peer_rest_client.as_ref().unwrap();
-        let connection = (client.grid_conn)();
+        let connection = (self.peer_rest_client.grid_conn)();
         let Some(connection) = connection else { return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)) };
         let response = RESTORE_CAPABILITY_RPC
             .call(
@@ -113,20 +111,16 @@ impl RestoreCapabilityPeer for RestorePeerClient {
 // positive answer for restoreCapabilityTTL while the connections to all
 // servers stay the same. A negative answer is not cached.
 pub(crate) struct RestoreCapabilityGate {
-    pub peers: Box<dyn Fn(&NotifyState) -> Vec<Arc<dyn RestoreCapabilityPeer>> + Send + Sync>,
+    pub(crate) peers: Box<dyn Fn(&NotifyState) -> Vec<Arc<dyn RestoreCapabilityPeer>> + Send + Sync>,
 
-    pub turn: tokio::sync::Semaphore, // one check at a time (chan struct{} of capacity 1)
-    pub state: parking_lot::Mutex<(Option<std::time::Instant>, Vec<String>)>, // checked, keys
+    pub(crate) turn: tokio::sync::Semaphore, // one check at a time (chan struct{} of capacity 1)
+    pub(crate) state: parking_lot::Mutex<(Option<std::time::Instant>, Vec<String>)>, // checked, keys
 }
 
 
 pub(crate) fn notification_restore_peers(notify: &NotifyState) -> Vec<Arc<dyn RestoreCapabilityPeer>> {
     let Some(sys) = notify.notification_sys.as_ref() else { return Vec::new() };
-    let mut peers: Vec<Arc<dyn RestoreCapabilityPeer>> = Vec::with_capacity(sys.peer_clients.len());
-    for client in sys.peer_clients.iter() {
-        peers.push(Arc::new(RestorePeerClient { peer_rest_client: client.clone() }));
-    }
-    peers
+    sys.peer_clients.iter().flatten().map(|client| Arc::new(RestorePeerClient { peer_rest_client: client.clone() }) as Arc<dyn RestoreCapabilityPeer>).collect()
 }
 
 // nativeRestoreAvailable returns an error that wraps
@@ -172,7 +166,7 @@ impl RestoreCapabilityGate {
         state.0.is_some_and(|checked| checked.elapsed() < RESTORE_CAPABILITY_TTL && keys == state.1)
     }
 
-    pub async fn check(&self, notify: &NotifyState, ctx: &Ctx) -> Result<()> {
+    pub(crate) async fn check(&self, notify: &NotifyState, ctx: &Ctx) -> Result<()> {
         // One deadline covers the wait for another check and the questions.
         let ctx = ctx.with_timeout(RESTORE_CAPABILITY_TIMEOUT);
         let deadline = ctx.clone();

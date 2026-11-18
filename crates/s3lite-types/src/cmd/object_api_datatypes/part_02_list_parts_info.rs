@@ -59,16 +59,6 @@ pub struct ListPartsInfo {
 }
 
 impl ListMultipartsInfo {
-    // Lookup - returns if uploadID is valid
-    pub fn lookup(&self, upload_id: &str) -> bool {
-        let lm = self;
-        for upload in lm.uploads.iter() {
-            if upload.upload_id == upload_id {
-                return true;
-            }
-        }
-        false
-    }
 }
 
 // ListMultipartsInfo - represents bucket resources for incomplete multipart uploads.

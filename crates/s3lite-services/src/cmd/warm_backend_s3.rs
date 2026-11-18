@@ -17,13 +17,9 @@ pub struct WarmBackendS3 {
 }
 
 impl WarmBackendS3 {
-    pub(crate) fn to_object_error(&self, err: Option<anyhow::Error>, parameters: &[&str]) -> Option<anyhow::Error> {
-        let mut object = "";
-        if !parameters.is_empty() {
-            object = parameters[0];
-        }
-
-        err.map(|error| error_resp_to_object_error(error, &[&self.bucket, &self.get_dest(object)]))
+    /// The error of a call on `object` as an object layer error (the destination of the object names the bucket and key).
+    pub(crate) fn object_error(&self, error: anyhow::Error, object: &str) -> anyhow::Error {
+        error_resp_to_object_error(error, &[&self.bucket, &self.get_dest(object)])
     }
 
     pub(crate) fn get_dest(&self, object: &str) -> String {
@@ -44,10 +40,7 @@ impl WarmBackend for WarmBackendS3 {
             user_metadata: metadata,
             ..Default::default()
         }).await;
-        match res {
-            Ok(res) => Ok(RemoteVersionID(res.version_id)),
-            Err(error) => Err(self.to_object_error(Some(error), &[object]).unwrap()),
-        }
+        res.map(|uploaded| RemoteVersionID(uploaded.version_id)).map_err(|error| self.object_error(error, object))
     }
 
     async fn put(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
@@ -60,15 +53,14 @@ impl WarmBackend for WarmBackendS3 {
         if !rv.0.is_empty() {
             gopts.version_id = rv.0.clone();
         }
-        if options.start_offset >= 0 && options.length > 0
-            && let Err(error) = gopts.set_range(options.start_offset, options.start_offset + options.length - 1) {
-                return Err(self.to_object_error(Some(error), &[object]).unwrap());
-            }
+        if options.start_offset >= 0 && options.length > 0 {
+            gopts.set("Range", &format!("bytes={}-{}", options.start_offset, options.start_offset + options.length - 1));
+        }
         let core = s3_client::Core { client: self.client.clone() };
         // Important to use core primitives here to pass range get options as is.
         match core.get_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), gopts).await {
             Ok((reader, _, _)) => Ok(Box::new(reader)),
-            Err(error) => Err(self.to_object_error(Some(error), &[object]).unwrap()),
+            Err(error) => Err(self.object_error(error, object)),
         }
     }
 
@@ -77,16 +69,13 @@ impl WarmBackend for WarmBackendS3 {
         if !rv.0.is_empty() {
             ropts.version_id = rv.0.clone();
         }
-        let error = self.client.remove_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), ropts).await.err();
-        self.to_object_error(error, &[object]).map_or(Ok(()), Err)
+        self.client.remove_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), ropts).await.map_err(|error| self.object_error(error, object))
     }
 
     async fn in_use(&self) -> Result<bool> {
-        let result = match self.core.list_objects_v2(&self.bucket, s3lite_s3client::ListV2Args { prefix: &self.prefix, start_after: "", continuation_token: "", delimiter: SLASH_PATH_SEPARATOR, max_keys: 1 }).await {
-            Ok(listing) => listing,
-            Err(error) => return Err(self.to_object_error(Some(error), &[]).unwrap()),
-        };
-        Ok(!result.common_prefixes.is_empty() || !result.contents.is_empty())
+        let args = s3lite_s3client::ListV2Args { prefix: &self.prefix, start_after: "", continuation_token: "", delimiter: SLASH_PATH_SEPARATOR, max_keys: 1 };
+        let listing = self.core.list_objects_v2(&self.bucket, args).await.map_err(|error| self.object_error(error, ""))?;
+        Ok(!listing.common_prefixes.is_empty() || !listing.contents.is_empty())
     }
 }
 

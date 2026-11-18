@@ -2,6 +2,7 @@
 use crate::cmd::*;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::sysdirs::{LEGACY_SYS_DIR, SysDirs};
+use s3lite_kernel::pkg::envname;
 use std::collections::HashMap;
 
 fn report() -> ServerSystemConfig {
@@ -54,7 +55,7 @@ fn the_report_of_a_node_carries_its_endpoints_and_its_environment() {
     let report = get_server_system_cfg(&EndpointServerPools::default(), &SysDirs::new(LEGACY_SYS_DIR).unwrap(), MetaPrefix::Upstream);
     assert_eq!(report.n_endpoints, 0);
     assert!(report.cmd_lines.is_empty());
-    assert!(report.srv_env.contains_key("MINIO_KE_BOOT_PROBE") || report.srv_env.contains_key("S3LITE_KE_BOOT_PROBE"), "{:?}", report.srv_env.keys());
+    assert!(report.srv_env.contains_key(&envname::wire_name("S3LITE_KE_BOOT_PROBE")), "{:?}", report.srv_env.keys());
     assert!(!report.srv_env.values().any(|value| value == "probe"), "values travel hashed");
     assert!(!report.srv_env.contains_key("S3LITE_SYS_DIR") && !report.srv_env.contains_key("S3LITE_INTERNAL_META_PREFIX"), "the upstream settings are not reported");
 }

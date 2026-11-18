@@ -25,28 +25,9 @@ fn os_error_predicates_use_the_io_kind_then_the_message() {
     assert!(!os::is_not_exist(&io(ErrorKind::PermissionDenied)));
     assert!(!os::is_not_exist(&anyhow!("other")));
 
-    assert!(os::is_exist(&io(ErrorKind::AlreadyExists)));
-    assert!(os::is_exist(&anyhow!("mkdir x: file exists")));
-    assert!(os::is_exist(&anyhow!("file already exists")));
-    assert!(os::is_exist(&anyhow!("rmdir: directory not empty")));
-    assert!(!os::is_exist(&io(ErrorKind::NotFound)));
-
-    assert!(os::is_permission(&io(ErrorKind::PermissionDenied)));
-    assert!(os::is_permission(&anyhow!("open: permission denied")));
-    assert!(!os::is_permission(&anyhow!("nope")));
-
     assert!(os::is_timeout(&io(ErrorKind::TimedOut)));
     assert!(!os::is_timeout(&anyhow!("timed out")), "only the io kind counts for timeouts");
     assert!(!os::is_timeout(&io(ErrorKind::NotFound)));
-}
-
-#[test]
-fn os_err_not_exist_sentinel_is_recognised() {
-    let e = os::err_not_exist();
-    assert_eq!(e.to_string(), "file does not exist");
-    assert!(os::is_not_exist(&e));
-    let real = std::fs::read("/definitely/not/here").unwrap_err();
-    assert!(os::is_not_exist(&real.into()));
 }
 
 // ---- errgroup ----

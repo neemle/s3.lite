@@ -86,6 +86,9 @@ async fn authn_lookup_rejects_bad_settings() {
     };
     let (_, r) = authn::lookup_config(&authn_kv(&dead, "role_policy=rw"), Some(client()), None, "").await;
     assert!(r.is_err());
+    // only http(s) endpoints are accepted
+    let (_, r) = authn::lookup_config(&authn_kv("ftp://127.0.0.1/hook", "role_policy=rw"), Some(client()), None, "").await;
+    assert!(r.is_err());
     // keys other than the plugin's are rejected
     let mut bad = authn_kv(&url, "role_policy=rw");
     bad.set("nonsense", "1");
@@ -188,16 +191,20 @@ async fn authn_request_statistics_cover_the_last_whole_minute() {
     m.accum_request_rtt(ago(130), 10.0, true);
     m.accum_request_rtt(ago(130), 30.0, true);
     m.accum_request_rtt(ago(130), 0.0, false);
+    m.accum_request_rtt(ago(130), 20.0, true);
     // nothing is "last full minute" yet
     assert_eq!(a.plugin.metrics().total_requests, 0);
     // a request in a later minute rolls the earlier minute into the report
     m.accum_request_rtt(now.clone(), 5.0, true);
     let r = a.plugin.metrics();
-    assert_eq!((r.total_requests, r.failed_requests), (3, 1));
+    assert_eq!((r.total_requests, r.failed_requests), (4, 1));
     assert!((r.avg_succ_rtt_ms - 20.0).abs() < 1e-9 && (r.max_succ_rtt_ms - 30.0).abs() < 1e-9, "{} {}", r.avg_succ_rtt_ms, r.max_succ_rtt_ms);
+    // a late request of the reported minute still counts
+    m.accum_request_rtt(ago(130), 0.0, false);
+    assert_eq!((a.plugin.metrics().total_requests, a.plugin.metrics().failed_requests), (5, 2));
     // a request older than the two tracked minutes is ignored
     m.accum_request_rtt(ago(3600), 99.0, true);
-    assert_eq!(a.plugin.metrics().total_requests, 3);
+    assert_eq!(a.plugin.metrics().total_requests, 5);
     // connectivity timestamps: the last success is the latest successful request
     assert!(r.last_reachable_secs < 5.0, "{}", r.last_reachable_secs);
     a.stop.cancel();
@@ -250,7 +257,9 @@ async fn authz_lookup_validates_and_the_decision_formats_are_understood() {
     let server = HttpServer::start(|_, r| match r.path() {
         "/bool" => Resp::json(200, &json!({"result": true})),
         "/nested" => Resp::json(200, &json!({"result": {"allow": false}})),
+        "/nested_without_allow" => Resp::json(200, &json!({"result": {"deny": true}})),
         "/null" => Resp::json(200, &json!({"result": null})),
+        "/junk" => Resp::text(200, "this is not json"),
         "/text" => Resp::json(200, &json!({"result": "yes"})),
         "/err" => Resp::text(502, "bad gateway"),
         "/big" => Resp::text(200, &"x".repeat((1 << 20) + 10)),
@@ -268,6 +277,8 @@ async fn authz_lookup_validates_and_the_decision_formats_are_understood() {
     assert!(decide("/bool").await.unwrap());
     assert!(!decide("/nested").await.unwrap());
     assert!(decide("/null").await.unwrap_err().to_string().contains("no boolean decision"));
+    assert!(decide("/junk").await.is_err());
+    assert!(decide("/nested_without_allow").await.unwrap_err().to_string().contains("no boolean decision"));
     assert!(decide("/text").await.unwrap_err().to_string().contains("no boolean decision"));
     assert_eq!(decide("/err").await.unwrap_err().to_string(), "authorization plugin returned HTTP 502");
     assert!(decide("/big").await.unwrap_err().to_string().contains("too large"));
@@ -298,35 +309,48 @@ async fn authz_lookup_needs_no_http_settings_and_honours_enable_http2() {
 }
 
 #[tokio::test]
-async fn opa_lookup_reads_the_legacy_and_current_variables_and_decides() {
-    let server = HttpServer::start(|_, r| match r.path() {
-        "/allow" => Resp::json(200, &json!({"result": true})),
-        "/authz" => Resp::json(200, &json!({"result": {"allow": true}})),
-        "/deny" => Resp::json(200, &json!({"result": false})),
-        "/junk" => Resp::text(200, "not json"),
-        _ => Resp::empty(200),
-    });
+async fn opa_lookup_validates_the_endpoint_with_its_token() {
     let _e = clean();
+    let server = HttpServer::start(|_, _| Resp::empty(200));
     let (closed, hook) = counter();
-    let go = |path: &str, extra: &str| {
-        let kv = cfg(&[&format!("policy_opa url={}{path} {extra}", server.base())]).kv(config::POLICY_OPA_SUB_SYS, "_").clone();
-        async move {
-            let args = opa::lookup_config(&kv, Some(client()), None).await.unwrap();
-            opa::new(args).unwrap()
-        }
-    };
-    assert!(go("/allow", "auth_token=t1").await.is_allowed(pol_args()).await.unwrap());
-    assert!(go("/authz", "").await.is_allowed(pol_args()).await.unwrap());
-    assert!(!go("/deny", "").await.is_allowed(pol_args()).await.unwrap());
-    assert!(go("/junk", "").await.is_allowed(pol_args()).await.is_err());
-    let request = server.requests_to("/allow").pop().unwrap();
-    assert_eq!(request.header("authorization"), Some("t1"));
-    let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
-    assert_eq!(body["input"]["account"], json!("alice"));
-    let _ = (closed, hook);
-    // nothing configured: no connector
+    let kv = cfg(&[&format!("policy_opa url={}/allow auth_token=t1", server.base())]).kv(config::POLICY_OPA_SUB_SYS, "_").clone();
+    let args = opa::lookup_config(&kv, Some(client()), Some(hook)).await.unwrap();
+    assert_eq!(args.auth_token, "t1");
+    assert_eq!(args.url.as_ref().unwrap().string(), format!("{}/allow", server.base()));
+    let probe = &server.requests()[0];
+    assert_eq!((probe.method.as_str(), probe.path()), ("POST", "/allow"));
+    assert_eq!(probe.header("authorization"), Some("t1"));
+    assert_eq!(probe.header("content-type"), Some("application/json"));
+    assert_eq!(closed.load(Ordering::SeqCst), 1, "the response is handed to the close hook");
+
+    // without a token no authorization header is sent
+    let kv = cfg(&[&format!("policy_opa url={}/open", server.base())]).kv(config::POLICY_OPA_SUB_SYS, "_").clone();
+    opa::lookup_config(&kv, Some(client()), None).await.unwrap();
+    assert_eq!(server.requests_to("/open")[0].header("authorization"), None);
+
+    // nothing configured: no endpoint
     let none = opa::lookup_config(cfg(&[]).kv(config::POLICY_OPA_SUB_SYS, "_"), None, None).await.unwrap();
-    assert!(none.url.is_none() && opa::new(none).is_none());
+    assert!(none.url.is_none());
+    // an unreachable endpoint fails the validation request
+    let kv = cfg(&["policy_opa url=http://127.0.0.1:1/never"]).kv(config::POLICY_OPA_SUB_SYS, "_").clone();
+    assert!(opa::lookup_config(&kv, Some(client()), None).await.is_err());
+    // only http(s) endpoints are accepted
+    let kv = cfg(&["policy_opa url=ftp://127.0.0.1/x"]).kv(config::POLICY_OPA_SUB_SYS, "_").clone();
+    assert!(opa::lookup_config(&kv, Some(client()), None).await.is_err());
+    // keys other than the connector's are rejected
+    let mut bad = cfg(&[]).kv(config::POLICY_OPA_SUB_SYS, "_").clone();
+    bad.set("nonsense", "1");
+    assert!(opa::lookup_config(&bad, None, None).await.err().unwrap().to_string().contains("nonsense"));
+}
+
+#[test]
+fn opa_args_are_the_opa_part_of_the_v33_config_file() {
+    let args: opa::Args = serde_json::from_str(r#"{"url":"http://opa:8181/v1/data/x","authToken":"tok"}"#).unwrap();
+    assert_eq!((args.url.as_ref().unwrap().string().as_str(), args.auth_token.as_str()), ("http://opa:8181/v1/data/x", "tok"));
+    let again: opa::Args = serde_json::from_str(&serde_json::to_string(&args.clone()).unwrap()).unwrap();
+    assert_eq!((again.url.unwrap().string(), again.auth_token), ("http://opa:8181/v1/data/x".to_string(), "tok".to_string()));
+    let empty = opa::Args::default();
+    assert!(empty.url.is_none() && serde_json::to_string(&empty).unwrap().contains("authToken"));
 }
 
 #[tokio::test]
@@ -354,6 +378,11 @@ fn opa_legacy_settings_are_written_into_the_policy_opa_sub_system() {
     assert_eq!(kv.get_value("url"), "http://opa:8181/v1/data/x");
     assert_eq!(kv.get_value("auth_token"), "t");
     assert!(opa::enabled(kv));
+    // nothing is written for settings without an endpoint
+    let mut untouched = cfg(&[]);
+    opa::set_policy_opa_config(&mut untouched, &opa::Args::default());
+    opa::set_policy_opa_config(&mut untouched, &opa::Args { url: Some(s3lite_kernel::domain::kernel::net::URL::default()), ..Default::default() });
+    assert!(!opa::enabled(untouched.kv(config::POLICY_OPA_SUB_SYS, "_")));
 }
 
 // --------------------------------------------------------------------------------------------------------------
@@ -384,6 +413,10 @@ fn tls_identity_is_off_unless_the_enable_variable_is_set() {
     }
     {
         let _e = env_with(&[("S3LITE_IDENTITY_TLS_ENABLE", "perhaps")]);
+        assert!(tls::lookup(&tls::DEFAULT_KVS).is_err());
+    }
+    {
+        let _e = env_with(&[("S3LITE_IDENTITY_TLS_ENABLE", "on"), ("S3LITE_IDENTITY_TLS_SKIP_VERIFY", "perhaps")]);
         assert!(tls::lookup(&tls::DEFAULT_KVS).is_err());
     }
 }

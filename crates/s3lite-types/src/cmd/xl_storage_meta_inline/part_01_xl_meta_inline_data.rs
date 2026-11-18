@@ -232,44 +232,6 @@ impl XlMetaInlineData {
         x.serialize(pl_size, &keys, &values);
     }
 
-    // rename will rename a key.
-    // Returns whether the key was found.
-    pub fn rename(&mut self, old_key: &str, new_key: &str) -> bool {
-        let x = self;
-        let current = x.clone();
-        let in_ = current.after_version();
-        let (size, mut buffer) = msgp::read_map_header_bytes(in_).unwrap_or((0, &in_[..0]));
-        let mut keys: Vec<&[u8]> = Vec::with_capacity(size as usize);
-        let mut values: Vec<&[u8]> = Vec::with_capacity(size as usize);
-
-        // Version plus header...
-        let mut pl_size: isize = (1 + msgp::MAP_HEADER_SIZE) as isize;
-        let mut found = false;
-        for _ in 0..size {
-            let Some((found_key, found_val, rest)) = read_entry(buffer) else {
-                break;
-            };
-            buffer = rest;
-            pl_size += (found_val.len() + msgp::STRING_PREFIX_SIZE + msgp::ARRAY_HEADER_SIZE) as isize;
-            values.push(found_val);
-            if found_key != old_key.as_bytes() {
-                keys.push(found_key);
-                pl_size += found_key.len() as isize;
-            } else {
-                keys.push(new_key.as_bytes());
-                pl_size += new_key.len() as isize;
-                found = true;
-            }
-        }
-        // If not found, just return.
-        if !found {
-            return false;
-        }
-
-        // Reserialize...
-        x.serialize(pl_size, &keys, &values);
-        true
-    }
 }
 
 /// Reads one key/value entry of the inline data map: (key, value, rest). None when either part is malformed.

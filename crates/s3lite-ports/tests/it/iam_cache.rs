@@ -140,6 +140,8 @@ pub(crate) struct FakeLoader {
     pub(crate) fail_with: Option<fn() -> anyhow::Error>,
     /// `load_group` answers Ok for a group it does not have, without delivering it.
     pub(crate) lenient_groups: bool,
+    /// Loading an STS mapping fails (the other loads work).
+    pub(crate) fail_sts: bool,
     pub(crate) loads: Mutex<Vec<String>>,
 }
 
@@ -164,6 +166,9 @@ impl IamMappingLoader for FakeLoader {
         self.loads.lock().unwrap().push(format!("policy {name} group={is_group} type={user_type}"));
         if let Some(f) = self.fail_with {
             return Err(f());
+        }
+        if self.fail_sts && user_type == STS_USER {
+            return Err(anyhow::anyhow!("sts store offline"));
         }
         let source = if is_group {
             &self.group_policies

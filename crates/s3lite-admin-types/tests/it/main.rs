@@ -2,6 +2,7 @@
 #![expect(clippy::cognitive_complexity, reason = "assertion tables: every assert! macro counts as a branch")]
 mod collectors;
 mod dto_roundtrip;
+mod edge_cases;
 mod heal_users;
 mod helpers;
 mod metrics;

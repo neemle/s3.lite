@@ -101,6 +101,93 @@ pub fn try_decrypt_e_tag(key: &[u8], encrypted_e_tag: &str, is_sses3: bool) -> S
     hex::encode(etag_bytes)
 }
 
+/// Where the requested range of a decrypted object lies in the encrypted stream.
+#[derive(Default)]
+struct EncryptedRange {
+    enc_off: i64,
+    enc_length: i64,
+    skip_len: i64,
+    seq_number: u32,
+    part_start: usize,
+}
+
+/// The sum of the sizes of the parts before the current one, as plain and as encrypted.
+#[derive(Default)]
+struct PartCursor {
+    plain: i64,
+    encrypted: i64,
+}
+
+impl PartCursor {
+    fn skip(&mut self, plain_size: i64) {
+        self.plain += plain_size;
+        self.encrypted += sio::encrypted_size(plain_size as u64).unwrap_or_default() as i64;
+    }
+
+    /// The index of the part, from `first` on, that holds the offset; the cursor ends at the start of it.
+    /// (The offset is validated: the part is always found.)
+    fn find_part(&mut self, sizes: &[i64], first: usize, offset: i64) -> usize {
+        for (index, size) in sizes.iter().copied().enumerate().skip(first) {
+            if offset < self.plain + size {
+                return index;
+            }
+            self.skip(size);
+        }
+        0
+    }
+}
+
+/// The range (decrypted offset, length) of an object of the part sizes in the encrypted stream.
+fn locate_encrypted_range(sizes: &[i64], off: i64, length: i64) -> EncryptedRange {
+    // Locate the part containing the start of the required range
+    let mut cursor = PartCursor::default();
+    let part_start = cursor.find_part(sizes, 0, off);
+
+    let sse_dare_enc_package_block_size: i64 = SSEDARE_PACKAGE_BLOCK_SIZE + SSEDARE_PACKAGE_META_SIZE;
+    let start_pkg_num = (off - cursor.plain) / SSEDARE_PACKAGE_BLOCK_SIZE;
+    // Now we can calculate the number of bytes to skip
+    let skip_len = (off - cursor.plain) % SSEDARE_PACKAGE_BLOCK_SIZE;
+    let enc_off = cursor.encrypted + start_pkg_num * sse_dare_enc_package_block_size;
+
+    // Locate the part containing the end of the required range
+    let end_offset = off + length - 1;
+    let part_end = cursor.find_part(sizes, part_start, end_offset);
+    let end_pkg_num = (end_offset - cursor.plain) / SSEDARE_PACKAGE_BLOCK_SIZE;
+    // Compute endEncOffset with one additional DARE package (so
+    // we read the package containing the last desired byte).
+    // Check if the DARE package containing the end offset is a
+    // full sized package (as the last package in the part may be
+    // smaller)
+    let last_part_size = sio::encrypted_size(sizes[part_end] as u64).unwrap_or_default() as i64;
+    let end_enc_offset = std::cmp::min(cursor.encrypted + (end_pkg_num + 1) * sse_dare_enc_package_block_size, cursor.encrypted + last_part_size);
+    // Set the sequence number as the starting package number of the requested block
+    EncryptedRange { enc_off, enc_length: end_enc_offset - enc_off, skip_len, seq_number: start_pkg_num as u32, part_start }
+}
+
+/// The decrypted size of each part (of the object for a single part object).
+fn decrypted_part_sizes(info: &ObjectInfo) -> Result<Vec<i64>> {
+    let tampered = |_| anyhow::Error::new(TamperError::ObjectTampered);
+    if !info.is_multipart() {
+        return Ok(vec![sio::decrypted_size(info.size as u64).map_err(tampered)? as i64]);
+    }
+    info.parts.iter().map(|part| sio::decrypted_size(part.size as u64).map(|size| size as i64).map_err(tampered)).collect()
+}
+
+fn encrypted_range(info: &ObjectInfo, rs: Option<&HTTPRangeSpec>) -> Result<EncryptedRange> {
+    let (_, ok) = crypto::is_encrypted(&info.user_defined);
+    if !ok {
+        return Err(anyhow!("Object is not encrypted"));
+    }
+    let Some(rs) = rs else {
+        // No range, so offsets refer to the whole object.
+        return Ok(EncryptedRange { enc_length: info.size, ..Default::default() });
+    };
+    // The decrypted part sizes (single element for single part object) and the total decrypted object size.
+    let sizes = decrypted_part_sizes(info)?;
+    let (off, length) = Some(rs.clone()).get_offset_length(sizes.iter().sum())?;
+    Ok(locate_encrypted_range(&sizes, off, length))
+}
+
 pub trait ObjectInfoEncRange {
     fn get_decrypted_range(&self, rs: Option<&HTTPRangeSpec>) -> (i64, i64, i64, u32, usize, Option<Error>);
     fn encrypted_size(&self) -> i64;
@@ -118,110 +205,10 @@ impl ObjectInfoEncRange for ObjectInfo {
     // that part. For single part objects, the partStart will be 0.
     // Returns (encOff, encLength, skipLen, seqNumber, partStart, err)
     fn get_decrypted_range(&self, rs: Option<&HTTPRangeSpec>) -> (i64, i64, i64, u32, usize, Option<Error>) {
-        let (mut enc_off, mut enc_length, mut skip_len, mut seq_number, mut part_start): (i64, i64, i64, u32, usize) = (0, 0, 0, 0, 0);
-        let (_, ok) = crypto::is_encrypted(&self.user_defined);
-        if !ok {
-            let err = anyhow!("Object is not encrypted");
-            return (enc_off, enc_length, skip_len, seq_number, part_start, Some(err));
+        match encrypted_range(self, rs) {
+            Ok(range) => (range.enc_off, range.enc_length, range.skip_len, range.seq_number, range.part_start, None),
+            Err(error) => (0, 0, 0, 0, 0, Some(error)),
         }
-
-        if rs.is_none() {
-            // No range, so offsets refer to the whole object.
-            return (0, self.size, 0, 0, 0, None);
-        }
-        let rs = rs.unwrap();
-
-        // Assemble slice of (decrypted) part sizes in `sizes`
-        let mut sizes: Vec<i64>;
-        let dec_obj_size: i64; // decrypted total object size
-        if self.is_multipart() {
-            sizes = vec![0i64; self.parts.len()];
-            let mut total_size: i64 = 0;
-            for (i, part) in self.parts.iter().enumerate() {
-                let Ok(part_size) = sio::decrypted_size(part.size as u64) else {
-                    let err = anyhow::Error::new(TamperError::ObjectTampered);
-                    return (enc_off, enc_length, skip_len, seq_number, part_start, Some(err));
-                };
-                sizes[i] = part_size as i64;
-                total_size += part_size as i64;
-            }
-            dec_obj_size = total_size;
-        } else {
-            let Ok(part_size) = sio::decrypted_size(self.size as u64) else {
-                let err = anyhow::Error::new(TamperError::ObjectTampered);
-                return (enc_off, enc_length, skip_len, seq_number, part_start, Some(err));
-            };
-            sizes = vec![part_size as i64];
-            dec_obj_size = sizes[0];
-        }
-
-        let (off, length) = match Some(rs.clone()).get_offset_length(dec_obj_size) {
-            Ok(value) => value,
-            Err(err) => return (enc_off, enc_length, skip_len, seq_number, part_start, Some(err)),
-        };
-
-        // At this point, we have:
-        //
-        // 1. the decrypted part sizes in `sizes` (single element for
-        //    single part object) and total decrypted object size `decObjSize`
-        //
-        // 2. the (decrypted) start offset `off` and (decrypted)
-        //    length to read `length`
-        //
-        // These are the inputs to the rest of the algorithm below.
-
-        // Locate the part containing the start of the required range
-        let mut part_end: usize = 0;
-        let (mut cumulative_sum, mut enc_cumulative_sum): (i64, i64) = (0, 0);
-        for (i, size) in sizes.iter().copied().enumerate() {
-            if off < cumulative_sum + size {
-                part_start = i;
-                break;
-            }
-            cumulative_sum += size;
-            let enc_part_size = sio::encrypted_size(size as u64).unwrap_or_default();
-            enc_cumulative_sum += enc_part_size as i64;
-        }
-        // partStart is always found in the loop above,
-        // because off is validated.
-
-        let sse_dare_enc_package_block_size: i64 = SSEDARE_PACKAGE_BLOCK_SIZE + SSEDARE_PACKAGE_META_SIZE;
-        let start_pkg_num = (off - cumulative_sum) / SSEDARE_PACKAGE_BLOCK_SIZE;
-
-        // Now we can calculate the number of bytes to skip
-        skip_len = (off - cumulative_sum) % SSEDARE_PACKAGE_BLOCK_SIZE;
-
-        enc_off = enc_cumulative_sum + start_pkg_num * sse_dare_enc_package_block_size;
-        // Locate the part containing the end of the required range
-        let end_offset = off + length - 1;
-        for (i1, size) in sizes[part_start..].iter().copied().enumerate() {
-            let i = part_start + i1;
-            if end_offset < cumulative_sum + size {
-                part_end = i;
-                break;
-            }
-            cumulative_sum += size;
-            let enc_part_size = sio::encrypted_size(size as u64).unwrap_or_default();
-            enc_cumulative_sum += enc_part_size as i64;
-        }
-        // partEnd is always found in the loop above, because off and
-        // length are validated.
-        let end_pkg_num = (end_offset - cumulative_sum) / SSEDARE_PACKAGE_BLOCK_SIZE;
-        // Compute endEncOffset with one additional DARE package (so
-        // we read the package containing the last desired byte).
-        let mut end_enc_offset = enc_cumulative_sum + (end_pkg_num + 1) * sse_dare_enc_package_block_size;
-        // Check if the DARE package containing the end offset is a
-        // full sized package (as the last package in the part may be
-        // smaller)
-        let last_part_size = sio::encrypted_size(sizes[part_end] as u64).unwrap_or_default();
-        if end_enc_offset > enc_cumulative_sum + last_part_size as i64 {
-            end_enc_offset = enc_cumulative_sum + last_part_size as i64;
-        }
-        enc_length = end_enc_offset - enc_off;
-        // Set the sequence number as the starting package number of
-        // the requested block
-        seq_number = start_pkg_num as u32;
-        (enc_off, enc_length, skip_len, seq_number, part_start, None)
     }
 
     // EncryptedSize returns the size of the object after encryption.
@@ -257,53 +244,53 @@ pub async fn decrypt_object_info(env: (&ConfigState, &Ctx), info: &mut ObjectInf
     if info.is_dir {
         return (false, None);
     }
-    if request_head.is_none() {
+    let Some(request_head) = request_head else {
         return (false, Some(anyhow::Error::new(RequestError::InvalidArgument)));
+    };
+    let (_, encrypted) = crypto::is_encrypted(&info.user_defined);
+    if let Some(error) = invalid_sse_parameters(request_head, encrypted) {
+        return (false, Some(error));
     }
-    let request_head = request_head.unwrap();
+    if !encrypted {
+        return (false, None);
+    }
+    if let Some(error) = refused_encrypted_request(info, request_head, ctx) {
+        return (true, Some(error));
+    }
+    let (_, error) = info.decrypted_size();
+    if let Some(error) = error {
+        return (true, Some(error));
+    }
+    if !crypto::is_multi_part(&info.user_defined) {
+        info.e_tag = get_decrypted_e_tag(config, &request_head.headers, &info.clone(), false).await;
+    }
+    (true, None)
+}
 
+/// The error of a request with SSE parameters that cannot apply to the object.
+fn invalid_sse_parameters(request_head: &ReqHead, encrypted: bool) -> Option<Error> {
     let headers = &request_head.headers;
-
+    let invalid = || Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters));
     // disallow X-Amz-Server-Side-Encryption header on HEAD and GET
     if (request_head.method == ::http::Method::GET || request_head.method == ::http::Method::HEAD)
         && (crypto::S3.is_requested(headers) || crypto::S3KMS.is_requested(headers)) {
-            return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
-        }
-
-    let (_, encrypted) = crypto::is_encrypted(&info.user_defined);
-    if !encrypted && crypto::SSEC.is_requested(headers) && xhttp::hdr::get(&request_head.headers, xhttp::AMZ_COPY_SOURCE).is_empty() {
-        return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
+        return invalid();
     }
-
-    if encrypted {
-        if crypto::SSEC.is_encrypted(&info.user_defined)
-            && !crypto::SSEC.is_requested(headers) && !crypto::SSE_COPY.is_requested(headers)
-                && !is_replica_trusted(ctx) {
-                    return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
-                }
-
-        if crypto::S3.is_encrypted(&info.user_defined) && xhttp::hdr::get(&request_head.headers, xhttp::AMZ_COPY_SOURCE).is_empty()
-            && (crypto::SSEC.is_requested(headers) || crypto::SSE_COPY.is_requested(headers)) {
-                return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
-            }
-
-        if crypto::S3KMS.is_encrypted(&info.user_defined) && xhttp::hdr::get(&request_head.headers, xhttp::AMZ_COPY_SOURCE).is_empty()
-            && (crypto::SSEC.is_requested(headers) || crypto::SSE_COPY.is_requested(headers)) {
-                return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
-            }
-
-        let (_, err) = info.decrypted_size();
-        if let Some(err) = err {
-            return (encrypted, Some(err));
-        }
-
-        let (_, ok) = crypto::is_encrypted(&info.user_defined);
-        if ok && !crypto::is_multi_part(&info.user_defined) {
-            info.e_tag = get_decrypted_e_tag(config, headers, &info.clone(), false).await;
-        }
+    if !encrypted && crypto::SSEC.is_requested(headers) && xhttp::hdr::get(headers, xhttp::AMZ_COPY_SOURCE).is_empty() {
+        return invalid();
     }
+    None
+}
 
-    (encrypted, None)
+/// The error of a request that does not carry the keys to read an encrypted object.
+fn refused_encrypted_request(info: &ObjectInfo, request_head: &ReqHead, ctx: &Ctx) -> Option<Error> {
+    let headers = &request_head.headers;
+    let metadata = &info.user_defined;
+    let ssec_requested = crypto::SSEC.is_requested(headers) || crypto::SSE_COPY.is_requested(headers);
+    let is_copy = !xhttp::hdr::get(headers, xhttp::AMZ_COPY_SOURCE).is_empty();
+    let server_sealed = crypto::S3.is_encrypted(metadata) || crypto::S3KMS.is_encrypted(metadata);
+    let refused = (crypto::SSEC.is_encrypted(metadata) && !ssec_requested && !is_replica_trusted(ctx)) || (server_sealed && !is_copy && ssec_requested);
+    refused.then(|| anyhow::Error::new(EncryptionError::EncryptedObject))
 }
 
 // (async because decryptObjectMeta needs the KMS)

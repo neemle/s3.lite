@@ -147,7 +147,7 @@ pub fn new_bitrot_writer(disk: Arc<dyn StorageAPI>, file: &ShardFileSpec, io: Sh
     let hasher = DEFAULT_BITROT_ALGORITHM.new();
     let ShardIo { drive_timeout, pool } = io;
     let buffer = pool.get_value();
-    let ring = ringbuffer::new_buffer(buffer.clone() /* buf[:cap(buf)] */).set_blocking(true);
+    let ring = ringbuffer::new_buffer(buffer.len());
 
     let drained = TaskTracker::new();
     let total_file_size = stream_total_size(length, shard_size, hasher.size());

@@ -176,7 +176,7 @@ impl SiteReplicationSys {
     }
 
     pub(crate) async fn update_target_endpoints(&self, replication: &ReplState, prev_info: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
-        let Some(obj_api) = self.deps().infra.object_layer() else { return Err(ERR_SR_OBJECT_LAYER_NOT_READY.clone().into()) };
+        let obj_api = self.object_layer()?;
 
         let buckets = obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions::default()).await?;
         for bucket_info in buckets.iter() {

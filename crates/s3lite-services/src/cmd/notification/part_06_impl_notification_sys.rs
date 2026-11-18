@@ -7,7 +7,7 @@ use super::*;
 
 impl NotificationSys {
     // StorageInfo returns disk information across all peers
-    pub async fn storage_info(&self, ctx: &Ctx, obj_layer: &dyn ObjectLayer, metrics: bool) -> StorageInfo {
+    pub(crate) async fn storage_info(&self, ctx: &Ctx, obj_layer: &dyn ObjectLayer, metrics: bool) -> StorageInfo {
         let (app, peer_ctx) = (self.app, ctx.clone());
         let mut replies = self.gather_from_peers(move |client| {
             let ctx = peer_ctx.clone();

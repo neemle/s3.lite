@@ -49,16 +49,6 @@ impl Duration {
         Ok(serde_json::to_vec(&self.string()).unwrap_or_default())
     }
 
-    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let value: serde_json::Value = serde_json::from_slice(data)?;
-        *self = match value {
-            serde_json::Value::String(text) if text.is_empty() => *self,
-            serde_json::Value::String(text) => parse_duration(&text)?,
-            serde_json::Value::Number(n) => Duration(std::time::Duration::from_nanos(n.as_u64().unwrap_or(0))),
-            _ => return Err(anyhow!("invalid duration")),
-        };
-        Ok(())
-    }
 }
 
 /// ParseDuration parses a duration string like pkg xtime: the std `time.ParseDuration` first and, when that

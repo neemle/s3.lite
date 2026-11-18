@@ -349,10 +349,6 @@ pub struct GenericError {
 }
 
 impl GenericError {
-    // Unwrap the error to its underlying error.
-    pub fn unwrap(&self) -> Option<&Error> {
-        self.err.as_deref()
-    }
 }
 
 // InvalidArgument incorrect input argument

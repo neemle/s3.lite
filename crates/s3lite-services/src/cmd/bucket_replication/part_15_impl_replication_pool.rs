@@ -58,44 +58,13 @@ impl ReplicationPool {
         // Keep the merged leader context alive until every resumed run exits.
         // (defer workers.Wait() / defer cancel(): run after the loop below)
 
-        for index in 0..buckets.len() {
-            let bucket = buckets[index].clone();
-
-            let mut metadata = match load_bucket_resync_metadata(&ctx, &bucket, obj_api.clone()).await {
-                Err(error) => {
-                    if !s3lite_errkit::has(&error, &StorageError::VolumeNotFound) {
-                        repl_log_if(&ctx, error, &[]);
-                    }
-                    continue;
-                }
-                Ok(metadata) => metadata,
+        for bucket in buckets {
+            let Some(targets) = self.resync_targets(&ctx, bucket, obj_api.clone()).await else {
+                continue;
             };
-
-            let tgts;
-            {
-                let _g = self.resyncer.rw_mutex.write().await;
-                let current = self.resyncer.status_map.lock().get(&bucket).cloned();
-                if let Some(current) = current {
-                    // A concurrent start/cancel is newer than the disk snapshot.
-                    metadata = current;
-                } else {
-                    self.resyncer.status_map.lock().insert(bucket.clone(), metadata.clone());
-                }
-                tgts = metadata.clone_tgt_stats();
-            }
-            for (arn, state) in tgts.iter() {
-                if state.resync_status == RESYNC_FAILED || state.resync_status == RESYNC_STARTED || state.resync_status == RESYNC_PENDING {
-                    let options = ResyncOpts {
-                        bucket: bucket.clone(),
-                        arn: arn.clone(),
-                        resync_id: state.resync_id.clone(),
-                        resync_before: state.resync_before_date,
-                    };
-                    let resyncer = self.resyncer.clone();
-                    let ctx = ctx.clone();
-                    let obj_api = obj_api.clone();
-                    workers.push(tokio::spawn(async move { resyncer.resync_bucket(&ctx, obj_api, true, options).await }));
-                }
+            for (arn, state) in targets.iter().filter(|(_, state)| is_resumable(state)) {
+                let options = ResyncOpts { bucket: bucket.clone(), arn: arn.clone(), resync_id: state.resync_id.clone(), resync_before: state.resync_before_date };
+                workers.push(self.spawn_resync(&ctx, obj_api.clone(), options));
             }
         }
         for worker in workers.drain(..) {
@@ -104,50 +73,82 @@ impl ReplicationPool {
         cancel.cancel();
         Ok(())
     }
+
+    /// The resync status of the targets of a bucket: the in-memory status, or the one of the disk when there is none.
+    async fn resync_targets(&self, ctx: &Ctx, bucket: &str, obj_api: Arc<dyn ObjectLayer>) -> Option<HashMap<String, TargetReplicationResyncStatus>> {
+        let mut metadata = match load_bucket_resync_metadata(ctx, bucket, obj_api).await {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                if !s3lite_errkit::has(&error, &StorageError::VolumeNotFound) {
+                    repl_log_if(ctx, error, &[]);
+                }
+                return None;
+            }
+        };
+        let _g = self.resyncer.rw_mutex.write().await;
+        let current = self.resyncer.status_map.lock().get(bucket).cloned();
+        match current {
+            // A concurrent start/cancel is newer than the disk snapshot.
+            Some(current) => metadata = current,
+            None => {
+                self.resyncer.status_map.lock().insert(bucket.to_string(), metadata.clone());
+            }
+        }
+        Some(metadata.clone_tgt_stats())
+    }
+
+    fn spawn_resync(&self, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, options: ResyncOpts) -> tokio::task::JoinHandle<()> {
+        let (resyncer, ctx) = (self.resyncer.clone(), ctx.clone());
+        tokio::spawn(async move { resyncer.resync_bucket(&ctx, obj_api, true, options).await })
+    }
+}
+
+/// Whether the resync of a target is to be resumed: it failed, or it did not finish.
+fn is_resumable(state: &TargetReplicationResyncStatus) -> bool {
+    state.resync_status == RESYNC_FAILED || state.resync_status == RESYNC_STARTED || state.resync_status == RESYNC_PENDING
 }
 
 /// load bucket resync metadata from disk
 pub async fn load_bucket_resync_metadata(_ctx: &Ctx, bucket: &str, obj_api: Arc<dyn ObjectLayer>) -> Result<BucketReplicationResyncStatus> {
-    let mut brs = new_bucket_resync_status(bucket);
+    let mut status = new_bucket_resync_status(bucket);
     let resync_dir_path = pathx::join(&[BUCKET_META_PREFIX, bucket, REPLICATION_DIR]);
     let data = match read_config(&GLOBAL_CONTEXT, &obj_api, &path_join(&[&resync_dir_path, RESYNC_FILE_NAME])).await {
         Ok(data) => data,
-        Err(error) => {
-            if !s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                return Err(error);
-            }
-            Vec::new()
-        }
+        Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Vec::new(),
+        Err(error) => return Err(error),
     };
     if data.is_empty() {
         // Seems to be empty.
-        return Ok(brs);
+        return Ok(status);
     }
+    read_resync_meta(&mut status, &data)?;
+    Ok(status)
+}
+
+/// Reads the file of the resync status: a header of the format and the version, then the status.
+fn read_resync_meta(status: &mut BucketReplicationResyncStatus, data: &[u8]) -> Result<()> {
     if data.len() <= 4 {
         return Err(anyhow!("replication resync: no data"));
     }
     // Read resync meta header
     let format = u16::from_le_bytes([data[0], data[1]]);
-    if format as i32 == RESYNC_META_FORMAT {
-    } else {
+    if format as i32 != RESYNC_META_FORMAT {
         return Err(anyhow!("resyncMeta: unknown format: {format}"));
     }
     let version = u16::from_le_bytes([data[2], data[3]]);
-    if version as i32 == RESYNC_META_VERSION {
-    } else {
+    if version as i32 != RESYNC_META_VERSION {
         return Err(anyhow!("resyncMeta: unknown version: {version}"));
     }
     // OK, parse data.
-    brs.unmarshal_msg(&data[4..])?;
+    status.unmarshal_msg(&data[4..])?;
 
-    if brs.version == RESYNC_META_VERSION_V1 {
-    } else {
-        return Err(anyhow!("unexpected resync meta version: {}", brs.version));
+    if status.version != RESYNC_META_VERSION_V1 {
+        return Err(anyhow!("unexpected resync meta version: {}", status.version));
     }
-    Ok(brs)
+    Ok(())
 }
 
-/// save resync status to resync.bin
+// save resync status to resync.bin
 pub(crate) async fn save_resync_status(ctx: &Ctx, bucket: &str, brs: &BucketReplicationResyncStatus, object_api: Arc<dyn ObjectLayer>) -> Result<()> {
     let mut data: Vec<u8> = vec![0u8; 4];
 
@@ -161,113 +162,104 @@ pub(crate) async fn save_resync_status(ctx: &Ctx, bucket: &str, brs: &BucketRepl
     save_config(ctx, &object_api, &config_file, &buffer).await
 }
 
-/// getReplicationDiff returns un-replicated objects in a channel.
+//// getReplicationDiff returns un-replicated objects in a channel.
 /// If a non-nil channel is returned it must be consumed fully or
 /// the provided context must be canceled.
 pub async fn get_replication_diff(app: &'static AppState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, bucket: &str, options: admin_types::ReplDiffOpts) -> Result<tokio::sync::mpsc::Receiver<admin_types::DiffInfo>> {
-    let cfg = match get_replication_config(&app.buckets, ctx, bucket).await {
-        Err(error) => {
-            repl_log_once_if(ctx, &error, bucket, &[]);
-            return Err(error);
-        }
-        Ok(cfg) => cfg,
-    };
-    let tgts = match app.repl.bucket_target_sys.list_bucket_targets(ctx, bucket) {
-        Err(error) => {
-            repl_log_if(ctx, &error, &[]);
-            return Err(error);
-        }
-        Ok(tgts) => tgts,
-    };
+    let config = get_replication_config(&app.buckets, ctx, bucket).await.inspect_err(|error| repl_log_once_if(ctx, error, bucket, &[]))?;
+    let targets = app.repl.bucket_target_sys.list_bucket_targets(ctx, bucket).inspect_err(|error| repl_log_if(ctx, error, &[]))?;
 
-    let (obj_info_ch_tx, mut obj_info_ch) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(10);
-    if let Err(error) = obj_api.walk(ctx, BucketPrefix::new(bucket, &options.prefix), obj_info_ch_tx, WalkOptions::default()).await {
-        repl_log_if(ctx, &error, &[]);
-        return Err(error);
-    }
-    let rcfg = ReplicationConfig {
-        config: cfg,
-        remotes: Some(tgts),
-    };
+    let (walked, walk_rx) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(10);
+    obj_api.walk(ctx, BucketPrefix::new(bucket, &options.prefix), walked, WalkOptions::default()).await.inspect_err(|error| repl_log_if(ctx, error, &[]))?;
+    let diff = ReplicationDiff { app, ctx: ctx.clone(), bucket: bucket.to_string(), options, config: ReplicationConfig { config, remotes: Some(targets) } };
     let (diff_ch, diff_rx) = tokio::sync::mpsc::channel::<admin_types::DiffInfo>(4000);
-    let ctx = ctx.clone();
-    let bucket = bucket.to_string();
-    tokio::spawn(async move {
-        // defer xioutil.SafeClose(diffCh): diffCh is dropped when this task ends
-        while let Some(res) = obj_info_ch.recv().await {
-            if let Some(error) = res.err {
-                let _ = diff_ch.send(admin_types::DiffInfo { err: Some(error), ..Default::default() }).await;
-                return;
-            }
-            if context_canceled(&ctx) {
-                // Just consume input...
-                continue;
-            }
-            let obj = res.item;
-
-            // Ignore object prefixes which are excluded
-            // from versioning via the s3.lite bucket versioning extension.
-            if app.buckets.bucket_versioning_sys.prefix_suspended(&bucket, &obj.name).await {
-                continue;
-            }
-            let roi = get_heal_replicate_object_info(app, obj.clone(), &rcfg).await;
-            if (roi.replication_status == *replication::COMPLETED || roi.replication_status == *replication::REPLICA)
-                && !options.verbose {
-                    continue;
-                }
-                // fallthrough
-            // default:
-            // ignore pre-existing objects that don't satisfy replication rule(s)
-            if roi.replication_status.empty() && !roi.existing_obj_resync.must_resync() {
-                continue;
-            }
-            let mut tgts_map: HashMap<String, admin_types::TgtDiffInfo> = HashMap::new();
-            for (arn, state) in roi.target_statuses.iter() {
-                if options.arn.is_empty() || options.arn == *arn {
-                    if !options.verbose && (*state == *replication::COMPLETED || *state == *replication::REPLICA) {
-                        continue;
-                    }
-                    tgts_map.insert(arn.clone(), admin_types::TgtDiffInfo {
-                        replication_status: state.string(),
-                        ..Default::default()
-                    });
-                }
-            }
-            for (arn, state) in roi.target_purge_statuses.iter() {
-                if options.arn.is_empty() || options.arn == *arn {
-                    if !options.verbose && *state == *replication::VERSION_PURGE_COMPLETE {
-                        continue;
-                    }
-                    let mut target_status = tgts_map.get(arn).cloned().unwrap_or_default();
-                    target_status.delete_replication_status = state.0.clone();
-                    tgts_map.insert(arn.clone(), target_status);
-                }
-            }
-            let di = admin_types::DiffInfo {
-                object: obj.name.clone(),
-                version_id: obj.version_id.clone(),
-                last_modified: obj.mod_time,
-                is_delete_marker: obj.delete_marker,
-                replication_status: roi.replication_status.0.clone(),
-                delete_replication_status: roi.version_purge_status.0.clone(),
-                replication_timestamp: roi.replication_timestamp,
-                targets: tgts_map,
-                ..Default::default()
-            };
-            tokio::select! {
-                sent = diff_ch.send(di) => {
-                    let _ = sent;
-                }
-                _ = ctx.cancelled() => {
-                    continue;
-                }
-            }
-        }
-    });
+    tokio::spawn(diff.run(walk_rx, diff_ch));
     Ok(diff_rx)
 }
 
-/// QueueReplicationHeal is a wrapper for queueReplicationHeal
+/// The un-replicated objects of a bucket.
+struct ReplicationDiff {
+    app: &'static AppState,
+    ctx: Ctx,
+    bucket: String,
+    options: admin_types::ReplDiffOpts,
+    config: ReplicationConfig,
+}
+
+impl ReplicationDiff {
+    /// Sends the difference of every walked object, until the walk ends or an error of it comes.
+    async fn run(self, mut walked: tokio::sync::mpsc::Receiver<ItemOrErr<ObjectInfo>>, diff_ch: tokio::sync::mpsc::Sender<admin_types::DiffInfo>) {
+        // defer xioutil.SafeClose(diffCh): diffCh is dropped when this task ends
+        while let Some(result) = walked.recv().await {
+            if let Some(error) = result.err {
+                let _ = diff_ch.send(admin_types::DiffInfo { err: Some(error), ..Default::default() }).await;
+                return;
+            }
+            if context_canceled(&self.ctx) {
+                // Just consume input...
+                continue;
+            }
+            if let Some(diff) = self.diff_of(result.item).await {
+                send_unless_canceled(&diff_ch, diff, &self.ctx).await;
+            }
+        }
+    }
+
+    async fn diff_of(&self, object: ObjectInfo) -> Option<admin_types::DiffInfo> {
+        // Ignore object prefixes which are excluded
+        // from versioning via the s3.lite bucket versioning extension.
+        if self.app.buckets.bucket_versioning_sys.prefix_suspended(&self.bucket, &object.name).await {
+            return None;
+        }
+        let info = get_heal_replicate_object_info(self.app, object.clone(), &self.config).await;
+        let replicated = info.replication_status == *replication::COMPLETED || info.replication_status == *replication::REPLICA;
+        if replicated && !self.options.verbose {
+            return None;
+        }
+        // ignore pre-existing objects that don't satisfy replication rule(s)
+        if info.replication_status.empty() && !info.existing_obj_resync.must_resync() {
+            return None;
+        }
+        Some(admin_types::DiffInfo {
+            object: object.name.clone(),
+            version_id: object.version_id.clone(),
+            last_modified: object.mod_time,
+            is_delete_marker: object.delete_marker,
+            replication_status: info.replication_status.0.clone(),
+            delete_replication_status: info.version_purge_status.0.clone(),
+            replication_timestamp: info.replication_timestamp,
+            targets: self.target_diffs(&info),
+            ..Default::default()
+        })
+    }
+
+    fn is_wanted(&self, arn: &str) -> bool {
+        self.options.arn.is_empty() || self.options.arn == arn
+    }
+
+    /// The replication and the purge status of the targets that are not done (or all of them when verbose).
+    fn target_diffs(&self, info: &ReplicateObjectInfo) -> HashMap<String, admin_types::TgtDiffInfo> {
+        let verbose = self.options.verbose;
+        let mut targets: HashMap<String, admin_types::TgtDiffInfo> = HashMap::new();
+        for (arn, state) in info.target_statuses.iter().filter(|(arn, _)| self.is_wanted(arn)) {
+            if !verbose && (*state == *replication::COMPLETED || *state == *replication::REPLICA) {
+                continue;
+            }
+            targets.insert(arn.clone(), admin_types::TgtDiffInfo { replication_status: state.string(), ..Default::default() });
+        }
+        for (arn, state) in info.target_purge_statuses.iter().filter(|(arn, _)| self.is_wanted(arn)) {
+            if !verbose && *state == *replication::VERSION_PURGE_COMPLETE {
+                continue;
+            }
+            let mut target_status = targets.get(arn).cloned().unwrap_or_default();
+            target_status.delete_replication_status = state.0.clone();
+            targets.insert(arn.clone(), target_status);
+        }
+        targets
+    }
+}
+
+// QueueReplicationHeal is a wrapper for queueReplicationHeal
 pub async fn queue_replication_heal(app: &'static AppState, ctx: &Ctx, bucket: &str, oi: ObjectInfo, retry_count: i32) {
     // ignore modtime zero objects
     if t_is_zero(&oi.mod_time) {

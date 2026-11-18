@@ -12,6 +12,15 @@ type DiskList = Vec<Option<Arc<dyn StorageAPI>>>;
 
 impl ErasureObjects {
 
+    /// Validate input data size and it can never be less than zero.
+    fn check_reader_size(reader: &PutObjReader) -> Result<()> {
+        if reader.reader.clone().size() < -1 {
+            bug_log_if(&GLOBAL_CONTEXT, anyhow::Error::new(RequestError::InvalidArgument), &[logger::ERROR_KIND]);
+            return Err(to_object_err(anyhow::Error::new(RequestError::InvalidArgument), &[]));
+        }
+        Ok(())
+    }
+
     // PutObjectPart - reads incoming stream and internally erasure codes
     // them. This call is similar to single put operation but it is part
     // of the multipart transaction.
@@ -23,11 +32,7 @@ impl ErasureObjects {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "PutObjectPart", upload.object, self);
         }
 
-        // Validate input data size and it can never be less than zero.
-        if reader.reader.clone().size() < -1 {
-            bug_log_if(&GLOBAL_CONTEXT, anyhow::Error::new(RequestError::InvalidArgument), &[logger::ERROR_KIND]);
-            return Err(to_object_err(anyhow::Error::new(RequestError::InvalidArgument), &[]));
-        }
+        Self::check_reader_size(reader)?;
 
         // Validates if upload ID exists.
         let (file_info, _) = self.existing_upload(upload, true).await?;

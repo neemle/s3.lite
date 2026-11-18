@@ -25,7 +25,7 @@ impl NotificationSys {
     }
 
     // getMetrics - Get metrics from all peers.
-    pub async fn get_metrics(&self, ctx: &Ctx, metric_type: admin_types::MetricType, options: CollectMetricsOpts) -> Vec<RealtimeMetrics> {
+    pub(crate) async fn get_metrics(&self, ctx: &Ctx, metric_type: admin_types::MetricType, options: CollectMetricsOpts) -> Vec<RealtimeMetrics> {
         let reply: Arc<Mutex<Vec<RealtimeMetrics>>> = Arc::new(Mutex::new(default_vec(self.peer_clients.len())));
 
         let group = errgroup::with_n_errs(self.peer_clients.len());
@@ -57,7 +57,7 @@ impl NotificationSys {
     }
 
     // GetResourceMetrics - gets the resource metrics from all nodes excluding self.
-    pub async fn get_resource_metrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
+    pub(crate) async fn get_resource_metrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
         self.stream_peer_metrics(ctx, |client, ctx| Box::pin(async move { client.get_resource_metrics(&ctx).await })).await
     }
 

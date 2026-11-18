@@ -9,12 +9,12 @@ use super::*;
 pub(crate) struct RestoreHooks {
     // lock takes the object lock O of the version, in the lock domain of the
     // object's writes, and returns its release.
-    pub lock: RestoreLockFn,
+    pub(crate) lock: RestoreLockFn,
     // placed tells, under O, whether the version still lives in this set.
-    pub placed: Option<RestorePlacedFn>,
+    pub(crate) placed: Option<RestorePlacedFn>,
     // clear clears the attempt's ongoing marker after a failure that
     // published nothing, taking O itself, and retries in the background.
-    pub clear: Option<Arc<dyn Fn() + Send + Sync>>,
+    pub(crate) clear: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 /// A hook that takes the lock `new_lock` makes, waiting for it as long as `timeout` says, and returns its release.
@@ -151,7 +151,7 @@ impl ErasureObjects {
     // The set entry serves direct callers of one set. It takes the object lock in
     // the set's own domain and no restore lock; native restores of a cluster go
     // through erasureServerPools.
-    pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
+    pub(crate) async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
         let lock = {
             let (erasure_objects, bucket, object) = (self.clone(), bucket.to_string(), object.to_string());
             restore_lock_fn(move || erasure_objects.new_ns_lock(&bucket, &[&object]), self.deps.operation_timeout.clone())
@@ -172,7 +172,7 @@ impl ErasureServerPools {
     // A POST hands over the restore lock R of the version it registered in
     // opts.Transition.owner; a direct caller takes R here, waiting while ctx
     // lives. The restore runs while R is held, and releases it when it returns.
-    pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<()> {
+    pub(crate) async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<()> {
         let pools = self.arc();
         let object = encode_dir_object(object);
         let object = object.as_str();

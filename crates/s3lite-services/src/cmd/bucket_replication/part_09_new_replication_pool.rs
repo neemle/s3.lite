@@ -7,78 +7,80 @@ use s3lite_rt::supervisor::spawn_supervised;
 use crate::internal::ioutil as xioutil;
 use super::*;
 
+/// A bounded queue of the pool. The receiving end is shared: a supervised worker that restarts takes it up again.
+pub struct SharedQueue<T> {
+    pub(super) sender: tokio::sync::mpsc::Sender<T>,
+    pub(super) receiver: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<T>>>,
+}
+
+impl<T> SharedQueue<T> {
+    fn new(capacity: usize) -> Self {
+        let (sender, receiver) = tokio::sync::mpsc::channel(capacity);
+        Self { sender, receiver: Arc::new(tokio::sync::Mutex::new(receiver)) }
+    }
+}
+
+/// The kinds of workers of the pool.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum WorkerKind {
+    /// The workers of the objects and deletes of the regular queue.
+    Standard,
+    /// The static workers of the large objects.
+    Large,
+    /// The workers of the objects that could not be queued to the other workers.
+    Mrf,
+}
+
+impl WorkerKind {
+    /// The text and the tag of the log entry of a task that is neither an object nor a delete.
+    fn unknown_task(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Mrf => ("unknown mrf replication type: unknown", "unknown-mrf-replicate-type"),
+            Self::Standard | Self::Large => ("unknown replication type: unknown", "unknown-replicate-type"),
+        }
+    }
+}
+
+/// The sizes of the pool of a priority.
+struct PoolSizing {
+    workers: usize,
+    failed_workers: usize,
+    max_workers: usize,
+    max_l_workers: usize,
+    priority: String,
+}
+
+impl PoolSizing {
+    fn of(options: &ReplicationPoolOpts) -> Self {
+        let priority = if options.priority.is_empty() { "auto".to_string() } else { options.priority.clone() };
+        let max_workers = if options.max_workers > 0 { options.max_workers as usize } else { WORKER_MAX_LIMIT };
+        let max_l_workers = if options.max_l_workers > 0 { options.max_l_workers as usize } else { LARGE_WORKER_COUNT };
+        let (workers, failed_workers) = workers_of_priority(&priority);
+        Self { workers: capped(workers, max_workers), failed_workers: capped(failed_workers, max_workers), max_workers, max_l_workers, priority }
+    }
+}
+
+/// The worker counts (regular, failed objects) that a priority starts with.
+fn workers_of_priority(priority: &str) -> (usize, usize) {
+    match priority {
+        "fast" => (WORKER_MAX_LIMIT, MRF_WORKER_MAX_LIMIT),
+        "slow" => (WORKER_MIN_LIMIT, MRF_WORKER_MIN_LIMIT),
+        _ => (WORKER_AUTO_DEFAULT, MRF_WORKER_AUTO_DEFAULT),
+    }
+}
+
+/// A worker count below the maximum, when there is one.
+fn capped(workers: usize, max_workers: usize) -> usize {
+    if max_workers > 0 && workers > max_workers { max_workers } else { workers }
+}
+
 /// NewReplicationPool creates a pool of replication workers of specified size
 pub(crate) fn new_replication_pool(ctx: Ctx, object_layer: Arc<dyn ObjectLayer>, options: ReplicationPoolOpts, stats: Arc<ReplicationStats>, app: &'static AppState) -> Arc<ReplicationPool> {
-    let _repl = &app.repl;
-    let mut workers: usize;
-    let mut failed_workers: usize;
-    let mut priority = "auto".to_string();
-    let mut max_workers = WORKER_MAX_LIMIT;
-    if !options.priority.is_empty() {
-        priority = options.priority.clone();
-    }
-    if options.max_workers > 0 {
-        max_workers = options.max_workers as usize;
-    }
-    match priority.as_str() {
-        "fast" => {
-            workers = WORKER_MAX_LIMIT;
-            failed_workers = MRF_WORKER_MAX_LIMIT;
-        }
-        "slow" => {
-            workers = WORKER_MIN_LIMIT;
-            failed_workers = MRF_WORKER_MIN_LIMIT;
-        }
-        _ => {
-            workers = WORKER_AUTO_DEFAULT;
-            failed_workers = MRF_WORKER_AUTO_DEFAULT;
-        }
-    }
-    if max_workers > 0 && workers > max_workers {
-        workers = max_workers;
-    }
-
-    if max_workers > 0 && failed_workers > max_workers {
-        failed_workers = max_workers;
-    }
-    let mut max_l_workers = LARGE_WORKER_COUNT;
-    if options.max_l_workers > 0 {
-        max_l_workers = options.max_l_workers as usize;
-    }
-    let (mrf_replica_ch, mrf_replica_ch_rx) = tokio::sync::mpsc::channel(100000);
-    let (mrf_worker_kill_ch, mrf_worker_kill_ch_rx) = tokio::sync::mpsc::channel(std::cmp::max(failed_workers, 1));
-    let (mrf_save_ch, mrf_save_ch_rx) = tokio::sync::mpsc::channel(100000);
-    let (mrf_stop_ch, mrf_stop_ch_rx) = tokio::sync::mpsc::channel(1);
-    let pool = Arc::new(ReplicationPool {
-        active_workers: Arc::new(AtomicI32::new(0)),
-        active_lrg_workers: Arc::new(AtomicI32::new(0)),
-        active_mrf_workers: Arc::new(AtomicI32::new(0)),
-        workers: parking_lot::RwLock::new(Vec::with_capacity(workers)),
-        lrgworkers: parking_lot::RwLock::new(Vec::with_capacity(max_l_workers)),
-        mrf_replica_ch: mrf_replica_ch,
-        mrf_replica_ch_rx: Arc::new(tokio::sync::Mutex::new(mrf_replica_ch_rx)),
-        mrf_worker_kill_ch: mrf_worker_kill_ch,
-        mrf_worker_kill_ch_rx: Arc::new(tokio::sync::Mutex::new(mrf_worker_kill_ch_rx)),
-        resyncer: Arc::new(newresyncer(app)),
-        mrf_save_ch: mrf_save_ch,
-        mrf_save_ch_rx: Arc::new(tokio::sync::Mutex::new(mrf_save_ch_rx)),
-        mrf_stop_ch: mrf_stop_ch,
-        mrf_stop_ch_rx: Arc::new(tokio::sync::Mutex::new(mrf_stop_ch_rx)),
-        ctx: ctx.clone(),
-        obj_layer: object_layer.clone(),
-        stats: stats,
-        app,
-        priority: parking_lot::RwLock::new(priority),
-        max_workers: AtomicUsize::new(max_workers),
-        max_l_workers: AtomicUsize::new(max_l_workers),
-        mu: parking_lot::RwLock::new(()),
-        mrf_mu: tokio::sync::Mutex::new(()),
-        mrf_worker_size: AtomicUsize::new(0),
-    });
-
-    pool.resize_lrg_workers(max_l_workers, 0);
-    pool.resize_workers(workers, 0);
-    pool.resize_failed_workers(failed_workers);
+    let sizing = PoolSizing::of(&options);
+    let pool = Arc::new(ReplicationPool::new(ctx.clone(), object_layer.clone(), &sizing, stats, app));
+    pool.resize_lrg_workers(sizing.max_l_workers, 0);
+    pool.resize_workers(sizing.workers, 0);
+    pool.resize_failed_workers(sizing.failed_workers);
     spawn_pool_routines(&pool, &ctx, object_layer);
     pool
 }
@@ -97,135 +99,85 @@ fn spawn_pool_routines(pool: &Arc<ReplicationPool>, ctx: &Ctx, object_layer: Arc
 }
 
 impl ReplicationPool {
+    fn new(ctx: Ctx, object_layer: Arc<dyn ObjectLayer>, sizing: &PoolSizing, stats: Arc<ReplicationStats>, app: &'static AppState) -> Self {
+        Self {
+            active_workers: Arc::new(AtomicI32::new(0)),
+            active_lrg_workers: Arc::new(AtomicI32::new(0)),
+            active_mrf_workers: Arc::new(AtomicI32::new(0)),
+            workers: parking_lot::RwLock::new(Vec::with_capacity(sizing.workers)),
+            lrgworkers: parking_lot::RwLock::new(Vec::with_capacity(sizing.max_l_workers)),
+            mrf_replica: SharedQueue::new(100000),
+            mrf_worker_kill: SharedQueue::new(std::cmp::max(sizing.failed_workers, 1)),
+            resyncer: Arc::new(newresyncer(app)),
+            mrf_save: SharedQueue::new(100000),
+            mrf_stop: SharedQueue::new(1),
+            ctx,
+            obj_layer: object_layer,
+            stats,
+            app,
+            priority: parking_lot::RwLock::new(sizing.priority.clone()),
+            max_workers: AtomicUsize::new(sizing.max_workers),
+            max_l_workers: AtomicUsize::new(sizing.max_l_workers),
+            mu: parking_lot::RwLock::new(()),
+            mrf_mu: tokio::sync::Mutex::new(()),
+            mrf_worker_size: AtomicUsize::new(0),
+        }
+    }
+
     /// AddMRFWorker adds a pending/failed replication worker to handle requests that could not be queued
     /// to the other workers
     pub(crate) async fn add_mrf_worker(self: Arc<Self>) {
+        let (input, tracker) = (self.mrf_replica.receiver.clone(), self.active_mrf_workers.clone());
+        self.run_worker(WorkerKind::Mrf, input, tracker).await;
+    }
+
+    /// Takes the tasks of the queue one by one, until the pool is canceled, the queue is closed or (for a worker of the
+    /// failed objects) the worker is told to stop. The tracker counts the tasks that are running.
+    async fn run_worker(self: Arc<Self>, kind: WorkerKind, input: ReplWorkerRx, tracker: Arc<AtomicI32>) {
         loop {
-            let replica_rx = self.mrf_replica_ch_rx.clone();
-            let kill_rx = self.mrf_worker_kill_ch_rx.clone();
-            tokio::select! {
-                _ = self.ctx.cancelled() => {
-                    return;
-                }
-                oi = async { replica_rx.lock().await.recv().await } => {
-                    let Some(oi) = oi else { return };
-                    if let Some(replicate_info) = oi.as_any().downcast_ref::<ReplicateObjectInfo>() {
-                        self.stats.inc_q(&replicate_info.bucket, replicate_info.size, replicate_info.delete_marker, replicate_info.op_type);
-                        self.active_mrf_workers.fetch_add(1, Ordering::SeqCst);
-                        replicate_object(self.app, &self.ctx, replicate_info.clone(), self.obj_layer.clone()).await;
-                        self.active_mrf_workers.fetch_add(-1, Ordering::SeqCst);
-                        self.stats.dec_q(&replicate_info.bucket, replicate_info.size, replicate_info.delete_marker, replicate_info.op_type);
-                    } else {
-                        bug_log_if(&self.ctx, anyhow!("unknown mrf replication type: {}", "unknown"), &["unknown-mrf-replicate-type"]);
-                    }
-                }
-                _ = async { kill_rx.lock().await.recv().await } => {
-                    return;
-                }
-            }
+            let kill = self.mrf_worker_kill.receiver.clone();
+            let task = tokio::select! {
+                _ = self.ctx.cancelled() => return,
+                task = async { input.lock().await.recv().await } => task,
+                _ = async { if kind == WorkerKind::Mrf { kill.lock().await.recv().await } else { std::future::pending().await } } => return,
+            };
+            let Some(task) = task else { return };
+            self.run_task(kind, &*task, &tracker).await;
         }
     }
 
-    /// AddWorker adds a replication worker to the pool.
-    /// An optional pointer to a tracker that will be atomically
-    /// incremented when operations are running can be provided.
-    pub(crate) async fn add_worker(self: Arc<Self>, input: ReplWorkerRx, op_tracker: Option<Arc<AtomicI32>>) {
-        loop {
-            tokio::select! {
-                _ = self.ctx.cancelled() => {
-                    return;
-                }
-                oi = async { input.lock().await.recv().await } => {
-                    let Some(oi) = oi else { return };
-                    if let Some(replicate_info) = oi.as_any().downcast_ref::<ReplicateObjectInfo>() {
-                        if let Some(tracker) = &op_tracker {
-                            tracker.fetch_add(1, Ordering::SeqCst);
-                        }
-                        self.stats.inc_q(&replicate_info.bucket, replicate_info.size, replicate_info.delete_marker, replicate_info.op_type);
-                        replicate_object(self.app, &self.ctx, replicate_info.clone(), self.obj_layer.clone()).await;
-                        self.stats.dec_q(&replicate_info.bucket, replicate_info.size, replicate_info.delete_marker, replicate_info.op_type);
-                        if let Some(tracker) = &op_tracker {
-                            tracker.fetch_add(-1, Ordering::SeqCst);
-                        }
-                    } else if let Some(replicate_info) = oi.as_any().downcast_ref::<DeletedObjectReplicationInfo>() {
-                        if let Some(tracker) = &op_tracker {
-                            tracker.fetch_add(1, Ordering::SeqCst);
-                        }
-                        self.stats.inc_q(&replicate_info.bucket, 0, true, replicate_info.op_type);
-
-                        replicate_delete(self.app, &self.ctx, replicate_info.clone(), self.obj_layer.clone()).await;
-                        self.stats.dec_q(&replicate_info.bucket, 0, true, replicate_info.op_type);
-
-                        if let Some(tracker) = &op_tracker {
-                            tracker.fetch_add(-1, Ordering::SeqCst);
-                        }
-                    } else {
-                        bug_log_if(&self.ctx, anyhow!("unknown replication type: {}", "unknown"), &["unknown-replicate-type"]);
-                    }
-                }
+    async fn run_task(&self, kind: WorkerKind, task: &dyn ReplicationWorkerOperation, tracker: &AtomicI32) {
+        if let Some(info) = task.as_any().downcast_ref::<ReplicateObjectInfo>() {
+            tracker.fetch_add(1, Ordering::SeqCst);
+            self.stats.inc_q(&info.bucket, info.size, info.delete_marker, info.op_type);
+            replicate_object(self.app, &self.ctx, info.clone(), self.obj_layer.clone()).await;
+            self.stats.dec_q(&info.bucket, info.size, info.delete_marker, info.op_type);
+            tracker.fetch_add(-1, Ordering::SeqCst);
+        } else if kind != WorkerKind::Mrf
+            && let Some(info) = task.as_any().downcast_ref::<DeletedObjectReplicationInfo>()
+        {
+            tracker.fetch_add(1, Ordering::SeqCst);
+            // The large workers do not count the deletes in the queue statistics.
+            let counted = kind == WorkerKind::Standard;
+            if counted {
+                self.stats.inc_q(&info.bucket, 0, true, info.op_type);
             }
-        }
-    }
-
-    /// AddLargeWorker adds a replication worker to the static pool for large uploads.
-    pub(crate) async fn add_large_worker(self: Arc<Self>, input: ReplWorkerRx, op_tracker: Option<Arc<AtomicI32>>) {
-        loop {
-            tokio::select! {
-                _ = self.ctx.cancelled() => {
-                    return;
-                }
-                oi = async { input.lock().await.recv().await } => {
-                    let Some(oi) = oi else { return };
-                    if let Some(replicate_info) = oi.as_any().downcast_ref::<ReplicateObjectInfo>() {
-                        if let Some(tracker) = &op_tracker {
-                            tracker.fetch_add(1, Ordering::SeqCst);
-                        }
-                        self.stats.inc_q(&replicate_info.bucket, replicate_info.size, replicate_info.delete_marker, replicate_info.op_type);
-                        replicate_object(self.app, &self.ctx, replicate_info.clone(), self.obj_layer.clone()).await;
-                        self.stats.dec_q(&replicate_info.bucket, replicate_info.size, replicate_info.delete_marker, replicate_info.op_type);
-                        if let Some(tracker) = &op_tracker {
-                            tracker.fetch_add(-1, Ordering::SeqCst);
-                        }
-                    } else if let Some(replicate_info) = oi.as_any().downcast_ref::<DeletedObjectReplicationInfo>() {
-                        if let Some(tracker) = &op_tracker {
-                            tracker.fetch_add(1, Ordering::SeqCst);
-                        }
-                        replicate_delete(self.app, &self.ctx, replicate_info.clone(), self.obj_layer.clone()).await;
-                        if let Some(tracker) = &op_tracker {
-                            tracker.fetch_add(-1, Ordering::SeqCst);
-                        }
-                    } else {
-                        bug_log_if(&self.ctx, anyhow!("unknown replication type: {}", "unknown"), &["unknown-replicate-type"]);
-                    }
-                }
+            replicate_delete(self.app, &self.ctx, info.clone(), self.obj_layer.clone()).await;
+            if counted {
+                self.stats.dec_q(&info.bucket, 0, true, info.op_type);
             }
+            tracker.fetch_add(-1, Ordering::SeqCst);
+        } else {
+            let (message, tag) = kind.unknown_task();
+            bug_log_if(&self.ctx, anyhow!("{message}"), &[tag]);
         }
     }
 
     /// ResizeLrgWorkers sets replication workers pool for large transfers(>=128MiB) to new size.
     /// checkOld can be set to an expected value.
     /// If the worker count changed
-    pub(crate) fn resize_lrg_workers(self: &Arc<Self>, n: usize, check_old: usize) {
-        let _mu = self.mu.write();
-        let mut lrgworkers = self.lrgworkers.write();
-
-        if (check_old > 0 && lrgworkers.len() != check_old) || n == lrgworkers.len() || n < 1 {
-            // Either already satisfied or worker count changed while we waited for the lock.
-            return;
-        }
-        while lrgworkers.len() < n {
-            let (sender, receiver) = tokio::sync::mpsc::channel::<Box<dyn ReplicationWorkerOperation>>(100000);
-            lrgworkers.push(sender);
-
-            let (receiver, tracker, pp) = (Arc::new(tokio::sync::Mutex::new(receiver)), self.active_lrg_workers.clone(), self.clone());
-            spawn_supervised("replication large worker", self.ctx.to_token(), move || {
-                pp.clone().add_large_worker(receiver.clone(), Some(tracker.clone()))
-            });
-        }
-        while lrgworkers.len() > n {
-            let worker = lrgworkers.pop().unwrap();
-            xioutil::safe_close(Some(worker));
-        }
+    pub(crate) fn resize_lrg_workers(self: &Arc<Self>, size: usize, check_old: usize) {
+        self.resize_pool(WorkerKind::Large, size, check_old);
     }
 
     /// ActiveWorkers returns the number of active workers handling replication traffic.
@@ -246,72 +198,64 @@ impl ReplicationPool {
     /// ResizeWorkers sets replication workers pool to new size.
     /// checkOld can be set to an expected value.
     /// If the worker count changed
-    pub(crate) fn resize_workers(self: &Arc<Self>, n: usize, check_old: usize) {
-        let _mu = self.mu.write();
-        let mut workers = self.workers.write();
+    pub(crate) fn resize_workers(self: &Arc<Self>, size: usize, check_old: usize) {
+        self.resize_pool(WorkerKind::Standard, size, check_old);
+    }
 
-        if (check_old > 0 && workers.len() != check_old) || n == workers.len() || n < 1 {
+    /// Sets the number of workers of the regular or of the large queue.
+    fn resize_pool(self: &Arc<Self>, kind: WorkerKind, size: usize, check_old: usize) {
+        let _mu = self.mu.write();
+        let (queues, capacity, tracker, name) = if kind == WorkerKind::Large {
+            (&self.lrgworkers, 100000, &self.active_lrg_workers, "replication large worker")
+        } else {
+            (&self.workers, 10000, &self.active_workers, "replication worker")
+        };
+        let mut queues = queues.write();
+
+        if (check_old > 0 && queues.len() != check_old) || size == queues.len() || size < 1 {
             // Either already satisfied or worker count changed while we waited for the lock.
             return;
         }
-        while workers.len() < n {
-            let (sender, receiver) = tokio::sync::mpsc::channel::<Box<dyn ReplicationWorkerOperation>>(10000);
-            workers.push(sender);
-
-            let (receiver, tracker, pp) = (Arc::new(tokio::sync::Mutex::new(receiver)), self.active_workers.clone(), self.clone());
-            spawn_supervised("replication worker", self.ctx.to_token(), move || {
-                pp.clone().add_worker(receiver.clone(), Some(tracker.clone()))
-            });
+        while queues.len() < size {
+            let queue = SharedQueue::new(capacity);
+            queues.push(queue.sender);
+            let (receiver, tracker, pool) = (queue.receiver, tracker.clone(), self.clone());
+            spawn_supervised(name, self.ctx.to_token(), move || pool.clone().run_worker(kind, receiver.clone(), tracker.clone()));
         }
-        while workers.len() > n {
-            let worker = workers.pop().unwrap();
+        while queues.len() > size {
+            let worker = queues.pop().unwrap();
             xioutil::safe_close(Some(worker));
         }
     }
 
     /// ResizeWorkerPriority sets replication failed workers pool size
     pub(crate) fn resize_worker_priority(self: &Arc<Self>, pri: &str, max_workers: usize, max_l_workers: usize) {
-        let mut max_l_workers = max_l_workers;
-        let mut workers: usize;
-        let mut mrf_workers: usize;
-        {
+        let (workers, mrf_workers) = {
             let _mu = self.mu.write();
-            match pri {
-                "fast" => {
-                    workers = WORKER_MAX_LIMIT;
-                    mrf_workers = MRF_WORKER_MAX_LIMIT;
-                }
-                "slow" => {
-                    workers = WORKER_MIN_LIMIT;
-                    mrf_workers = MRF_WORKER_MIN_LIMIT;
-                }
-                _ => {
-                    workers = WORKER_AUTO_DEFAULT;
-                    mrf_workers = MRF_WORKER_AUTO_DEFAULT;
-                    if self.workers.read().len() < WORKER_AUTO_DEFAULT {
-                        workers = std::cmp::min(self.workers.read().len() + 1, WORKER_AUTO_DEFAULT);
-                    }
-                    if self.mrf_worker_size.load(Ordering::SeqCst) < MRF_WORKER_AUTO_DEFAULT {
-                        mrf_workers = std::cmp::min(self.mrf_worker_size.load(Ordering::SeqCst) + 1, MRF_WORKER_AUTO_DEFAULT);
-                    }
-                }
-            }
-            if max_workers > 0 && workers > max_workers {
-                workers = max_workers;
-            }
-
-            if max_workers > 0 && mrf_workers > max_workers {
-                mrf_workers = max_workers;
-            }
-            if max_l_workers <= 0 {
-                max_l_workers = LARGE_WORKER_COUNT;
-            }
             *self.priority.write() = pri.to_string();
             self.max_workers.store(max_workers, Ordering::SeqCst);
-        }
+            self.workers_of_priority(pri, max_workers)
+        };
         self.resize_workers(workers, 0);
         self.resize_failed_workers(mrf_workers);
-        self.resize_lrg_workers(max_l_workers, 0);
+        self.resize_lrg_workers(if max_l_workers == 0 { LARGE_WORKER_COUNT } else { max_l_workers }, 0);
+    }
+
+    /// The worker counts (regular, failed objects) of a priority. With the automatic priority they grow by one from
+    /// the current counts.
+    fn workers_of_priority(&self, priority: &str, max_workers: usize) -> (usize, usize) {
+        let (mut workers, mut mrf_workers) = workers_of_priority(priority);
+        if !matches!(priority, "fast" | "slow") {
+            let current = self.workers.read().len();
+            if current < WORKER_AUTO_DEFAULT {
+                workers = std::cmp::min(current + 1, WORKER_AUTO_DEFAULT);
+            }
+            let current_mrf = self.mrf_worker_size.load(Ordering::SeqCst);
+            if current_mrf < MRF_WORKER_AUTO_DEFAULT {
+                mrf_workers = std::cmp::min(current_mrf + 1, MRF_WORKER_AUTO_DEFAULT);
+            }
+        }
+        (capped(workers, max_workers), capped(mrf_workers, max_workers))
     }
 
     /// ResizeFailedWorkers sets replication failed workers pool size
@@ -320,13 +264,13 @@ impl ReplicationPool {
 
         while self.mrf_worker_size.load(Ordering::SeqCst) < n {
             self.mrf_worker_size.fetch_add(1, Ordering::SeqCst);
-            let pp = self.clone();
-            spawn_supervised("replication MRF worker", self.ctx.to_token(), move || pp.clone().add_mrf_worker());
+            let pool = self.clone();
+            spawn_supervised("replication MRF worker", self.ctx.to_token(), move || pool.clone().add_mrf_worker());
         }
         while self.mrf_worker_size.load(Ordering::SeqCst) > n {
             self.mrf_worker_size.fetch_sub(1, Ordering::SeqCst);
-            let p2 = self.clone();
-            tokio::spawn(async move { let _ = p2.mrf_worker_kill_ch.send(()).await; });
+            let pool = self.clone();
+            tokio::spawn(async move { let _ = pool.mrf_worker_kill.sender.send(()).await; });
         }
     }
 }

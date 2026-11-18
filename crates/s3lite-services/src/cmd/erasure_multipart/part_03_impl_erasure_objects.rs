@@ -164,20 +164,15 @@ impl ErasureObjects {
         Self::complete_upload_metadata(object, options, &mut user_defined);
 
         // Initialize erasure metadata.
-        let parts_metadata: Vec<FileInfo> = vec![file_info.clone(); online_disks.len()];
-        let (online_disks, mut parts_metadata) = shuffle_disks_and_parts_metadata(&online_disks, &parts_metadata, &file_info);
+        let (online_disks, mut parts_metadata) = shuffle_disks_and_parts_metadata(&online_disks, &vec![file_info.clone(); online_disks.len()], &file_info);
 
         // Fill all the necessary metadata.
         // Update `xl.meta` content on each disks.
         let mod_time = if timestamp_is_zero(&options.m_time) { utc_now() } else { options.m_time };
         for metadata in &mut parts_metadata {
-            metadata.fresh = true;
-            metadata.mod_time = mod_time;
-            metadata.metadata = user_defined.clone();
+            (metadata.fresh, metadata.mod_time, metadata.metadata) = (true, mod_time, user_defined.clone());
         }
-        let upload_uuid = format!("{}x{}", must_get_uuid(), mod_time.timestamp_nanos_opt().unwrap_or_default());
-        let upload_id = RawURLEncoding.encode(format!("{}.{}", self.deps.rt.deployment_id(), upload_uuid).as_bytes());
-        let upload_id_path = self.get_upload_id_dir(bucket, object, &upload_uuid);
+        let (upload_id, upload_id_path) = self.new_upload_id(bucket, object, mod_time);
 
         // Write updated `xl.meta` to all disks. We now know the number of blocks this object needs for data and parity,
         // which establishes the write quorum.
@@ -193,6 +188,13 @@ impl ErasureObjects {
             checksum_type: user_defined.get(hash::SRV_MULTIPART_CHECKSUM_TYPE).cloned().unwrap_or_default(),
             ..Default::default()
         })
+    }
+
+    /// A new upload ID, and the directory of the upload.
+    fn new_upload_id(&self, bucket: &str, object: &str, mod_time: Timestamp) -> (String, String) {
+        let upload_uuid = format!("{}x{}", must_get_uuid(), mod_time.timestamp_nanos_opt().unwrap_or_default());
+        let upload_id = RawURLEncoding.encode(format!("{}.{}", self.deps.rt.deployment_id(), upload_uuid).as_bytes());
+        (upload_id, self.get_upload_id_dir(bucket, object, &upload_uuid))
     }
 
     /// The file info of a new upload with the given data and parity drive counts.
