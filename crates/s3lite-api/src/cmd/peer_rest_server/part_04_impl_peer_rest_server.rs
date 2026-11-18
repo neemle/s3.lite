@@ -10,6 +10,11 @@ use crate::internal::grid;
 use crate::internal::logger;
 use super::*;
 
+/// The pooled object layer behind the object layer: the only one a server boots with.
+fn pools_of(object_api: &Arc<dyn ObjectLayer>) -> &ErasureServerPools {
+    object_api.as_any().downcast_ref::<ErasureServerPools>().expect("the object layer of a server is the pooled one")
+}
+
 impl PeerRESTServer {
     // SignalServiceHandler - signal service handler.
     pub(crate) async fn signal_service_handler(&self, vars: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
@@ -76,10 +81,8 @@ impl PeerRESTServer {
         let dry_run = vars.get_value("dry-run") == "true"; // This is only supported for `restart/stop`
         let waiting_disks = waiting_drives_node(&self.app.infra).await;
         if !waiting_disks.is_empty() {
-            return match gojson::to_vec(&waiting_disks).map_err(anyhow::Error::from) {
-                Ok(buffer) => grid::new_remote_err_string(&String::from_utf8_lossy(&buffer)),
-                Err(err) => grid::new_remote_err(Some(&err)),
-            };
+            let buffer = gojson::to_vec(&waiting_disks).expect("the metrics of the waiting drives are plain data that encode as JSON");
+            return grid::new_remote_err_string(&String::from_utf8_lossy(&buffer));
         }
         if !dry_run {
             let service_signal = if signal == ServiceRestart as i64 { ServiceRestart } else { ServiceStop };
@@ -167,10 +170,7 @@ impl PeerRESTServer {
         let Some(object_api) = self.app.infra.object_layer() else {
             return (grid::NoPayload::default(), Self::not_initialized());
         };
-        let Some(pools) = object_api.as_any().downcast_ref::<ErasureServerPools>() else {
-            return (grid::NoPayload::default(), None);
-        };
-        let reloaded = pools.reload_pool_meta(&Ctx::background()).await;
+        let reloaded = pools_of(&object_api).reload_pool_meta(&Ctx::background()).await;
         (grid::NoPayload::default(), grid::new_remote_err(reloaded.as_ref().err()))
     }
 
@@ -178,9 +178,7 @@ impl PeerRESTServer {
         let Some(object_api) = self.app.infra.object_layer() else {
             return (grid::NoPayload::default(), Self::not_initialized());
         };
-        let Some(pools) = object_api.as_any().downcast_ref::<ErasureServerPools>() else {
-            return (grid::NoPayload::default(), None);
-        };
+        let pools = pools_of(&object_api);
         // No need to return errors, this is not a highly strict operation.
         let upload_id = mss.get_value(PEER_REST_UPLOAD_ID);
         if !upload_id.is_empty() {
@@ -193,10 +191,7 @@ impl PeerRESTServer {
         let Some(object_api) = self.app.infra.object_layer() else {
             return (grid::NoPayload::default(), Self::not_initialized());
         };
-        let Some(pools) = object_api.as_any().downcast_ref::<ErasureServerPools>() else {
-            return (grid::NoPayload::default(), grid::new_remote_err(Some(&anyhow!("not a pooled setup"))));
-        };
-        let _ = pools.stop_rebalance(); // Go ignores the returned error
+        let _ = pools_of(&object_api).stop_rebalance(); // Go ignores the returned error
         (grid::NoPayload::default(), None)
     }
 
@@ -208,14 +203,11 @@ impl PeerRESTServer {
         let Some(object_api) = self.app.infra.object_layer() else {
             return Self::not_initialized();
         };
-        let Some(pools) = object_api.as_any().downcast_ref::<ErasureServerPools>() else {
-            return grid::new_remote_err(Some(&anyhow!("not a pooled setup")));
-        };
         let start_rebalance = match crate::domain::kernel::parse::parse_bool(&mss.get_value(PEER_REST_START_REBALANCE)) {
             Ok(start_rebalance) => start_rebalance,
             Err(err) => return grid::new_remote_err(Some(&anyhow::Error::from(err))),
         };
-        if let Err(err) = pools.load_rebalance_meta(&Ctx::background()).await {
+        if let Err(err) = pools_of(&object_api).load_rebalance_meta(&Ctx::background()).await {
             return grid::new_remote_err(Some(&err));
         }
         if start_rebalance {
@@ -227,9 +219,7 @@ impl PeerRESTServer {
     // TODO(port): go pools.StartRebalance() needs an owned/Arc handle to pools
     fn start_rebalance_in_background(object_api: Arc<dyn ObjectLayer>) {
         tokio::spawn(async move {
-            if let Some(pools) = object_api.as_any().downcast_ref::<ErasureServerPools>() {
-                pools.arc().start_rebalance();
-            }
+            pools_of(&object_api).arc().start_rebalance();
         });
     }
 }
