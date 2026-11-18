@@ -24,11 +24,48 @@ pub(crate) fn check_codec<T: Default>(
         assert!(unmarshal(&mut T::default(), &bytes[..length]).is_err(), "{name}: a prefix of {length} bytes must not decode");
     }
 
+    for (index, corrupted) in with_each_value_corrupted(&bytes).iter().enumerate() {
+        assert!(unmarshal(&mut T::default(), corrupted).is_err(), "{name}: value {index} that is no msgpack value must not decode");
+    }
+
     if let Some(with_unknown) = with_unknown_field(&bytes) {
+        let mut unreadable = with_unknown.clone();
+        *unreadable.last_mut().unwrap() = 0xc1;
+        assert!(unmarshal(&mut T::default(), &unreadable).is_err(), "{name}: an unknown field that cannot be skipped must not decode");
         let mut skipped = T::default();
         assert!(unmarshal(&mut skipped, &with_unknown).unwrap().is_empty(), "{name}: an unknown field is skipped");
         assert_eq!(marshal(&skipped, Vec::new()).unwrap(), bytes, "{name}: the unknown field leaves no trace");
     }
+}
+
+/// `bytes` (a msgpack map or array) once per value of its top level: with that value replaced by `0xc1`, the byte that starts
+/// no msgpack value, so that the reader of the value, whatever its type, has to refuse it. Empty for any other value.
+fn with_each_value_corrupted(bytes: &[u8]) -> Vec<Vec<u8>> {
+    let (count, mut rest, keyed) = match bytes.first() {
+        Some(0x80..=0x8f | 0xde | 0xdf) => {
+            let (count, rest) = s3lite_msgp::read_map_header_bytes(bytes).unwrap();
+            (count, rest, true)
+        }
+        Some(0x90..=0x9f | 0xdc | 0xdd) => {
+            let (count, rest) = s3lite_msgp::read_array_header_bytes(bytes).unwrap();
+            (count, rest, false)
+        }
+        _ => return Vec::new(),
+    };
+    let mut corrupted = Vec::new();
+    for _ in 0..count {
+        if keyed {
+            rest = s3lite_msgp::read_map_key_zc(rest).unwrap().1;
+        }
+        let value_start = bytes.len() - rest.len();
+        rest = s3lite_msgp::skip(rest).unwrap();
+        let value_end = bytes.len() - rest.len();
+        let mut changed = bytes[..value_start].to_vec();
+        changed.push(0xc1);
+        changed.extend_from_slice(&bytes[value_end..]);
+        corrupted.push(changed);
+    }
+    corrupted
 }
 
 /// `bytes` (a msgpack map) with one more entry, `"zz": 1`, that no codec knows; `None` when `bytes` is not a map.
