@@ -44,13 +44,6 @@ fn config_value_helpers() {
 }
 
 #[test]
-fn config_history_entry_formats_its_time() {
-    let e: ConfigHistoryEntry = serde_json::from_str(r#"{"restoreId":"r1","createTime":"2024-05-06T07:08:09Z","data":"d"}"#).unwrap();
-    assert_eq!((e.RestoreID.as_str(), e.Data.as_str()), ("r1", "d"));
-    assert_eq!(e.CreateTimeString(), "2024-05-06T07:08:09+00:00");
-}
-
-#[test]
 fn go_map_nil_empty_and_sorted() {
     let nil: GoMap<String, i32> = GoMap::default();
     let mut made: GoMap<String, i32> = GoMap::make();

@@ -18,8 +18,3 @@ pub struct ConfigHistoryEntry {
 }
 
 // CreateTimeFormatted returns the creation time formatted like Go's Time.Format(http.TimeFormat)-ish RFC3339.
-impl ConfigHistoryEntry {
-    pub fn CreateTimeString(&self) -> String {
-        self.CreateTime.to_rfc3339()
-    }
-}

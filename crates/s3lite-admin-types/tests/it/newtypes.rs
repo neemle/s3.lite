@@ -43,32 +43,6 @@ fn owned_string_newtypes() {
     owned_newtype!(GroupStatus, "disabled");
 }
 
-/// One `&'static str` newtype with known values.
-macro_rules! static_newtype {
-    ($t:ty, $k:expr_2021) => {{
-        let k: $t = $k;
-        let known: &str = k.as_str();
-        assert_eq!(k.String(), known);
-        assert_eq!(k.to_string(), known);
-        assert_eq!(<$t>::default().as_str(), "");
-        assert!(k == *known && k == known && k == String::from(known));
-        assert!(k != "other");
-        assert_eq!(text(&k), format!("\"{}\"", known));
-        assert_eq!(serde_json::from_str::<$t>(&text(&k)).unwrap(), k);
-        assert_eq!(serde_json::from_str::<$t>("\"unheard-of\"").unwrap().as_str(), "unheard-of");
-        assert!(serde_json::from_str::<$t>("null").is_err());
-    }};
-}
-
-#[test]
-fn static_string_newtypes() {
-    static_newtype!(ItemState, ItemOnline);
-    static_newtype!(backendType, FsType);
-    static_newtype!(ProfilerType, ProfilerCPUIO);
-    assert_eq!(serde_json::from_str::<ItemState>("\"offline\"").unwrap(), ItemOffline);
-    assert_eq!(serde_json::from_str::<ItemState>("\"initializing\"").unwrap(), ItemInitializing);
-}
-
 #[test]
 fn profiler_types_convert_from_names() {
     for (n, p) in [

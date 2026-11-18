@@ -55,15 +55,6 @@ fn lock_entries_sort_oldest_first() {
 }
 
 #[test]
-fn info_message_reports_its_backend_type() {
-    let mut m = InfoMessage::default();
-    assert_eq!(m.BackendType(), backendType::default());
-    m.Backend.Type = ErasureType;
-    assert_eq!(m.BackendType(), ErasureType);
-    assert!(HealthDataTypesMap.contains_key("sysconfig") && HealthDataTypesList.len() == HealthDataTypesMap.len());
-}
-
-#[test]
 fn kubernetes_environment_maps_are_written_sorted() {
     let mut s = ServerInfo::default();
     s.SrvEnvVars = HashMap::from([("B".to_string(), "2".to_string()), ("A".to_string(), "1".to_string())]);

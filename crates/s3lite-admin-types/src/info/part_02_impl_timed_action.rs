@@ -13,13 +13,6 @@ impl TimedAction {
         StdDuration::from_nanos(self.AccTime / self.Count)
     }
 
-    /// AvgBytes returns the average bytes processed.
-    pub fn AvgBytes(&self) -> u64 {
-        if self.Count == 0 {
-            return 0;
-        }
-        self.Bytes / self.Count
-    }
 }
 
 /// DiskMetrics has the information about XL Storage APIs
@@ -267,55 +260,10 @@ pub(crate) const HealthInfoVersion3: &str = "3";
 /// HealthInfoVersion is current health info version.
 pub const HealthInfoVersion: &str = HealthInfoVersion3;
 
-/// HealthDataType - Typed Health data types
-pub(crate) type HealthDataType = &'static str;
-
-// Health data types
-pub(crate) const HealthDataTypeSrvInfo: &str = "minioinfo";
-pub(crate) const HealthDataTypeSrvConfig: &str = "minioconfig";
-pub(crate) const HealthDataTypeSysCPU: &str = "syscpu";
-pub(crate) const HealthDataTypeSysDriveHw: &str = "sysdrivehw";
-pub(crate) const HealthDataTypeSysOsInfo: &str = "sysosinfo";
-pub(crate) const HealthDataTypeSysMem: &str = "sysmem";
 pub const HealthDataTypeSysNet: &str = "sysnet";
-pub(crate) const HealthDataTypeSysProcess: &str = "sysprocess";
 pub const HealthDataTypeSysErrors: &str = "syserrors";
 pub const HealthDataTypeSysServices: &str = "sysservices";
 pub const HealthDataTypeSysConfig: &str = "sysconfig";
-
-/// HealthDataTypesMap - Map of Health datatypes
-pub static HealthDataTypesMap: std::sync::LazyLock<HashMap<&'static str, HealthDataType>> = std::sync::LazyLock::new(|| {
-    HashMap::from([
-        ("minioinfo", HealthDataTypeSrvInfo),
-        ("minioconfig", HealthDataTypeSrvConfig),
-        ("syscpu", HealthDataTypeSysCPU),
-        ("sysdrivehw", HealthDataTypeSysDriveHw),
-        ("sysosinfo", HealthDataTypeSysOsInfo),
-        ("sysmem", HealthDataTypeSysMem),
-        ("sysnet", HealthDataTypeSysNet),
-        ("sysprocess", HealthDataTypeSysProcess),
-        ("syserrors", HealthDataTypeSysErrors),
-        ("sysservices", HealthDataTypeSysServices),
-        ("sysconfig", HealthDataTypeSysConfig),
-    ])
-});
-
-/// HealthDataTypesList - List of Health datatypes
-pub static HealthDataTypesList: std::sync::LazyLock<Vec<HealthDataType>> = std::sync::LazyLock::new(|| {
-    vec![
-        HealthDataTypeSrvInfo,
-        HealthDataTypeSrvConfig,
-        HealthDataTypeSysCPU,
-        HealthDataTypeSysDriveHw,
-        HealthDataTypeSysOsInfo,
-        HealthDataTypeSysMem,
-        HealthDataTypeSysNet,
-        HealthDataTypeSysProcess,
-        HealthDataTypeSysErrors,
-        HealthDataTypeSysServices,
-        HealthDataTypeSysConfig,
-    ]
-});
 
 /// NodeInfo - Interface to abstract any struct that contains address/endpoint and error fields
 pub trait NodeInfo {

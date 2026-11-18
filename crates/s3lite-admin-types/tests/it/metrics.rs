@@ -84,14 +84,6 @@ fn scanner_metrics_merge_keeps_the_newest_cycle() {
     assert_eq!(d.CyclesCompletedAt.len(), 2);
 }
 
-#[test]
-fn timed_actions_average_over_their_count() {
-    assert_eq!(ta(0, 100, 0, 0, 100).Avg(), Duration::ZERO);
-    assert_eq!(ta(0, 100, 0, 0, 100).AvgBytes(), 0);
-    assert_eq!(ta(4, 100, 0, 0, 100).Avg(), Duration::from_nanos(25));
-    assert_eq!(ta(4, 100, 0, 0, 100).AvgBytes(), 25);
-}
-
 fn disk_metric(at_: &str, n: i32, ops: u64, io: u64) -> DiskMetric {
     let mut d = DiskMetric { CollectedAt: at(at_), NDisks: n, Offline: 1, Healing: 1, ..Default::default() };
     d.LifeTimeOps.insert("read".into(), ops);

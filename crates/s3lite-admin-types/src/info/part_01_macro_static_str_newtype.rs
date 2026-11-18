@@ -163,8 +163,6 @@ pub const Erasure: BackendType = 2;
 
 static_str_newtype!(backendType, ["FS", "Erasure"]);
 
-// Constant for backend types of ErasureBackend.
-pub const FsType: backendType = backendType("FS");
 pub const ErasureType: backendType = backendType("Erasure");
 
 // ---------------------------------------------------------------------------
