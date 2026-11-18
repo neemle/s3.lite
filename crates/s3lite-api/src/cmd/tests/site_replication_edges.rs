@@ -10,7 +10,7 @@ fn site(name: &str, server: &TestServer) -> serde_json::Value {
 async fn a_body_larger_than_the_limit_of_the_operator_calls_is_refused() {
     let server = TestServer::start("site-large-body").await;
     let too_large = "x".repeat((4 << 20) + 1);
-    for (method, path) in [("PUT", "/api/v1/site-replication"), ("PUT", "/api/v1/site-replication/edit"), ("POST", "/api/v1/site-replication/resync/start")] {
+    for (method, path) in [("PUT", "/api/v1/site-replication"), ("DELETE", "/api/v1/site-replication"), ("PUT", "/api/v1/site-replication/edit"), ("POST", "/api/v1/site-replication/resync/start")] {
         let reply = server.send(server.call(method, path).body(too_large.clone())).await;
         assert_eq!(reply.status, 400, "{method} {path}: {}", reply.text());
     }
