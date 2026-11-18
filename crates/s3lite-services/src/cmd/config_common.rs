@@ -84,13 +84,7 @@ pub async fn delete_config(ctx: &Ctx, obj_api: &dyn ObjectDeleter, config_file: 
         delete_prefix_object: true, // use prefix delete on exact object (this is an optimization to avoid fan-out calls)
         ..Default::default()
     }).await;
-    if let Err(err) = result {
-        if is_err_object_not_found(&err) {
-            return Err(anyhow::Error::new(ConfigError::NotFound));
-        }
-        return Err(err);
-    }
-    Ok(())
+    result.map(drop)
 }
 
 pub async fn save_config_with_opts(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, data: &[u8], options: ObjectOptions) -> Result<()> {

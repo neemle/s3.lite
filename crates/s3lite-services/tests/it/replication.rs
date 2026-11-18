@@ -82,3 +82,55 @@ async fn an_object_put_in_the_source_bucket_appears_on_the_remote_with_its_data(
     assert_eq!(replication.remote.latest("dir/object").unwrap().data, body);
     let _ = &replication.arn;
 }
+
+impl Replication {
+    /// The replication status the source records for the newest version of an object.
+    async fn status_of(&self, object: &str) -> String {
+        let info = ObjectLayer::get_object_info(&*self.server.objects(), &Ctx::background(), SOURCE, object, ObjectOptions::default()).await.expect("object info");
+        info.replication_status_internal.split_once('=').map(|(_, status)| status.trim_end_matches(';').to_string()).unwrap_or_default()
+    }
+
+    async fn wait_for_status(&self, object: &str, wanted: &str) {
+        for _ in 0..400 {
+            if self.status_of(object).await == wanted {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the replication status of {object} is {}, not {wanted}", self.status_of(object).await);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_source_records_completed_and_the_replica_carries_the_metadata() {
+    let replication = Replication::start("repl-meta").await;
+    let mut user_defined = std::collections::HashMap::new();
+    user_defined.insert("content-type".to_string(), "text/plain".to_string());
+    user_defined.insert("x-amz-meta-color".to_string(), "blue".to_string());
+    replication.server.put_object_with(SOURCE, "doc", b"hello", ObjectOptions { user_defined, ..Default::default() }).await.expect("put");
+    let info = ObjectLayer::get_object_info(&*replication.server.objects(), &Ctx::background(), SOURCE, "doc", ObjectOptions::default()).await.unwrap();
+    let ctx = Ctx::background();
+    let options = MustReplicateOptions { op_type: s3lite_services::internal::bucket::replication::OBJECT_REPLICATION_TYPE, ..Default::default() };
+    let decision = must_replicate(replication.server.app, &ctx, SOURCE, "doc", options).await;
+    schedule_replication(replication.server.app, &ctx, info, decision, s3lite_services::internal::bucket::replication::OBJECT_REPLICATION_TYPE).await;
+    replication.wait_for_status("doc", "COMPLETED").await;
+    let replica = replication.remote.latest("doc").expect("the replica");
+    assert_eq!(replica.header("x-amz-meta-color"), Some("blue"));
+    assert_eq!(replica.data, b"hello");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_replication_the_remote_refuses_is_recorded_as_failed_and_healed_later() {
+    let replication = Replication::start("repl-fail").await;
+    replication.remote.fail_always("PUT", "/dst/obj", 403, "AccessDenied");
+    replication.put("obj", &[3u8; 2000]).await;
+    replication.wait_for_status("obj", "FAILED").await;
+    assert!(replication.remote.latest("obj").is_none());
+
+    replication.remote.clear_failures();
+    let info = ObjectLayer::get_object_info(&*replication.server.objects(), &Ctx::background(), SOURCE, "obj", ObjectOptions::default()).await.unwrap();
+    queue_replication_heal(replication.server.app, &Ctx::background(), SOURCE, info, 0).await;
+    replication.wait_for_status("obj", "COMPLETED").await;
+    assert_eq!(replication.remote.latest("obj").unwrap().data, vec![3u8; 2000]);
+}
+

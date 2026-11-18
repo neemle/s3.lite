@@ -4,6 +4,14 @@ use crate::prelude::*;
 use crate::support::TestServer;
 use std::sync::Arc;
 
+/// The first drives of the server stop being drives: a plain file takes the place of their directory.
+fn break_drives(server: &TestServer, count: usize) {
+    for drive in 0..count {
+        std::fs::remove_dir_all(server.drive_directory(drive)).unwrap();
+        std::fs::write(server.drive_directory(drive), b"not a drive").unwrap();
+    }
+}
+
 fn config_object_missing(error: &Error) -> bool {
     s3lite_errkit::has(error, &ConfigError::NotFound)
 }
@@ -21,7 +29,7 @@ async fn a_config_object_is_saved_read_checked_and_deleted() {
     delete_config(&ctx, &objects, "test/one.json").await.expect("delete");
     assert!(config_object_missing(&read_config(&ctx, &objects, "test/one.json").await.unwrap_err()));
     assert!(config_object_missing(&check_config(&ctx, &*objects, "test/one.json").await.unwrap_err()));
-    assert!(config_object_missing(&delete_config(&ctx, &objects, "test/one.json").await.unwrap_err()));
+    delete_config(&ctx, &objects, "test/one.json").await.expect("deleting what is not there is not an error");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -37,13 +45,10 @@ async fn failures_of_the_drives_are_reported_as_they_are_and_not_as_a_missing_co
     let server = TestServer::start("store-drives").await;
     let (ctx, objects) = (Ctx::background(), server.objects());
     save_config(&ctx, &objects, "test/two.json", b"[1]").await.expect("save");
-    for drive in 0..3 {
-        std::fs::remove_dir_all(server.drive_directory(drive)).unwrap();
-    }
+    break_drives(&server, 3);
     for error in [
         read_config(&ctx, &objects, "test/two.json").await.unwrap_err(),
         check_config(&ctx, &*objects, "test/two.json").await.unwrap_err(),
-        delete_config(&ctx, &objects, "test/two.json").await.unwrap_err(),
         save_config(&ctx, &objects, "test/three.json", b"[2]").await.unwrap_err(),
     ] {
         assert!(!config_object_missing(&error), "{error}");
@@ -51,7 +56,7 @@ async fn failures_of_the_drives_are_reported_as_they_are_and_not_as_a_missing_co
 }
 
 fn kms() -> Arc<s3lite_services::internal::kms::KMS> {
-    Arc::new(s3lite_services::internal::kms::new_builtin("test-key", &[7u8; 32]).expect("a builtin key"))
+    Arc::from(s3lite_services::internal::kms::new_builtin("test-key", &[7u8; 32]).expect("a builtin key"))
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -74,10 +79,11 @@ async fn with_a_kms_the_config_and_its_history_are_sealed_and_read_back() {
     save_server_config_with(&server.app.cfg, &ctx, &*objects, &current).await.expect("sealed config");
     read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("the sealed config is read back");
 
-    // a history file nobody can open is left out of the listing with data and kept in the one without
-    save_config(&ctx, &objects, "config/history/unreadable.kv", b"not sealed by the kms").await.unwrap();
+    // a history file the KMS of today cannot open is left out of the listing with data and kept in the one without
+    *server.app.cfg.kms.write() = Some(Arc::from(s3lite_services::internal::kms::new_builtin("test-key", &[9u8; 32]).unwrap()));
+    save_server_config_history_with(&server.app.cfg, &ctx, &*objects, b"second".to_vec()).await.expect("sealed history");
     let with_data = list_server_config_history(&auth, &ctx, &*objects, true, 10).await.unwrap();
-    assert_eq!(with_data.len(), 1, "{with_data:?}");
+    assert_eq!(with_data.iter().map(|entry| entry.data.as_str()).collect::<Vec<_>>(), ["second"], "{with_data:?}");
     assert_eq!(list_server_config_history(&auth, &ctx, &*objects, false, 10).await.unwrap().len(), 2);
 }
 
@@ -85,12 +91,12 @@ async fn with_a_kms_the_config_and_its_history_are_sealed_and_read_back() {
 async fn a_stored_config_the_kms_cannot_open_is_an_error_and_a_broken_store_is_reported() {
     let server = TestServer::start("store-unreadable").await;
     let (ctx, objects) = (Ctx::background(), server.objects());
-    save_config(&ctx, &objects, "config/config.json", b"{}").await.unwrap();
     *server.app.cfg.kms.write() = Some(kms());
-    assert!(read_server_config_with(server.app, &ctx, &*objects, &[]).await.is_err(), "plain data is not what the KMS sealed");
-    for drive in 0..3 {
-        std::fs::remove_dir_all(server.drive_directory(drive)).unwrap();
-    }
+    let current = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("a config");
+    save_server_config_with(&server.app.cfg, &ctx, &*objects, &current).await.expect("sealed config");
+    *server.app.cfg.kms.write() = Some(Arc::from(s3lite_services::internal::kms::new_builtin("test-key", &[9u8; 32]).unwrap()));
+    assert!(read_server_config_with(server.app, &ctx, &*objects, &[]).await.is_err(), "another key does not open what the first one sealed");
+    break_drives(&server, 3);
     assert!(read_server_config_with(server.app, &ctx, &*objects, &[]).await.is_err());
 }
 

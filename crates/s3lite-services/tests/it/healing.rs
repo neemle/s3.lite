@@ -354,7 +354,7 @@ async fn a_heal_of_a_set_with_more_drives_than_the_object_was_written_to_is_refu
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn subscribers_of_the_heal_trace_see_every_pass_with_its_outcome() {
     let set = DriveSet::start("heal-trace").await;
-    set.put(BUCKET, "obj", &body_of(1000)).await.unwrap();
+    set.put(BUCKET, "obj", &body_of(300_000)).await.unwrap();
     let (sender, mut received) = tokio::sync::mpsc::channel(16);
     let done = tokio_util::sync::CancellationToken::new();
     set.server.app.tele.trace.subscribe(s3lite_admin_types::TRACE_HEALING, sender, done.clone(), None).expect("subscribed");
