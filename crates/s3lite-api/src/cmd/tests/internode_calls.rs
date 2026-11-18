@@ -75,6 +75,12 @@ async fn the_iam_and_bucket_notifications_of_a_peer_reach_the_node() {
     client.stop_rebalance(&ctx()).await.expect("stop rebalance");
     client.load_rebalance_meta(&ctx(), false).await.expect("rebalance metadata");
     client.load_transition_tier_config(&ctx()).await.expect("tier config");
+    let connection = requester(&rig);
+    let signal = |signal: ServiceSignal| grid::new_mss_with(std::collections::HashMap::from([(PEER_REST_SIGNAL.to_string(), (signal as i64).to_string())]));
+    SIGNAL_SERVICE_RPC.call(ctx(), as_requester(&connection), signal(ServiceFreeze)).await.expect("freeze");
+    assert_eq!(rig.node.app.life.service_freeze_cnt.load(std::sync::atomic::Ordering::SeqCst), 1);
+    SIGNAL_SERVICE_RPC.call(ctx(), as_requester(&connection), signal(ServiceUnFreeze)).await.expect("unfreeze");
+    assert_eq!(rig.node.app.life.service_freeze_cnt.load(std::sync::atomic::Ordering::SeqCst), 0);
     let refused = client.load_group(&ctx(), "").await.expect_err("a group is named");
     assert!(refused.to_string().contains("group is missing"), "{refused}");
 }

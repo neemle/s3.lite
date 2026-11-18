@@ -8,6 +8,8 @@ use crate::internal::grid;
 use crate::internal::http as xhttp;
 use s3lite_ctx::Ctx;
 use s3lite_rpc_client::RpcClientHost;
+use s3lite_types::cmd::{EndpointCtx, create_server_endpoints};
+use s3lite_types::reloc::layout::PoolDisksLayout;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -48,6 +50,15 @@ impl RpcClientHost for PeerHost {
     fn is_dist_erasure(&self) -> bool {
         true
     }
+}
+
+/// The endpoints of two drives of the node at `address` and one drive on each of the other hosts.
+fn cluster_pools(address: &str, others: &[&str]) -> EndpointServerPools {
+    let mut arguments = vec![format!("http://{address}/rig-drive-1"), format!("http://{address}/rig-drive-2")];
+    arguments.extend(others.iter().enumerate().map(|(index, host)| format!("{host}/rig-drive-{}", index + 3)));
+    let layout = PoolDisksLayout { cmdline: arguments.join(" "), layout: vec![arguments] };
+    let port = address.rsplit(':').next().expect("a port").to_string();
+    create_server_endpoints(address, &[layout], false, &EndpointCtx { srv_port: port, ..EndpointCtx::default() }).expect("the endpoints of the cluster").0
 }
 
 fn free_port() -> u16 {
@@ -91,9 +102,12 @@ impl Rig {
         let grid_host = format!("http://{address}");
         let peer_name = (1..).map(|number| format!("http://192.0.2.{number}:9000")).filter(|name| name != UNREACHABLE_HOST).find(|name| dials(name, &grid_host)).expect("a name of a peer that dials");
         let ctx = Ctx::background();
-        for (route_path, store) in [(grid::ROUTE_PATH, &app.infra.grid), (grid::ROUTE_LOCK_PATH, &app.infra.lock_grid)] {
-            store.store(Some(grid::new_manager(ctx.clone(), options(app, (&grid_host, &peer_name), route_path)).expect("the grid of the node")));
-        }
+        // The grids of the node are the ones the boot starts, over the endpoints of a cluster of this node and the peer.
+        let pools = cluster_pools(&address, &[&peer_name, UNREACHABLE_HOST]);
+        init_global_grid(app, &ctx, &pools).await.expect("the grid of the node");
+        init_global_lock_grid(app, &ctx, &pools).await.expect("the lock grid of the node");
+        app.infra.grid_start.cancel();
+        app.infra.lock_grid_start.cancel();
         let surface = internode_surface(app, app.rt.endpoints.read().clone());
         let mut server = xhttp::new_server(vec![address.clone()]);
         server.use_fallback(xhttp::not_found_fallback()).use_surfaces(vec![surface]).use_base_context(&GLOBAL_CONTEXT.clone());

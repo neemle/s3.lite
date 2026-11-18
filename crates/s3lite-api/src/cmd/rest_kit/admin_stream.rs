@@ -97,11 +97,15 @@ where
         let _end = CancelOnDrop(task_ctx.clone());
         run(out, task_ctx).await;
     });
-    let feed = Feed { rx: receiver, _gone: CancelOnDrop(ctx) };
-    let body = futures::stream::unfold(feed, |mut feed| async move { feed.rx.recv().await.map(|chunk| (Ok::<_, std::io::Error>(chunk), feed)) });
-    let mut resp = Response::new(Body::from_stream(futures::StreamExt::fuse(body)));
+    let mut resp = Response::new(feed_body(Feed { rx: receiver, _gone: CancelOnDrop(ctx) }));
     set_stream_headers(&mut resp, kind);
     resp
+}
+
+/// The body of a streamed reply: what the task writes, until the task is done; the feed goes with the body.
+fn feed_body(feed: Feed) -> Body {
+    let body = futures::stream::unfold(feed, |mut feed| async move { feed.rx.recv().await.map(|chunk| (Ok::<_, std::io::Error>(chunk), feed)) });
+    Body::from_stream(futures::StreamExt::fuse(body))
 }
 
 fn set_stream_headers(resp: &mut Response, kind: StreamKind) {

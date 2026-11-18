@@ -90,8 +90,12 @@ async fn a_peer_renames_the_data_of_an_object_and_gets_the_refusal_of_a_missing_
     let ctx = Ctx::background();
     let info = drive.read_version(&ctx, VersionLoc { path: path(OBJECT), ..Default::default() }, ReadOptions::default()).await.expect("read version");
     let missing = RenameMove { src: StoragePath::new(BUCKET, "nothing/here"), dst: path("dir/other.txt") };
-    let refused = drive.rename_data(&ctx, missing, info, RenameOptions::default()).await.expect_err("a source that is not there");
+    let refused = drive.rename_data(&ctx, missing.clone(), info, RenameOptions::default()).await.expect_err("a source that is not there");
     assert!(!refused.to_string().is_empty());
+    let inline = drive.read_version(&ctx, VersionLoc { path: path(OBJECT), ..Default::default() }, ReadOptions { read_data: true, ..Default::default() }).await.expect("the version with its inline data");
+    drive.rename_data(&ctx, missing, inline, RenameOptions::default()).await.expect("an inline object brings its data with the call, no source is needed");
+    let moved = drive.read_version(&ctx, VersionLoc { path: path("dir/other.txt"), ..Default::default() }, ReadOptions::default()).await.expect("the inline object under its new name");
+    assert_eq!(moved.size, 11);
     let moved = drive.rename_part(&ctx, RenameMove { src: StoragePath::new(BUCKET, "nothing/part.1"), dst: path("dir/part.1") }, Vec::new(), String::new()).await;
     assert!(moved.is_err());
 }

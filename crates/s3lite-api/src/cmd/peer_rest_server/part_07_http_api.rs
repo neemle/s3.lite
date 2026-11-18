@@ -1,7 +1,7 @@
 //! The HTTP half of the peer REST server (the grid half is registered in `registerPeerRESTHandlers`): the calls that
 //! stream or run long (binary update, profiling, speed tests, replication MRF) as axum handlers under
 //! `/minio/peer/<version>/<method>`.
-use super::super::rest_kit::{PeerErr, RestReq, empty_reply, gob_bytes, gob_reply, keepalive_response, named};
+use super::super::rest_kit::{PeerErr, RestReq, empty_reply, gob_bytes, gob_reply, keepalive_response, named, receiver_body};
 use super::super::*;
 use super::*;
 use crate::domain::kernel::units;
@@ -44,6 +44,11 @@ impl MrfBuffer {
     pub(crate) fn take(&self) -> Vec<u8> {
         std::mem::take(&mut *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
+}
+
+/// The result of a speed test that could not run: it carries the reason.
+pub(crate) fn failed_speed_test(failure: anyhow::Error) -> SpeedTestResult {
+    SpeedTestResult { error: failure.to_string(), ..Default::default() }
 }
 
 /// How long a network speed test of a peer runs: what it asks for, ten seconds when it asks for nothing or for a duration
@@ -114,7 +119,7 @@ impl PeerRESTServer {
         };
         let (app, ctx) = (self.app, rest_request.ctx.clone());
         let work = async move {
-            let result = self_speed_test(app, &ctx, options).await.unwrap_or_else(|failure| SpeedTestResult { error: failure.to_string(), ..Default::default() });
+            let result = self_speed_test(app, &ctx, options).await.unwrap_or_else(failed_speed_test);
             Ok(gob_bytes(&result))
         };
         Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
@@ -143,8 +148,7 @@ impl PeerRESTServer {
         let mrf = pool.get_mrf(&rest_request.ctx, &bucket_name).await.expect("the backlog of a pool loads, an unreadable file is an empty backlog");
         let (sender, receiver) = tokio::sync::mpsc::channel::<bytes::Bytes>(8);
         tokio::spawn(encode_mrf_entries(mrf, sender));
-        let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|chunk| (Ok::<_, std::io::Error>(chunk), receiver)) });
-        Ok(Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream))))
+        Ok(Response::new(receiver_body(receiver)))
     }
 
     async fn dev_null(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
