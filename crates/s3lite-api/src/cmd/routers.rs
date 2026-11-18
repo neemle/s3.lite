@@ -8,6 +8,7 @@ use crate::internal::grid;
 use crate::internal::http as xhttp;
 use super::rest_kit::{self, RestReq};
 use axum::extract::State;
+use futures::TryFutureExt;
 use axum::response::{IntoResponse, Response};
 use ::http::StatusCode;
 
@@ -72,10 +73,11 @@ impl HandshakeReply {
             // The 101 is only sent when the connection can be switched; the grid answers a connection that cannot with the
             // status of its own.
             let armed = connection_meta.take_upgrade().inspect(|_| reply.answer(Self::response(101, &headers)));
-            Box::pin(async move {
-                let upgraded = armed?.await.map_err(|_| anyhow!("http: connection closed before the upgrade completed"))?;
+            // A connection that cannot be switched (HTTP/2) is the error of the future, the grid answers it with its own status.
+            Box::pin(futures::future::ready(armed).and_then(|receiver| async move {
+                let upgraded = receiver.await.map_err(|_| anyhow!("http: connection closed before the upgrade completed"))?;
                 Ok(Box::new(grid::PrefixedConn::new(upgraded.buffered, upgraded.io)) as grid::NetConn)
-            })
+            }))
         })
     }
 

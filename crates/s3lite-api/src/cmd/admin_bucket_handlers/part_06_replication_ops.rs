@@ -35,9 +35,9 @@ fn validation_err(call: &AdminCall, err: &Error) -> AdminErr {
     call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_VALIDATION_ERROR, Some(err)))
 }
 
-/// 200 with the JSON of the value, in the encoding of the original.
-pub(crate) fn json_reply<T: serde::Serialize>(call: &AdminCall, value: &T) -> AdminResult {
-    match gojson::to_vec(value) {
+/// 200 with the JSON of an encoding of a value (in the encoding of the original: `gojson`).
+pub(crate) fn json_reply(call: &AdminCall, encoded: serde_json::Result<Vec<u8>>) -> AdminResult {
+    match encoded {
         Ok(body) => call.ok_bytes(body),
         Err(err) => Err(call.fail_err(&Error::from(err))),
     }
@@ -218,7 +218,7 @@ impl AdminAPIHandlers {
         self.update_reset_target(&call, &plan).await?;
         self.start_resync(&call, object_api, &plan).await?;
         let target = ResyncTarget { arn: plan.tgt_arn, reset_id: plan.reset_id, ..Default::default() };
-        json_reply(&call, &ResyncTargetsInfo { targets: vec![target] })
+        json_reply(&call, gojson::to_vec(&ResyncTargetsInfo { targets: vec![target] }))
     }
 
     /// Marks the remote target with the reset and saves the targets of the bucket.
@@ -261,7 +261,7 @@ impl AdminAPIHandlers {
         let brs = load_bucket_resync_metadata(&call.ctx, &bucket, object_api).await.map_err(|error| {
             bad_request(&call, &bucket, format!("replication resync status not available for {arn} ({error})"))
         })?;
-        json_reply(&call, &resync_info(&brs, &arn))
+        json_reply(&call, gojson::to_vec(&resync_info(&brs, &arn)))
     }
 
     // GetBucketReplicationMetricsHandler - GET /api/v1/buckets/{bucket}/replication/metrics: the replication metrics of
@@ -282,7 +282,7 @@ impl AdminAPIHandlers {
         }
         let boot = chrono::DateTime::<chrono::Utc>::from(*self.app.life.boot_time);
         stats.uptime = utc_now().timestamp() - boot.timestamp();
-        json_reply(&call, &stats)
+        json_reply(&call, gojson::to_vec(&stats))
     }
 
     // ValidateBucketReplicationCredsHandler - GET /api/v1/buckets/{bucket}/replication/check: validates the replication

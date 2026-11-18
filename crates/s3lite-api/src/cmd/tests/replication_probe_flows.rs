@@ -322,6 +322,6 @@ async fn a_reply_that_cannot_be_encoded_is_an_internal_error() {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     let request = http::Request::builder().uri("/api/v1/buckets/docs/replication/metrics").body(Body::empty()).unwrap();
     let call = AdminCall::new(app, "Test", RestReq::new(request), (Ctx::background(), HashMap::new()));
-    let failed = json_reply(&call, &Unencodable).err().expect("the value does not encode");
+    let failed = json_reply(&call, serde_json::to_vec(&Unencodable)).err().expect("the value does not encode");
     assert_eq!(failed.0.status().as_u16(), 500);
 }
