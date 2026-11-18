@@ -70,12 +70,11 @@ pub struct ReplicationStats {
 
 impl ReplicationStats {
     pub async fn track_ewma(&self) {
-        let r = self;
         loop {
-            let mut ticker = r.moving_avg_ticker.lock().await;
+            let mut ticker = self.moving_avg_ticker.lock().await;
             tokio::select! {
                 _ = ticker.tick() => {
-                    r.update_moving_avg();
+                    self.update_moving_avg();
                 }
                 _ = GLOBAL_CONTEXT.cancelled() => {
                     return;
@@ -85,10 +84,9 @@ impl ReplicationStats {
     }
 
     pub fn update_moving_avg(&self) {
-        let r = self;
-        let cache = r.rw_mutex.read();
-        for (_, s) in cache.iter() {
-            for (_, state) in s.stats.iter() {
+        let cache = self.rw_mutex.read();
+        for (_, stats) in cache.iter() {
+            for (_, state) in stats.stats.iter() {
                 state.xfer_rate_lrg.measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
                 state.xfer_rate_sml.measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
             }
@@ -98,10 +96,9 @@ impl ReplicationStats {
 
     // ActiveWorkers returns worker stats
     pub fn active_workers(&self) -> ActiveWorkerStat {
-        let r = self;
         // if r == nil { return ActiveWorkerStat{} }
-        let _g = r.wlock.read();
-        let w = r.workers.lock().get();
+        let _g = self.wlock.read();
+        let w = self.workers.lock().get();
         ActiveWorkerStat {
             curr: w.curr,
             max: w.max,
@@ -111,34 +108,32 @@ impl ReplicationStats {
     }
 
     pub(crate) async fn collect_worker_metrics(&self, ctx: &Ctx) {
-        let r = self;
         // if r == nil { return }
         loop {
-            let mut timer = r.w_timer.lock().await;
+            let mut timer = self.w_timer.lock().await;
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return;
                 }
                 _ = timer.tick() => {
-                    let _g = r.wlock.write();
-                    r.workers.lock().update(&r.app.repl);
+                    let _g = self.wlock.write();
+                    self.workers.lock().update(&self.app.repl);
                 }
             }
         }
     }
 
     pub(crate) async fn collect_queue_metrics(&self, ctx: &Ctx) {
-        let r = self;
         // if r == nil { return }
 
         loop {
-            let mut timer = r.q_timer.lock().await;
+            let mut timer = self.q_timer.lock().await;
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return;
                 }
                 _ = timer.tick() => {
-                    r.q_cache.update();
+                    self.q_cache.update();
                 }
             }
         }
@@ -146,36 +141,32 @@ impl ReplicationStats {
 
     // Delete deletes in-memory replication statistics for a bucket.
     pub fn delete(&self, bucket: &str) {
-        let r = self;
         // if r == nil { return }
 
-        let mut cache = r.rw_mutex.write();
+        let mut cache = self.rw_mutex.write();
         cache.remove(bucket);
     }
 
     // UpdateReplicaStat updates in-memory replica statistics with new values.
     pub fn update_replica_stat(&self, bucket: &str, n: i64) {
-        let r = self;
         // if r == nil { return }
 
-        let mut cache = r.rw_mutex.write();
+        let mut cache = self.rw_mutex.write();
         let bs = cache.entry(bucket.to_string()).or_insert_with(|| *new_bucket_replication_stats());
         bs.replica_size += n;
         bs.replica_count += 1;
-        r.sr_update_replica_stat(n);
+        self.sr_update_replica_stat(n);
     }
 
     pub(crate) fn sr_update_replica_stat(&self, size: i64) {
-        let r = self;
         // if r == nil { return }
-        r.sr_stats.replica_size.fetch_add(size, Ordering::SeqCst);
-        r.sr_stats.replica_count.fetch_add(1, Ordering::SeqCst);
+        self.sr_stats.replica_size.fetch_add(size, Ordering::SeqCst);
+        self.sr_stats.replica_count.fetch_add(1, Ordering::SeqCst);
     }
 
     pub(crate) async fn sr_update(&self, sr: ReplStat) {
-        let r = self;
-        if let Ok(d_id) = r.app.repl.site_replication_sys.get_depl_id_for_endpoint(&sr.endpoint()) {
-            r.sr_stats.update(&sr, &d_id);
+        if let Ok(d_id) = self.app.repl.site_replication_sys.get_depl_id_for_endpoint(&sr.endpoint()) {
+            self.sr_stats.update(&sr, &d_id);
         }
     }
 
@@ -290,49 +281,46 @@ impl ReplStat {
 impl ReplicationStats {
     // GetAll returns replication metrics for all buckets at once.
     pub fn get_all(&self) -> HashMap<String, BucketReplicationStats> {
-        let r = self;
         // if r == nil { return map[string]BucketReplicationStats{} }
 
-        let cache = r.rw_mutex.read();
+        let cache = self.rw_mutex.read();
 
         let mut bucket_replication_stats: HashMap<String, BucketReplicationStats> = HashMap::with_capacity(cache.len());
-        for (k, v) in cache.iter() {
-            bucket_replication_stats.insert(k.clone(), v.duplicate());
+        for (k, stat) in cache.iter() {
+            bucket_replication_stats.insert(k.clone(), stat.duplicate());
         }
         drop(cache);
         let keys: Vec<String> = bucket_replication_stats.keys().cloned().collect();
         for k in keys {
-            let mut v = bucket_replication_stats.get(&k).cloned().unwrap();
-            v.q_stat = r.q_cache.get_bucket_stats(&k);
-            bucket_replication_stats.insert(k, v);
+            let mut stat = bucket_replication_stats.get(&k).cloned().unwrap();
+            stat.q_stat = self.q_cache.get_bucket_stats(&k);
+            bucket_replication_stats.insert(k, stat);
         }
 
         bucket_replication_stats
     }
 
     pub fn get_sr_metrics_for_node(&self) -> SRMetricsSummary {
-        let r = self;
         // if r == nil { return SRMetricsSummary{} }
 
         
         SRMetricsSummary {
-            uptime: utc_now().timestamp() - DateTime::<Utc>::from(*r.app.life.boot_time).timestamp(),
-            queued: r.q_cache.get_site_stats(),
-            active_workers: r.active_workers(),
-            metrics: r.sr_stats.get(&r.app.repl),
-            proxied: r.p_cache.get_site_stats(),
-            replica_size: r.sr_stats.replica_size.load(Ordering::SeqCst),
-            replica_count: r.sr_stats.replica_count.load(Ordering::SeqCst),
+            uptime: utc_now().timestamp() - DateTime::<Utc>::from(*self.app.life.boot_time).timestamp(),
+            queued: self.q_cache.get_site_stats(),
+            active_workers: self.active_workers(),
+            metrics: self.sr_stats.get(&self.app.repl),
+            proxied: self.p_cache.get_site_stats(),
+            replica_size: self.sr_stats.replica_size.load(Ordering::SeqCst),
+            replica_count: self.sr_stats.replica_count.load(Ordering::SeqCst),
             ..Default::default()
         }
     }
 
     // Get replication metrics for a bucket from this node since this node came up.
     pub fn get_value(&self, bucket: &str) -> BucketReplicationStats {
-        let r = self;
         // if r == nil { return BucketReplicationStats{Stats: make(map[string]*BucketReplicationStat)} }
 
-        let cache = r.rw_mutex.read();
+        let cache = self.rw_mutex.read();
 
         match cache.get(bucket) {
             None => BucketReplicationStats { stats: HashMap::new(), ..Default::default() },

@@ -313,27 +313,25 @@ pub(crate) struct DecryptBlocksReader {
 
 impl DecryptBlocksReader {
     pub(crate) fn build_decrypter(&mut self, part_id: i32) -> Result<()> {
-        let d = self;
         let part_i_dbin: [u8; 4] = (part_id as u32).to_le_bytes(); // marshal part ID
 
         // derive part encryption key from part ID and object key
-        let part_encryption_key = hmac_sha256(&d.object_encryption_key, &part_i_dbin[..]);
+        let part_encryption_key = hmac_sha256(&self.object_encryption_key, &part_i_dbin[..]);
 
         // Limit the reader, so the decryptor doesn't receive bytes
         // from the next part (different DARE stream)
-        let enc_len_to_read = d.parts[d.part_index].size - d.part_enc_rel_offset;
-        let limited: Box<dyn Read + Send> = Box::new(SharedReader(d.reader.clone()).take(enc_len_to_read as u64));
-        let decrypter = new_decrypt_reader_with_object_key(limited, &part_encryption_key, d.start_seq_num)?;
+        let enc_len_to_read = self.parts[self.part_index].size - self.part_enc_rel_offset;
+        let limited: Box<dyn Read + Send> = Box::new(SharedReader(self.reader.clone()).take(enc_len_to_read as u64));
+        let decrypter = new_decrypt_reader_with_object_key(limited, &part_encryption_key, self.start_seq_num)?;
 
-        d.decrypter = Some(decrypter);
+        self.decrypter = Some(decrypter);
         Ok(())
     }
 }
 
 impl Read for DecryptBlocksReader {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        let d = self;
-        if d.part_index >= d.parts.len() {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.part_index >= self.parts.len() {
             // (Go would index out of range; after EOF has been returned we keep returning EOF)
             return Ok(0);
         }
@@ -341,40 +339,40 @@ impl Read for DecryptBlocksReader {
         // Go returns len(p) because sio's DecryptReader always fills p; the Rust sio reader may return short reads
         // (e.g. at a DARE package boundary), so report the number of bytes actually produced.
         let total: usize;
-        let dec_part_size = sio::decrypted_size(d.parts[d.part_index].size as u64).unwrap_or_default();
-        let unread_part_len = dec_part_size as i64 - d.part_dec_rel_offset;
-        if (p.len() as i64) < unread_part_len {
-            n1 = d.decrypter.as_mut().unwrap().read(p)?;
-            if n1 == 0 && !p.is_empty() {
+        let dec_part_size = sio::decrypted_size(self.parts[self.part_index].size as u64).unwrap_or_default();
+        let unread_part_len = dec_part_size as i64 - self.part_dec_rel_offset;
+        if (buffer.len() as i64) < unread_part_len {
+            n1 = self.decrypter.as_mut().unwrap().read(buffer)?;
+            if n1 == 0 && !buffer.is_empty() {
                 return Ok(0); // io.EOF
             }
-            d.part_dec_rel_offset += n1 as i64;
+            self.part_dec_rel_offset += n1 as i64;
             total = n1;
         } else {
             let ul = unread_part_len as usize;
-            d.decrypter.as_mut().unwrap().read_exact(&mut p[..ul])?;
+            self.decrypter.as_mut().unwrap().read_exact(&mut buffer[..ul])?;
             n1 = ul;
 
             // We should now proceed to next part, reset all
             // values appropriately.
-            d.part_enc_rel_offset = 0;
-            d.part_dec_rel_offset = 0;
-            d.start_seq_num = 0;
+            self.part_enc_rel_offset = 0;
+            self.part_dec_rel_offset = 0;
+            self.start_seq_num = 0;
 
-            d.part_index += 1;
-            if d.part_index == d.parts.len() {
+            self.part_index += 1;
+            if self.part_index == self.parts.len() {
                 return Ok(n1); // Go: return n1, io.EOF
             }
 
-            let count = d.parts[d.part_index].number;
-            d.build_decrypter(count as i32).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            let count = self.parts[self.part_index].number;
+            self.build_decrypter(count as i32).map_err(|err| std::io::Error::new(std::io::ErrorKind::Other, err.to_string()))?;
 
-            let n2 = d.decrypter.as_mut().unwrap().read(&mut p[ul..])?;
-            if n2 == 0 && !p[ul..].is_empty() {
+            let n2 = self.decrypter.as_mut().unwrap().read(&mut buffer[ul..])?;
+            if n2 == 0 && !buffer[ul..].is_empty() {
                 return Ok(ul); // io.EOF of the next part right away: hand out what we have
             }
 
-            d.part_dec_rel_offset += n2 as i64;
+            self.part_dec_rel_offset += n2 as i64;
             total = ul + n2;
         }
         Ok(total)

@@ -8,8 +8,8 @@ use s3lite_ctx::Ctx;
  // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
-pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
 
 pub(crate) const MULTIPART_SCAN_ENTRY_LIMIT: i64 = 100_000;
@@ -63,7 +63,7 @@ pub(crate) async fn start_multipart_scan(slots: &'static tokio::sync::Semaphore,
         }
     }
     let ctx = ctx.with_timeout(Duration::from_secs(30)); let cancel = ctx.clone();
-    let s = MultipartScan {
+    let scan = MultipartScan {
         ctx: ctx,
         cancel: cancel,
         preflight: preflight,
@@ -72,8 +72,8 @@ pub(crate) async fn start_multipart_scan(slots: &'static tokio::sync::Semaphore,
         remaining: AtomicI64::new(0),
         sets: parking_lot::Mutex::new(Vec::new()),
     };
-    s.remaining.store(MULTIPART_SCAN_ENTRY_LIMIT, Ordering::SeqCst);
-    Ok(Arc::new(s))
+    scan.remaining.store(MULTIPART_SCAN_ENTRY_LIMIT, Ordering::SeqCst);
+    Ok(Arc::new(scan))
 }
 
 impl MultipartScan {

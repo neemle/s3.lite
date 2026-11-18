@@ -359,7 +359,7 @@ pub(crate) const LARGE_WORKER_COUNT: usize = 10;
 // TODO(port): the borrow is erased (the hash reader is consumed by PutObjectPart before `r` goes out of scope) and
 // each read blocks the current thread on the async source.
 pub(crate) struct PartReader {
-    r: *mut (dyn tokio::io::AsyncRead + Send + Unpin + 'static),
+    source: *mut (dyn tokio::io::AsyncRead + Send + Unpin + 'static),
     remaining: i64,
 }
 
@@ -368,7 +368,7 @@ unsafe impl Send for PartReader {}
 impl PartReader {
     pub fn new(source: &mut (dyn tokio::io::AsyncRead + Send + Unpin), n: i64) -> PartReader {
         let source_pointer: *mut (dyn tokio::io::AsyncRead + Send + Unpin + 'static) = unsafe { std::mem::transmute(source as *mut (dyn tokio::io::AsyncRead + Send + Unpin)) };
-        PartReader { r: source_pointer, remaining: n }
+        PartReader { source: source_pointer, remaining: n }
     }
 }
 
@@ -378,7 +378,7 @@ impl std::io::Read for PartReader {
             return Ok(0);
         }
         let max = std::cmp::min(buffer.len() as i64, self.remaining) as usize;
-        let source: &mut (dyn tokio::io::AsyncRead + Send + Unpin) = unsafe { &mut *self.r };
+        let source: &mut (dyn tokio::io::AsyncRead + Send + Unpin) = unsafe { &mut *self.source };
         let n = s3lite_rt::block_on(tokio::io::AsyncReadExt::read(source, &mut buffer[..max]))?;
         self.remaining -= n as i64;
         Ok(n)

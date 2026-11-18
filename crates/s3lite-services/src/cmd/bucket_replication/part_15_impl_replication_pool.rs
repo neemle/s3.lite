@@ -238,9 +238,9 @@ pub async fn get_replication_diff(app: &'static AppState, ctx: &Ctx, obj_api: Ar
                     if !options.verbose && *state == *replication::VERSION_PURGE_COMPLETE {
                         continue;
                     }
-                    let mut t = tgts_map.get(arn).cloned().unwrap_or_default();
-                    t.delete_replication_status = state.0.clone();
-                    tgts_map.insert(arn.clone(), t);
+                    let mut target_status = tgts_map.get(arn).cloned().unwrap_or_default();
+                    target_status.delete_replication_status = state.0.clone();
+                    tgts_map.insert(arn.clone(), target_status);
                 }
             }
             let di = admin_types::DiffInfo {
@@ -255,8 +255,8 @@ pub async fn get_replication_diff(app: &'static AppState, ctx: &Ctx, obj_api: Ar
                 ..Default::default()
             };
             tokio::select! {
-                r = diff_ch.send(di) => {
-                    let _ = r;
+                sent = diff_ch.send(di) => {
+                    let _ = sent;
                 }
                 _ = ctx.cancelled() => {
                     continue;

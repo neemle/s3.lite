@@ -38,7 +38,6 @@ impl ReplicationTotals {
 
 impl ReplicationStats {
     pub(crate) async fn get_all_latest(&self, buckets_usage: &HashMap<String, BucketUsageInfo>) -> Option<HashMap<String, BucketStats>> {
-        let r = self;
         // if r == nil { return nil }
         let peer_bucket_stats_list = self.app.notify.notification_sys.get_cluster_all_bucket_stats(&GLOBAL_CONTEXT).await;
         let mut buckets_replication_stats: HashMap<String, BucketStats> = HashMap::with_capacity(buckets_usage.len());
@@ -47,12 +46,12 @@ impl ReplicationStats {
             let mut bucket_stats: Vec<BucketStats> = vec![BucketStats::default(); peer_bucket_stats_list.len()];
             for (i, peer_bucket_stats) in peer_bucket_stats_list.iter().enumerate() {
                 let bucket_stat = match peer_bucket_stats.stats.get(bucket) {
-                    Some(b) => b,
+                    Some(bucket_stats) => bucket_stats,
                     None => continue,
                 };
                 bucket_stats[i] = bucket_stat.clone();
             }
-            buckets_replication_stats.insert(bucket.clone(), r.calculate_bucket_replication_stats(bucket, bucket_stats));
+            buckets_replication_stats.insert(bucket.clone(), self.calculate_bucket_replication_stats(bucket, bucket_stats));
         }
         Some(buckets_replication_stats)
     }
@@ -121,56 +120,50 @@ impl ReplicationStats {
 
     // get the most current of in-memory replication stats  and data usage info from crawler.
     pub async fn get_latest_replication_stats(&self, bucket: &str) -> BucketStats {
-        let r = self;
         // if r == nil { return s }
         let bucket_stats = self.app.notify.notification_sys.get_cluster_bucket_stats(&GLOBAL_CONTEXT, bucket).await;
-        r.calculate_bucket_replication_stats(bucket, bucket_stats)
+        self.calculate_bucket_replication_stats(bucket, bucket_stats)
     }
 
     pub(crate) fn inc_q(&self, bucket: &str, size: i64, _is_delete_repl: bool, _op_type: replication::Type) {
-        let r = self;
-        let mut q = r.q_cache.rw_mutex.write();
+        let mut queue = self.q_cache.rw_mutex.write();
         {
-            let v = q.bucket_stats.entry(bucket.to_string()).or_insert_with(new_in_queue_stats);
-            v.now_bytes.fetch_add(size, Ordering::SeqCst);
-            v.now_count.fetch_add(1, Ordering::SeqCst);
+            let stats = queue.bucket_stats.entry(bucket.to_string()).or_insert_with(new_in_queue_stats);
+            stats.now_bytes.fetch_add(size, Ordering::SeqCst);
+            stats.now_count.fetch_add(1, Ordering::SeqCst);
         }
-        q.sr_queue_stats.now_bytes.fetch_add(size, Ordering::SeqCst);
-        q.sr_queue_stats.now_count.fetch_add(1, Ordering::SeqCst);
+        queue.sr_queue_stats.now_bytes.fetch_add(size, Ordering::SeqCst);
+        queue.sr_queue_stats.now_count.fetch_add(1, Ordering::SeqCst);
     }
 
     pub(crate) fn dec_q(&self, bucket: &str, size: i64, _is_del_marker: bool, _op_type: replication::Type) {
-        let r = self;
-        let mut q = r.q_cache.rw_mutex.write();
+        let mut queue = self.q_cache.rw_mutex.write();
         {
-            let v = q.bucket_stats.entry(bucket.to_string()).or_insert_with(new_in_queue_stats);
-            v.now_bytes.fetch_add(-1 * size, Ordering::SeqCst);
-            v.now_count.fetch_add(-1, Ordering::SeqCst);
+            let stats = queue.bucket_stats.entry(bucket.to_string()).or_insert_with(new_in_queue_stats);
+            stats.now_bytes.fetch_add(-1 * size, Ordering::SeqCst);
+            stats.now_count.fetch_add(-1, Ordering::SeqCst);
         }
 
-        q.sr_queue_stats.now_bytes.fetch_add(-1 * size, Ordering::SeqCst);
-        q.sr_queue_stats.now_count.fetch_add(-1, Ordering::SeqCst);
+        queue.sr_queue_stats.now_bytes.fetch_add(-1 * size, Ordering::SeqCst);
+        queue.sr_queue_stats.now_count.fetch_add(-1, Ordering::SeqCst);
     }
 
     // incProxy increments proxy metrics for proxied calls
     pub fn inc_proxy(&self, bucket: &str, api: ReplProxyAPI, is_err: bool) {
-        let r = self;
         // if r != nil {
-        r.p_cache.inc(bucket, api, is_err);
+        self.p_cache.inc(bucket, api, is_err);
         // }
     }
 
     pub fn get_proxy_stats(&self, bucket: &str) -> ProxyMetric {
-        let r = self;
         // if r == nil { return ProxyMetric{} }
-        r.p_cache.get_bucket_stats(bucket)
+        self.p_cache.get_bucket_stats(bucket)
     }
 }
 
 impl ReplicationStats {
     /// getNodeQueueStats returns replication operational stats at the node level
     pub fn get_node_queue_stats(&self, bucket: &str) -> ReplQNodeStats {
-        let r = self;
         let mut qs = ReplQNodeStats::default();
         qs.node_name = self.app.rt.local_node_name.read().clone();
         qs.uptime = utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.app.life.boot_time).timestamp();
@@ -180,11 +173,11 @@ impl ReplicationStats {
             qs.active_workers = ActiveWorkerStat::default();
         }}
         qs.xfer_stats = HashMap::new();
-        qs.q_stats = r.q_cache.get_bucket_stats(bucket);
+        qs.q_stats = self.q_cache.get_bucket_stats(bucket);
         qs.tgt_xfer_stats = HashMap::new();
-        qs.mrf_stats = r.mrf_stats.snapshot();
+        qs.mrf_stats = self.mrf_stats.snapshot();
 
-        let cache = r.rw_mutex.read();
+        let cache = self.rw_mutex.read();
 
         let Some(brs) = cache.get(bucket) else { return qs };
         for (arn, _) in brs.stats.iter() {
@@ -193,39 +186,39 @@ impl ReplicationStats {
         let mut count = 0;
         let mut tot_peak: f64 = 0.0;
         // calculate large, small transfers and total transfer rates per replication target at bucket level
-        for (arn, v) in brs.stats.iter() {
-            let lcurr_tgt = v.xfer_rate_lrg.curr();
-            let scurr_tgt = v.xfer_rate_sml.curr();
-            tot_peak = f64::max(f64::max(v.xfer_rate_lrg.peak, v.xfer_rate_sml.peak), tot_peak);
+        for (arn, stat) in brs.stats.iter() {
+            let lcurr_tgt = stat.xfer_rate_lrg.curr();
+            let scurr_tgt = stat.xfer_rate_sml.curr();
+            tot_peak = f64::max(f64::max(stat.xfer_rate_lrg.peak, stat.xfer_rate_sml.peak), tot_peak);
             tot_peak = f64::max(f64::max(lcurr_tgt, scurr_tgt), tot_peak);
             let mut tcount = 0;
-            if v.xfer_rate_lrg.peak > 0.0 {
+            if stat.xfer_rate_lrg.peak > 0.0 {
                 tcount += 1;
             }
-            if v.xfer_rate_sml.peak > 0.0 {
+            if stat.xfer_rate_sml.peak > 0.0 {
                 tcount += 1;
             }
             qs.tgt_xfer_stats.get_mut(arn).unwrap().insert(
                 LARGE.to_string(),
                 XferStats {
-                    avg: v.xfer_rate_lrg.avg,
+                    avg: stat.xfer_rate_lrg.avg,
                     curr: lcurr_tgt,
-                    peak: f64::max(v.xfer_rate_lrg.peak, lcurr_tgt), ..Default::default()
+                    peak: f64::max(stat.xfer_rate_lrg.peak, lcurr_tgt), ..Default::default()
                 },
             );
             qs.tgt_xfer_stats.get_mut(arn).unwrap().insert(
                 SMALL.to_string(),
                 XferStats {
-                    avg: v.xfer_rate_sml.avg,
+                    avg: stat.xfer_rate_sml.avg,
                     curr: scurr_tgt,
-                    peak: f64::max(v.xfer_rate_sml.peak, scurr_tgt), ..Default::default()
+                    peak: f64::max(stat.xfer_rate_sml.peak, scurr_tgt), ..Default::default()
                 },
             );
             if tcount > 0 {
                 qs.tgt_xfer_stats.get_mut(arn).unwrap().insert(
                     TOTAL.to_string(),
                     XferStats {
-                        avg: (v.xfer_rate_lrg.avg + v.xfer_rate_sml.avg) / tcount as f64,
+                        avg: (stat.xfer_rate_lrg.avg + stat.xfer_rate_sml.avg) / tcount as f64,
                         curr: (scurr_tgt + lcurr_tgt) / tcount as f64,
                         peak: tot_peak, ..Default::default()
                     },
@@ -235,10 +228,10 @@ impl ReplicationStats {
         // calculate large, small and total transfer rates for a s3.lite node
         let (mut lavg, mut lcurr, mut lpeak, mut savg, mut scurr, mut speak, mut totpeak) =
             (0f64, 0f64, 0f64, 0f64, 0f64, 0f64, 0f64);
-        for (_, v) in qs.tgt_xfer_stats.iter() {
-            let tot = v.get(TOTAL).cloned().unwrap_or_default();
-            let vl = v.get(LARGE).cloned().unwrap_or_default();
-            let vs = v.get(SMALL).cloned().unwrap_or_default();
+        for (_, stat) in qs.tgt_xfer_stats.iter() {
+            let tot = stat.get(TOTAL).cloned().unwrap_or_default();
+            let vl = stat.get(LARGE).cloned().unwrap_or_default();
+            let vs = stat.get(SMALL).cloned().unwrap_or_default();
             lavg += vl.avg;
             lcurr += vl.curr;
             savg += vs.avg;
@@ -277,21 +270,20 @@ impl ReplicationStats {
 
     /// populate queue totals for node and active workers in use for metrics
     pub(crate) fn get_node_queue_stats_summary(&self) -> ReplQNodeStats {
-        let r = self;
         let mut qs = ReplQNodeStats::default();
         qs.node_name = self.app.rt.local_node_name.read().clone();
         qs.uptime = utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.app.life.boot_time).timestamp();
         qs.active_workers = current_replication_stats(&self.app.repl).active_workers();
         qs.xfer_stats = HashMap::new();
-        qs.q_stats = r.q_cache.get_site_stats();
-        qs.mrf_stats = r.mrf_stats.snapshot();
-        let cache = r.rw_mutex.read();
+        qs.q_stats = self.q_cache.get_site_stats();
+        qs.mrf_stats = self.mrf_stats.snapshot();
+        let cache = self.rw_mutex.read();
         let sender = new_xfer_stats();
         for (_, brs) in cache.iter() {
-            for (_, v) in brs.stats.iter() {
+            for (_, stat) in brs.stats.iter() {
                 // NOTE: Go shadows `tx` here, so the outer tx is never updated
-                let sender = sender.merge(&v.xfer_rate_lrg);
-                let _tx = sender.merge(&v.xfer_rate_sml);
+                let sender = sender.merge(&stat.xfer_rate_lrg);
+                let _tx = sender.merge(&stat.xfer_rate_sml);
             }
         }
         qs.xfer_stats.insert(TOTAL.to_string(), sender);

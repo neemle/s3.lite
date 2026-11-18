@@ -11,12 +11,12 @@ use crate::pkg::sync::errgroup;
 // `errFoo()`; `errors.Is(a, b)` -> `s3lite_errkit::has(&a, &b)`; variadic `pathJoin(a, b)` -> `pathJoin(&[a, b])`;
 // variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono s3lite_time::Timestamp
 // (zero value == s3lite_time::Timestamp::default()).
-pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
 
-pub(super) fn time_since(t: &Timestamp) -> Duration {
-    (Timestamp::now() - *t).to_std().unwrap_or_default()
+pub(super) fn time_since(timestamp: &Timestamp) -> Duration {
+    (Timestamp::now() - *timestamp).to_std().unwrap_or_default()
 }
 
 pub(crate) const MULTIPART_META_BUCKET: &str = const_format::concatcp!(RESERVED_METADATA_PREFIX_LOWER, "multipart-v1-bucket");
@@ -31,8 +31,8 @@ impl ErasureObjects {
         let mut upload_uuid = upload_id.to_string();
         let upload_bytes = RawURLEncoding.decode(upload_id);
         if let Ok(upload_bytes) = upload_bytes {
-            let s = String::from_utf8_lossy(&upload_bytes).to_string();
-            let slc: Vec<&str> = s.splitn(2, '.').collect();
+            let text = String::from_utf8_lossy(&upload_bytes).to_string();
+            let slc: Vec<&str> = text.splitn(2, '.').collect();
             if slc.len() == 2 {
                 upload_uuid = slc[1].to_string();
             }
@@ -102,7 +102,7 @@ impl ErasureObjects {
     pub(crate) async fn cleanup_multipart_path(&self, paths: &[String]) {
         let storage_disks = self.get_disks();
 
-        let g = errgroup::with_n_errs(storage_disks.len());
+        let group = errgroup::with_n_errs(storage_disks.len());
         for (index, disk) in storage_disks.iter().enumerate() {
             if disk.is_none() {
                 continue;
@@ -110,12 +110,12 @@ impl ErasureObjects {
             let disk = disk.clone().unwrap();
             let paths = paths.to_vec();
             let sys = self.sys().clone();
-            g.go(async move {
+            group.go(async move {
                 let _ = disk.delete_bulk(&GLOBAL_CONTEXT, sys.multipart().to_string(), paths).await;
                 Ok(())
             }, index);
         }
-        g.wait().await;
+        group.wait().await;
     }
 
     // Clean-up the old multipart uploads. Should be run in a Go routine.
@@ -157,11 +157,11 @@ pub(crate) fn extract_mod_time_from_upload_id_dir(upload_id_dir: &str) -> Timest
         return mod_time;
     }
     if let Ok(b64) = RawURLEncoding.decode(upload_id_dir) {
-        let s = String::from_utf8_lossy(&b64).to_string();
-        let split: Vec<&str> = s.split('x').collect();
+        let text = String::from_utf8_lossy(&b64).to_string();
+        let split: Vec<&str> = text.split('x').collect();
         if split.len() == 2
-            && let Ok(t) = split[1].parse::<i64>() {
-                return Timestamp(Utc.timestamp_nanos(t));
+            && let Ok(nanos) = split[1].parse::<i64>() {
+                return Timestamp(Utc.timestamp_nanos(nanos));
             }
     }
     Timestamp::default()

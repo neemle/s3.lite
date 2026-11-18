@@ -43,8 +43,8 @@ pub(super) fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
 }
 
 // helper: subtle.ConstantTimeCompare(a, b) == 1
-pub(super) fn constant_time_eq(a: &[u8], bytes: &[u8]) -> bool {
-    a.len() == bytes.len() && bool::from(a.ct_eq(bytes))
+pub(super) fn constant_time_eq(left: &[u8], bytes: &[u8]) -> bool {
+    left.len() == bytes.len() && bool::from(left.ct_eq(bytes))
 }
 
 // DecryptETags decryptes the ETag of all ObjectInfos using the KMS.
@@ -79,7 +79,7 @@ pub async fn decrypt_e_tags(ctx: &CancellationToken, k: Option<&kms::KMS>, objec
             let (kind, ok) = crypto::is_encrypted(&object.user_defined);
             if ok && kind_is(kind, &crypto::S3) && !crypto::is_multi_part(&object.user_defined) {
                 let e_tag = match etag::parse_text(&object.e_tag) {
-                    Ok(e) => e,
+                    Ok(decrypted) => decrypted,
                     Err(_) => continue,
                 };
                 if e_tag.is_encrypted() {
@@ -229,8 +229,8 @@ pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, _ctx: &Ctx
         }
         object_key = crypto::S3KMS.unseal_object_key(config.kms.as_ref().as_deref(), metadata, bucket, object).await?;
         if kind_is(target_kind, &crypto::S3KMS) && !replace_context && crypto_ctx.is_empty() {
-            let (_, _, _, c) = crypto::S3KMS.parse_metadata(metadata)?;
-            crypto_ctx = c.unwrap_or_default();
+            let (_, _, _, stored_context) = crypto::S3KMS.parse_metadata(metadata)?;
+            crypto_ctx = stored_context.unwrap_or_default();
         }
     } else if kind_is(kind, &crypto::SSEC) {
         let mut sealed_key = crypto::SSEC.parse_metadata(metadata)?;
@@ -279,7 +279,7 @@ pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, _ctx: &Ctx
         // of the client provided context and add the bucket
         // key, if not present.
         let mut kms_ctx = kms::Context::default();
-        kms_ctx.extend(crypto_ctx.iter().map(|(k, v)| (k.clone(), v.clone())));
+        kms_ctx.extend(crypto_ctx.iter().map(|(k, value)| (k.clone(), value.clone())));
         if !kms_ctx.contains_key(bucket) {
             kms_ctx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
         }
@@ -295,7 +295,7 @@ pub(crate) async fn rotate_key_with_target_with(config: &ConfigState, _ctx: &Ctx
             )
             .await
         {
-            Ok(g) => g,
+            Ok(generated) => generated,
             Err(err) => {
                 if s3lite_errkit::has(&err, &kes::ERR_KEY_NOT_FOUND) {
                     return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound));

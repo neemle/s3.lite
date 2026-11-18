@@ -94,7 +94,7 @@ pub(crate) async fn read_background_heal_info(runtime: &RuntimeState, ctx: &Ctx,
 
     // Get last healing information
     let buffer = match read_config(ctx, &obj_api, BACKGROUND_HEAL_INFO_PATH).await {
-        Ok(b) => b,
+        Ok(bytes) => bytes,
         Err(err) => {
             if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 internal_log_once_if(ctx, err, BACKGROUND_HEAL_INFO_PATH, &[]);

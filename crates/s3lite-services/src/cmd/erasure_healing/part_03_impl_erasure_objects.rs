@@ -199,8 +199,8 @@ pub(crate) fn is_all_volume_not_found(errs: &[Option<Error>]) -> bool {
 pub(crate) fn is_all_not_found(errs: &[Option<Error>]) -> bool {
     for err in errs {
         if let Some(err) = err {
-            let s = err.to_string();
-            if s == StorageError::FileNotFound.to_string() || s == StorageError::VolumeNotFound.to_string() || s == StorageError::FileVersionNotFound.to_string() {
+            let message = err.to_string();
+            if message == StorageError::FileNotFound.to_string() || message == StorageError::VolumeNotFound.to_string() || message == StorageError::FileVersionNotFound.to_string() {
                 continue;
             }
         }
