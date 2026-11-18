@@ -22,13 +22,13 @@ use tokio_util::sync::CancellationToken;
 /// Restart delays: the first restart waits `initial`, every further one doubles up to `max`; a run that lasted
 /// `healthy_after` before panicking starts again from `initial`.
 #[derive(Clone, Copy, Debug)]
-pub struct Backoff {
+pub(crate) struct Backoff {
     pub initial: Duration,
     pub max: Duration,
     pub healthy_after: Duration,
 }
 
-pub const DEFAULT_BACKOFF: Backoff =
+pub(crate) const DEFAULT_BACKOFF: Backoff =
     Backoff { initial: Duration::from_secs(1), max: Duration::from_secs(60), healthy_after: Duration::from_secs(300) };
 
 static SINK: OnceLock<fn(&str)> = OnceLock::new();
@@ -89,7 +89,7 @@ where
 }
 
 /// Same with an explicit back-off (tests use millisecond delays).
-pub fn spawn_supervised_with<F, Fut>(
+pub(crate) fn spawn_supervised_with<F, Fut>(
     policy: Backoff,
     name: &'static str,
     token: CancellationToken,
