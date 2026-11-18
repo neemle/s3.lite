@@ -128,9 +128,13 @@ async fn the_console_log_sends_only_the_kinds_a_peer_asked_for() {
     until(|| console.pubsub.subscribers() > 0).await;
     let _ = console.deliver_entry(&Ctx::background(), &log_entry("INFO", "routine message")).await;
     let _ = console.deliver_entry(&Ctx::background(), &log_entry("ERROR", "disk failed")).await;
-    let line = tokio::time::timeout(Duration::from_secs(5), lines.recv()).await.expect("a line in five seconds").expect("a line");
-    let text = String::from_utf8_lossy(line.0.as_deref().unwrap_or_default()).into_owned();
-    assert!(text.contains("disk failed") && !text.contains("routine message"), "{text}");
+    // The logs of the other tests of the process come through the same console: read until the entry of this test.
+    let mut seen = String::new();
+    while !seen.contains("disk failed") {
+        let line = tokio::time::timeout(Duration::from_secs(5), lines.recv()).await.expect("a line in five seconds").expect("a line");
+        seen += &String::from_utf8_lossy(line.0.as_deref().unwrap_or_default());
+    }
+    assert!(!seen.contains("routine message"), "{seen}");
     ctx.cancel();
     running.await.unwrap();
 }
