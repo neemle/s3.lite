@@ -246,7 +246,7 @@ pub fn expected_expiry_time(mod_time: Timestamp, days: isize) -> Timestamp {
     }
     let expiry_time = mod_time + chrono::Duration::hours(24 * (days as i64 + 1));
     // t.Truncate(24 * time.Hour)
-    Timestamp(Utc.from_utc_datetime(&expiry_time.date_naive().and_hms_opt(0, 0, 0).unwrap()))
+    Timestamp(Utc.from_utc_datetime(&expiry_time.date_naive().and_time(chrono::NaiveTime::MIN)))
 }
 
 // w.Set(k, v) on the response header map; a value `http` rejects is not set.

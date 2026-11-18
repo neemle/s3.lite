@@ -2,7 +2,6 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::{Utc, TimeZone};
 use std::io::Read;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
@@ -39,7 +38,7 @@ pub const TRANSITION_PENDING: &str = "pending";
 
 /// Go zero time.Time{} (0001-01-01T00:00:00Z)
 pub fn zero_time() -> Timestamp {
-    Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
+    Timestamp::zero()
 }
 
 /// time.Time.IsZero

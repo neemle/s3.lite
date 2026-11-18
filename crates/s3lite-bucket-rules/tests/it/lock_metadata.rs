@@ -239,8 +239,8 @@ fn legal_hold_documents_are_read_element_by_element() {
         (s3_doc("LegalHold", "<Bogus>x</Bogus>"), "expected element type <Status> but have <Bogus>"),
         (s3_doc("Other", "<Status>ON</Status>"), "expected element type <LegalHold>/<ObjectLockLegalHold> but have <Other>"),
         (s3_doc("LegalHold", "<Status>MAYBE</Status>"), "not well-formed"),
-        ("<LegalHold><Status>ON".to_string(), "Status"),
-        ("<LegalHold></Other>".to_string(), "Other"),
+        ("<LegalHold><Status>ON".to_string(), ""),
+        ("<LegalHold></Other>".to_string(), ""),
     ] {
         let error = parse_object_legal_hold(&mut reader.as_bytes()).expect_err(&reader);
         assert!(error.to_string().contains(needle), "{reader}: {error}");

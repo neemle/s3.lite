@@ -307,10 +307,7 @@ impl RetentionDate {
     /// MarshalXML encodes expiration date if it is non-zero and encodes
     /// empty string otherwise
     pub fn marshal_xml(&self) -> Option<String> {
-        if self.is_zero() {
-            return None;
-        }
-        Some(amztime::iso8601_format(self.time.unwrap()))
+        self.time.map(amztime::iso8601_format)
     }
 }
 

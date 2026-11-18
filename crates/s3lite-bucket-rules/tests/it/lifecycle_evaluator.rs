@@ -308,3 +308,13 @@ fn an_earlier_due_event_wins_over_the_restore_expiry_that_is_due_now() {
     let event = policy.eval(&restored, NOW(), 0);
     assert_eq!((event.action, event.rule_id.as_str()), (DELETE_ACTION, "drop"));
 }
+
+#[test]
+fn upcoming_events_due_together_prefer_the_expiration() {
+    let transition = rule("move", "<Transition><Days>5</Days><StorageClass>COLD</StorageClass></Transition>");
+    let expiration = rule("drop", "<Expiration><Days>5</Days></Expiration>");
+    for rules in [format!("{transition}{expiration}"), format!("{expiration}{transition}")] {
+        let event = upcoming(&lifecycle(&rules));
+        assert_eq!((event.action, event.rule_id.as_str()), (DELETE_ACTION, "drop"), "{rules}");
+    }
+}
