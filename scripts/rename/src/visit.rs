@@ -2600,8 +2600,9 @@ impl<'s> V<'s> {
         match (field, local) {
             (Some(f), Some(l)) if f == l => put2(self, if mods.is_empty() { f } else { format!("{mods} {f}") }, FIELD),
             (Some(f), Some(l)) => put2(self, with_mods(&f, &l), FIELD),
-            (Some(f), None) => put2(self, with_mods(&f, &name), FIELD),
-            (None, Some(l)) => put2(self, with_mods(&name, &l), VAR),
+            (Some(f), None) if f != name => put2(self, with_mods(&f, &name), FIELD),
+            (None, Some(l)) if l != name => put2(self, with_mods(&name, &l), VAR),
+            (Some(_), None) | (None, Some(_)) => {}
             (None, None) => {}
         }
     }
