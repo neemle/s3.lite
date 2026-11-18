@@ -2820,12 +2820,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
-name = "minisign-verify"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "871285dc19d8d0ebe0eef3d0e99a205f2a71363b122632cbbfa4a6c370a960ce"
-
-[[package]]
 name = "miniz_oxide"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4620,17 +4614,15 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.23.1",
- "blake2",
  "bytes",
  "chrono",
  "crc32fast",
- "ed25519-dalek 3.0.0",
  "futures",
  "hex",
  "http",
  "hyper",
+ "jsonwebtoken",
  "md-5",
- "minisign-verify",
  "parking_lot 0.13.0",
  "percent-encoding",
  "rand 0.10.3",
@@ -4662,7 +4654,6 @@ dependencies = [
  "s3lite-xl-storage",
  "s3lite-xmlio",
  "scopeguard",
- "self-replace",
  "serde",
  "serde_json",
  "serde_yaml_ng",
@@ -4676,7 +4667,6 @@ dependencies = [
  "tower-http",
  "url",
  "xxhash-rust",
- "zstd 0.14.3",
 ]
 
 [[package]]
@@ -6087,17 +6077,6 @@ checksum = "6ce2691df843ecc5d231c0b14ece2acc3efb62c0a398c7e1d875f3983ce020e3"
 dependencies = [
  "core-foundation-sys",
  "libc",
-]
-
-[[package]]
-name = "self-replace"
-version = "1.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "609c5606d9d357b26e4ee1a7a01beac396628d0fa01ebbade2a09cefb88e65af"
-dependencies = [
- "fastrand",
- "tempfile",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

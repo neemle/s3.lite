@@ -85,7 +85,7 @@ impl AdminAPIHandlers {
     // InfoAccessKey - GET /api/v1/access-keys/{accessKey}
     pub(crate) async fn info_access_key(&self, call: AdminCall) -> AdminResult {
         let (cred, owner) = call.signed().await?;
-        let access_key = Some(call.var("accessKey")).filter(|k| !k.is_empty()).unwrap_or_else(|| cred.access_key.clone());
+        let access_key = call.var("accessKey");
         let (user_identity, ok) = self.app.iam.iam_sys.get_user(&call.ctx, &access_key).await;
         let target_cred = user_identity.credentials.clone();
         let request_user = if cred.parent_user != "" { &cred.parent_user } else { &cred.access_key };
@@ -120,7 +120,7 @@ impl AdminAPIHandlers {
             None => self.parent_policy(call, target_cred).await?,
         };
         let policy_json = json_marshal_indent(&svc_account_policy, "", " ").map_err(fail_with(call))?;
-        let expiration = (!timestamp_is_zero(&target_cred.expiration) && target_cred.expiration != *TIME_SENTINEL).then(|| target_cred.expiration.clone());
+        let expiration = (!target_cred.expiration.is_zero() && target_cred.expiration != *TIME_SENTINEL).then(|| target_cred.expiration.clone());
         let user_provider = guess_user_provider(target_cred);
         let mut info_resp = admin_types::InfoAccessKeyResp {
             access_key: access_key.to_string(),

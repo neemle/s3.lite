@@ -116,8 +116,9 @@ impl RouteTable {
 
     /// A new route for the methods and the path (below the prefix; `{name}` is a path variable, `{name:.*}` the rest).
     pub fn route(&mut self, methods: &[Method], path: &str) -> &mut Entry {
+        let index = self.entries.len();
         self.entries.push(Entry { methods: methods.to_vec(), path: path.to_string(), queries: Vec::new(), matchers: Vec::new(), native: None, compress: true });
-        self.entries.last_mut().expect("just pushed")
+        &mut self.entries[index]
     }
 
     /// Traces (and counts) the calls of the handlers.

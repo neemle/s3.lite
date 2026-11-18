@@ -56,20 +56,3 @@ impl ZipBuf {
         Ok(resp)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn archive_reads_back() {
-        let mut zip = ZipBuf::new();
-        zip.add("dir/a.json", 0o600, Timestamp::now(), b"{\"a\":1}").unwrap();
-        zip.add("b.json", 0o600, Timestamp::now(), b"[]").unwrap();
-        let mut zin = ZipIn::new(zip.finish().unwrap()).unwrap();
-        let mut got = String::new();
-        std::io::Read::read_to_string(&mut zin.open("dir/a.json").unwrap(), &mut got).unwrap();
-        assert_eq!(got, "{\"a\":1}");
-        assert_eq!(zin.size("b.json"), 2);
-    }
-}

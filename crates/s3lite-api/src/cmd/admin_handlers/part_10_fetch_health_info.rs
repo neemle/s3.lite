@@ -375,11 +375,7 @@ impl HealthCollector {
         for host in metrics.realtime_metrics.hosts.iter_mut() {
             *host = self.anonymizer.address(host);
         }
-        let hosts: Vec<String> = metrics.by_host.keys().cloned().collect();
-        for host in hosts {
-            let host_metrics = metrics.by_host.remove(&host).unwrap();
-            metrics.by_host.insert(self.anonymizer.address(&host), host_metrics);
-        }
+        metrics.by_host = std::mem::take(&mut metrics.by_host).into_iter().map(|(host, host_metrics)| (self.anonymizer.address(&host), host_metrics)).collect();
         metrics.legacy()
     }
 }

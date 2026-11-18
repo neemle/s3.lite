@@ -88,9 +88,6 @@ impl AdminAPIHandlers {
         if !exists && has_space_be(access_key) {
             return Err(call.fail(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT));
         }
-        if !utf8_valid_string(access_key) {
-            return Err(call.fail(ERR_ADD_USER_VALID_UTF));
-        }
         Ok(())
     }
 
@@ -98,9 +95,6 @@ impl AdminAPIHandlers {
     pub(crate) async fn temporary_account_info(&self, call: AdminCall) -> AdminResult {
         let (credentials, owner) = call.signed().await?;
         let access_key = call.var("accessKey");
-        if access_key.is_empty() {
-            return Err(call.fail(ERR_INVALID_REQUEST));
-        }
         let args = call.args(&credentials, owner, policy::LIST_TEMPORARY_ACCOUNTS_ADMIN_ACTION);
         if !call.is_allowed(args.clone()).await {
             return Err(call.fail(ERR_ACCESS_DENIED));

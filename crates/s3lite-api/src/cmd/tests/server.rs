@@ -5,6 +5,7 @@
 use axum::body::Body;
 use crate::cmd::*;
 use crate::internal::auth;
+use crate::internal::hash;
 use s3lite_ctx::Ctx;
 use s3lite_s3client::signer::{SignParams, SignRequest, sign_v4_with};
 use s3lite_time::Timestamp;
@@ -21,10 +22,9 @@ pub const ROOT_SECRET_KEY: &str = "rootsecretkey1234";
 pub const REGION: &str = "us-east-1";
 const DRIVES: usize = 4;
 
-/// What a call got back: status, headers and the whole body.
+/// What a call got back: status and the whole body.
 pub struct Reply {
     pub status: u16,
-    pub headers: http::HeaderMap,
     pub body: bytes::Bytes,
 }
 
@@ -36,17 +36,6 @@ impl Reply {
     pub fn json(&self) -> serde_json::Value {
         serde_json::from_slice(&self.body).unwrap_or_else(|error| panic!("not JSON ({error}): {}", self.text()))
     }
-
-    pub fn header(&self, name: &str) -> &str {
-        self.headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default()
-    }
-
-    /// The reply is the JSON error of the admin API with this status and a message that contains the text.
-    pub fn assert_error(&self, status: u16, message: &str) {
-        assert_eq!(self.status, status, "{}", self.text());
-        let error = self.json()["error"].as_str().map(str::to_string).unwrap_or_default();
-        assert!(error.contains(message), "error {error:?} does not contain {message:?}");
-    }
 }
 
 /// One signed call.
@@ -55,6 +44,8 @@ pub struct Call<'a> {
     path_and_query: &'a str,
     body: Vec<u8>,
     credentials: (&'a str, &'a str, &'a str),
+    service: &'a str,
+    content_type: Option<&'a str>,
 }
 
 pub struct TestServer {
@@ -73,8 +64,13 @@ impl Drop for TestServer {
 impl TestServer {
     /// A running single-node erasure server (four drives, parity two) with the root user.
     pub async fn start(tag: &str) -> TestServer {
+        TestServer::start_pools(tag, 1).await
+    }
+
+    /// The same server with the given number of pools of four drives each.
+    pub async fn start_pools(tag: &str, pool_count: usize) -> TestServer {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
-        let directories: Vec<PathBuf> = (0..DRIVES).map(|drive| std::env::temp_dir().join(format!("s3lite-api-{tag}-{}-{nanos}-{drive}", std::process::id()))).collect();
+        let directories: Vec<PathBuf> = (0..pool_count * DRIVES).map(|drive| std::env::temp_dir().join(format!("s3lite-api-{tag}-{}-{nanos}-{drive}", std::process::id()))).collect();
         for directory in &directories {
             std::fs::create_dir_all(directory).unwrap();
         }
@@ -82,8 +78,8 @@ impl TestServer {
         app.rt.is_cicd.store(true, Ordering::SeqCst);
         app.rt.is_erasure.store(true, Ordering::SeqCst);
         let paths: Vec<String> = directories.iter().map(|directory| directory.to_str().unwrap().to_string()).collect();
-        let layout = PoolDisksLayout { cmdline: paths.join(" "), layout: vec![paths.clone()] };
-        let (pools, _) = create_server_endpoints("127.0.0.1:9000", &[layout], false, &EndpointCtx::default()).expect("endpoints");
+        let layouts: Vec<PoolDisksLayout> = paths.chunks(DRIVES).map(|pool| PoolDisksLayout { cmdline: pool.join(" "), layout: vec![pool.to_vec()] }).collect();
+        let (pools, _) = create_server_endpoints("127.0.0.1:9000", &layouts, false, &EndpointCtx::default()).expect("endpoints");
         *app.rt.endpoints.write() = pools.clone();
         let credentials = auth::Credentials { access_key: ROOT_ACCESS_KEY.into(), secret_key: ROOT_SECRET_KEY.into(), ..Default::default() };
         *app.iam.active_cred.write() = credentials;
@@ -100,9 +96,28 @@ impl TestServer {
         self.app.infra.object_layer().expect("object layer")
     }
 
+    /// The bucket exists afterwards.
+    pub async fn make_bucket(&self, bucket: &str) {
+        self.objects().make_bucket(&Ctx::background(), bucket, MakeBucketOptions::default()).await.expect("bucket");
+    }
+
+    /// Stores an object through the object layer.
+    pub async fn put_object(&self, bucket: &str, object: &str, data: &[u8]) -> ObjectInfo {
+        let ctx = Ctx::background();
+        let size = data.len() as i64;
+        let source = Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec()))));
+        let reader = hash::new_reader(&ctx, source, hash::Options { size, actual_size: size, ..Default::default() }).expect("reader");
+        s3lite_ports::cmd::ObjectLayer::put_object(&*self.objects(), &ctx, ObjectRef::new(bucket, object), new_put_obj_reader(Arc::new(reader)), ObjectOptions::default()).await.expect("object")
+    }
+
+    /// The authorization header value of an internode call.
+    pub fn internode_token(&self) -> String {
+        authenticate_node(ROOT_ACCESS_KEY, ROOT_SECRET_KEY).expect("token")
+    }
+
     /// A signed call as the root user.
     pub fn call<'a>(&self, method: &'a str, path_and_query: &'a str) -> Call<'a> {
-        Call { method, path_and_query, body: Vec::new(), credentials: (ROOT_ACCESS_KEY, ROOT_SECRET_KEY, "") }
+        Call { method, path_and_query, body: Vec::new(), credentials: (ROOT_ACCESS_KEY, ROOT_SECRET_KEY, ""), service: "s3", content_type: None }
     }
 
     /// Sends the call through the admin router.
@@ -111,7 +126,16 @@ impl TestServer {
         let response = admin_routes(self.app).oneshot(request).await.unwrap();
         let (parts, body) = response.into_parts();
         let body = axum::body::to_bytes(body, 64 << 20).await.unwrap();
-        Reply { status: parts.status.as_u16(), headers: parts.headers, body }
+        Reply { status: parts.status.as_u16(), body }
+    }
+
+    /// Sends the call through the STS router (`POST /` of the S3 endpoint).
+    pub async fn send_sts(&self, call: Call<'_>) -> Reply {
+        let (router, _) = sts_routes(self.app);
+        let response = router.oneshot(signed_request(call)).await.unwrap();
+        let (parts, body) = response.into_parts();
+        let body = axum::body::to_bytes(body, 64 << 20).await.unwrap();
+        Reply { status: parts.status.as_u16(), body }
     }
 
     pub async fn get(&self, path: &str) -> Reply {
@@ -137,6 +161,13 @@ impl<'a> Call<'a> {
         self
     }
 
+    /// Signs for another service (`sts`) and names the content type of the body.
+    pub fn for_service(mut self, service: &'a str, content_type: &'a str) -> Call<'a> {
+        self.service = service;
+        self.content_type = Some(content_type);
+        self
+    }
+
     pub fn as_user(mut self, access_key: &'a str, secret_key: &'a str) -> Call<'a> {
         self.credentials = (access_key, secret_key, "");
         self
@@ -156,8 +187,11 @@ fn signed_request(call: Call<'_>) -> http::Request<Body> {
     let mut request = SignRequest { method: call.method.to_string(), host: "127.0.0.1:9000".to_string(), path: path.to_string(), query: query_pairs, headers: Vec::new() };
     request.set_header("x-amz-content-sha256", &payload_hash);
     let (access_key, secret_key, token) = call.credentials;
-    sign_v4_with(&mut request, &SignParams::new(access_key, secret_key, token, REGION), "s3", &payload_hash, Timestamp::now());
+    sign_v4_with(&mut request, &SignParams::new(access_key, secret_key, token, REGION), call.service, &payload_hash, Timestamp::now());
     let mut builder = http::Request::builder().method(call.method).uri(call.path_and_query).header("host", "127.0.0.1:9000");
+    if let Some(content_type) = call.content_type {
+        builder = builder.header("content-type", content_type);
+    }
     for (name, value) in &request.headers {
         builder = builder.header(name, value);
     }
@@ -181,10 +215,13 @@ fn wire(app: &'static AppState) {
     *app.buckets.bucket_object_lock_sys.write() = Some(Arc::new(new_bucket_object_lock_sys_over(&app.buckets.bucket_metadata_sys)));
     *app.buckets.bucket_quota_sys.write() = Some(Arc::new(new_bucket_quota_sys_over(&app.buckets.bucket_metadata_sys, app.buckets.bucket_storage_cache.clone(), &app.infra)));
     *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&app.buckets.bucket_metadata_sys, &app.rt)));
+    init_metrics_resource(app);
+    init_metrics_v2(app);
     app.repl.site_replication_sys.set_deps(SrDeps::of(app));
     *app.repl.bucket_target_sys.write() = Some(new_bucket_target_sys(GLOBAL_CONTEXT.clone(), app));
     *app.tiers.tier_config_mgr.write() = Some(Arc::new(new_tier_config_mgr(app)));
     *app.ilm.transition_state.write() = Some(new_transition_state(GLOBAL_CONTEXT.clone(), app));
+    *app.repl.site_resync_metrics.write() = Some(new_site_resync_metrics(&app.repl, &app.infra, &GLOBAL_CONTEXT));
 }
 
 /// The stages of the boot after the object layer exists: configuration, IAM, bucket metadata, tiers, site replication.
@@ -197,5 +234,7 @@ async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLa
     let _ = bucket_metadata_sys.initialize(ctx, Vec::new(), Some(objects.clone())).await;
     let tiers = app.tiers.tier_config_mgr.read().clone().unwrap();
     let _ = tiers.initialize(ctx, objects.clone()).await;
+    app.batch.batch_job_pool.store(Some(new_batch_job_pool(GLOBAL_CONTEXT.clone(), objects.clone(), 100, app)));
+    init_background_replication(app, GLOBAL_CONTEXT.clone(), objects.clone());
     let _ = Arc::clone(&app.repl.site_replication_sys).initialize(ctx, objects).await;
 }

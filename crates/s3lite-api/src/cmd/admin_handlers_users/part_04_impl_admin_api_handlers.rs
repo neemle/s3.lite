@@ -47,7 +47,7 @@ impl AdminAPIHandlers {
     async fn read_create_request(&self, call: &mut AdminCall) -> Failable<admin_types::AddServiceAccountReq> {
         let mut create_req: admin_types::AddServiceAccountReq = call.json_body(MAX_E_CONFIG_JSON_SIZE).await?;
         if let Some(exp) = create_req.expiration
-            && !timestamp_is_zero(&exp)
+            && !exp.is_zero()
         {
             // truncate expiration at the second.
             create_req.expiration = Some(exp.with_nanosecond(0).unwrap_or(exp));
@@ -183,9 +183,6 @@ impl AdminAPIHandlers {
     pub async fn update_service_account(&self, mut call: AdminCall) -> AdminResult {
         let (credentials, owner) = call.signed().await?;
         let access_key = call.var("accessKey");
-        if access_key.is_empty() {
-            return Err(call.fail(ERR_INVALID_REQUEST));
-        }
         let (svc_account, _) = call.or_fail(self.app.iam.iam_sys.get_service_account(&call.ctx, &access_key).await)?;
         let update_req = self.read_update_request(&mut call).await?;
         self.authorize_update(&call, (&credentials, owner), &svc_account, &update_req).await?;

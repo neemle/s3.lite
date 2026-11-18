@@ -110,7 +110,7 @@ impl AdminAPIHandlers {
         let Some((config, _)) = found.inspect_err(|error| admin_log_if(ctx, error, &[]))? else {
             return Ok(None);
         };
-        Ok(Some(xml::marshal(&config)?))
+        Ok(Some(config.marshal_xml_bytes()?))
     }
 
     async fn export_sse(&self, bucket: &str) -> Result<Option<Vec<u8>>> {

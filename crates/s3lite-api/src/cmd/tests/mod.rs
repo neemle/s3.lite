@@ -1,11 +1,35 @@
 //! Handlers of the admin REST API and the internode servers driven through the router of a server that runs in the test
 //! process (`server::TestServer`): real object layer on temporary drives, signed requests, replies as a caller sees them.
+mod admin_units;
 mod bootstrap_config;
+mod bootstrap_peers;
+mod batch_flows;
+mod bucket_metadata;
+mod config_admin;
+mod denied_calls;
+mod grid_dial;
 mod guarded_storage;
+mod health_probes;
+mod iam_refusals;
+mod idp_config;
+mod kms_flows;
 mod lock_server;
+mod metrics_endpoints;
+mod path_guard;
 mod peer_calls;
+mod peer_http;
+mod peer_info;
+mod peer_signals;
+mod peer_streams;
 mod peer_waiting;
 mod scripted_drive;
+mod pools_flows;
 mod server;
 mod server_info;
+mod storage_adapters;
+mod storage_grid;
 mod storage_guard;
+mod storage_http;
+mod sts_flows;
+mod sweep;
+mod tiers_flows;

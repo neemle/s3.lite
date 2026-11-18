@@ -13,7 +13,7 @@ use futures::future::BoxFuture;
 
 
 // &tls.Config{RootCAs: globalRootCAs, CipherSuites: crypto.TLSCiphers()}
-fn grid_tls_config(app: &'static AppState) -> Option<Arc<rustls::ClientConfig>> {
+pub(crate) fn grid_tls_config(app: &'static AppState) -> Option<Arc<rustls::ClientConfig>> {
     // TODO(port): CipherSuites: crypto::TLSCiphers() has no direct rustls equivalent here
     let mut roots = rustls::RootCertStore::empty();
     if let Some(cas) = app.rt.root_c_as.read().clone() {
@@ -59,7 +59,7 @@ fn grid_lookup_host() -> xhttp::LookupHost {
 }
 
 // grid.ContextDialer(xhttp.DialContextWithLookupHost(lookupHost, xhttp.NewInternodeDialContext(..)))
-fn grid_context_dialer(app: &'static AppState) -> grid::ContextDialer {
+pub(crate) fn grid_context_dialer(app: &'static AppState) -> grid::ContextDialer {
     let dc = xhttp::dial_context_with_lookup_host(
         Some(grid_lookup_host()),
         Some(xhttp::new_internode_dial_context(rest::DEFAULT_TIMEOUT, app.rt.tcp_options.read().for_websocket())),
@@ -75,7 +75,7 @@ fn grid_context_dialer(app: &'static AppState) -> grid::ContextDialer {
 }
 
 // A channel-closed style gate: the receiver turns true once `start` is cancelled.
-fn grid_block_connect(start: &tokio_util::sync::CancellationToken) -> tokio::sync::watch::Receiver<bool> {
+pub(crate) fn grid_block_connect(start: &tokio_util::sync::CancellationToken) -> tokio::sync::watch::Receiver<bool> {
     let (sender, receiver) = tokio::sync::watch::channel(start.is_cancelled());
     let start = start.clone();
     tokio::spawn(async move {

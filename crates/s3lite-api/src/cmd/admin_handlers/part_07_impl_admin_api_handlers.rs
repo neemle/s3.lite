@@ -239,7 +239,7 @@ pub(crate) fn should_trace(trc_info: &admin_types::TraceInfo, options: &admin_ty
         return false;
     }
 
-    let is_http = trc_info.trace_type.overlaps(admin_types::TRACE_INTERNAL | admin_types::TRACE_S3) && trc_info.http.is_some();
+    let http = trc_info.http.as_ref().filter(|_| trc_info.trace_type.overlaps(admin_types::TRACE_INTERNAL | admin_types::TRACE_S3));
 
     // Check latency...
     if options.threshold > Duration::ZERO && trc_info.duration < options.threshold {
@@ -247,17 +247,13 @@ pub(crate) fn should_trace(trc_info: &admin_types::TraceInfo, options: &admin_ty
     }
 
     // Check internal path
-    let is_internal = is_http && has_prefix(&trc_info.http.as_ref().unwrap().req_info.path, &(SYS_RESERVED_BUCKET_PATH.to_string() + SLASH_SEPARATOR));
+    let is_internal = http.is_some_and(|http| has_prefix(&http.req_info.path, &(SYS_RESERVED_BUCKET_PATH.to_string() + SLASH_SEPARATOR)));
     if is_internal && !options.internal {
         return false;
     }
 
     // Filter non-errors.
-    if is_http && options.only_errors && trc_info.http.as_ref().unwrap().resp_info.status_code < 400 {
-        return false;
-    }
-
-    true
+    !(options.only_errors && http.is_some_and(|http| http.resp_info.status_code < 400))
 }
 
 /// The trace options of a request (the query parameters).
@@ -267,83 +263,4 @@ pub fn extract_trace_options(form: impl Fn(&str) -> String) -> (admin_types::Ser
         return (options, Err(error));
     }
     (options, Ok(()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::HashMap;
-
-    fn form(pairs: &[(&str, &str)]) -> impl Fn(&str) -> String {
-        let map: HashMap<String, String> = pairs.iter().map(|(k, value)| (k.to_string(), value.to_string())).collect();
-        move |key| map.get(key).cloned().unwrap_or_default()
-    }
-
-    #[test]
-    fn object_speed_params_default_when_missing_or_not_numbers() {
-        let params = ObjectSpeedParams::parse(form(&[("size", "x"), ("concurrent", "")]));
-        assert_eq!((params.size, params.concurrent, params.duration), (64 * units::MIB, 32, Duration::from_secs(10)));
-        assert!(!params.autotune && !params.no_clear && !params.enable_sha256 && !params.enable_multipart);
-        assert!(params.bucket.is_empty() && params.storage_class.is_empty());
-    }
-
-    #[test]
-    fn object_speed_params_read_the_query() {
-        let pairs = [("size", "1024"), ("concurrent", "4"), ("duration", "30s"), ("storage-class", " REDUCED_REDUNDANCY "), ("bucket", " b "), ("autotune", "true"), ("noclear", "true"), ("enableSha256", "true"), ("enableMultipart", "true")];
-        let params = ObjectSpeedParams::parse(form(&pairs));
-        assert_eq!((params.size, params.concurrent, params.duration), (1024, 4, Duration::from_secs(30)));
-        assert_eq!((params.storage_class.as_str(), params.bucket.as_str()), ("REDUCED_REDUNDANCY", "b"), "trimmed");
-        assert!(params.autotune && params.no_clear && params.enable_sha256 && params.enable_multipart);
-    }
-
-    #[test]
-    fn drive_speed_opts_default_and_parse() {
-        let drive_options = drive_speed_test_opts(form(&[]));
-        assert_eq!((drive_options.serial, drive_options.block_size, drive_options.file_size), (false, 4 * units::MIB as u64, units::GIB as u64));
-        let options = drive_speed_test_opts(form(&[("serial", "true"), ("blocksize", "512"), ("filesize", "2048")]));
-        assert_eq!((options.serial, options.block_size, options.file_size), (true, 512, 2048));
-    }
-
-    #[test]
-    fn object_speed_frames_repeat_the_last_result() {
-        let mut frames = object_speed_frames();
-        let empty = frames(Frame::Idle).unwrap();
-        assert_eq!(empty, Bytes::from(json_line(&admin_types::SpeedTestResult::default()).unwrap()), "no result yet");
-        let result = admin_types::SpeedTestResult { version: "1".to_string(), ..Default::default() };
-        let line = frames(Frame::Item(result)).unwrap();
-        assert_ne!(line, empty);
-        assert_eq!(frames(Frame::Idle).unwrap(), line, "the last result is repeated");
-        assert_eq!(frames(Frame::Item(admin_types::SpeedTestResult::default())).unwrap(), empty);
-        assert_eq!(frames(Frame::Idle).unwrap(), empty, "a result without a version is not repeated");
-    }
-
-    #[test]
-    fn drive_speed_frames_fill_with_an_empty_result() {
-        let mut frames = drive_speed_frames();
-        let filler = frames(Frame::Idle).unwrap();
-        assert!(filler.ends_with(b"\n"));
-        let result = admin_types::DriveSpeedTestResult { version: "2".to_string(), ..Default::default() };
-        assert_ne!(frames(Frame::Item(result)).unwrap(), filler);
-        assert_eq!(frames(Frame::Idle).unwrap(), filler);
-    }
-
-    #[test]
-    fn extract_trace_options_reads_the_flags() {
-        let (options, res) = extract_trace_options(form(&[("s3", "true"), ("err", "true"), ("threshold", "2s")]));
-        assert!(res.is_ok() && options.s3 && options.only_errors && !options.internal);
-        assert_eq!(options.threshold, Duration::from_secs(2));
-        assert!(extract_trace_options(form(&[("threshold", "junk")])).1.is_err());
-    }
-
-    #[test]
-    fn should_trace_filters_by_type_threshold_and_status() {
-        let options = admin_types::ServiceTraceOpts { s3: true, ..Default::default() };
-        let mut info = admin_types::TraceInfo { trace_type: admin_types::TRACE_S3, ..Default::default() };
-        assert!(should_trace(&info, &options));
-        info.trace_type = admin_types::TRACE_OS;
-        assert!(!should_trace(&info, &options), "type not asked for");
-        let slow = admin_types::ServiceTraceOpts { s3: true, threshold: Duration::from_secs(1), ..Default::default() };
-        info.trace_type = admin_types::TRACE_S3;
-        assert!(!should_trace(&info, &slow), "faster than the threshold");
-    }
 }

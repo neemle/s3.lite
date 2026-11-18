@@ -140,11 +140,9 @@ pub(crate) fn fetch_lambda_info(app: &'static AppState) -> Vec<HashMap<String, V
 
 // fetchKMSStatus fetches KMS-related status information for all instances
 pub(crate) async fn fetch_kms_status(app: &'static AppState, ctx: &Ctx) -> Vec<admin_types::KMS> {
-    if app.cfg.kms.read().is_none() {
+    let Some(kms) = app.cfg.kms.read().clone() else {
         return Vec::new();
-    }
-
-    let kms = app.cfg.kms.read().clone().unwrap();
+    };
     let stat = match kms.status().await {
         Ok(status) => status,
         Err(error) => {

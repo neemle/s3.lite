@@ -1,7 +1,7 @@
 //! The HTTP half of the peer REST server (the grid half is registered in `registerPeerRESTHandlers`): the calls that
 //! stream or run long (binary update, profiling, speed tests, replication MRF) as axum handlers under
 //! `/minio/peer/<version>/<method>`.
-use super::super::rest_kit::{self, PeerErr, RestReq, empty_reply, gob_reply, keepalive_response, named};
+use super::super::rest_kit::{PeerErr, RestReq, empty_reply, gob_reply, keepalive_response, named};
 use super::super::*;
 use super::*;
 use crate::domain::kernel::units;
@@ -14,21 +14,17 @@ use http::StatusCode;
 use s3lite_ctx::Ctx;
 use s3lite_rpc_client::gob;
 use s3lite_time::Timestamp;
-use s3lite_urlkit as url;
 use std::sync::atomic::Ordering;
-use tokio::io::AsyncReadExt;
+
+/// In-place update failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub(crate) enum UpdateError {
+    #[error("s3.lite in-place updates are disabled; use a package, image, or orchestrator upgrade")]
+    InplaceDisabled,
+}
 
 type Reply = std::result::Result<Response, PeerErr>;
 type Handler = fn(Arc<PeerRESTServer>, RestReq) -> BoxFuture<'static, Reply>;
-
-/// A blocking `Read` over a request body, for the code that stages a binary from a reader.
-struct SyncBody(rest_kit::req::BodyReader);
-
-impl std::io::Read for SyncBody {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        s3lite_rt::block_on(self.0.read(buffer))
-    }
-}
 
 /// `std::io::Write` into a buffer that a task drains between two writes.
 #[derive(Clone, Default)]
@@ -69,33 +65,10 @@ impl PeerRESTServer {
         Ok(empty_reply())
     }
 
-    async fn verify_binary(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
+    /// The calls of an in-place binary update (verify and commit): s3.lite has none, so every node that asks is refused.
+    async fn in_place_update(self: Arc<Self>, rest_request: RestReq) -> Reply {
         self.valid(&rest_request)?;
-        if self.app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
-            return Err(UpdateError::InplaceDisabled.into());
-        }
-        if rest_request.content_length() < 0 {
-            return Err(RequestError::InvalidArgument.into());
-        }
-        let release_url = url::parse_text(&rest_request.form(PEER_RESTURL))?;
-        let sha256_sum = hex::decode(rest_request.form(PEER_REST_SHA256_SUM))?;
-        let release_info = rest_request.form(PEER_REST_RELEASE_INFO);
-        let lr_time = release_info_to_release_time(&release_info)?;
-        if lr_time.saturating_duration_since(*self.app.life.current_release_time.read()) <= Duration::ZERO {
-            return Err(anyhow!("server is running the latest version: {}", VERSION).into());
-        }
-        let zr = zstd::stream::read::Decoder::new(SyncBody(rest_request.body_reader()))?;
-        verify_binary(self.app, &release_url, (&sha256_sum, &release_info), get_srv_mode(&self.app.rt), zr).await?;
-        Ok(empty_reply())
-    }
-
-    async fn commit_binary(self: Arc<Self>, rest_request: RestReq) -> Reply {
-        self.valid(&rest_request)?;
-        if self.app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
-            return Err(UpdateError::InplaceDisabled.into());
-        }
-        commit_binary(self.app)?;
-        Ok(empty_reply())
+        Err(UpdateError::InplaceDisabled.into())
     }
 
     async fn start_profiling(self: Arc<Self>, rest_request: RestReq) -> Reply {
@@ -168,9 +141,7 @@ impl PeerRESTServer {
     async fn get_replication_mrf(self: Arc<Self>, rest_request: RestReq) -> Reply {
         self.valid(&rest_request)?;
         let bucket_name = rest_request.form(PEER_REST_BUCKET);
-        let Some(pool) = self.app.repl.replication_pool.get_value().await else {
-            return Err(PeerError::ServerNotInitialized.into());
-        };
+        let pool = self.app.repl.replication_pool.get_value().await.expect("the replication pool is set once by the boot, with a value");
         let mrf = pool.get_mrf(&rest_request.ctx, &bucket_name).await?;
         let (sender, receiver) = tokio::sync::mpsc::channel::<bytes::Bytes>(8);
         tokio::spawn(encode_mrf_entries(mrf, sender));
@@ -211,8 +182,8 @@ impl PeerRESTServer {
 /// Method suffix, the query keys the call requires, trace name and handler of every HTTP call.
 const ROUTES: [(&str, &[&str], &str, Handler); 10] = [
     (PEER_REST_METHOD_HEALTH, &[], "peer.Health", |server, request| server.health(request).boxed()),
-    (PEER_REST_METHOD_VERIFY_BINARY, &[PEER_RESTURL, PEER_REST_SHA256_SUM, PEER_REST_RELEASE_INFO], "peer.VerifyBinary", |server, request| server.verify_binary(request).boxed()),
-    (PEER_REST_METHOD_COMMIT_BINARY, &[], "peer.CommitBinary", |server, request| server.commit_binary(request).boxed()),
+    (PEER_REST_METHOD_VERIFY_BINARY, &[PEER_RESTURL, PEER_REST_SHA256_SUM, PEER_REST_RELEASE_INFO], "peer.VerifyBinary", |server, request| server.in_place_update(request).boxed()),
+    (PEER_REST_METHOD_COMMIT_BINARY, &[], "peer.CommitBinary", |server, request| server.in_place_update(request).boxed()),
     (PEER_REST_METHOD_GET_REPLICATION_MRF, &[PEER_REST_BUCKET], "peer.GetReplicationMRF", |server, request| server.get_replication_mrf(request).boxed()),
     (PEER_REST_METHOD_START_PROFILING, &[PEER_REST_PROFILER], "peer.StartProfiling", |server, request| server.start_profiling(request).boxed()),
     (PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, &[], "peer.DownloadProfilingData", |server, request| server.download_profiling_data(request).boxed()),

@@ -10,15 +10,10 @@ use s3lite_ctx::Ctx;
 use crate::pkg::policy;
 
 pub fn add_expiration_to_cond_values(exp: &Option<Timestamp>, cond_values: &mut HashMap<String, Vec<String>>) -> Result<()> {
-    match exp {
-        None => return Ok(()),
-        Some(expiry) => {
-            if timestamp_is_zero(expiry) || *expiry == *TIME_SENTINEL {
-                return Ok(());
-            }
-        }
-    }
-    let dur = exp.as_ref().unwrap().signed_duration_since(*Timestamp::now());
+    let Some(expiry) = exp.filter(|expiry| !expiry.is_zero() && *expiry != *TIME_SENTINEL) else {
+        return Ok(());
+    };
+    let dur = expiry.signed_duration_since(*Timestamp::now());
     if dur <= chrono::Duration::zero() {
         return Err(anyhow!("unsupported expiration time"));
     }
@@ -120,15 +115,6 @@ pub(super) fn io_read_all<R: Read>(mut reader: R) -> Result<Vec<u8>> {
 
 pub(super) fn trim_space_bytes(bytes: &[u8]) -> Vec<u8> {
     bytes.trim_ascii().to_vec()
-}
-
-pub(super) fn utf8_valid_string(_s: &str) -> bool {
-    true
-}
-
-// time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
 }
 
 // errors.Is(err, os.ErrNotExist)

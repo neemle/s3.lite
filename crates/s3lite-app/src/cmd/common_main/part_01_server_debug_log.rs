@@ -64,8 +64,6 @@ pub fn init(app: App) {
 
     // All S3 client and madmin-go API operations shall be performed only once, another way to look at this is we
     // are turning off retries: every s3c client is built with `MaxRetries: s3c::NoRetries` (admin_types has no retries).
-
-    *app.life.current_release_time.write() = get_current_release_time().unwrap_or_default();
 }
 
 pub(crate) fn new_config_dir(directory: &str, dir_set: bool, get_default_dir: impl Fn() -> String) -> Result<Arc<ConfigDir>> {

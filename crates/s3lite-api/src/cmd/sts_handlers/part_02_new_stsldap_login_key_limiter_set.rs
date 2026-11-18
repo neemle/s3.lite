@@ -13,7 +13,7 @@ pub(crate) fn new_stsldap_login_key_limiter_set(refill_every: Duration, burst: i
         burst,
         ttl,
         mu: parking_lot::Mutex::new(StsLDAPLoginKeyLimiterSetInner {
-            last_cleanup: time_zero(),
+            last_cleanup: Timestamp::zero(),
             entries: HashMap::new(),
         }),
     }
@@ -70,14 +70,13 @@ impl StsLDAPLoginKeyLimiterSet {
         let mut inner = self.mu.lock();
 
         let since_cleanup = (now - inner.last_cleanup).to_std().unwrap_or(Duration::ZERO);
-        if timestamp_is_zero(&inner.last_cleanup) || since_cleanup >= self.ttl {
+        if inner.last_cleanup.is_zero() || since_cleanup >= self.ttl {
             self.cleanup(&mut inner, now);
             inner.last_cleanup = now;
         }
 
-        self.get_or_create_locked(&mut inner, now, key);
-        self.refill_locked(now, inner.entries.get_mut(key).unwrap());
-        let entry = inner.entries.get_mut(key).unwrap();
+        let entry = self.entry_locked(&mut inner, now, key);
+        self.refill_locked(now, entry);
         if entry.tokens < 1.0 {
             entry.last_seen = now;
             return None;
@@ -101,20 +100,13 @@ impl StsLDAPLoginKeyLimiterSet {
         });
     }
 
-    pub(crate) fn get_or_create_locked(&self, inner: &mut StsLDAPLoginKeyLimiterSetInner, now: Timestamp, key: &str) {
-        if !inner.entries.contains_key(key) {
-            let entry = StsLDAPLoginKeyLimiter {
-                tokens: self.burst as f64,
-                last_refill: now,
-                last_seen: now,
-                in_flight: 0,
-            };
-            inner.entries.insert(key.to_string(), entry);
-        }
+    /// The limiter of the key, a full one when the key has none yet.
+    pub(crate) fn entry_locked<'a>(&self, inner: &'a mut StsLDAPLoginKeyLimiterSetInner, now: Timestamp, key: &str) -> &'a mut StsLDAPLoginKeyLimiter {
+        inner.entries.entry(key.to_string()).or_insert_with(|| StsLDAPLoginKeyLimiter { tokens: self.burst as f64, last_refill: now, last_seen: now, in_flight: 0 })
     }
 
     pub(crate) fn refill_locked(&self, now: Timestamp, entry: &mut StsLDAPLoginKeyLimiter) {
-        if timestamp_is_zero(&entry.last_refill) {
+        if entry.last_refill.is_zero() {
             entry.last_refill = now;
         }
 

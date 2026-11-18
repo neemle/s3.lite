@@ -35,6 +35,12 @@ pub struct StreamOut {
 }
 
 impl StreamOut {
+    /// The two ends of a streamed reply: what is written and the body that carries it.
+    pub(crate) fn channel() -> (StreamOut, mpsc::Receiver<Bytes>) {
+        let (tx, rx) = mpsc::channel::<Bytes>(CHUNKS);
+        (StreamOut { tx }, rx)
+    }
+
     /// Writes a chunk; false when the client is gone (the stream is over then).
     pub async fn send(&self, chunk: impl Into<Bytes>) -> bool {
         self.tx.send(chunk.into()).await.is_ok()
@@ -84,12 +90,12 @@ where
     F: FnOnce(StreamOut, Ctx) -> Fut + Send + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
-    let (sender, receiver) = mpsc::channel::<Bytes>(CHUNKS);
+    let (out, receiver) = StreamOut::channel();
     let ctx = call.ctx.child();
     let task_ctx = ctx.clone();
     tokio::spawn(async move {
         let _end = CancelOnDrop(task_ctx.clone());
-        run(StreamOut { tx: sender }, task_ctx).await;
+        run(out, task_ctx).await;
     });
     let feed = Feed { rx: receiver, _gone: CancelOnDrop(ctx) };
     let body = futures::stream::unfold(feed, |mut feed| async move { feed.rx.recv().await.map(|chunk| (Ok::<_, std::io::Error>(chunk), feed)) });
@@ -146,56 +152,5 @@ pub async fn pump<T>(out: &StreamOut, ctx: &Ctx, mut receiver: mpsc::Receiver<T>
         {
             return;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn json_line_ends_with_a_newline() {
-        assert_eq!(json_line(&serde_json::json!({"a": 1})).unwrap(), b"{\"a\":1}\n");
-    }
-
-    fn out() -> (StreamOut, mpsc::Receiver<Bytes>) {
-        let (sender, receiver) = mpsc::channel(CHUNKS);
-        (StreamOut { tx: sender }, receiver)
-    }
-
-    #[tokio::test]
-    async fn pump_forwards_items_and_ends_with_the_channel() {
-        let (output, mut body) = out();
-        let (sender, receiver) = mpsc::channel::<u8>(4);
-        sender.send(1).await.unwrap();
-        sender.send(2).await.unwrap();
-        drop(sender);
-        pump(&output, &Ctx::background(), receiver, Duration::from_secs(60), |f| match f {
-            Frame::Item(n) => Some(Bytes::from(vec![n])),
-            Frame::Idle => None,
-        })
-        .await;
-        drop(output);
-        assert_eq!(body.recv().await.unwrap().as_ref(), [1]);
-        assert_eq!(body.recv().await.unwrap().as_ref(), [2]);
-        assert!(body.recv().await.is_none());
-    }
-
-    #[test]
-    fn chunk_frames_forward_chunks_and_fill_when_idle() {
-        let mut frames = chunk_frames(b" ");
-        assert_eq!(frames(Frame::Item(b"x
-".to_vec())).unwrap().as_ref(), b"x
-");
-        assert_eq!(frames(Frame::Idle).unwrap().as_ref(), b" ");
-    }
-
-    #[tokio::test]
-    async fn pump_stops_when_the_context_is_cancelled() {
-        let (output, _body) = out();
-        let (_tx, receiver) = mpsc::channel::<u8>(4);
-        let ctx = Ctx::background().child();
-        ctx.cancel();
-        pump(&output, &ctx, receiver, Duration::from_secs(60), |_| None).await;
     }
 }

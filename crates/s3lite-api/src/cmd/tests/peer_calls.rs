@@ -6,15 +6,15 @@ use crate::internal::grid;
 
 const NOT_INITIALIZED: &str = "Server not initialized, please try again";
 
-fn peer_of(app: &'static AppState) -> PeerRESTServer {
+pub(super) fn peer_of(app: &'static AppState) -> PeerRESTServer {
     PeerRESTServer { app }
 }
 
-fn without_object_layer() -> PeerRESTServer {
+pub(super) fn without_object_layer() -> PeerRESTServer {
     peer_of(Box::leak(Box::new(AppState::new())))
 }
 
-fn parameters(pairs: &[(&str, &str)]) -> grid::MSS {
+pub(super) fn parameters(pairs: &[(&str, &str)]) -> grid::MSS {
     let mut parameters = grid::new_mss();
     for (key, value) in pairs {
         parameters.set(key, value);
@@ -22,7 +22,7 @@ fn parameters(pairs: &[(&str, &str)]) -> grid::MSS {
     parameters
 }
 
-fn message(error: Option<grid::RemoteErr>) -> String {
+pub(super) fn message(error: Option<grid::RemoteErr>) -> String {
     error.map(|error| error.0).unwrap_or_default()
 }
 

@@ -13,9 +13,6 @@ impl AdminAPIHandlers {
     pub(crate) async fn info_service_account(&self, call: AdminCall) -> AdminResult {
         let (credentials, owner) = call.signed().await?;
         let access_key = call.var("accessKey");
-        if access_key.is_empty() {
-            return Err(call.fail(ERR_INVALID_REQUEST));
-        }
         let (svc_account, session_policy) = call.or_fail(self.app.iam.iam_sys.get_service_account(&call.ctx, &access_key).await)?;
         let mut args = call.args(&credentials, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
         args.deny_only = parent_or_self(&credentials) == svc_account.parent_user;
@@ -36,7 +33,7 @@ impl AdminAPIHandlers {
             account_status: svc_account.status.clone(),
             implied_policy: implied_policy,
             policy: String::from_utf8_lossy(&policy_json).to_string(),
-            expiration: Some(svc_account.expiration).filter(|exp| !timestamp_is_zero(exp) && *exp != *TIME_SENTINEL),
+            expiration: Some(svc_account.expiration).filter(|exp| !exp.is_zero() && *exp != *TIME_SENTINEL),
             ..Default::default()
         };
         call.ok_json(&info_resp)
@@ -73,9 +70,6 @@ impl AdminAPIHandlers {
         }
         let (cred, owner) = call.signed().await?;
         let service_account = call.var("accessKey");
-        if service_account.is_empty() {
-            return Err(call.fail(ERR_ADMIN_INVALID_ARGUMENT));
-        }
         if service_account == SITE_REPLICATOR_SVC_ACC && self.app.repl.site_replication_sys.is_enabled() {
             return Err(call.fail(ERR_INVALID_ARGUMENT));
         }

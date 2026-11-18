@@ -2,7 +2,6 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use chrono::Utc;
 use crate::pkg::policy;
 use crate::pkg::wildcard;
 use ::http::Method;
@@ -84,17 +83,6 @@ pub(crate) const MAX_STS_SESSION_POLICY_SIZE: usize = 2048;
 pub(crate) const STS_LDAP_LOGIN_BURST: i32 = 10;
 pub(crate) const STS_LDAP_LOGIN_ENTRY_TTL: Duration = Duration::from_secs(15 * 60);
 pub(crate) const STS_LDAP_LOGIN_RETRY_AFTER_SEC: i32 = (60 / STS_LDAP_LOGIN_BURST) as i32; // int((time.Minute / stsLDAPLoginBurst) / time.Second)
-
-// zero time.Time{}
-pub(super) fn time_zero() -> Timestamp {
-    use chrono::TimeZone;
-    Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
-}
-
-// time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
-    timestamp.is_zero()
-}
 
 #[derive(Debug, Clone, Default)]
 pub struct StsClaims(pub HashMap<String, serde_json::Value>); // map[string]any

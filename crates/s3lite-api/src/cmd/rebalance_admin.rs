@@ -84,7 +84,7 @@ pub(crate) async fn rebalance_status(ctx: &Ctx, erasure_server_pools: &ErasureSe
     }
 
     let mut report = RebalanceReport { metadata: &metadata, space, stop_time: metadata.stopped_at };
-    let pools = metadata.pool_stats.iter().enumerate().map(|(index, stats)| report.pool_status(index, stats.as_ref().unwrap())).collect();
+    let pools = metadata.pool_stats.iter().enumerate().filter_map(|(index, stats)| stats.as_ref().map(|stats| report.pool_status(index, stats))).collect();
     Ok(RebalanceAdminStatus { id: metadata.id.clone(), stopped_at: metadata.stopped_at, pools })
 }
 

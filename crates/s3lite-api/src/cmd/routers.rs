@@ -139,14 +139,14 @@ fn surface_layers(router: axum::Router, app: &'static AppState, internode: bool)
 /// The internode surface of a distributed setup: the storage, peer, bootstrap and lock servers and the two grid
 /// upgrade paths. Its protocol is frozen (tier 1) and has nothing to do with S3.
 pub(crate) fn internode_surface(app: &'static AppState, endpoint_server_pools: EndpointServerPools) -> xhttp::Surface {
-    let lock_grid = app.infra.lock_grid.load_full();
-    let common_grid = app.infra.grid.load_full();
-    let (lock_grid, common_grid) = (lock_grid.as_ref().unwrap(), common_grid.as_ref().unwrap());
+    // The boot starts the grids before it builds the surfaces: a surface without them is a boot that went wrong.
+    let lock_grid = app.infra.lock_grid.load_full().expect("the lock grid is started before the internode surface");
+    let common_grid = app.infra.grid.load_full().expect("the grid is started before the internode surface");
 
-    let storage = register_storage_rest_handlers(app, endpoint_server_pools, common_grid);
-    let peer = register_peer_rest_handlers(app, common_grid);
-    register_bootstrap_rest_handlers(&app.rt, common_grid);
-    register_lock_rest_handlers(app, lock_grid);
+    let storage = register_storage_rest_handlers(app, endpoint_server_pools, &common_grid);
+    let peer = register_peer_rest_handlers(app, &common_grid);
+    register_bootstrap_rest_handlers(&app.rt, &common_grid);
+    register_lock_rest_handlers(app, &lock_grid);
     let router = storage
         .merge(peer)
         .merge(grid_route(grid::ROUTE_LOCK_PATH, lock_grid.handler(grid_auth_req(app))))

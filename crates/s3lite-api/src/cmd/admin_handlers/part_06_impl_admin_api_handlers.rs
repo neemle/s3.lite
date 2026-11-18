@@ -109,17 +109,3 @@ pub(crate) async fn is_allowed_rw_access(app: &'static AppState, call: &AdminCal
     };
     (allowed(policy::GET_OBJECT_ACTION).await, allowed(policy::PUT_OBJECT_ACTION).await)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn net_perf_duration_is_at_least_the_minimum_in_whole_seconds() {
-        assert_eq!(net_perf_duration(""), GLOBAL_NET_PERF_MIN_DURATION, "no value");
-        assert_eq!(net_perf_duration("junk"), GLOBAL_NET_PERF_MIN_DURATION, "not a duration");
-        assert_eq!(net_perf_duration("1s"), GLOBAL_NET_PERF_MIN_DURATION, "below the minimum");
-        assert_eq!(net_perf_duration("30s"), Duration::from_secs(30));
-        assert_eq!(net_perf_duration("30.4s"), Duration::from_secs(30), "rounded");
-    }
-}

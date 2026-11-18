@@ -248,9 +248,7 @@ impl AdminAPIHandlers {
 
     /// Starts the resync of the bucket to the target.
     async fn start_resync(&self, call: &AdminCall, object_api: Arc<dyn ObjectLayer>, plan: &ResetPlan) -> Step<()> {
-        let Some(pool) = self.app.repl.replication_pool.get_value().await else {
-            return Err(call.fail(ERR_SERVER_NOT_INITIALIZED));
-        };
+        let pool = self.app.repl.replication_pool.get_value().await.expect("the replication pool is set once by the boot, with a value");
         let options = ResyncOpts {
             bucket: plan.bucket.clone(),
             arn: plan.arn.clone(),

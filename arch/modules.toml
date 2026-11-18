@@ -747,7 +747,7 @@ modules = [
 zone = "shim"
 description = "deleted outright (spec 5): in-place update is permanently disabled, profilers behind a feature"
 modules = [
-  "cmd::fmt_gen", "cmd::update", "cmd::update_notifier", "pkg::console",
+  "cmd::fmt_gen", "pkg::console",
 ]
 
 [crates.shim-prelude]
@@ -1402,7 +1402,7 @@ s3lite-api = [
   "cmd::peer_rest_server", "cmd::peer_s3_server",
   "cmd::rebalance_admin", "cmd::routers", "cmd::storage_rest_server",
   "cmd::storage_rest_server_guard", "cmd::sts_datatypes", "cmd::sts_errors", "cmd::sts_handlers",
-  "cmd::stserrorcode_string", "cmd::tier_handlers", "cmd::update", "cmd::update_notifier",
+  "cmd::stserrorcode_string", "cmd::tier_handlers",
 ]
 s3lite-auth = [
   "domain::auth::auth", "domain::auth::jwt", "domain::auth::jwt_v4", "internal::auth", "internal::jwt",

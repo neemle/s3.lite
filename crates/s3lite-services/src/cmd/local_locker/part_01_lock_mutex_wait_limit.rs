@@ -123,7 +123,7 @@ impl LocalLockerState {
                     timestamp: now_nano,
                     time_last_refresh: now_nano,
                     group: args.resources.len() > 1,
-                    quorum: args.quorum.unwrap(),
+                    quorum: args.quorum.unwrap_or_default(),
                     idx: index as i64,
                 },
             ]);
@@ -141,7 +141,7 @@ impl LocalLockerState {
             uid: args.uid.clone(),
             timestamp: now_nano,
             time_last_refresh: now_nano,
-            quorum: args.quorum.unwrap(),
+            quorum: args.quorum.unwrap_or_default(),
             ..Default::default()
         };
         match self.lock_map.get_mut(resource) {

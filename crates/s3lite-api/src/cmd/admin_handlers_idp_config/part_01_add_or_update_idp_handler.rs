@@ -24,12 +24,9 @@ pub fn idp_sub_sys(idp_cfg_type: &str) -> &'static str {
     }
 }
 
-/// The name of the config to add or update (`_` when the route has none). LDAP has no named configs.
+/// The name of the config to add or update (`_` is the default one). LDAP has no named configs.
 fn idp_target(call: &AdminCall, idp_cfg_type: &str) -> Failable<String> {
     let cfg_name = call.var("name");
-    if cfg_name.is_empty() {
-        return Ok(admin_types::DEFAULT.to_string());
-    }
     if idp_cfg_type == admin_types::LDAPIDP_CFG && cfg_name != admin_types::DEFAULT {
         // LDAP does not support multiple configurations. So cfgName must be empty or `admin_types.Default`.
         return Err(call.fail(ERR_ADMIN_CONFIG_LDAP_NON_DEFAULT_CONFIG_NAME));

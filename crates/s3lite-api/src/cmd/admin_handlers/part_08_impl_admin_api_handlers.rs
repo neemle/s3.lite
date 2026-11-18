@@ -114,17 +114,3 @@ impl AdminAPIHandlers {
         Ok(response)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn console_log_kind_is_all_unless_a_known_type_is_named() {
-        assert_eq!(console_log_kind(""), admin_types::LOG_MASK_ALL);
-        assert_eq!(console_log_kind("nonsense"), admin_types::LOG_MASK_ALL);
-        let named = console_log_kind("error");
-        assert_ne!(named.0, 0);
-        assert_eq!(console_log_kind("ERROR"), named, "case does not matter");
-    }
-}

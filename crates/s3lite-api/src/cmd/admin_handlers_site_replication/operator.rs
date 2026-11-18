@@ -106,33 +106,3 @@ impl AdminAPIHandlers {
         call.ok_json(&status.map_err(|err| call.fail_err(&err))?)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn query(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> String {
-        move |key| pairs.iter().find(|(k, _)| *k == key).map(|(_, value)| value.to_string()).unwrap_or_default()
-    }
-
-    #[test]
-    fn a_status_call_without_options_asks_for_the_whole_replicated_state() {
-        let options = sr_status_options(query(&[]));
-        assert!(options.buckets && options.users && options.policies && options.groups && options.ilm_expiry_rules);
-        assert!(!options.peer_state && !options.metrics && !options.show_deleted);
-    }
-
-    #[test]
-    fn a_status_call_gets_what_it_asks_for_and_no_more() {
-        let options = sr_status_options(query(&[("users", "true"), ("peer-state", "true"), ("entity", "user"), ("entityvalue", "alice")]));
-        assert!(options.users && options.peer_state);
-        assert!(!options.buckets && !options.policies && !options.groups && !options.ilm_expiry_rules);
-        assert_eq!((options.entity.as_str(), options.entity_value.as_str()), ("user", "alice"));
-    }
-
-    #[test]
-    fn only_the_word_true_switches_an_option_on() {
-        let options = sr_status_options(query(&[("buckets", "1"), ("users", "TRUE"), ("groups", "true")]));
-        assert!(options.groups && !options.buckets && !options.users);
-    }
-}

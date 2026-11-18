@@ -113,8 +113,6 @@ object_store = { version = "0.14.2", default-features = false, features = ["azur
 etcd-client = { version = "0.21.1", default-features = false, features = ["tls-aws-lc"] }
 rskafka = { version = "0.6.0", default-features = false, features = ["transport-tls", "compression-gzip", "compression-lz4", "compression-snappy", "compression-zstd"] }
 procfs = "0.18"
-minisign-verify = "0.3"
-self-replace = "1"
 multer = "3"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 sd-notify = "0.5"

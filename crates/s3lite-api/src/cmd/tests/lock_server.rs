@@ -12,7 +12,7 @@ fn server() -> LockRESTServer {
 }
 
 fn lock_args(uid: &str, resource: &str) -> LockArgs {
-    LockArgs { uid: uid.to_string(), resources: vec![resource.to_string()], owner: "owner".to_string(), ..Default::default() }
+    LockArgs { uid: uid.to_string(), resources: vec![resource.to_string()], owner: "owner".to_string(), quorum: Some(2), ..Default::default() }
 }
 
 #[tokio::test]
@@ -22,6 +22,15 @@ async fn an_exclusive_lock_is_refused_while_another_holds_it() {
     assert_eq!(server.lock_handler(&mut lock_args("b", "bucket/object")).await.0.code, dsync::RESP_LOCK_CONFLICT);
     assert_eq!(server.unlock_handler(&mut lock_args("a", "bucket/object")).await.0.code, dsync::RESP_OK);
     assert_eq!(server.lock_handler(&mut lock_args("b", "bucket/object")).await.0.code, dsync::RESP_OK);
+}
+
+#[tokio::test]
+async fn a_lock_request_without_quorum_is_served() {
+    let server = server();
+    let mut without = LockArgs { uid: "a".to_string(), resources: vec!["bucket/object".to_string()], ..Default::default() };
+    assert_eq!(server.lock_handler(&mut without).await.0.code, dsync::RESP_OK);
+    let mut shared = LockArgs { uid: "b".to_string(), resources: vec!["bucket/other".to_string()], ..Default::default() };
+    assert_eq!(server.r_lock_handler(&mut shared).await.0.code, dsync::RESP_OK);
 }
 
 #[tokio::test]

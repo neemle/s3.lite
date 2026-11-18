@@ -54,8 +54,6 @@ percent-encoding = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
 rustls = { workspace = true }
 url = { workspace = true }
-minisign-verify = { workspace = true }
-self-replace = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 md-5 = { workspace = true }
 crc32fast = { workspace = true }
@@ -66,13 +64,11 @@ hex = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 regex = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
-zstd = { workspace = true }
 scopeguard = { workspace = true }
 subtle = { workspace = true }
 
 [dev-dependencies]
-blake2 = { workspace = true }
-ed25519-dalek = { workspace = true }
+jsonwebtoken = { workspace = true }
 
 [lints]
 workspace = true
