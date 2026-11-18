@@ -37,3 +37,5 @@ mod put_object;
 mod lock_state;
 
 mod object_layer_api;
+
+mod set_topology;
