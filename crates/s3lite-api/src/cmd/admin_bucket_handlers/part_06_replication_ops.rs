@@ -23,11 +23,6 @@ struct ResetPlan {
     before: Timestamp,
 }
 
-/// The error of a bucket without an object lock configuration.
-fn lock_not_found(bucket: &str) -> BucketObjectLockConfigNotFound {
-    BucketObjectLockConfigNotFound { bucket: bucket.to_string(), ..Default::default() }
-}
-
 /// A 400 for an invalid argument of the call.
 fn bad_request(call: &AdminCall, bucket: &str, why: String) -> AdminErr {
     let err = InvalidArgument { bucket: bucket.to_string(), err: Some(anyhow!(why).into()), ..Default::default() };
@@ -40,7 +35,7 @@ fn validation_err(call: &AdminCall, err: &Error) -> AdminErr {
 }
 
 /// 200 with the JSON of the value, in the encoding of the original.
-fn json_reply<T: serde::Serialize>(call: &AdminCall, value: &T) -> AdminResult {
+pub(crate) fn json_reply<T: serde::Serialize>(call: &AdminCall, value: &T) -> AdminResult {
     match gojson::to_vec(value) {
         Ok(body) => call.ok_bytes(body),
         Err(err) => Err(call.fail_err(&Error::from(err))),
@@ -301,22 +296,13 @@ impl AdminAPIHandlers {
         let (config, _) = found.map_err(|error| {
             call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_CONFIGURATION_NOT_FOUND_ERROR, Some(&error)))
         })?;
-        let lock_enabled = self.source_lock_enabled(&call, &bucket).await?;
+        let lock_enabled = self.app.buckets.bucket_object_lock_sys.get_value(&bucket).await.is_ok_and(|retention| retention.lock_enabled);
         let same_target = self.checked_destination(&call, &bucket, &config).await?;
         config.ensure_valid(&bucket, same_target).map_err(|error| validation_err(&call, &error))?;
         for rule in config.rules.iter().filter(|rule| rule.status != replication::DISABLED) {
             self.check_rule_target(&call, &bucket, rule, (same_target, lock_enabled)).await?;
         }
         call.ok()
-    }
-
-    /// Whether object lock is enabled on the source bucket.
-    async fn source_lock_enabled(&self, call: &AdminCall, bucket: &str) -> Step<bool> {
-        match self.app.buckets.bucket_metadata_sys.get_object_lock_config(bucket).await {
-            Ok((lcfg, _)) => Ok(lcfg.enabled()),
-            Err(error) if s3lite_errkit::has(&error, &lock_not_found(bucket)) => Ok(false),
-            Err(error) => Err(validation_err(call, &error)),
-        }
     }
 
     /// Validates the destination of the replication config (with the remote bucket): whether it is the same server.

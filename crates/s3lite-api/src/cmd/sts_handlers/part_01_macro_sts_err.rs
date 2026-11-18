@@ -114,7 +114,7 @@ impl StsClaims {
 
         let session_policy = parse_session_policy_strict_bytes(session_policy_str.as_bytes())?;
 
-        let policy_buf = serde_json::to_vec(&session_policy)?;
+        let policy_buf = serde_json::to_vec(&session_policy).expect("a parsed policy has a JSON form");
 
         // https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRoleWithWebIdentity.html
         // https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html
