@@ -81,15 +81,6 @@ impl<'a> Writer<'a> {
         }
     }
 
-    /// WriteAll writes multiple CSV records to w using Write and then calls Flush.
-    pub fn WriteAll(&mut self, records: &[Vec<String>]) -> Result<()> {
-        for r in records {
-            self.Write(r)?;
-        }
-        self.Flush();
-        self.Error()
-    }
-
     /// fieldNeedsQuotes reports whether our field must be enclosed in quotes.
     pub(super) fn fieldNeedsQuotes(&self, field: &str) -> bool {
         // a NUL quote character is an ordinary quote character (the S3 Select output with an empty <QuoteCharacter/>)
