@@ -48,12 +48,13 @@ def module_of(path):
 
 
 def is_test_file(path):
-    """Integration-test sources (`tests/*.rs`, `crates/<name>/tests/**`): long assertion tables by design, never counted
-    (the baseline predates `--all-targets` and has no test keys; inline `#[cfg(test)]` modules are counted as source).
-    Absolute paths are build output outside the tree (prost/tonic code in the cargo target directory, which no source
-    edit can reach): never counted either."""
+    """Diagnostics that are never counted: absolute paths are build output outside the tree (prost/tonic code in the cargo
+    target directory, which no source edit can reach), and `tests/` directories below a `src/` directory
+    (`crates/<name>/src/<a>/tests/*.rs`, out-of-line `#[cfg(test)]` modules; they belong to the module they test and
+    are fixed with it).  Integration-test sources (`tests/*.rs`, `crates/<name>/tests/**`) ARE counted: the rulebook
+    limits and the naming rule apply to them like to any other code (baseline: zero)."""
     parts = path.replace(chr(92), "/").split("/")
-    return path.startswith("/") or "tests" in parts[:-1]
+    return path.startswith("/") or ("src" in parts and "tests" in parts[:-1])
 
 
 def crate_of(key):
@@ -63,7 +64,7 @@ def crate_of(key):
 
 
 def count(json_path, stats=None):
-    """{ratchet key: count}; `stats["excluded"]` receives the number of diagnostics skipped in integration-test files."""
+    """{ratchet key: count}; `stats["excluded"]` receives the number of diagnostics skipped (see is_test_file)."""
     counts = collections.Counter()
     stats = stats if stats is not None else {}
     stats["excluded"] = 0
@@ -123,7 +124,7 @@ def main():
     stats = {}
     current = count(args.clippy_json, stats)
     if stats["excluded"]:
-        print(f"({stats['excluded']} diagnostics in integration-test files are not counted)")
+        print(f"({stats['excluded']} diagnostics in build output or out-of-line src/**/tests modules are not counted)")
     base = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
     if args.write_baseline:
         if base and sum(current.values()) > sum(base.values()) and not args.toolchain_rebase:
