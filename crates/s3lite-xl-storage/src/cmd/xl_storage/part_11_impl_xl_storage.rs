@@ -289,9 +289,6 @@ pub(super) fn rename_part_error(err: Error) -> Error {
 
 // globPaths expands a shell pattern (`*`, `?`, `[...]`); unreadable entries are skipped like filepath.Glob does.
 fn glob_paths(pattern: &str) -> Result<Vec<String>> {
-    if pattern.is_empty() {
-        return Ok(Vec::new());
-    }
     let options = ::glob::MatchOptions { case_sensitive: true, require_literal_separator: true, require_literal_leading_dot: false };
     let paths = ::glob::glob_with(pattern, options).map_err(|error| anyhow!("syntax error in pattern: {error}"))?;
     Ok(paths.flatten().map(|path| path.to_string_lossy().to_string()).collect())
@@ -299,13 +296,12 @@ fn glob_paths(pattern: &str) -> Result<Vec<String>> {
 
 // treePaths appends `root` and everything below it (children in lexical order, symlinks are not followed).
 fn tree_paths(root: &std::path::Path, out: &mut Vec<String>) {
-    let Ok(md) = std::fs::symlink_metadata(root) else { return };
     out.push(root.to_string_lossy().to_string());
-    if !md.is_dir() {
+    if root.is_symlink() {
         return;
     }
-    let Ok(reader) = std::fs::read_dir(root) else { return };
-    let mut names: Vec<_> = reader.flatten().map(|entry| entry.file_name()).collect();
+    // Not a directory (or one that cannot be read): nothing below it.
+    let mut names: Vec<_> = std::fs::read_dir(root).into_iter().flatten().flatten().map(|entry| entry.file_name()).collect();
     names.sort();
     for n in names {
         tree_paths(&root.join(n), out);

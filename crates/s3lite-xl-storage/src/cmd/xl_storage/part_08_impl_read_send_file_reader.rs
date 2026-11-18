@@ -22,14 +22,13 @@ pub(crate) struct SyncFileSource<'a> {
 }
 
 /// DirectWrite describes where and how writeAllDirect writes: the file, its expected size, the open flags, the
-/// topmost parent directory that is not created ("" is the drive root) and whether a size mismatch truncates the file.
+/// topmost parent directory that is not created ("" is the drive root).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DirectWrite<'a> {
     pub file_path: &'a str,
     pub file_size: i64,
     pub flags: i32,
     pub skip_parent: &'a str,
-    pub truncate: bool,
 }
 
 /// WriteSpec is the content of writeAll and friends: the bytes, whether to fdatasync them and the topmost parent
@@ -118,7 +117,7 @@ impl XlStorage {
 
         let parent_file_path = pathx::dir(&file_path);
         let flags = oflag::CREATE | oflag::WRONLY | oflag::EXCL;
-        let target = DirectWrite { file_path: &file_path, file_size: source.size, flags, skip_parent: &volume_dir, truncate: false };
+        let target = DirectWrite { file_path: &file_path, file_size: source.size, flags, skip_parent: &volume_dir };
         let error = self.write_all_direct(ctx, target, source.reader);
         // defer func() { if err != nil { if volume == sysMetaTmpBucket { removeAll(parentFilePath) } } }()
         if error.is_err()
@@ -131,10 +130,6 @@ impl XlStorage {
     }
 
     pub(crate) fn write_all_direct(&self, ctx: &Ctx, target: DirectWrite<'_>, source: &mut dyn std::io::Read) -> Result<()> {
-        if context_canceled(ctx) {
-            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
-        }
-
         let skip_parent = if target.skip_parent == "" { self.drive_path.as_str() } else { target.skip_parent };
 
         let file_size = target.file_size;
@@ -159,7 +154,7 @@ impl XlStorage {
             };
 
             // (Go closes w and returns err on copy failure; w closes on drop here.)
-            check_written(&w, written, &target)?;
+            check_written(written, &target)?;
 
             // Only interested in flushing the size_t not mtime/atime
             fdatasync(&*self.host, &w, target.file_path)?;
@@ -185,10 +180,6 @@ impl XlStorage {
 
     // writeAllMeta - writes all metadata to a temp file and then links it to the final destination.
     pub(crate) async fn write_all_meta(&self, ctx: &Ctx, volume: &str, path: &str, w: WriteSpec<'_>) -> Result<()> {
-        if context_canceled(ctx) {
-            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
-        }
-
         let volume_dir = self.get_vol_dir(volume)?;
 
         let file_path = path_join(&[&volume_dir, path]);
@@ -223,7 +214,7 @@ impl XlStorage {
             // This is an optimization mainly to ensure faster I/O.
             if data.len() > xioutil::DIRECTIO_ALIGN_SIZE as usize {
                 let mut cursor = std::io::Cursor::new(data);
-                let target = DirectWrite { file_path, file_size: data.len() as i64, flags, skip_parent, truncate: true };
+                let target = DirectWrite { file_path, file_size: data.len() as i64, flags, skip_parent };
                 return self.write_all_direct(ctx, target, &mut cursor);
             }
             w = self.open_file_sync(file_path, flags, skip_parent)?;
@@ -326,15 +317,11 @@ impl XlStorage {
     }
 }
 
-/// checkWritten verifies that exactly `target.fileSize` bytes were written (a negative size accepts any amount); a
-/// mismatch zeroes the file when `target.truncate` is set so that it reads as unreadable.
-fn check_written(file: &std::fs::File, written: i64, target: &DirectWrite<'_>) -> Result<()> {
+/// checkWritten verifies that exactly `target.fileSize` bytes were written (a negative size accepts any amount).
+fn check_written(written: i64, target: &DirectWrite<'_>) -> Result<()> {
     let file_size = target.file_size;
     if file_size < 0 || written == file_size {
         return Ok(());
-    }
-    if target.truncate {
-        let _ = file.set_len(0); // zero-in the file size to indicate that its unreadable
     }
     let error = if written < file_size { StorageError::LessData } else { StorageError::MoreData };
     Err(error.into())

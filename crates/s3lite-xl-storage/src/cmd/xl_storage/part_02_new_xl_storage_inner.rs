@@ -221,10 +221,6 @@ impl XlStorage {
         Ok(())
     }
 
-    pub fn is_online(&self) -> bool {
-        true
-    }
-
     pub fn last_conn(&self) -> Timestamp {
         Timestamp::default()
     }
@@ -313,14 +309,6 @@ impl XlStorage {
         Ok((buffer, mod_time(&stat)))
     }
 
-    pub async fn read_metadata(&self, ctx: &Ctx, item_path: &str) -> Result<Vec<u8>> {
-        let item_path = item_path.to_string();
-        let max_timeout = self.host.drive_max_timeout();
-        with_deadline_borrowed(ctx, max_timeout, |ctx| async move {
-            let (buffer, _) = self.read_metadata_with_dm_time(&ctx, &item_path)?;
-            Ok(buffer)
-        }).await
-    }
 }
 
 // withDeadlineBorrowed is xioutil.WithDeadline for work that borrows from the caller (so it cannot be 'static):
