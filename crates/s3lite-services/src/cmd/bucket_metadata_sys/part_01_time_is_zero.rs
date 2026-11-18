@@ -189,7 +189,7 @@ impl BucketMetadataSys {
                     if let Some(state) = source_time {
                         at = state;
                     }
-                    log_bucket_config_replication(&ctx, bucket, config_file, "indeterminate", at, metadata.created, &err.to_string());
+                    log_bucket_config_replication(&ctx, ReplicationNote { bucket, file: config_file, reason: "indeterminate", source_time: at, created: metadata.created, detail: &err.to_string() });
                     return Err(err);
                 }
                 if let Some(state) = source_time
@@ -199,11 +199,11 @@ impl BucketMetadataSys {
                 } else {
                     updated_at = local_bucket_config_updated_at(&metadata, config_file, updated_at);
                     if let Some(state) = source_time {
-                        log_bucket_config_replication(&ctx, bucket, config_file, "legacy-zero", state, metadata.created, "assigned local source time");
+                        log_bucket_config_replication(&ctx, ReplicationNote { bucket, file: config_file, reason: "legacy-zero", source_time: state, created: metadata.created, detail: "assigned local source time" });
                     }
                 }
                 if updated_at < metadata.created {
-                    log_bucket_config_replication(&ctx, bucket, config_file, "before-created", updated_at, metadata.created, "peer event");
+                    log_bucket_config_replication(&ctx, ReplicationNote { bucket, file: config_file, reason: "before-created", source_time: updated_at, created: metadata.created, detail: "peer event" });
                     return Ok(());
                 }
                 let changed = apply_bucket_config(&mut metadata, config_file, &config_data, updated_at)?;

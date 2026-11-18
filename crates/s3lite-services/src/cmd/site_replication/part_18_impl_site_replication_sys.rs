@@ -9,6 +9,167 @@ use crate::s3_client::pkg::replication;
 use crate::internal::bucket::replication as sreplication;
 use super::*;
 
+/// The more recent one of two times, ignoring a zero time.
+fn most_recent_time(first: Timestamp, second: Timestamp) -> Timestamp {
+    if time_is_zero(&first) {
+        return second;
+    }
+    if time_is_zero(&second) || first > second {
+        return first;
+    }
+    second
+}
+
+/// Where a bucket exists across the sites and which site changed it last.
+#[derive(Default)]
+struct BucketPresence {
+    latest_id: String,
+    last_update: Timestamp,
+    with_bucket: Vec<String>,
+    missing_bucket: Vec<String>,
+    deleted_count: usize,
+}
+
+impl BucketPresence {
+    fn survey(bucket_stats: &HashMap<String, SrBucketStatsSummary>) -> Self {
+        let mut presence = Self::default();
+        for (deployment_id, summary) in bucket_stats.iter() {
+            let recent_update = most_recent_time(summary.meta.created_at, summary.meta.deleted_at);
+            if time_is_zero(&presence.last_update) || recent_update > presence.last_update {
+                presence.last_update = recent_update;
+                presence.latest_id = deployment_id.clone();
+            }
+            if summary.bucket_marked_deleted {
+                presence.deleted_count += 1;
+            }
+            if summary.has_bucket {
+                presence.with_bucket.push(deployment_id.clone());
+            } else {
+                presence.missing_bucket.push(deployment_id.clone());
+            }
+        }
+        presence
+    }
+
+    /// What is to be done with a bucket that its latest site deleted.
+    fn delete_op(&self, site_count: usize) -> SRBucketDeleteOp {
+        if self.with_bucket.len() == site_count && self.deleted_count == site_count {
+            NO_OP
+        } else if self.with_bucket.is_empty() && self.missing_bucket.len() == site_count {
+            PURGE
+        } else {
+            MARK_DELETE
+        }
+    }
+}
+
+/// One healing of a bucket across the sites (healBucket).
+struct BucketHeal<'heal> {
+    site: &'heal SiteReplicationSys,
+    state: SrState,
+    info: &'heal SrStatusInfo,
+    bucket: &'heal str,
+    presence: BucketPresence,
+    latest_meta: SrBucketMetaInfo,
+    latest_peer_name: String,
+}
+
+impl BucketHeal<'_> {
+    fn peer_name(&self, deployment_id: &str) -> String {
+        self.info.sites.get(deployment_id).map_or_default(|peer| peer.name.clone())
+    }
+
+    fn site_client(&self, deployment_id: &str) -> Result<SiteClient> {
+        self.state
+            .get_site_client(self.site.deps(), deployment_id)
+            .map_err(|error| self.state.annotate_err(CONFIGURE_REPLICATION, Err(anyhow!("unable to use site client for {deployment_id}: {error}"))).unwrap_err())
+    }
+
+    fn failure_of_local_heal(&self, annotation: &str, error: anyhow::Error) -> anyhow::Error {
+        let failure = anyhow!("error healing bucket for site replication {error} from {} -> {}", self.latest_peer_name, self.peer_name(&self.site.deployment_id()));
+        self.state.annotate_err(annotation, Err(failure)).unwrap_err()
+    }
+
+    /// The options to create the bucket with, and the same as the peers get them.
+    fn make_bucket_options(&self) -> Result<(MakeBucketOptions, HashMap<String, String>)> {
+        let created_at = self.latest_meta.created_at;
+        let mut options = MakeBucketOptions { versioning_enabled: true, created_at, ..Default::default() };
+        let mut options_map: HashMap<String, String> = HashMap::new();
+        options_map.insert("versioningEnabled".to_string(), "true".to_string());
+        options_map.insert("createdAt".to_string(), created_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
+
+        if let Some(encoded) = &self.latest_meta.object_lock_config {
+            let config = base64::engine::general_purpose::STANDARD.decode(encoded)?;
+            if config[..] == ENABLED_BUCKET_OBJECT_LOCK_CONFIG[..] {
+                options_map.insert("lockEnabled".to_string(), "true".to_string());
+                options.lock_enabled = true;
+            }
+        }
+        Ok((options, options_map))
+    }
+
+    /// Creates the bucket where it is missing and configures the replication from this site to the others.
+    async fn create_missing(&self) -> Result<()> {
+        let (options, options_map) = self.make_bucket_options()?;
+        for deployment_id in self.presence.missing_bucket.iter() {
+            let peer_name = self.peer_name(deployment_id);
+            if *deployment_id == self.site.deployment_id() {
+                if let Err(error) = self.site.peer_bucket_make_with_versioning_handler(self.bucket, options.clone()).await {
+                    return Err(self.failure_of_local_heal(MAKE_BUCKET_WITH_VERSION, error));
+                }
+                continue;
+            }
+            let site_client = self.site_client(deployment_id)?;
+            site_client.bucket_ops(self.bucket, admin_types::MAKE_WITH_VERSIONING_BKT_OP, Some(&options_map)).await.map_err(|error| self.annotated_peer_failure(&peer_name, MAKE_BUCKET_WITH_VERSION, error))?;
+            site_client.bucket_ops(self.bucket, admin_types::CONFIGURE_REPL_BKT_OP, None).await.map_err(|error| self.annotated_peer_failure(&peer_name, CONFIGURE_REPLICATION, error))?;
+        }
+        // configure replication from current cluster to other clusters
+        self.site
+            .peer_bucket_configure_repl_handler(self.site.deps().repl, self.bucket)
+            .await
+            .map_err(|error| self.state.annotate_err(CONFIGURE_REPLICATION, Err(error)).unwrap_err())
+    }
+
+    fn annotated_peer_failure(&self, peer_name: &str, annotation: &str, error: anyhow::Error) -> anyhow::Error {
+        self.state.annotate_peer_err(peer_name, annotation, Err(error)).unwrap_err()
+    }
+
+    /// All buckets are marked deleted across sites at this point. It should be safe to purge the deleted bucket entry
+    /// from disk.
+    async fn purge_deleted(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
+        for deployment_id in self.presence.missing_bucket.iter() {
+            if *deployment_id == self.site.deployment_id() {
+                self.site.purge_deleted_bucket(obj_api, self.bucket).await;
+                continue;
+            }
+            let site_client = self.site_client(deployment_id)?;
+            site_client
+                .bucket_ops(self.bucket, admin_types::PURGE_DELETED_BUCKET_OP, None)
+                .await
+                .map_err(|error| self.annotated_peer_failure(&self.peer_name(deployment_id), DELETE_BUCKET, error))?;
+        }
+        Ok(())
+    }
+
+    /// Marks buckets deleted on remaining peers.
+    async fn mark_deleted(&self) -> Result<()> {
+        for deployment_id in self.presence.with_bucket.iter() {
+            if *deployment_id == self.site.deployment_id() {
+                if let Err(error) = self.site.peer_bucket_delete_handler(self.bucket, DeleteBucketOptions { force: true, ..Default::default() }).await {
+                    return Err(self.failure_of_local_heal(DELETE_BUCKET, error));
+                }
+                continue;
+            }
+            let site_client = self.site_client(deployment_id)?;
+            site_client
+                .bucket_ops(self.bucket, admin_types::FORCE_DELETE_BUCKET_BKT_OP, None)
+                .await
+                .map_err(|error| self.annotated_peer_failure(&self.peer_name(deployment_id), DELETE_BUCKET, error))?;
+        }
+        Ok(())
+    }
+}
+
 impl SiteReplicationSys {
     pub(crate) async fn heal_cors_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         let (state, ok) = self.state_snapshot();
@@ -17,49 +178,39 @@ impl SiteReplicationSys {
         }
 
         let empty: HashMap<String, SrBucketStatsSummary> = HashMap::new();
-        let bs = info.bucket_stats.get(bucket).unwrap_or(&empty);
-        let (latest_id, latest_state, ok) = latest_cors_config(bs);
+        let bucket_stats = info.bucket_stats.get(bucket).unwrap_or(&empty);
+        let (latest_id, latest_state, ok) = latest_cors_config(bucket_stats);
         if !ok {
             return Ok(());
         }
 
-        let latest_peer_name = info.sites.get(&latest_id).map_or_default(|p| p.name.clone());
+        let latest_peer_name = info.sites.get(&latest_id).map_or_default(|peer| peer.name.clone());
         let latest_cors_config = latest_state.encoded_payload();
 
-        for (d_id, b_status) in bs.iter() {
-            if let Ok(current_state) = cors_replication_state_from_info(&b_status.meta.sr_bucket_info)
-                && equal_cors_replication_states(&latest_state, &current_state) {
-                    continue;
-                }
-            if *d_id == self.deployment_id() {
+        for (deployment_id, bucket_status) in bucket_stats.iter() {
+            if cors_replication_state_from_info(&bucket_status.meta.sr_bucket_info).is_ok_and(|current_state| equal_cors_replication_states(&latest_state, &current_state)) {
+                continue;
+            }
+            if *deployment_id == self.deployment_id() {
                 if let Err(error) = self.peer_bucket_cors_config_handler(bucket, latest_cors_config.clone(), latest_state.updated_at).await {
                     repl_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to heal CORS metadata from peer site {latest_peer_name} : {error}"), &[]);
                 }
                 continue;
             }
 
-            let site_client = match state.get_site_client(self.deps(), d_id) {
-                Ok(c) => c,
-                Err(error) => return Err(wrap_sr_err(error).into()),
+            let site_client = state.get_site_client(self.deps(), deployment_id).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
+            let peer_name = info.sites.get(deployment_id).map_or_default(|peer| peer.name.clone());
+            let item = admin_types::SRBucketMeta {
+                type_: admin_types::SR_BUCKET_META_TYPE_CORS_CONFIG.to_string(),
+                bucket: bucket.to_string(),
+                cors: latest_cors_config.clone(),
+                updated_at: latest_state.updated_at,
+                ..Default::default()
             };
-            let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
-            let error = site_client
-                .replicate_bucket_meta(admin_types::SRBucketMeta {
-                    type_: admin_types::SR_BUCKET_META_TYPE_CORS_CONFIG.to_string(),
-                    bucket: bucket.to_string(),
-                    cors: latest_cors_config.clone(),
-                    updated_at: latest_state.updated_at,
-                    ..Default::default()
-                })
-                .await;
-            if let Err(error) = error
-                && let Err(e) = state.annotate_peer_err(
-                    &peer_name,
-                    REPLICATE_BUCKET_METADATA,
-                    Err(anyhow!("Unable to heal CORS config metadata for peer {peer_name} from peer {latest_peer_name} : {error}")),
-                ) {
-                    repl_log_if(&GLOBAL_CONTEXT, e, &[]);
-                }
+            if let Err(error) = site_client.replicate_bucket_meta(item).await {
+                let failure = anyhow!("Unable to heal CORS config metadata for peer {peer_name} from peer {latest_peer_name} : {error}");
+                state.log_peer_failure(&peer_name, REPLICATE_BUCKET_METADATA, failure);
+            }
         }
         Ok(())
     }
@@ -70,269 +221,128 @@ impl SiteReplicationSys {
 
     pub(crate) async fn purge_deleted_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) {
         // TODO(port): Go type assertion objAPI.(*erasureServerPools)
-        let Some(z) = obj_api.as_any().downcast_ref::<ErasureServerPools>() else { return };
-        let _ = z.s3_peer.delete_bucket(&GLOBAL_CONTEXT, &path_join(&[obj_api.sys_dirs().meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, bucket]), DeleteBucketOptions::default()).await; // Go ignores the returned error
+        let Some(server_pools) = obj_api.as_any().downcast_ref::<ErasureServerPools>() else { return };
+        let deleted_path = path_join(&[obj_api.sys_dirs().meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, bucket]);
+        let _ = server_pools.s3_peer.delete_bucket(&GLOBAL_CONTEXT, &deleted_path, DeleteBucketOptions::default()).await; // Go ignores the returned error
     }
 
     /// healBucket creates/deletes the bucket according to latest state across clusters participating in site replication.
     pub(crate) async fn heal_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         let empty: HashMap<String, SrBucketStatsSummary> = HashMap::new();
-        let bs = info.bucket_stats.get(bucket).unwrap_or(&empty);
+        let bucket_stats = info.bucket_stats.get(bucket).unwrap_or(&empty);
         let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
         }
-        let num_sites = state.peers.len();
-        let most_recent = |d1: Timestamp, d2: Timestamp| -> Timestamp {
-            if time_is_zero(&d1) {
-                return d2;
-            }
-            if time_is_zero(&d2) {
-                return d1;
-            }
-            if d1 > d2 {
-                return d1;
-            }
-            d2
-        };
-
-        let mut latest_id = String::new();
-        let mut last_update = Timestamp::default();
-        let mut with_b: Vec<String> = Vec::new();
-        let mut missing_b: Vec<String> = Vec::new();
-        let mut deleted_cnt = 0;
-        for (d_id, ss) in bs.iter() {
-            if time_is_zero(&last_update) {
-                last_update = most_recent(ss.meta.created_at, ss.meta.deleted_at);
-                latest_id = d_id.clone();
-            }
-            let recent_updt = most_recent(ss.meta.created_at, ss.meta.deleted_at);
-            if recent_updt > last_update {
-                last_update = recent_updt;
-                latest_id = d_id.clone();
-            }
-            if ss.bucket_marked_deleted {
-                deleted_cnt += 1;
-            }
-            if ss.has_bucket {
-                with_b.push(d_id.clone());
-            } else {
-                missing_b.push(d_id.clone());
-            }
-        }
-
-        let latest_peer_name = info.sites.get(&latest_id).map_or_default(|p| p.name.clone());
-        let b_status = bs.get(&latest_id).map_or_default(|s| s.meta.clone());
-        let mut is_make_bucket = !missing_b.is_empty();
-        let mut delete_op = NO_OP;
-        if latest_id != self.deployment_id() {
+        let presence = BucketPresence::survey(bucket_stats);
+        let latest_meta = bucket_stats.get(&presence.latest_id).map_or_default(|summary| summary.meta.clone());
+        if presence.latest_id != self.deployment_id() {
             return Ok(());
         }
-        if last_update == b_status.deleted_at {
-            is_make_bucket = false;
-            if with_b.len() == num_sites && deleted_cnt == num_sites {
-                delete_op = NO_OP;
-            } else if with_b.is_empty() && missing_b.len() == num_sites {
-                delete_op = PURGE;
-            } else {
-                delete_op = MARK_DELETE;
-            }
-        }
+        let latest_peer_name = info.sites.get(&presence.latest_id).map_or_default(|peer| peer.name.clone());
+        let site_count = state.peers.len();
+        let delete_op = if presence.last_update == latest_meta.deleted_at { presence.delete_op(site_count) } else { NO_OP };
+        let is_make_bucket = presence.last_update != latest_meta.deleted_at && !presence.missing_bucket.is_empty();
+        let heal = BucketHeal { site: self, state, info, bucket, presence, latest_meta, latest_peer_name };
         if is_make_bucket {
-            let mut options = MakeBucketOptions::default();
-            let mut opts_map: HashMap<String, String> = HashMap::new();
-            opts_map.insert("versioningEnabled".to_string(), "true".to_string());
-            options.versioning_enabled = true;
-            options.created_at = b_status.created_at;
-            opts_map.insert("createdAt".to_string(), b_status.created_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
-
-            if let Some(olc) = &b_status.object_lock_config {
-                let config = base64::engine::general_purpose::STANDARD.decode(olc)?;
-                if config[..] == ENABLED_BUCKET_OBJECT_LOCK_CONFIG[..] {
-                    opts_map.insert("lockEnabled".to_string(), "true".to_string());
-                    options.lock_enabled = true;
-                }
-            }
-            for d_id in missing_b.iter() {
-                let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
-                if *d_id == self.deployment_id() {
-                    if let Err(error) = self.peer_bucket_make_with_versioning_handler(bucket, options.clone()).await {
-                        return state.annotate_err(MAKE_BUCKET_WITH_VERSION, Err(anyhow!("error healing bucket for site replication {error} from {latest_peer_name} -> {peer_name}")));
-                    }
-                } else {
-                    let site_client = match state.get_site_client(self.deps(), d_id) {
-                        Ok(c) => c,
-                        Err(error) => return state.annotate_err(CONFIGURE_REPLICATION, Err(anyhow!("unable to use site client for {d_id}: {error}"))),
-                    };
-                    if let Err(error) = site_client.bucket_ops(bucket, admin_types::MAKE_WITH_VERSIONING_BKT_OP, Some(&opts_map)).await {
-                        return state.annotate_peer_err(&peer_name, MAKE_BUCKET_WITH_VERSION, Err(error));
-                    }
-                    if let Err(error) = site_client.bucket_ops(bucket, admin_types::CONFIGURE_REPL_BKT_OP, None).await {
-                        return state.annotate_peer_err(&peer_name, CONFIGURE_REPLICATION, Err(error));
-                    }
-                }
-            }
-            if !missing_b.is_empty() {
-                // configure replication from current cluster to other clusters
-                if let Err(error) = self.peer_bucket_configure_repl_handler(self.deps().repl, bucket).await {
-                    return state.annotate_err(CONFIGURE_REPLICATION, Err(error));
-                }
-            }
-            return Ok(());
+            return heal.create_missing().await;
         }
-        // all buckets are marked deleted across sites at this point. It should be safe to purge the .minio.sys/buckets/.deleted/<bucket> entry
-        // from disk
         if delete_op == PURGE {
-            for d_id in missing_b.iter() {
-                let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
-                if *d_id == self.deployment_id() {
-                    self.purge_deleted_bucket(obj_api, bucket).await;
-                } else {
-                    let site_client = match state.get_site_client(self.deps(), d_id) {
-                        Ok(c) => c,
-                        Err(error) => return state.annotate_err(CONFIGURE_REPLICATION, Err(anyhow!("unable to use site client for {d_id}: {error}"))),
-                    };
-                    if let Err(error) = site_client.bucket_ops(bucket, admin_types::PURGE_DELETED_BUCKET_OP, None).await {
-                        return state.annotate_peer_err(&peer_name, DELETE_BUCKET, Err(error));
-                    }
-                }
-            }
+            heal.purge_deleted(obj_api).await
+        } else if delete_op == MARK_DELETE {
+            heal.mark_deleted().await
+        } else {
+            Ok(())
         }
-        // Mark buckets deleted on remaining peers
-        if delete_op == MARK_DELETE {
-            for d_id in with_b.iter() {
-                let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
-                if *d_id == self.deployment_id() {
-                    if let Err(error) = self.peer_bucket_delete_handler(bucket, DeleteBucketOptions { force: true, ..Default::default() }).await {
-                        return state.annotate_err(DELETE_BUCKET, Err(anyhow!("error healing bucket for site replication {error} from {latest_peer_name} -> {peer_name}")));
-                    }
-                } else {
-                    let site_client = match state.get_site_client(self.deps(), d_id) {
-                        Ok(c) => c,
-                        Err(error) => return state.annotate_err(CONFIGURE_REPLICATION, Err(anyhow!("unable to use site client for {d_id}: {error}"))),
-                    };
-                    if let Err(error) = site_client.bucket_ops(bucket, admin_types::FORCE_DELETE_BUCKET_BKT_OP, None).await {
-                        return state.annotate_peer_err(&peer_name, DELETE_BUCKET, Err(error));
-                    }
-                }
-            }
-        }
-
-        Ok(())
     }
 
     pub(crate) async fn heal_bucket_replication_config(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo, options: &ValidateReplicationDestinationOptions) -> Result<()> {
-        let repl = &self.deps().repl;
-        let empty: HashMap<String, SrBucketStatsSummary> = HashMap::new();
-        let bs = info.bucket_stats.get(bucket).unwrap_or(&empty);
-
         let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
         }
+        let empty: HashMap<String, SrBucketStatsSummary> = HashMap::new();
+        let bucket_stats = info.bucket_stats.get(bucket).unwrap_or(&empty);
 
-        let mut repl_mismatch = false;
-        for ss in bs.values() {
-            if ss.replication_cfg_mismatch {
-                repl_mismatch = true;
-                break;
+        if self.replication_config_mismatch(&state, bucket, bucket_stats, options).await? {
+            let configured = self.peer_bucket_configure_repl_handler(&self.deps().repl, bucket).await;
+            if let Err(error) = state.annotate_err(CONFIGURE_REPLICATION, configured) {
+                repl_log_once_if(&GLOBAL_CONTEXT, error, "heal-bucket-relication-config", &[]);
             }
         }
-        let rcfg: Option<sreplication::Config> = match self.deps().buckets.bucket_metadata_sys.get_replication_config(&GLOBAL_CONTEXT, bucket).await {
-            Ok((c, _)) => Some((*c).clone()),
-            Err(error) => {
-                let ok = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&error).is_some();
-                if !ok {
-                    return Err(error);
-                }
-                repl_mismatch = true;
-                None
-            }
-        };
-
-        let mut ep_depl_id_map: HashMap<String, String> = HashMap::new();
-        let mut arn_tgt_map: HashMap<String, admin_types::BucketTarget> = HashMap::new();
-        if let Ok(targets_ptr) = repl.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, bucket) {
-            for t in targets_ptr.targets.iter() {
-                arn_tgt_map.insert(t.arn.clone(), t.clone());
-            }
-        }
-        for p in state.peers.values() {
-            ep_depl_id_map.insert(p.endpoint.clone(), p.deployment_id.clone());
-        }
-        // fix stale ARN's in replication config and endpoint mismatch between site config and
-        // targets associated to this config.
-        if let Some(rcfg) = &rcfg {
-            for rule in rcfg.rules.iter() {
-                if rule.status != replication::DISABLED.to_string() {
-                    let is_valid_arn = arn_tgt_map.contains_key(&rule.destination.arn); // detect stale ARN in replication config
-                    let tgt = arn_tgt_map.get(&rule.destination.arn).cloned().unwrap_or_default();
-                    let ep_found = ep_depl_id_map.contains_key(&tgt.url().to_string()); // detect end point change at site level
-                    if !is_valid_arn || !ep_found {
-                        repl_mismatch = true;
-                        break;
-                    }
-                }
-            }
-        }
-
-        if let Some(rcfg) = &rcfg
-            && !repl_mismatch {
-                // validate remote targets on current cluster for this bucket
-                let (_, api_err) = validate_replication_destination(self.deps().app, &GLOBAL_CONTEXT, bucket, rcfg, Some(options)).await;
-                if api_err != *NO_ERROR {
-                    repl_mismatch = true;
-                }
-            }
-
-        if repl_mismatch
-            && let Err(e) = state.annotate_err(CONFIGURE_REPLICATION, self.peer_bucket_configure_repl_handler(repl, bucket).await) {
-                repl_log_once_if(&GLOBAL_CONTEXT, e, "heal-bucket-relication-config", &[]);
-            }
         Ok(())
+    }
+
+    /// Whether the replication configuration of the bucket must be configured again: the sites disagree, the bucket has
+    /// none, a rule points to a stale target ARN or endpoint, or the remote targets do not validate.
+    async fn replication_config_mismatch(&self, state: &SrState, bucket: &str, bucket_stats: &HashMap<String, SrBucketStatsSummary>, options: &ValidateReplicationDestinationOptions) -> Result<bool> {
+        let sites_disagree = bucket_stats.values().any(|summary| summary.replication_cfg_mismatch);
+        let config = match self.deps().buckets.bucket_metadata_sys.get_replication_config(&GLOBAL_CONTEXT, bucket).await {
+            Ok((config, _)) => (*config).clone(),
+            Err(error) if s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&error).is_some() => return Ok(true),
+            Err(error) => return Err(error),
+        };
+        if sites_disagree || self.has_stale_replication_rule(state, bucket, &config) {
+            return Ok(true);
+        }
+        // validate remote targets on current cluster for this bucket
+        let (_, api_err) = validate_replication_destination(self.deps().app, &GLOBAL_CONTEXT, bucket, &config, Some(options)).await;
+        Ok(api_err != *NO_ERROR)
+    }
+
+    /// Whether a replication rule of the bucket points to an unknown target ARN, or to a target whose endpoint is not that
+    /// of a site (an endpoint change at site level).
+    fn has_stale_replication_rule(&self, state: &SrState, bucket: &str, config: &sreplication::Config) -> bool {
+        let targets: HashMap<String, admin_types::BucketTarget> = self
+            .deps()
+            .repl
+            .bucket_target_sys
+            .list_bucket_targets(&GLOBAL_CONTEXT, bucket)
+            .map(|listed| listed.targets.into_iter().map(|target| (target.arn.clone(), target)).collect())
+            .unwrap_or_default();
+        let site_endpoints: std::collections::HashSet<&String> = state.peers.values().map(|peer| &peer.endpoint).collect();
+        let disabled = replication::DISABLED.to_string();
+        config.rules.iter().filter(|rule| rule.status != disabled).any(|rule| match targets.get(&rule.destination.arn) {
+            None => true,
+            Some(target) => !site_endpoints.contains(&target.url().to_string()),
+        })
     }
 
     pub(crate) async fn heal_iam_system(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
         // A peer rejecting a deletion must not stop unrelated live updates from
         // reaching healthy peers. Retain and report the error for the next retry.
         let deletion_err = self.heal_iam_deletions(&GLOBAL_CONTEXT).await;
-        let info = match self
-            .compute_site_replication_status(replication,
-                obj_api,
-                admin_types::SRStatusOptions {
-                    users: true,
-                    policies: true,
-                    groups: true,
-                    ..Default::default()
-                },
-            )
-            .await
-        {
-            Ok(i) => i,
+        let options = admin_types::SRStatusOptions { users: true, policies: true, groups: true, ..Default::default() };
+        let info = match self.compute_site_replication_status(replication, obj_api, options).await {
+            Ok(info) => info,
             Err(error) => {
                 // errors.Join(deletionErr, err)
                 return match deletion_err {
                     Ok(()) => Err(error),
-                    Err(d) => Err(anyhow!("{d}\n{error}")),
+                    Err(deletion_error) => Err(anyhow!("{deletion_error}\n{error}")),
                 };
             }
         };
-        for policy in info.policy_stats.keys() {
-            let _ = self.heal_policies(obj_api, policy, &info).await; // Go ignores the returned error
-        }
-        for user in info.user_stats.keys() {
-            let _ = self.heal_users(obj_api, user, &info).await; // Go ignores the returned error
-        }
-        for group in info.group_stats.keys() {
-            let _ = self.heal_groups(obj_api, group, &info).await; // Go ignores the returned error
-        }
-        for user in info.user_stats.keys() {
-            let _ = self.heal_user_policies(obj_api, user, &info).await; // Go ignores the returned error
-        }
-        for group in info.group_stats.keys() {
-            let _ = self.heal_group_policies(obj_api, group, &info).await; // Go ignores the returned error
-        }
-
+        self.heal_iam_entities(obj_api, &info).await;
         deletion_err
+    }
+
+    /// Heals the policies, users, groups and their policy mappings; the errors are ignored, as the Go code does.
+    async fn heal_iam_entities(&self, obj_api: &Arc<dyn ObjectLayer>, info: &SrStatusInfo) {
+        for policy in info.policy_stats.keys() {
+            let _ = self.heal_policies(obj_api, policy, info).await;
+        }
+        for user in info.user_stats.keys() {
+            let _ = self.heal_users(obj_api, user, info).await;
+        }
+        for group in info.group_stats.keys() {
+            let _ = self.heal_groups(obj_api, group, info).await;
+        }
+        for user in info.user_stats.keys() {
+            let _ = self.heal_user_policies(obj_api, user, info).await;
+        }
+        for group in info.group_stats.keys() {
+            let _ = self.heal_group_policies(obj_api, group, info).await;
+        }
     }
 }

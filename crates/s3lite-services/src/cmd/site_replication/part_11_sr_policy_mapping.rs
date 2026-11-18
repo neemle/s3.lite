@@ -72,74 +72,74 @@ impl SiteReplicationSys {
             metrics: sinfo.metrics.clone(),
             ..Default::default()
         };
-        info.bucket_stats = GoMap::make();
-        info.policy_stats = GoMap::make();
-        info.user_stats = GoMap::make();
-        info.group_stats = GoMap::make();
-        info.ilm_expiry_stats = GoMap::make();
-        let num_sites = info.sites.len();
-        for (b, stat) in sinfo.bucket_stats.iter() {
-            for (d_id, state) in stat.iter() {
-                if state.tag_mismatch
-                    || state.versioning_config_mismatch
-                    || state.o_lock_config_mismatch
-                    || state.sse_config_mismatch
-                    || state.cors_cfg_mismatch
-                    || state.policy_mismatch
-                    || state.replication_cfg_mismatch
-                    || state.quota_cfg_mismatch
-                    || options.entity == admin_types::SR_BUCKET_ENTITY
-                {
-                    if !info.bucket_stats.contains_key(b) {
-                        info.bucket_stats.insert(b.clone(), HashMap::with_capacity(num_sites));
-                    }
-                    info.bucket_stats.get_mut(b).unwrap().insert(d_id.clone(), state.sr_bucket_stats_summary.clone());
-                }
-            }
-        }
-        for (u, stat) in sinfo.user_stats.iter() {
-            for (d_id, state) in stat.iter() {
-                if state.policy_mismatch || state.user_info_mismatch || options.entity == admin_types::SR_USER_ENTITY {
-                    if !info.user_stats.contains_key(u) {
-                        info.user_stats.insert(u.clone(), HashMap::with_capacity(num_sites));
-                    }
-                    info.user_stats.get_mut(u).unwrap().insert(d_id.clone(), state.sr_user_stats_summary.clone());
-                }
-            }
-        }
-        for (g, stat) in sinfo.group_stats.iter() {
-            for (d_id, state) in stat.iter() {
-                if state.policy_mismatch || state.group_desc_mismatch || options.entity == admin_types::SR_GROUP_ENTITY {
-                    if !info.group_stats.contains_key(g) {
-                        info.group_stats.insert(g.clone(), HashMap::with_capacity(num_sites));
-                    }
-                    info.group_stats.get_mut(g).unwrap().insert(d_id.clone(), state.sr_group_stats_summary.clone());
-                }
-            }
-        }
-        for (p, stat) in sinfo.policy_stats.iter() {
-            for (d_id, state) in stat.iter() {
-                if state.policy_mismatch || options.entity == admin_types::SR_POLICY_ENTITY {
-                    if !info.policy_stats.contains_key(p) {
-                        info.policy_stats.insert(p.clone(), HashMap::with_capacity(num_sites));
-                    }
-                    info.policy_stats.get_mut(p).unwrap().insert(d_id.clone(), state.sr_policy_stats_summary.clone());
-                }
-            }
-        }
-        for (p, stat) in sinfo.ilm_expiry_rules_stats.iter() {
-            for (d_id, state) in stat.iter() {
-                if state.ilm_expiry_rule_mismatch || options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
-                    if !info.ilm_expiry_stats.contains_key(p) {
-                        info.ilm_expiry_stats.insert(p.clone(), HashMap::with_capacity(num_sites));
-                    }
-                    info.ilm_expiry_stats.get_mut(p).unwrap().insert(d_id.clone(), state.srilm_expiry_stats_summary.clone());
-                }
-            }
-        }
-
+        collect_status_stats(&mut info, &sinfo, &options);
         Ok(info)
     }
+}
+
+/// Copies the per site stats of the entities with a mismatch (all of them for the requested entity kind) into `target`.
+fn collect_stats<Stat, Summary>(
+    target: &mut GoMap<String, HashMap<String, Summary>>,
+    source: &HashMap<String, HashMap<String, Stat>>,
+    num_sites: usize,
+    wanted: impl Fn(&Stat) -> bool,
+    summary_of: impl Fn(&Stat) -> Summary,
+) {
+    *target = GoMap::make();
+    for (name, per_site) in source.iter() {
+        for (deployment_id, stat) in per_site.iter().filter(|(_, stat)| wanted(stat)) {
+            target.entry(name.clone()).or_insert_with(|| HashMap::with_capacity(num_sites)).insert(deployment_id.clone(), summary_of(stat));
+        }
+    }
+}
+
+fn collect_status_stats(info: &mut admin_types::SRStatusInfo, sinfo: &SrStatusInfo, options: &admin_types::SRStatusOptions) {
+    let num_sites = info.sites.len();
+    collect_stats(
+        &mut info.bucket_stats,
+        &sinfo.bucket_stats,
+        num_sites,
+        |state| {
+            state.tag_mismatch
+                || state.versioning_config_mismatch
+                || state.o_lock_config_mismatch
+                || state.sse_config_mismatch
+                || state.cors_cfg_mismatch
+                || state.policy_mismatch
+                || state.replication_cfg_mismatch
+                || state.quota_cfg_mismatch
+                || options.entity == admin_types::SR_BUCKET_ENTITY
+        },
+        |state| state.sr_bucket_stats_summary.clone(),
+    );
+    collect_stats(
+        &mut info.user_stats,
+        &sinfo.user_stats,
+        num_sites,
+        |state| state.policy_mismatch || state.user_info_mismatch || options.entity == admin_types::SR_USER_ENTITY,
+        |state| state.sr_user_stats_summary.clone(),
+    );
+    collect_stats(
+        &mut info.group_stats,
+        &sinfo.group_stats,
+        num_sites,
+        |state| state.policy_mismatch || state.group_desc_mismatch || options.entity == admin_types::SR_GROUP_ENTITY,
+        |state| state.sr_group_stats_summary.clone(),
+    );
+    collect_stats(
+        &mut info.policy_stats,
+        &sinfo.policy_stats,
+        num_sites,
+        |state| state.policy_mismatch || options.entity == admin_types::SR_POLICY_ENTITY,
+        |state| state.sr_policy_stats_summary.clone(),
+    );
+    collect_stats(
+        &mut info.ilm_expiry_stats,
+        &sinfo.ilm_expiry_rules_stats,
+        num_sites,
+        |state| state.ilm_expiry_rule_mismatch || options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY,
+        |state| state.srilm_expiry_stats_summary.clone(),
+    );
 }
 
 pub(crate) const REPLICATION_STATUS_FIELD: &str = "ReplicationStatus";

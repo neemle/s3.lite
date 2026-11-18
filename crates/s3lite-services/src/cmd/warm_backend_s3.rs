@@ -90,33 +90,36 @@ impl WarmBackend for WarmBackendS3 {
     }
 }
 
-pub(crate) fn new_warm_backend_s3(replication: &ReplState, conf: admin_types::TierS3, tier: &str) -> Result<WarmBackendS3> {
-    let u = url::Url::parse(&conf.endpoint)?;
-
-    // Validation code
-    if conf.aws_role_web_identity_token_file.is_empty() && !conf.aws_role_arn.is_empty() || !conf.aws_role_web_identity_token_file.is_empty() && conf.aws_role_arn.is_empty() {
+/// Checks that the credentials of an S3 tier are given consistently.
+fn validate_s3_tier_credentials(conf: &admin_types::TierS3) -> Result<()> {
+    let has_token_file = !conf.aws_role_web_identity_token_file.is_empty();
+    let has_role_arn = !conf.aws_role_arn.is_empty();
+    let has_access_key = !conf.access_key.is_empty();
+    let has_secret_key = !conf.secret_key.is_empty();
+    if has_token_file != has_role_arn {
         return Err(anyhow::anyhow!("both the token file and the role ARN are required"));
-    } else if conf.access_key.is_empty() && !conf.secret_key.is_empty() || !conf.access_key.is_empty() && conf.secret_key.is_empty() {
+    } else if has_access_key != has_secret_key {
         return Err(anyhow::anyhow!("both the access and secret keys are required"));
-    } else if conf.aws_role && (!conf.aws_role_web_identity_token_file.is_empty() || !conf.aws_role_arn.is_empty() || !conf.access_key.is_empty() || !conf.secret_key.is_empty()) {
+    } else if conf.aws_role && (has_token_file || has_role_arn || has_access_key || has_secret_key) {
         return Err(anyhow::anyhow!("AWS Role cannot be activated with static credentials or the web identity token file"));
     } else if conf.bucket.is_empty() {
         return Err(anyhow::anyhow!("no bucket name was provided"));
     }
+    Ok(())
+}
 
-    // Credentials initialization
-    let creds: credentials::Credentials = if conf.aws_role {
-        credentials::new(Box::new(credentials::IAM {
-            client: (),
-            ..Default::default()
-        }))
-    } else if !conf.aws_role_web_identity_token_file.is_empty() && !conf.aws_role_arn.is_empty() {
+/// The credentials of an S3 tier: the role of the host, the web identity of a token file, or the static keys.
+fn s3_tier_credentials(conf: &admin_types::TierS3) -> Result<credentials::Credentials> {
+    if conf.aws_role {
+        return Ok(credentials::new(Box::new(credentials::IAM { client: (), ..Default::default() })));
+    }
+    if !conf.aws_role_web_identity_token_file.is_empty() && !conf.aws_role_arn.is_empty() {
         let mut session_name = conf.aws_role_session_name.clone();
         if session_name.is_empty() {
             // RoleSessionName has a limited set of characters (https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html)
             session_name = "minio-tier-".to_string() + &must_get_uuid();
         }
-        let s3_web_identity_iam = credentials::IAM {
+        let web_identity = credentials::IAM {
             client: (),
             eks_identity: credentials::EKSIdentity {
                 token_file: conf.aws_role_web_identity_token_file.clone(),
@@ -125,22 +128,31 @@ pub(crate) fn new_warm_backend_s3(replication: &ReplState, conf: admin_types::Ti
             },
             ..Default::default()
         };
-        credentials::new(Box::new(s3_web_identity_iam))
-    } else if !conf.access_key.is_empty() && !conf.secret_key.is_empty() {
-        credentials::new_static_v4(&conf.access_key, &conf.secret_key, "")
-    } else {
-        return Err(anyhow::anyhow!("insufficient parameters for S3 backend authentication"));
-    };
-    let opts = s3_client::Options {
-        creds: creds,
-        secure: u.scheme() == "https",
+        return Ok(credentials::new(Box::new(web_identity)));
+    }
+    if !conf.access_key.is_empty() && !conf.secret_key.is_empty() {
+        return Ok(credentials::new_static_v4(&conf.access_key, &conf.secret_key, ""));
+    }
+    Err(anyhow::anyhow!("insufficient parameters for S3 backend authentication"))
+}
+
+pub(crate) fn new_warm_backend_s3(replication: &ReplState, conf: admin_types::TierS3, tier: &str) -> Result<WarmBackendS3> {
+    let endpoint = url::Url::parse(&conf.endpoint)?;
+
+    // Validation code
+    validate_s3_tier_credentials(&conf)?;
+
+    // Credentials initialization
+    let options = s3_client::Options {
+        creds: s3_tier_credentials(&conf)?,
+        secure: endpoint.scheme() == "https",
         transport: replication.remote_target_transport.clone(),
         region: conf.region.clone(),
         ..Default::default()
     };
-    let host = u.host_str().unwrap_or("");
-    let host = u.port().map_or_else(|| host.to_string(), |p| format!("{host}:{p}"));
-    let client = s3_client::new(&host, opts)?;
+    let host = endpoint.host_str().unwrap_or("");
+    let host = endpoint.port().map_or_else(|| host.to_string(), |port| format!("{host}:{port}"));
+    let client = s3_client::new(&host, options)?;
     client.set_app_info(&format!("s3-tier-{tier}"), RELEASE_TAG);
 
     let core = s3_client::Core { client: client.clone() };

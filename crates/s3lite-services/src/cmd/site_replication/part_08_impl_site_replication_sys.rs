@@ -24,313 +24,185 @@ impl SiteReplicationSys {
         let Some(obj_api) = self.deps().infra.object_layer() else { return Err(ERR_SR_OBJECT_LAYER_NOT_READY.clone().into()) };
 
         let buckets = obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions::default()).await?;
-
         for bucket_info in buckets.iter() {
-            let bucket = bucket_info.name.clone();
+            self.sync_bucket(replication, &obj_api, &bucket_info.name, &add_opts).await?;
+        }
 
-            let mut metadata = match self.deps().buckets.bucket_metadata_sys.get_config_from_disk(&GLOBAL_CONTEXT, &bucket).await {
-                Ok(m) => m,
-                Err(error) => {
-                    if !s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                        return Err(err_sr_backend_issue(error));
-                    }
-                    new_bucket_metadata(&bucket)
-                }
-            };
-            if let Err(error) = ensure_bucket_metadata_created(&GLOBAL_CONTEXT, &obj_api, &mut metadata).await {
-                log_bucket_config_replication(&GLOBAL_CONTEXT, &bucket, "initial-sync", "indeterminate", Timestamp::default(), metadata.created, &error.to_string());
-                return Err(err_sr_backend_issue(error));
+        // Order matters from now on how the information is synced to remote sites.
+        // Policies should be synced first.
+        self.sync_policies().await?;
+        // Next should be userAccounts those are local users, OIDC and LDAP will not may not have any local users.
+        self.sync_user_accounts().await?;
+        // Next should be Groups for some of these users, LDAP might have some Group DNs here
+        self.sync_groups().await?;
+        // Followed by group policy mapping
+        self.sync_policy_mappings(UNKNOWN_IAM_USER_TYPE, true).await?;
+        // Service accounts are the static accounts that should be synced with valid claims.
+        self.sync_service_accounts().await?;
+        // Followed by policy mapping for the userAccounts we previously synced.
+        self.sync_policy_mappings(REG_USER, false).await?;
+        // and finally followed by policy mappings for for STS users.
+        self.sync_policy_mappings(STS_USER, false).await
+    }
+
+    /// Creates the bucket on the peers and replicates its configuration.
+    async fn sync_bucket(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, add_opts: &admin_types::SRAddOptions) -> Result<()> {
+        let mut metadata = self.bucket_metadata_or_default(bucket).await?;
+        if let Err(error) = ensure_bucket_metadata_created(&GLOBAL_CONTEXT, obj_api, &mut metadata).await {
+            log_bucket_config_replication(&GLOBAL_CONTEXT, ReplicationNote { bucket, file: "initial-sync", reason: "indeterminate", source_time: Timestamp::default(), created: metadata.created, detail: &error.to_string() });
+            return Err(err_sr_backend_issue(error));
+        }
+
+        let options = MakeBucketOptions { lock_enabled: metadata.object_locking(), created_at: metadata.created, ..Default::default() };
+
+        // Now call the MakeBucketHook on existing bucket - this will
+        // create buckets and replication rules on peer clusters.
+        self.make_bucket_hook(bucket, options).await.map_err(err_sr_bucket_config_error)?;
+        self.sync_bucket_configs(replication, &metadata, bucket).await?;
+
+        // Replicate ILM expiry rules if needed
+        if let Some(lifecycle_config) = metadata.lifecycle_config.as_ref().filter(|lifecycle_config| add_opts.replicate_ilm_expiry && lifecycle_config.has_expiry()) {
+            self.sync_expiry_rules(bucket, lifecycle_config).await?;
+        }
+        Ok(())
+    }
+
+    async fn sync_bucket_configs(&self, replication: &ReplState, metadata: &BucketMetadata, bucket: &str) -> Result<()> {
+        // Versioning is bootstrapped by MakeBucketHook and then reconciled by
+        // heal. Preserve the existing initial-sync fields during rolling upgrades.
+        for file in [BUCKET_POLICY_CONFIG, BUCKET_TAGGING_CONFIG, OBJECT_LOCK_CONFIG, BUCKET_SSE_CONFIG, BUCKET_QUOTA_CONFIG_FILE] {
+            let (event, send) = initial_bucket_config_replication_event(replication, metadata.clone(), file).map_err(err_sr_bucket_meta_error)?;
+            if send {
+                self.bucket_meta_hook(event).await.map_err(err_sr_bucket_meta_error)?;
             }
+        }
 
-            let options = MakeBucketOptions {
-                lock_enabled: metadata.object_locking(),
-                created_at: metadata.created,
+        // Replicate existing bucket CORS settings
+        let (cors_event, ok) = new_bucket_cors_replication_event(bucket, metadata);
+        if ok {
+            self.bucket_meta_hook(cors_event).await.map_err(err_sr_bucket_meta_error)?;
+        }
+        Ok(())
+    }
+
+    async fn sync_expiry_rules(&self, bucket: &str, lifecycle_config: &lifecycle::Lifecycle) -> Result<()> {
+        let mut expiry_config = expiry_only_lifecycle(lifecycle_config);
+        expiry_config.expiry_updated_at = Some(Timestamp::now());
+        let config_data = expiry_config.marshal_xml_bytes().map_err(err_sr_bucket_meta_error)?;
+        if config_data.is_empty() {
+            return Ok(());
+        }
+        let item = admin_types::SRBucketMeta {
+            type_: admin_types::SR_BUCKET_META_LC_CONFIG.to_string(),
+            bucket: bucket.to_string(),
+            expiry_lc_config: Some(base64::engine::general_purpose::STANDARD.encode(&config_data)),
+            updated_at: Timestamp::now(),
+            ..Default::default()
+        };
+        self.bucket_meta_hook(item).await.map_err(err_sr_bucket_meta_error)
+    }
+
+    /// Replicates the IAM policies on local to all peers.
+    async fn sync_policies(&self) -> Result<()> {
+        let all_policy_docs = self.deps().iam.iam_sys.list_policy_docs(&GLOBAL_CONTEXT, "").await.map_err(err_sr_backend_issue)?;
+        for (policy_name, policy_doc) in all_policy_docs.iter() {
+            let policy_json = serde_json::to_vec(&policy_doc.policy).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
+            let item = admin_types::SRIAMItem {
+                type_: admin_types::SRIAM_ITEM_POLICY.to_string(),
+                name: policy_name.clone(),
+                policy: policy_json,
+                updated_at: policy_doc.update_date,
                 ..Default::default()
             };
-
-            // Now call the MakeBucketHook on existing bucket - this will
-            // create buckets and replication rules on peer clusters.
-            if let Err(error) = self.make_bucket_hook(&bucket, options).await {
-                return Err(err_sr_bucket_config_error(error));
-            }
-
-            // Versioning is bootstrapped by MakeBucketHook and then reconciled by
-            // heal. Preserve the existing initial-sync fields during rolling upgrades.
-            for file in [BUCKET_POLICY_CONFIG, BUCKET_TAGGING_CONFIG, OBJECT_LOCK_CONFIG, BUCKET_SSE_CONFIG, BUCKET_QUOTA_CONFIG_FILE] {
-                let (event, send) = match initial_bucket_config_replication_event(replication, metadata.clone(), file) {
-                    Ok(v) => v,
-                    Err(error) => return Err(err_sr_bucket_meta_error(error)),
-                };
-                if send
-                    && let Err(error) = self.bucket_meta_hook(event).await {
-                        return Err(err_sr_bucket_meta_error(error));
-                    }
-            }
-
-            // Replicate existing bucket CORS settings
-            let (cors_event, ok) = new_bucket_cors_replication_event(&bucket, &metadata);
-            if ok
-                && let Err(error) = self.bucket_meta_hook(cors_event).await {
-                    return Err(err_sr_bucket_meta_error(error));
-                }
-
-            // Replicate ILM expiry rules if needed
-            if add_opts.replicate_ilm_expiry && metadata.lifecycle_config.as_ref().is_some_and(|v| v.has_expiry()) {
-                let mut exp_lcl_cfg = lifecycle::Lifecycle::default();
-                exp_lcl_cfg.xml_name = metadata.lifecycle_config.as_ref().unwrap().xml_name.clone();
-                for rule in metadata.lifecycle_config.as_ref().unwrap().rules.iter() {
-                    if !rule.expiration.is_null() || !rule.noncurrent_version_expiration.is_null() {
-                        // copy the non transition details of the rule
-                        exp_lcl_cfg.rules.push(rule.clone_non_transition());
-                    }
-                }
-                let currtime = Timestamp::now();
-                exp_lcl_cfg.expiry_updated_at = Some(currtime);
-                let ilm_config_data = match exp_lcl_cfg.marshal_xml_bytes() {
-                    Ok(d) => d,
-                    Err(error) => return Err(err_sr_bucket_meta_error(error)),
-                };
-                if !ilm_config_data.is_empty() {
-                    let config_str = base64::engine::general_purpose::STANDARD.encode(&ilm_config_data);
-                    if let Err(error) = self
-                        .bucket_meta_hook(admin_types::SRBucketMeta {
-                            type_: admin_types::SR_BUCKET_META_LC_CONFIG.to_string(),
-                            bucket: bucket.clone(),
-                            expiry_lc_config: Some(config_str),
-                            updated_at: Timestamp::now(),
-                            ..Default::default()
-                        })
-                        .await
-                    {
-                        return Err(err_sr_bucket_meta_error(error));
-                    }
-                }
-            }
+            self.iam_change_hook(item).await.map_err(err_sriam_error)?;
         }
+        Ok(())
+    }
 
-        // Order matters from now on how the information is
-        // synced to remote sites.
-
-        // Policies should be synced first.
-        {
-            // Replicate IAM policies on local to all peers.
-            let all_policy_docs = match self.deps().iam.iam_sys.list_policy_docs(&GLOBAL_CONTEXT, "").await {
-                Ok(d) => d,
-                Err(error) => return Err(err_sr_backend_issue(error)),
+    async fn sync_user_accounts(&self) -> Result<()> {
+        let mut user_accounts: HashMap<String, UserIdentity> = HashMap::new();
+        self.deps().iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, REG_USER, &mut user_accounts).await.map_err(err_sr_backend_issue)?;
+        for account in user_accounts.values() {
+            let item = admin_types::SRIAMItem {
+                type_: admin_types::SRIAM_ITEM_IAM_USER.to_string(),
+                iam_user: Some(admin_types::SRIAMUser {
+                    access_key: account.credentials.access_key.clone(),
+                    is_delete_req: false,
+                    user_req: Some(admin_types::AddOrUpdateUserReq {
+                        secret_key: account.credentials.secret_key.clone(),
+                        status: account.credentials.status.clone().into(),
+                        ..Default::default()
+                    }),
+                }),
+                updated_at: account.updated_at,
+                ..Default::default()
             };
-
-            for (pname, pdoc) in all_policy_docs.iter() {
-                let policy_json = match serde_json::to_vec(&pdoc.policy) {
-                    Ok(p) => p,
-                    Err(error) => return Err(wrap_sr_err(error).into()),
-                };
-                if let Err(error) = self
-                    .iam_change_hook(admin_types::SRIAMItem {
-                        type_: admin_types::SRIAM_ITEM_POLICY.to_string(),
-                        name: pname.clone(),
-                        policy: policy_json,
-                        updated_at: pdoc.update_date,
-                        ..Default::default()
-                    })
-                    .await
-                {
-                    return Err(err_sriam_error(error));
-                }
-            }
+            self.iam_change_hook(item).await.map_err(err_sriam_error)?;
         }
+        Ok(())
+    }
 
-        // Next should be userAccounts those are local users, OIDC and LDAP will not
-        // may not have any local users.
-        {
-            let mut user_accounts: HashMap<String, UserIdentity> = HashMap::new();
-            if let Err(error) = self.deps().iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, REG_USER, &mut user_accounts).await {
-                return Err(err_sr_backend_issue(error));
-            }
-
-            for acc in user_accounts.values() {
-                if let Err(error) = self
-                    .iam_change_hook(admin_types::SRIAMItem {
-                        type_: admin_types::SRIAM_ITEM_IAM_USER.to_string(),
-                        iam_user: Some(admin_types::SRIAMUser {
-                            access_key: acc.credentials.access_key.clone(),
-                            is_delete_req: false,
-                            user_req: Some(admin_types::AddOrUpdateUserReq {
-                                secret_key: acc.credentials.secret_key.clone(),
-                                status: acc.credentials.status.clone().into(),
-                                ..Default::default()
-                            }),
-                        }),
-                        updated_at: acc.updated_at,
-                        ..Default::default()
-                    })
-                    .await
-                {
-                    return Err(err_sriam_error(error));
-                }
-            }
+    async fn sync_groups(&self) -> Result<()> {
+        let mut groups: HashMap<String, GroupInfo> = HashMap::new();
+        self.deps().iam.iam_sys.store().load_groups(&GLOBAL_CONTEXT, &mut groups).await.map_err(err_sr_backend_issue)?;
+        for (group_name, group) in groups.iter() {
+            let item = admin_types::SRIAMItem {
+                type_: admin_types::SRIAM_ITEM_GROUP_INFO.to_string(),
+                group_info: Some(admin_types::SRGroupInfo {
+                    update_req: admin_types::GroupAddRemove {
+                        group: group_name.clone(),
+                        members: group.members.clone(),
+                        status: group.status.clone().into(),
+                        is_remove: false,
+                    },
+                }),
+                updated_at: group.updated_at,
+                ..Default::default()
+            };
+            self.iam_change_hook(item).await.map_err(err_sriam_error)?;
         }
+        Ok(())
+    }
 
-        // Next should be Groups for some of these users, LDAP might have some Group
-        // DNs here
-        {
-            let mut groups: HashMap<String, GroupInfo> = HashMap::new();
-            if let Err(error) = self.deps().iam.iam_sys.store().load_groups(&GLOBAL_CONTEXT, &mut groups).await {
-                return Err(err_sr_backend_issue(error));
-            }
-
-            for (gname, group) in groups.iter() {
-                if let Err(error) = self
-                    .iam_change_hook(admin_types::SRIAMItem {
-                        type_: admin_types::SRIAM_ITEM_GROUP_INFO.to_string(),
-                        group_info: Some(admin_types::SRGroupInfo {
-                            update_req: admin_types::GroupAddRemove {
-                                group: gname.clone(),
-                                members: group.members.clone(),
-                                status: group.status.clone().into(),
-                                is_remove: false,
-                            },
-                        }),
-                        updated_at: group.updated_at,
-                        ..Default::default()
-                    })
-                    .await
-                {
-                    return Err(err_sriam_error(error));
-                }
-            }
+    /// Replicates the policy mappings of one kind of user (or of the groups) on local to all peers.
+    async fn sync_policy_mappings(&self, user_type: IAMUserType, is_group: bool) -> Result<()> {
+        let policy_map = MappedPolicyMap::new();
+        self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, user_type, is_group, &policy_map).await.map_err(err_sr_backend_issue)?;
+        for (user_or_group, mapped_policy) in snapshot(&policy_map) {
+            let item = admin_types::SRIAMItem {
+                type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string(),
+                policy_mapping: Some(admin_types::SRPolicyMapping {
+                    user_or_group,
+                    user_type: user_type as i32,
+                    is_group,
+                    policy: mapped_policy.policies.clone(),
+                    ..Default::default()
+                }),
+                updated_at: mapped_policy.updated_at,
+                ..Default::default()
+            };
+            self.iam_change_hook(item).await.map_err(err_sriam_error)?;
         }
+        Ok(())
+    }
 
-        // Followed by group policy mapping
-        {
-            // Replicate policy mappings on local to all peers.
-            let group_policy_map = MappedPolicyMap::new();
-            if let Err(err_g) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, UNKNOWN_IAM_USER_TYPE, true, &group_policy_map).await {
-                return Err(err_sr_backend_issue(err_g));
-            }
-
-            let entries = snapshot(&group_policy_map);
-            let mut error: Result<()> = Ok(());
-            for (k, mp) in entries {
-                error = self
-                    .iam_change_hook(admin_types::SRIAMItem {
-                        type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string(),
-                        policy_mapping: Some(admin_types::SRPolicyMapping {
-                            user_or_group: k,
-                            user_type: UNKNOWN_IAM_USER_TYPE as i32,
-                            is_group: true,
-                            policy: mp.policies.clone(), ..Default::default()
-                        }),
-                        updated_at: mp.updated_at,
-                        ..Default::default()
-                    })
-                    .await;
-                if error.is_err() {
-                    break;
-                }
-            }
-            if let Err(error) = error {
-                return Err(err_sriam_error(error));
-            }
+    async fn sync_service_accounts(&self) -> Result<()> {
+        let mut service_accounts: HashMap<String, UserIdentity> = HashMap::new();
+        self.deps().iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, SVC_USER, &mut service_accounts).await.map_err(err_sr_backend_issue)?;
+        // skip the site replicate svc account as it is already replicated.
+        for (user, account) in service_accounts.iter().filter(|(user, _)| *user != SITE_REPLICATOR_SVC_ACC) {
+            // The hook sends the account as it is stored (see replicationItem).
+            let item = admin_types::SRIAMItem {
+                type_: admin_types::SRIAM_ITEM_SVC_ACC.to_string(),
+                svc_acc_change: Some(admin_types::SRSvcAccChange {
+                    create: Some(admin_types::SRSvcAccCreate { access_key: user.clone(), ..Default::default() }),
+                    ..Default::default()
+                }),
+                updated_at: account.updated_at,
+                ..Default::default()
+            };
+            self.iam_change_hook(item).await.map_err(err_sriam_error)?;
         }
-
-        // Service accounts are the static accounts that should be synced with
-        // valid claims.
-        {
-            let mut service_accounts: HashMap<String, UserIdentity> = HashMap::new();
-            if let Err(error) = self.deps().iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, SVC_USER, &mut service_accounts).await {
-                return Err(err_sr_backend_issue(error));
-            }
-
-            for (user, acc) in service_accounts.iter() {
-                if user == SITE_REPLICATOR_SVC_ACC {
-                    // skip the site replicate svc account as it is
-                    // already replicated.
-                    continue;
-                }
-
-                // The hook sends the account as it is stored (see replicationItem).
-                if let Err(error) = self
-                    .iam_change_hook(admin_types::SRIAMItem {
-                        type_: admin_types::SRIAM_ITEM_SVC_ACC.to_string(),
-                        svc_acc_change: Some(admin_types::SRSvcAccChange {
-                            create: Some(admin_types::SRSvcAccCreate { access_key: user.clone(), ..Default::default() }),
-                            ..Default::default()
-                        }),
-                        updated_at: acc.updated_at,
-                        ..Default::default()
-                    })
-                    .await
-                {
-                    return Err(err_sriam_error(error));
-                }
-            }
-        }
-
-        // Followed by policy mapping for the userAccounts we previously synced.
-        {
-            // Replicate policy mappings on local to all peers.
-            let user_policy_map = MappedPolicyMap::new();
-            if let Err(err_u) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, REG_USER, false, &user_policy_map).await {
-                return Err(err_sr_backend_issue(err_u));
-            }
-            let entries = snapshot(&user_policy_map);
-            let mut error: Result<()> = Ok(());
-            for (user, mp) in entries {
-                error = self
-                    .iam_change_hook(admin_types::SRIAMItem {
-                        type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string(),
-                        policy_mapping: Some(admin_types::SRPolicyMapping {
-                            user_or_group: user,
-                            user_type: REG_USER as i32,
-                            is_group: false,
-                            policy: mp.policies.clone(), ..Default::default()
-                        }),
-                        updated_at: mp.updated_at,
-                        ..Default::default()
-                    })
-                    .await;
-                if error.is_err() {
-                    break;
-                }
-            }
-            if let Err(error) = error {
-                return Err(err_sriam_error(error));
-            }
-        }
-
-        // and finally followed by policy mappings for for STS users.
-        {
-            // Replicate policy mappings on local to all peers.
-            let sts_policy_map = MappedPolicyMap::new();
-            if let Err(err_u) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, STS_USER, false, &sts_policy_map).await {
-                return Err(err_sr_backend_issue(err_u));
-            }
-
-            let entries = snapshot(&sts_policy_map);
-            let mut error: Result<()> = Ok(());
-            for (user, mp) in entries {
-                error = self
-                    .iam_change_hook(admin_types::SRIAMItem {
-                        type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string(),
-                        policy_mapping: Some(admin_types::SRPolicyMapping {
-                            user_or_group: user,
-                            user_type: STS_USER as i32,
-                            is_group: false,
-                            policy: mp.policies.clone(), ..Default::default()
-                        }),
-                        updated_at: mp.updated_at,
-                        ..Default::default()
-                    })
-                    .await;
-                if error.is_err() {
-                    break;
-                }
-            }
-            if let Err(error) = error {
-                return Err(err_sriam_error(error));
-            }
-        }
-
         Ok(())
     }
 }

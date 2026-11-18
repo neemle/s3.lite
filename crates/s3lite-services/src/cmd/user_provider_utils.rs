@@ -20,35 +20,31 @@ use crate::admin_types;
 pub async fn get_user_with_provider_with(auth: &AuthCtx<'_>, ctx: &Ctx, user_provider: &str, user: &str, validate: bool) -> Result<String> {
     if user_provider == admin_types::BUILTIN_PROVIDER {
         if validate {
-            let (_, ok) = auth.iam.iam_sys.get_user(ctx, user).await;
-            if !ok {
+            let (_, found) = auth.iam.iam_sys.get_user(ctx, user).await;
+            if !found {
                 return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
         }
         Ok(user.to_string())
     } else if user_provider == admin_types::LDAP_PROVIDER {
-        if auth.iam.iam_sys.get_users_sys_type() != LDAP_USERS_SYS_TYPE {
-            return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
-        }
-        let (res, mut err) = match auth.iam.iam_sys.ldap_config.read().get_validated_dn_for_username(user) {
-            Ok(res) => (res, None),
-            Err(e) => (None, Some(e)),
-        };
-        if res.is_none() {
-            err = Some(anyhow::Error::new(IamError::NoSuchUser));
-        }
-        if let Some(err) = err {
-            if validate {
-                return Err(err);
-            }
-            if !auth.iam.iam_sys.ldap_config.read().parses_as_dn(user) {
-                return Err(anyhow::Error::new(IamError::NoSuchUser));
-            }
-        }
-        Ok(res.unwrap().norm_dn)
+        ldap_user_with_provider(auth, user, validate)
     } else {
         Err(anyhow::Error::new(IamError::IAMActionNotAllowed))
     }
+}
+
+/// The normalized DN of an LDAP user. A user that is not found is accepted (as it is) when it is not validated and
+/// parses as a DN.
+fn ldap_user_with_provider(auth: &AuthCtx<'_>, user: &str, validate: bool) -> Result<String> {
+    if auth.iam.iam_sys.get_users_sys_type() != LDAP_USERS_SYS_TYPE {
+        return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
+    }
+    let ldap_config = auth.iam.iam_sys.ldap_config.read();
+    let found = ldap_config.get_validated_dn_for_username(user).ok().flatten();
+    if found.is_none() && (validate || !ldap_config.parses_as_dn(user)) {
+        return Err(anyhow::Error::new(IamError::NoSuchUser));
+    }
+    Ok(found.unwrap().norm_dn)
 }
 
 // guessUserProvider - guesses the user provider based on the access key and claims.

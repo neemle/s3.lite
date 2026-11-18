@@ -7,83 +7,96 @@ use std::sync::Arc;
 use crate::admin_types;
 use super::*;
 
+/// The bucket ILM expiry configuration with the latest update among the sites.
+#[derive(Default)]
+struct LatestIlmExpiryConfig {
+    deployment_id: String,
+    updated_at: Timestamp,
+    config: Option<String>,
+}
+
+impl LatestIlmExpiryConfig {
+    fn pick(bucket_stats: &HashMap<String, SrBucketStatsSummary>) -> Self {
+        let mut latest = Self::default();
+        for (deployment_id, summary) in bucket_stats.iter() {
+            if time_is_zero(&latest.updated_at) {
+                latest.take(deployment_id, &summary.meta);
+            }
+            // avoid considering just created buckets as latest. Perhaps this site
+            // just joined cluster replication and yet to be sync'd
+            if summary.meta.created_at == summary.meta.expiry_lc_config_updated_at {
+                continue;
+            }
+            if summary.meta.expiry_lc_config_updated_at > latest.updated_at {
+                latest.take(deployment_id, &summary.meta);
+            }
+        }
+        latest
+    }
+
+    fn take(&mut self, deployment_id: &str, meta: &SrBucketMetaInfo) {
+        self.updated_at = meta.expiry_lc_config_updated_at;
+        self.deployment_id = deployment_id.to_string();
+        self.config = meta.expiry_lc_config.clone();
+    }
+
+    /// Whether the site has this configuration already.
+    fn is_held_by(&self, meta: &SrBucketMetaInfo) -> bool {
+        matches!((&self.config, &meta.expiry_lc_config), (Some(latest), Some(current)) if latest.to_lowercase() == current.to_lowercase())
+    }
+}
+
 impl SiteReplicationSys {
     pub(crate) async fn heal_bucket_ilm_expiry(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         let empty: HashMap<String, SrBucketStatsSummary> = HashMap::new();
-        let bs = info.bucket_stats.get(bucket).unwrap_or(&empty);
+        let bucket_stats = info.bucket_stats.get(bucket).unwrap_or(&empty);
 
         let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
         }
 
-        let mut latest_id = String::new();
-        let mut last_update = Timestamp::default();
-        let mut latest_exp_lc_config: Option<String> = None;
-
-        for (d_id, ss) in bs.iter() {
-            if time_is_zero(&last_update) {
-                last_update = ss.meta.expiry_lc_config_updated_at;
-                latest_id = d_id.clone();
-                latest_exp_lc_config = ss.meta.expiry_lc_config.clone();
-            }
-            // avoid considering just created buckets as latest. Perhaps this site
-            // just joined cluster replication and yet to be sync'd
-            if ss.meta.created_at == ss.meta.expiry_lc_config_updated_at {
-                continue;
-            }
-            if ss.meta.expiry_lc_config_updated_at > last_update {
-                last_update = ss.meta.expiry_lc_config_updated_at;
-                latest_id = d_id.clone();
-                latest_exp_lc_config = ss.meta.expiry_lc_config.clone();
-            }
-        }
-        let latest_peer_name = info.sites.get(&latest_id).map_or_default(|p| p.name.clone());
-        if let Some(l) = &latest_exp_lc_config {
-            base64::engine::general_purpose::STANDARD.decode(l)?;
+        let latest = LatestIlmExpiryConfig::pick(bucket_stats);
+        let latest_peer_name = info.sites.get(&latest.deployment_id).map_or_default(|peer| peer.name.clone());
+        if let Some(config) = &latest.config {
+            base64::engine::general_purpose::STANDARD.decode(config)?;
         }
 
-        for (d_id, b_status) in bs.iter() {
-            if let (Some(latest), Some(current)) = (&latest_exp_lc_config, &b_status.meta.expiry_lc_config)
-                && latest.to_lowercase() == current.to_lowercase()
-            {
+        for (deployment_id, bucket_status) in bucket_stats.iter() {
+            if latest.is_held_by(&bucket_status.meta) {
                 continue;
             }
 
-            if *d_id == self.deployment_id() {
-                // Merge and persist atomically under metadata.lock so a concurrent
-                // lifecycle transition change is not lost (issue #105). The merged
-                // blob is recomputed from the locked current document here rather
-                // than from an earlier unlocked read.
-                if let Err(error) = self.deps().buckets.bucket_metadata_sys.update_expiry_lc_config(&GLOBAL_CONTEXT, bucket, latest_exp_lc_config.as_deref(), last_update).await {
-                    repl_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to heal bucket ILM expiry data from peer site {latest_peer_name} : {error}"), &[]);
-                }
+            if *deployment_id == self.deployment_id() {
+                self.heal_local_ilm_expiry(bucket, &latest, &latest_peer_name).await;
                 continue;
             }
 
-            let site_client = match state.get_site_client(self.deps(), d_id) {
-                Ok(c) => c,
-                Err(error) => return Err(wrap_sr_err(error).into()),
+            let site_client = state.get_site_client(self.deps(), deployment_id).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
+            let peer_name = info.sites.get(deployment_id).map_or_default(|peer| peer.name.clone());
+            let item = admin_types::SRBucketMeta {
+                type_: admin_types::SR_BUCKET_META_LC_CONFIG.to_string(),
+                bucket: bucket.to_string(),
+                expiry_lc_config: latest.config.clone(),
+                updated_at: latest.updated_at,
+                ..Default::default()
             };
-            let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
-            if let Err(error) = site_client
-                .replicate_bucket_meta(admin_types::SRBucketMeta {
-                    type_: admin_types::SR_BUCKET_META_LC_CONFIG.to_string(),
-                    bucket: bucket.to_string(),
-                    expiry_lc_config: latest_exp_lc_config.clone(),
-                    updated_at: last_update,
-                    ..Default::default()
-                })
-                .await
-                && let Err(e) = state.annotate_peer_err(
-                    &peer_name,
-                    REPLICATE_BUCKET_METADATA,
-                    Err(anyhow!("Unable to heal bucket ILM expiry data for peer {peer_name} from peer {latest_peer_name} : {error}")),
-                ) {
-                    repl_log_if(&GLOBAL_CONTEXT, e, &[]);
-                }
+            if let Err(error) = site_client.replicate_bucket_meta(item).await {
+                let failure = anyhow!("Unable to heal bucket ILM expiry data for peer {peer_name} from peer {latest_peer_name} : {error}");
+                state.log_peer_failure(&peer_name, REPLICATE_BUCKET_METADATA, failure);
+            }
         }
         Ok(())
+    }
+
+    /// Merges and persists atomically under metadata.lock so a concurrent lifecycle transition change is not lost
+    /// (issue #105). The merged blob is recomputed from the locked current document here rather than from an earlier
+    /// unlocked read.
+    async fn heal_local_ilm_expiry(&self, bucket: &str, latest: &LatestIlmExpiryConfig, latest_peer_name: &str) {
+        let metadata_sys = &self.deps().buckets.bucket_metadata_sys;
+        if let Err(error) = metadata_sys.update_expiry_lc_config(&GLOBAL_CONTEXT, bucket, latest.config.as_deref(), latest.updated_at).await {
+            repl_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to heal bucket ILM expiry data from peer site {latest_peer_name} : {error}"), &[]);
+        }
     }
 
     pub(crate) async fn heal_tag_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {

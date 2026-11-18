@@ -71,26 +71,15 @@ impl TierConfigMgr {
 
     // Remove removes tier if it is empty.
     pub async fn remove_entries(&self, ctx: &Ctx, tier: &str, force: bool) -> Result<()> {
-        let d = match self.get_driver(ctx, tier).await {
-            Ok(d) => d,
-            Err(err) => {
-                if s3lite_errkit::find::<_, AdminError>(&err).is_some_and(|e| e.code == ERR_TIER_NOT_FOUND.code) {
-                    return Ok(());
-                }
-                return Err(err);
-            }
+        let driver = match self.get_driver(ctx, tier).await {
+            Ok(driver) => driver,
+            Err(err) if s3lite_errkit::find::<_, AdminError>(&err).is_some_and(|admin| admin.code == ERR_TIER_NOT_FOUND.code) => return Ok(()),
+            Err(err) => return Err(err),
         };
-        if !force {
-            match d.in_use().await {
-                Err(err) => return Err(err),
-                Ok(inuse) => {
-                    if inuse {
-                        return Err(Error::new(ERR_TIER_BACKEND_NOT_EMPTY.clone()));
-                    }
-                }
-            }
+        if !force && driver.in_use().await? {
+            return Err(Error::new(ERR_TIER_BACKEND_NOT_EMPTY.clone()));
         }
-        let _g = self.rw_mutex.write();
+        let _write_guard = self.rw_mutex.write();
         self.tiers.write().remove(tier);
         self.drivercache.write().remove(tier);
         Ok(())
@@ -145,44 +134,7 @@ impl TierConfigMgr {
         }
 
         let mut config = self.tiers.read().get(tier_name).cloned().unwrap_or_default();
-        if tier_type == admin_types::S3 {
-            if creds.aws_role {
-                config.s3.as_mut().unwrap().aws_role = true;
-            }
-            if !creds.aws_role_web_identity_token_file.is_empty() && !creds.aws_role_arn.is_empty() {
-                config.s3.as_mut().unwrap().aws_role_arn = creds.aws_role_arn.clone();
-                config.s3.as_mut().unwrap().aws_role_web_identity_token_file = creds.aws_role_web_identity_token_file.clone();
-            }
-            if !creds.access_key.is_empty() && !creds.secret_key.is_empty() {
-                config.s3.as_mut().unwrap().access_key = creds.access_key.clone();
-                config.s3.as_mut().unwrap().secret_key = creds.secret_key.clone();
-            }
-        } else if tier_type == admin_types::AZURE {
-            if !creds.secret_key.is_empty() {
-                config.azure.as_mut().unwrap().account_key = creds.secret_key.clone();
-            }
-            if !creds.az_sp.tenant_id.is_empty() {
-                config.azure.as_mut().unwrap().sp_auth.tenant_id = creds.az_sp.tenant_id.clone();
-            }
-            if !creds.az_sp.client_id.is_empty() {
-                config.azure.as_mut().unwrap().sp_auth.client_id = creds.az_sp.client_id.clone();
-            }
-            if !creds.az_sp.client_secret.is_empty() {
-                config.azure.as_mut().unwrap().sp_auth.client_secret = creds.az_sp.client_secret.clone();
-            }
-        } else if tier_type == admin_types::GCS {
-            if creds.creds_json.is_empty() {
-                // creds.CredsJSON == nil
-                return Err(Error::new(ERR_TIER_MISSING_CREDENTIALS.clone()));
-            }
-            config.gcs.as_mut().unwrap().creds = base64::engine::general_purpose::URL_SAFE.encode(&creds.creds_json);
-        } else if tier_type == admin_types::SRV {
-            if creds.access_key.is_empty() || creds.secret_key.is_empty() {
-                return Err(Error::new(ERR_TIER_MISSING_CREDENTIALS.clone()));
-            }
-            config.srv.as_mut().unwrap().access_key = creds.access_key.clone();
-            config.srv.as_mut().unwrap().secret_key = creds.secret_key.clone();
-        }
+        apply_new_credentials(&mut config, tier_type, &creds)?;
 
         let d: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, config.clone(), true).await?);
         self.tiers.write().insert(tier_name.to_string(), config);
@@ -353,6 +305,58 @@ impl TierConfigMgr {
             let (config, c, obj_api) = (config.clone(), c.clone(), obj_api.clone());
             async move { config.refresh_tier_config(&c, &*obj_api).await }
         });
+    }
+}
+
+/// Replaces the credentials of the tier configuration with the ones of the request.
+fn apply_new_credentials(config: &mut admin_types::TierConfig, tier_type: admin_types::TierType, creds: &admin_types::TierCreds) -> Result<()> {
+    if tier_type == admin_types::S3 {
+        apply_s3_credentials(config.s3.as_mut().unwrap(), creds);
+    } else if tier_type == admin_types::AZURE {
+        apply_azure_credentials(config.azure.as_mut().unwrap(), creds);
+    } else if tier_type == admin_types::GCS {
+        if creds.creds_json.is_empty() {
+            // creds.CredsJSON == nil
+            return Err(Error::new(ERR_TIER_MISSING_CREDENTIALS.clone()));
+        }
+        config.gcs.as_mut().unwrap().creds = base64::engine::general_purpose::URL_SAFE.encode(&creds.creds_json);
+    } else if tier_type == admin_types::SRV {
+        if creds.access_key.is_empty() || creds.secret_key.is_empty() {
+            return Err(Error::new(ERR_TIER_MISSING_CREDENTIALS.clone()));
+        }
+        let srv = config.srv.as_mut().unwrap();
+        srv.access_key = creds.access_key.clone();
+        srv.secret_key = creds.secret_key.clone();
+    }
+    Ok(())
+}
+
+fn apply_s3_credentials(s3: &mut admin_types::TierS3, creds: &admin_types::TierCreds) {
+    if creds.aws_role {
+        s3.aws_role = true;
+    }
+    if !creds.aws_role_web_identity_token_file.is_empty() && !creds.aws_role_arn.is_empty() {
+        s3.aws_role_arn = creds.aws_role_arn.clone();
+        s3.aws_role_web_identity_token_file = creds.aws_role_web_identity_token_file.clone();
+    }
+    if !creds.access_key.is_empty() && !creds.secret_key.is_empty() {
+        s3.access_key = creds.access_key.clone();
+        s3.secret_key = creds.secret_key.clone();
+    }
+}
+
+fn apply_azure_credentials(azure: &mut admin_types::TierAzure, creds: &admin_types::TierCreds) {
+    if !creds.secret_key.is_empty() {
+        azure.account_key = creds.secret_key.clone();
+    }
+    if !creds.az_sp.tenant_id.is_empty() {
+        azure.sp_auth.tenant_id = creds.az_sp.tenant_id.clone();
+    }
+    if !creds.az_sp.client_id.is_empty() {
+        azure.sp_auth.client_id = creds.az_sp.client_id.clone();
+    }
+    if !creds.az_sp.client_secret.is_empty() {
+        azure.sp_auth.client_secret = creds.az_sp.client_secret.clone();
     }
 }
 

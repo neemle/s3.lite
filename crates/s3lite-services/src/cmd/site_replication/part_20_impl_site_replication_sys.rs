@@ -6,66 +6,63 @@ use std::sync::Arc;
 use crate::admin_types;
 use super::*;
 
-impl SiteReplicationSys {
+/// The site that holds the most recent update of an IAM entity, with the stats of the entity on that site.
+pub(super) struct LatestEntity<Stat> {
+    pub(super) deployment_id: String,
+    pub(super) updated_at: Timestamp,
+    pub(super) stat: Stat,
+}
 
+/// Finds the site with the most recent update of an entity among its per site stats.
+pub(super) fn latest_entity<Stat: Clone + Default>(stats: &std::collections::HashMap<String, Stat>, updated_at_of: impl Fn(&Stat) -> Timestamp) -> LatestEntity<Stat> {
+    let mut latest = LatestEntity { deployment_id: String::new(), updated_at: Timestamp::default(), stat: Stat::default() };
+    for (deployment_id, stat) in stats.iter() {
+        let updated_at = updated_at_of(stat);
+        if time_is_zero(&latest.updated_at) || (!time_is_zero(&updated_at) && updated_at > latest.updated_at) {
+            latest = LatestEntity { deployment_id: deployment_id.clone(), updated_at, stat: stat.clone() };
+        }
+    }
+    latest
+}
+
+impl SiteReplicationSys {
     pub(crate) async fn heal_groups(&self, _obj_api: &Arc<dyn ObjectLayer>, group: &str, info: &SrStatusInfo) -> Result<()> {
         if !self.is_enabled() {
             return Ok(());
         }
 
-        let mut latest_id = String::new();
-        let mut last_update = Timestamp::default();
-        let mut latest_group_stat = SrGroupStatsSummary::default();
         // create group if missing; fix group policy mapping if missing
-        let Some(gs) = info.group_stats.get(group) else { return Ok(()) };
-        for (d_id, ss) in gs.iter() {
-            if time_is_zero(&last_update) {
-                last_update = ss.group_desc.updated_at;
-                latest_id = d_id.clone();
-                latest_group_stat = ss.clone();
-            }
-            if !time_is_zero(&ss.group_desc.updated_at) && ss.group_desc.updated_at > last_update {
-                last_update = ss.group_desc.updated_at;
-                latest_id = d_id.clone();
-                latest_group_stat = ss.clone();
-            }
-        }
-        if latest_id != self.deployment_id() {
+        let Some(group_stats) = info.group_stats.get(group) else { return Ok(()) };
+        let latest = latest_entity(group_stats, |stat| stat.group_desc.updated_at);
+        if latest.deployment_id != self.deployment_id() {
             // heal only from the site with latest info.
             return Ok(());
         }
-        let latest_peer_name = info.sites.get(&latest_id).map_or_default(|p| p.name.clone());
-        for (d_id, g_status) in gs.iter() {
-            if *d_id == self.deployment_id() {
-                continue;
-            }
-            if !g_status.group_desc_mismatch {
-                continue;
-            }
-
-            if is_group_desc_equal(&latest_group_stat.group_desc.group_desc, &g_status.group_desc.group_desc) {
-                continue;
-            }
-            let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
-            if let Err(error) = self
-                .iam_change_hook(admin_types::SRIAMItem {
-                    type_: admin_types::SRIAM_ITEM_GROUP_INFO.to_string(),
-                    group_info: Some(admin_types::SRGroupInfo {
-                        update_req: admin_types::GroupAddRemove {
-                            group: group.to_string(),
-                            status: latest_group_stat.group_desc.status.clone().into(),
-                            members: latest_group_stat.group_desc.members.clone(),
-                            is_remove: false,
-                        },
-                    }),
-                    updated_at: last_update,
-                    ..Default::default()
-                })
-                .await
-            {
+        let latest_peer_name = info.sites.get(&latest.deployment_id).map_or_default(|peer| peer.name.clone());
+        let unhealthy_peers = group_stats
+            .iter()
+            .filter(|(deployment_id, status)| **deployment_id != self.deployment_id() && status.group_desc_mismatch && !is_group_desc_equal(&latest.stat.group_desc.group_desc, &status.group_desc.group_desc));
+        for (deployment_id, _) in unhealthy_peers {
+            let peer_name = info.sites.get(deployment_id).map_or_default(|peer| peer.name.clone());
+            let item = admin_types::SRIAMItem {
+                type_: admin_types::SRIAM_ITEM_GROUP_INFO.to_string(),
+                group_info: Some(admin_types::SRGroupInfo {
+                    update_req: admin_types::GroupAddRemove {
+                        group: group.to_string(),
+                        status: latest.stat.group_desc.status.clone().into(),
+                        members: latest.stat.group_desc.members.clone(),
+                        is_remove: false,
+                    },
+                }),
+                updated_at: latest.updated_at,
+                ..Default::default()
+            };
+            if let Err(error) = self.iam_change_hook(item).await {
                 repl_log_once_if(
-                    &GLOBAL_CONTEXT, anyhow!("Unable to heal group from peer site {latest_peer_name} -> site {peer_name} : {error}"),
-                    &format!("heal-group-{group}"), &[],
+                    &GLOBAL_CONTEXT,
+                    anyhow!("Unable to heal group from peer site {latest_peer_name} -> site {peer_name} : {error}"),
+                    &format!("heal-group-{group}"),
+                    &[],
                 );
             }
         }
@@ -73,44 +70,19 @@ impl SiteReplicationSys {
     }
 }
 
-pub(crate) fn is_group_desc_equal(g1: &admin_types::GroupDesc, g2: &admin_types::GroupDesc) -> bool {
-    if g1.name != g2.name || g1.status != g2.status || g1.policy != g2.policy {
-        return false;
-    }
-    if g1.members.len() != g2.members.len() {
-        return false;
-    }
-    for v1 in g1.members.iter() {
-        let mut found = false;
-        if g2.members.contains(v1) {
-            found = true;
-        }
-        if !found {
-            return false;
-        }
-    }
-    true
+pub(crate) fn is_group_desc_equal(first: &admin_types::GroupDesc, second: &admin_types::GroupDesc) -> bool {
+    first.name == second.name && first.status == second.status && first.policy == second.policy && first.members.len() == second.members.len() && first.members.iter().all(|member| second.members.contains(member))
 }
 
-pub(crate) fn is_user_info_equal(u1: &admin_types::UserInfo, u2: &admin_types::UserInfo) -> bool {
+pub(crate) fn is_user_info_equal(first: &admin_types::UserInfo, second: &admin_types::UserInfo) -> bool {
     // Full-site summaries omit secrets and claims. Equal status alone cannot
     // distinguish a recreated identity or an edited service-account policy.
-    if u1.updated_at != u2.updated_at || u1.policy_name != u2.policy_name || u1.status != u2.status || u1.secret_key != u2.secret_key {
-        return false;
-    }
-    if u1.member_of.len() != u2.member_of.len() {
-        return false;
-    }
-    for v1 in u1.member_of.iter() {
-        let mut found = false;
-        if u2.member_of.contains(v1) {
-            found = true;
-        }
-        if !found {
-            return false;
-        }
-    }
-    true
+    first.updated_at == second.updated_at
+        && first.policy_name == second.policy_name
+        && first.status == second.status
+        && first.secret_key == second.secret_key
+        && first.member_of.len() == second.member_of.len()
+        && first.member_of.iter().all(|group| second.member_of.contains(group))
 }
 
 pub(crate) fn is_policy_mapping_equal(p1: &SrPolicyMapping, p2: &SrPolicyMapping) -> bool {

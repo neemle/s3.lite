@@ -8,6 +8,8 @@ pub use s3lite_xl_storage::cmd::xl_storage::*;
 // object-lock and versioning services of the server and the data scanner's vocabulary, so it lives in the root crate.
 use crate::prelude::*;
 use crate::internal::bucket::lifecycle;
+use crate::internal::bucket::object::lock as objectlock;
+use crate::internal::bucket::versioning;
 use crate::internal::config::storageclass;
 use crate::internal::ioutil as xioutil;
 use crate::admin_types;
@@ -17,222 +19,221 @@ use s3lite_xl_storage::host::NsScanRequest;
 use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 
-pub(crate) async fn xl_storage_ns_scanner(app: &'static AppState, s: &Arc<XlStorage>, ctx: &Ctx, request: NsScanRequest) -> Result<DataUsageCache> {
-    let svc = ScannerService::of(app);
-    let NsScanRequest { cache, updates, scan_mode, we_sleep } = request;
-    let mut cache = cache;
-
-    let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricScanBucketDrive, &[&s.drive_path, &cache.info.name]);
-    // defer func() { res := ...; stopFn(res) }()
-    // NOTE: err is reported through `finish` below on every return path.
-    let finish = |err: Option<&Error>| {
-        let mut res: HashMap<String, String> = HashMap::new();
-        if let Some(e) = err {
-            res.insert("err".to_string(), e.to_string());
-        }
-        stop_fn(res);
-    };
-
-    // Updates must be closed before we return.
-    // defer xioutil.SafeClose(updates) -- the sender is moved into cache.Info.updates below / dropped on return.
-
-    // Check if the current bucket has a configured lifecycle policy
-    if let Ok(l) = app.ilm.lifecycle_sys.get_value(&cache.info.name).await {
-        let l = Arc::new(l);
-        if l.has_active_rules("") {
-            cache.info.life_cycle = Some(l);
+/// Attaches the lifecycle configuration of the bucket to the scan cache when it has active rules.
+async fn attach_lifecycle(app: &'static AppState, cache: &mut DataUsageCache) {
+    if let Ok(lifecycle_config) = app.ilm.lifecycle_sys.get_value(&cache.info.name).await {
+        let lifecycle_config = Arc::new(lifecycle_config);
+        if lifecycle_config.has_active_rules("") {
+            cache.info.life_cycle = Some(lifecycle_config);
         }
     }
+}
 
-    // Check if the current bucket has replication configuration
-    if let Ok((r, _)) = app.buckets.bucket_metadata_sys.get_replication_config(ctx, &cache.info.name).await
-        && r.has_active_rules("", true)
-        && let Ok(tgts) = app.repl.bucket_target_sys.list_bucket_targets(ctx, &cache.info.name) {
-            cache.info.replication = ReplicationConfig {
-                config: Some((*r).clone()),
-                remotes: Some(tgts),
-            };
+/// Attaches the replication configuration of the bucket to the scan cache when it has active rules.
+async fn attach_replication(app: &'static AppState, ctx: &Ctx, cache: &mut DataUsageCache) {
+    let Ok((replication_config, _)) = app.buckets.bucket_metadata_sys.get_replication_config(ctx, &cache.info.name).await else { return };
+    if !replication_config.has_active_rules("", true) {
+        return;
+    }
+    if let Ok(targets) = app.repl.bucket_target_sys.list_bucket_targets(ctx, &cache.info.name) {
+        cache.info.replication = ReplicationConfig { config: Some((*replication_config).clone()), remotes: Some(targets) };
+    }
+}
+
+/// The tier statistics every object of the scan starts with: one per configured tier and the storage classes.
+fn new_size_summary(app: &AppState) -> SizeSummary {
+    let mut summary = SizeSummary::default();
+    for tier in app.tiers.tier_config_mgr.list_tiers() {
+        summary.tiers.insert(tier.name, TierStats::default());
+    }
+    if !summary.tiers.is_empty() {
+        summary.tiers.insert(storageclass::STANDARD.to_string(), TierStats::default());
+        summary.tiers.insert(storageclass::RRS.to_string(), TierStats::default());
+    }
+    summary
+}
+
+/// Counts one object version in the size summary.
+fn account_version(summary: &mut SizeSummary, info: &ObjectInfo, size: i64, actual_size: i64) {
+    if info.delete_marker {
+        summary.delete_markers += 1;
+    }
+    if !info.version_id.is_empty() && size == actual_size {
+        summary.versions += 1;
+    }
+    summary.total_size += size;
+
+    // Skip tier accounting if object version is a delete-marker or a free-version
+    // tracking deleted transitioned objects
+    if info.delete_marker || info.transitioned_object.free_version {
+        return;
+    }
+    let mut tier = info.storage_class.clone();
+    if tier.is_empty() {
+        tier = storageclass::STANDARD.to_string(); // no SC means "STANDARD"
+    }
+    if info.transitioned_object.status == lifecycle::TRANSITION_COMPLETE {
+        tier = info.transitioned_object.tier.clone();
+    }
+    if let Some(stats) = summary.tiers.get(&tier).cloned() {
+        summary.tiers.insert(tier, stats.add(info.tier_stats()));
+    }
+}
+
+/// The numbers of the replication and tiers of an object that go to the scanner trace.
+fn trace_summary(trace: &mut HashMap<String, String>, free_version_count: usize, summary: &SizeSummary) {
+    if free_version_count > 0 {
+        trace.insert("free-versions".to_string(), (free_version_count as i64).to_string());
+    }
+    if summary.versions > 0 {
+        trace.insert("versions".to_string(), summary.versions.to_string());
+    }
+    trace.insert("size".to_string(), summary.total_size.to_string());
+    for (name, tier) in summary.tiers.iter() {
+        trace.insert(format!("tier-size-{name}"), tier.total_size.to_string());
+        trace.insert(format!("tier-versions-{name}"), tier.num_versions.to_string());
+    }
+    if summary.failed_count > 0 {
+        trace.insert("repl-failed".to_string(), format!("{} versions, {} bytes", summary.failed_count, summary.failed_size));
+    }
+    if summary.pending_count > 0 {
+        trace.insert("repl-pending".to_string(), format!("{} versions, {} bytes", summary.pending_count, summary.pending_size));
+    }
+    for (target, state) in summary.repl_target_stats.iter() {
+        trace.insert(format!("repl-size-{target}"), state.replicated_size.to_string());
+        trace.insert(format!("repl-count-{target}"), state.replicated_count.to_string());
+        if state.failed_count > 0 {
+            trace.insert(format!("repl-failed-{target}"), format!("{} versions, {} bytes", state.failed_count, state.failed_size));
         }
-
-    // Check if bucket is object locked.
-    let lr = match app.buckets.bucket_object_lock_sys.get_value(&cache.info.name).await {
-        Ok(lr) => lr,
-        Err(e) => {
-            scanner_log_once_if(ctx, Some(&e), &cache.info.name, &[]);
-            finish(Some(&e));
-            return Err(e);
+        if state.pending_count > 0 {
+            trace.insert(format!("repl-pending-{target}"), format!("{} versions, {} bytes", state.pending_count, state.pending_size));
         }
-    };
+    }
+}
 
-    let vcfg = app.buckets.bucket_versioning_sys.get_value(&cache.info.name).await.ok();
+/// What the scan of the objects of one bucket on one drive consults for every object.
+struct ObjectScan {
+    app: &'static AppState,
+    svc: ScannerService,
+    drive: Arc<XlStorage>,
+    ctx: Ctx,
+    versioning: Option<versioning::Versioning>,
+    object_lock: objectlock::Retention,
+    obj_api: Arc<dyn ObjectLayer>,
+}
 
-    // return initialized object layer
-    let obj_api = app.infra.object_layer();
-    // object layer not initialized, return.
-    let Some(obj_api) = obj_api else {
-        finish(Some(&Error::from(PeerError::ServerNotInitialized)));
-        return Err(PeerError::ServerNotInitialized.into());
-    };
-
-    let (pool_idx, set_idx, _) = s.get_disk_loc();
-
-    let disks = match obj_api.get_disks(pool_idx as i32, set_idx as i32) {
-        Ok(d) => d,
-        Err(e) => {
-            finish(Some(&e));
-            return Err(e);
-        }
-    };
-
-    cache.info.updates = updates.clone();
-
-    let sc = s.clone();
-    let ctxc = ctx.clone();
-    let obj_ap_ic = obj_api.clone();
-    let get_size: GetSizeFn = Arc::new(move |mut item: ScannerItem| -> Result<SizeSummary> {
-        let s = &sc;
-        let ctx = &ctxc;
-        let obj_api = obj_ap_ic.clone();
-        // Look for `xl.meta/xl.json' at the leaf.
-        if !item.path.ends_with(&(SLASH_SEPARATOR.to_string() + XL_STORAGE_FORMAT_FILE)) &&
-            !item.path.ends_with(&(SLASH_SEPARATOR.to_string() + XL_STORAGE_FORMAT_FILE_V1)) {
-            // if no xl.meta/xl.json found, skip the file.
-            return Err(StorageError::SkipFile.into());
-        }
-        let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricScanObject, &[&s.drive_path, &path_join(&[&item.bucket, &item.object_path()])]);
-        let res: HashMap<String, String> = HashMap::with_capacity(8);
-        // defer func() { stopFn(res) }()
-        let res = std::cell::RefCell::new(res);
-        let _defer = scopeguard::guard((), |_| {
-            stop_fn(res.borrow().clone());
-        });
-
-        let done_sz = svc.scanner.scanner_metrics.time_size(ScannerMetricReadMetadata);
-        let reader = s3lite_rt::block_on(s.read_metadata(ctx, &item.path));
-        let (buffer, rerr) = match reader {
-            Ok(b) => (b, None),
-            Err(e) => (Vec::new(), Some(e)),
+impl ObjectScan {
+    /// Reads the versions of the object from its metadata file; the failures go to the trace.
+    fn read_versions(&self, item: &mut ScannerItem, trace: &std::cell::RefCell<HashMap<String, String>>) -> Result<FileInfoVersions> {
+        let done_reading = self.svc.scanner.scanner_metrics.time_size(ScannerMetricReadMetadata);
+        let read = s3lite_rt::block_on(self.drive.read_metadata(&self.ctx, &item.path));
+        let (buffer, read_error) = match read {
+            Ok(buffer) => (buffer, None),
+            Err(error) => (Vec::new(), Some(error)),
         };
-        done_sz(buffer.len() as i32);
-        res.borrow_mut().insert("metasize".to_string(), (buffer.len() as i64).to_string());
-        if let Some(err) = rerr {
-            res.borrow_mut().insert("err".to_string(), err.to_string());
+        done_reading(buffer.len() as i32);
+        trace.borrow_mut().insert("metasize".to_string(), (buffer.len() as i64).to_string());
+        if let Some(error) = read_error {
+            trace.borrow_mut().insert("err".to_string(), error.to_string());
             return Err(StorageError::SkipFile.into());
         }
 
         // Remove filename which is the meta file.
         item.transform_meta_dir();
 
-        let fivs = get_file_info_versions(&buffer, &item.bucket, &item.object_path(), false);
+        let versions = get_file_info_versions(&buffer, &item.bucket, &item.object_path(), false);
         meta_data_pool_put(buffer);
-        let fivs = match fivs {
-            Ok(f) => f,
-            Err(err) => {
-                res.borrow_mut().insert("err".to_string(), err.to_string());
-                return Err(StorageError::SkipFile.into());
-            }
-        };
+        versions.map_err(|error| {
+            trace.borrow_mut().insert("err".to_string(), error.to_string());
+            StorageError::SkipFile.into()
+        })
+    }
 
-        let versioned = vcfg.as_ref().is_some_and(|v| v.versioned(&item.object_path()));
-        let mut obj_infos: Vec<ObjectInfo> = Vec::with_capacity(fivs.versions.len());
-        for (_i, file_info) in fivs.versions.iter().enumerate() {
-            obj_infos.push(file_info.to_object_info(&svc.app.cfg, &item.bucket, &item.object_path(), versioned));
-        }
-        let mut size_s = SizeSummary::default();
-        for tier in app.tiers.tier_config_mgr.list_tiers() {
-            if size_s.tiers.is_empty() {
-                size_s.tiers = HashMap::new();
-            }
-            size_s.tiers.insert(tier.name, TierStats::default());
-        }
-        if !size_s.tiers.is_empty() {
-            size_s.tiers.insert(storageclass::STANDARD.to_string(), TierStats::default());
-            size_s.tiers.insert(storageclass::RRS.to_string(), TierStats::default());
-        }
-
-        // (Go checks `err != nil` here again; err is nil at this point.)
-
-        let obj_present = Arc::new(AtomicBool::new(false));
-        let obj_present_c = obj_present.clone();
-        s3lite_rt::block_on(item.apply_actions(svc, ctx, obj_api, obj_infos, lr.clone(), &mut size_s, Some(Arc::new(move |oi: ObjectInfo, size: i64, actual_sz: i64, size_s: &mut SizeSummary| {
-            obj_present_c.store(true, Ordering::SeqCst);
-            if oi.delete_marker {
-                size_s.delete_markers += 1;
-            }
-            if !oi.version_id.is_empty() && size == actual_sz {
-                size_s.versions += 1;
-            }
-            size_s.total_size += size;
-
-            // Skip tier accounting if object version is a delete-marker or a free-version
-            // tracking deleted transitioned objects
-            if oi.delete_marker || oi.transitioned_object.free_version {
-                return;
-            }
-            let mut tier = oi.storage_class.clone();
-            if tier.is_empty() {
-                tier = storageclass::STANDARD.to_string(); // no SC means "STANDARD"
-            }
-            if oi.transitioned_object.status == lifecycle::TRANSITION_COMPLETE {
-                tier = oi.transitioned_object.tier.clone();
-            }
-            if !size_s.tiers.is_empty()
-                && let Some(state) = size_s.tiers.get(&tier).cloned() {
-                    size_s.tiers.insert(tier, state.add(oi.tier_stats()));
-                }
-        }))));
-
-        // apply tier sweep action on free versions
-        for free_ver in fivs.free_versions.iter() {
-            let oi = free_ver.to_object_info(&svc.app.cfg, &item.bucket, &item.object_path(), versioned);
-            let done = svc.scanner.scanner_metrics.time(ScannerMetricTierObjSweep);
-            if let Some(es) = app.ilm.expiry_state.read().as_ref() {
-                es.enqueue_free_version(oi);
+    /// Frees the versions that track deleted transitioned objects.
+    fn sweep_free_versions(&self, versions: &FileInfoVersions, item: &ScannerItem, versioned: bool) {
+        for free_version in versions.free_versions.iter() {
+            let object_info = free_version.to_object_info(&self.app.cfg, &item.bucket, &item.object_path(), versioned);
+            let done = self.svc.scanner.scanner_metrics.time(ScannerMetricTierObjSweep);
+            if let Some(expiry_state) = self.app.ilm.expiry_state.read().as_ref() {
+                expiry_state.enqueue_free_version(object_info);
             }
             done();
         }
+    }
+
+    /// The size summary of one object (the callback of the data scanner).
+    fn size_of(&self, mut item: ScannerItem) -> Result<SizeSummary> {
+        // Look for `xl.meta/xl.json' at the leaf.
+        if !item.path.ends_with(&(SLASH_SEPARATOR.to_string() + XL_STORAGE_FORMAT_FILE)) && !item.path.ends_with(&(SLASH_SEPARATOR.to_string() + XL_STORAGE_FORMAT_FILE_V1)) {
+            // if no xl.meta/xl.json found, skip the file.
+            return Err(StorageError::SkipFile.into());
+        }
+        let stop_fn = self.svc.scanner.scanner_metrics.log(self.svc.app, ScannerMetricScanObject, &[&self.drive.drive_path, &path_join(&[&item.bucket, &item.object_path()])]);
+        // defer func() { stopFn(res) }()
+        let trace = std::cell::RefCell::new(HashMap::<String, String>::with_capacity(8));
+        let _defer = scopeguard::guard((), |_| {
+            stop_fn(trace.borrow().clone());
+        });
+
+        let versions = self.read_versions(&mut item, &trace)?;
+        let versioned = self.versioning.as_ref().is_some_and(|versioning| versioning.versioned(&item.object_path()));
+        let object_infos: Vec<ObjectInfo> = versions.versions.iter().map(|file_info| file_info.to_object_info(&self.app.cfg, &item.bucket, &item.object_path(), versioned)).collect();
+        let mut summary = new_size_summary(self.app);
+
+        let object_present = Arc::new(AtomicBool::new(false));
+        let present = object_present.clone();
+        let accounting: ActionsAccountingFn = Arc::new(move |info: ObjectInfo, size: i64, actual_size: i64, summary: &mut SizeSummary| {
+            present.store(true, Ordering::SeqCst);
+            account_version(summary, &info, size, actual_size);
+        });
+        s3lite_rt::block_on(item.apply_actions(self.svc, &self.ctx, self.obj_api.clone(), object_infos, self.object_lock.clone(), &mut summary, Some(accounting)));
+
+        // apply tier sweep action on free versions
+        self.sweep_free_versions(&versions, &item, versioned);
 
         // These are rather expensive. Skip if nobody listens.
-        if app.tele.trace.num_subscribers(admin_types::TRACE_SCANNER) > 0 {
-            let mut res = res.borrow_mut();
-            if !fivs.free_versions.is_empty() {
-                res.insert("free-versions".to_string(), (fivs.free_versions.len() as i64).to_string());
-            }
-
-            if size_s.versions > 0 {
-                res.insert("versions".to_string(), size_s.versions.to_string());
-            }
-            res.insert("size".to_string(), size_s.total_size.to_string());
-            for (name, tier) in size_s.tiers.iter() {
-                res.insert(format!("tier-size-{name}"), tier.total_size.to_string());
-                res.insert(format!("tier-versions-{name}"), tier.num_versions.to_string());
-            }
-            if size_s.failed_count > 0 {
-                res.insert("repl-failed".to_string(), format!("{} versions, {} bytes", size_s.failed_count, size_s.failed_size));
-            }
-            if size_s.pending_count > 0 {
-                res.insert("repl-pending".to_string(), format!("{} versions, {} bytes", size_s.pending_count, size_s.pending_size));
-            }
-            for (tgt, state) in size_s.repl_target_stats.iter() {
-                res.insert(format!("repl-size-{tgt}"), state.replicated_size.to_string());
-                res.insert(format!("repl-count-{tgt}"), state.replicated_count.to_string());
-                if state.failed_count > 0 {
-                    res.insert(format!("repl-failed-{tgt}"), format!("{} versions, {} bytes", state.failed_count, state.failed_size));
-                }
-                if state.pending_count > 0 {
-                    res.insert(format!("repl-pending-{tgt}"), format!("{} versions, {} bytes", state.pending_count, state.pending_size));
-                }
-            }
+        if self.app.tele.trace.num_subscribers(admin_types::TRACE_SCANNER) > 0 {
+            trace_summary(&mut trace.borrow_mut(), versions.free_versions.len(), &summary);
         }
-        if !obj_present.load(Ordering::SeqCst) {
+        if !object_present.load(Ordering::SeqCst) {
             // we return StorageError::IgnoreFileContrib to signal this function's
             // callers to skip this object's contribution towards
             // usage.
             return Err(StorageError::IgnoreFileContrib.into());
         }
-        Ok(size_s)
-    });
-    let (mut data_usage_info, derr) = scan_data_folder(svc, ctx, disks, s.clone(), cache, get_size, scan_mode, we_sleep).await;
+        Ok(summary)
+    }
+}
+
+/// Scans the bucket of the cache on the drive, the objects of the drive are sized by the scanner callback.
+async fn scan_bucket_on_drive(app: &'static AppState, drive: &Arc<XlStorage>, ctx: &Ctx, request: NsScanRequest) -> Result<DataUsageCache> {
+    let svc = ScannerService::of(app);
+    let NsScanRequest { mut cache, updates, scan_mode, we_sleep } = request;
+
+    // Updates must be closed before we return.
+    // defer xioutil.SafeClose(updates) -- the sender is moved into cache.Info.updates below / dropped on return.
+
+    // Check if the current bucket has a configured lifecycle policy
+    attach_lifecycle(app, &mut cache).await;
+    // Check if the current bucket has replication configuration
+    attach_replication(app, ctx, &mut cache).await;
+
+    // Check if bucket is object locked.
+    let object_lock = app.buckets.bucket_object_lock_sys.get_value(&cache.info.name).await.inspect_err(|error| scanner_log_once_if(ctx, Some(error), &cache.info.name, &[]))?;
+    let versioning = app.buckets.bucket_versioning_sys.get_value(&cache.info.name).await.ok();
+
+    // return initialized object layer; object layer not initialized, return.
+    let Some(obj_api) = app.infra.object_layer() else {
+        return Err(PeerError::ServerNotInitialized.into());
+    };
+    let (pool_index, set_index, _) = drive.get_disk_loc();
+    let disks = obj_api.get_disks(pool_index as i32, set_index as i32)?;
+
+    cache.info.updates = updates.clone();
+
+    let object_scan = ObjectScan { app, svc, drive: drive.clone(), ctx: ctx.clone(), versioning, object_lock, obj_api };
+    let get_size: GetSizeFn = Arc::new(move |item: ScannerItem| object_scan.size_of(item));
+    let (mut data_usage_info, scan_error) = scan_data_folder(svc, ctx, disks, drive.clone(), cache, get_size, scan_mode, we_sleep).await;
     // defer xioutil.SafeClose(updates)
     xioutil::safe_close(updates);
     // Go closes the channel for every holder at once. A Rust channel closes when the last Sender is dropped, and
@@ -240,12 +241,21 @@ pub(crate) async fn xl_storage_ns_scanner(app: &'static AppState, s: &Arc<XlStor
     // keeps the channel open, the caller's updates collector (erasureObjects.nsScanner) never sees the end of the
     // stream and the scanner stalls for good after its first bucket.
     data_usage_info.info.updates = None;
-    if let Err(e) = derr {
-        finish(Some(&e));
-        return Err(e);
-    }
+    scan_error?;
 
     data_usage_info.info.last_update = Timestamp::now();
-    finish(None);
     Ok(data_usage_info)
+}
+
+pub(crate) async fn xl_storage_ns_scanner(app: &'static AppState, drive: &Arc<XlStorage>, ctx: &Ctx, request: NsScanRequest) -> Result<DataUsageCache> {
+    let svc = ScannerService::of(app);
+    let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricScanBucketDrive, &[&drive.drive_path, &request.cache.info.name]);
+    let result = scan_bucket_on_drive(app, drive, ctx, request).await;
+    // defer func() { res := ...; stopFn(res) }()
+    let mut report: HashMap<String, String> = HashMap::new();
+    if let Err(error) = &result {
+        report.insert("err".to_string(), error.to_string());
+    }
+    stop_fn(report);
+    result
 }

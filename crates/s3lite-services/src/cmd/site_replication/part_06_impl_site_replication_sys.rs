@@ -9,8 +9,68 @@ use crate::internal::bucket::cors;
 use crate::pkg::policy;
 use super::*;
 
-impl SiteReplicationSys {
+/// The bytes of a base64 encoded bucket configuration a peer sent; empty when the peer sent none (a delete).
+pub(crate) fn decode_peer_payload(encoded: Option<&str>) -> Result<Vec<u8>> {
+    match encoded {
+        Some(encoded) => base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|error| anyhow::Error::from(wrap_sr_err(error))),
+        None => Ok(Vec::new()),
+    }
+}
 
+/// The configuration documents a bucket metadata event replicates, by configuration file. Presence is separate from
+/// content: an omitted RawMessage is not a delete; an explicit JSON null still goes through the existing policy/quota parser.
+fn replicated_config_updates(item: &admin_types::SRBucketMeta) -> Result<HashMap<String, Vec<u8>>> {
+    let mut updates: HashMap<String, Vec<u8>> = HashMap::with_capacity(REPLICATED_BUCKET_CONFIGS.len());
+    if !item.policy.is_empty() {
+        updates.insert(BUCKET_POLICY_CONFIG.to_string(), item.policy.clone());
+    }
+    if !item.quota.is_empty() {
+        updates.insert(BUCKET_QUOTA_CONFIG_FILE.to_string(), item.quota.clone());
+    }
+    for (file, payload) in [
+        (OBJECT_LOCK_CONFIG, &item.object_lock_config),
+        (BUCKET_VERSIONING_CONFIG, &item.versioning),
+        (BUCKET_TAGGING_CONFIG, &item.tags),
+        (BUCKET_SSE_CONFIG, &item.sse_config),
+    ] {
+        if let Some(payload) = payload {
+            updates.insert(file.to_string(), decode_peer_payload(Some(payload))?);
+        }
+    }
+    Ok(updates)
+}
+
+/// Applies the replicated configuration documents to the bucket metadata; whether any of them changed it.
+fn apply_config_updates(item: &admin_types::SRBucketMeta, metadata: &mut BucketMetadata, updates: &HashMap<String, Vec<u8>>) -> Result<bool> {
+    let mut changed = false;
+    for file in REPLICATED_BUCKET_CONFIGS.iter() {
+        let Some(data) = updates.get(*file).cloned() else { continue };
+        if item.updated_at < metadata.created {
+            log_bucket_config_replication(&GLOBAL_CONTEXT, ReplicationNote { bucket: &item.bucket, file, reason: "before-created", source_time: item.updated_at, created: metadata.created, detail: "bulk event" });
+            continue;
+        }
+        let applied = apply_bucket_config(metadata, file, data, item.updated_at).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
+        changed = changed || applied;
+    }
+    Ok(changed)
+}
+
+/// Takes over the CORS document of the event when it is newer than the local one; whether the metadata changed.
+fn apply_cors_update(item: &admin_types::SRBucketMeta, metadata: &mut BucketMetadata, cors_config_data: Option<&[u8]>) -> bool {
+    if item.cors.is_none() {
+        return false;
+    }
+    let local_state = new_cors_replication_state(&metadata.cors_config_xml, metadata.cors_config_updated_at);
+    let incoming = new_cors_replication_state(cors_config_data.unwrap_or(&[]), item.updated_at);
+    if compare_cors_replication_states(&local_state, &incoming) >= 0 {
+        return false;
+    }
+    metadata.cors_config_xml = cors_config_data.map(<[u8]>::to_vec).unwrap_or_default();
+    metadata.cors_config_updated_at = item.updated_at;
+    true
+}
+
+impl SiteReplicationSys {
     /// PeerBucketMetadataUpdateHandler - merges the bucket metadata, save and ping other nodes
     pub(crate) async fn peer_bucket_metadata_update_handler(&self, mut item: admin_types::SRBucketMeta) -> Result<()> {
         let Some(object_api) = self.deps().infra.object_layer() else { return Err(ERR_SR_OBJECT_LAYER_NOT_READY.clone().into()) };
@@ -21,135 +81,76 @@ impl SiteReplicationSys {
 
         let mut cors_config_data: Option<Vec<u8>> = None;
         if item.cors.is_some() {
-            cors_config_data = match decode_cors_replication_payload(item.cors.as_deref()) {
-                Ok(d) => d,
-                Err(error) => return Err(wrap_sr_err(error).into()),
-            };
-            if let Err(error) = validate_cors_replication_payload(cors_config_data.as_deref()) {
-                return Err(wrap_sr_err(error).into());
-            }
+            cors_config_data = decode_cors_replication_payload(item.cors.as_deref()).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
+            validate_cors_replication_payload(cors_config_data.as_deref()).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
         }
-        let (_lock_ctx, unlock) = match lock_bucket_metadata(self.deps().app, &GLOBAL_CONTEXT, &object_api, &item.bucket).await {
-            Ok(u) => u,
-            Err(error) => return Err(wrap_sr_err(error).into()),
-        };
-        let mut unlock = Some(unlock);
-        let res: Result<()> = async {
-            let (mut metadata, read_err) = read_bucket_metadata(&GLOBAL_CONTEXT, &object_api, &item.bucket).await;
-            if let Some(error) = read_err {
-                return Err(wrap_sr_err(error).into());
-            }
-
-            if metadata.created > item.updated_at {
-                if item.cors.is_some() {
-                    repl_log_once_if(
-                        &GLOBAL_CONTEXT, anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", item.bucket, item.updated_at, metadata.created),
-                        &format!("cors-event-before-bucket-creation-{}", item.bucket), &[],
-                    );
-                }
-                item.cors = None;
-            }
-
-            // Presence is separate from content: omitted RawMessage is not a delete;
-            // explicit JSON null still goes through the existing policy/quota parser.
-            let mut updates: HashMap<String, Vec<u8>> = HashMap::with_capacity(REPLICATED_BUCKET_CONFIGS.len());
-            if !item.policy.is_empty() {
-                updates.insert(BUCKET_POLICY_CONFIG.to_string(), item.policy.clone());
-            }
-            if !item.quota.is_empty() {
-                updates.insert(BUCKET_QUOTA_CONFIG_FILE.to_string(), item.quota.clone());
-            }
-            for (file, payload) in [
-                (OBJECT_LOCK_CONFIG, &item.object_lock_config),
-                (BUCKET_VERSIONING_CONFIG, &item.versioning),
-                (BUCKET_TAGGING_CONFIG, &item.tags),
-                (BUCKET_SSE_CONFIG, &item.sse_config),
-            ] {
-                if let Some(payload) = payload {
-                    let data = match base64::engine::general_purpose::STANDARD.decode(payload) {
-                        Ok(d) => d,
-                        Err(error) => return Err(wrap_sr_err(error).into()),
-                    };
-                    updates.insert(file.to_string(), data);
-                }
-            }
-            if !updates.is_empty()
-                && let Err(error) = ensure_bucket_metadata_created(&GLOBAL_CONTEXT, &object_api, &mut metadata).await {
-                    log_bucket_config_replication(&GLOBAL_CONTEXT, &item.bucket, "bulk", "indeterminate", item.updated_at, metadata.created, &error.to_string());
-                    return Err(wrap_sr_err(error).into());
-                }
-            let mut changed = false;
-            for file in REPLICATED_BUCKET_CONFIGS.iter() {
-                let data = match updates.get(*file) {
-                    None => continue,
-                    Some(d) => d.clone(),
-                };
-                if item.updated_at < metadata.created {
-                    log_bucket_config_replication(&GLOBAL_CONTEXT, &item.bucket, file, "before-created", item.updated_at, metadata.created, "bulk event");
-                    continue;
-                }
-                let applied = match apply_bucket_config(&mut metadata, file, data, item.updated_at) {
-                    Ok(a) => a,
-                    Err(error) => return Err(wrap_sr_err(error).into()),
-                };
-                changed = changed || applied;
-            }
-
-            if item.cors.is_some() {
-                let local_state = new_cors_replication_state(&metadata.cors_config_xml, metadata.cors_config_updated_at);
-                let incoming = new_cors_replication_state(cors_config_data.as_deref().unwrap_or(&[]), item.updated_at);
-                if compare_cors_replication_states(&local_state, &incoming) < 0 {
-                    metadata.cors_config_xml = cors_config_data.clone().unwrap_or_default();
-                    metadata.cors_config_updated_at = item.updated_at;
-                    changed = true;
-                }
-            }
-
-            if !changed {
-                return Ok(());
-            }
-            self.deps().buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, &object_api, &mut metadata).await?;
-            if let Some(u) = unlock.take() {
-                u();
-            }
+        let (_lock_ctx, unlock) = lock_bucket_metadata(self.deps().app, &GLOBAL_CONTEXT, &object_api, &item.bucket)
+            .await
+            .map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
+        let saved = self.merge_bucket_metadata(&object_api, &mut item, cors_config_data.as_deref()).await;
+        unlock();
+        if saved? {
             self.deps().notify.notification_sys.load_bucket_metadata(&GLOBAL_CONTEXT, &item.bucket).await;
-            Ok(())
         }
-        .await;
-        if let Some(u) = unlock.take() {
-            u();
+        Ok(())
+    }
+
+    /// Merges the event into the stored bucket metadata and saves it; whether anything was saved.
+    async fn merge_bucket_metadata(&self, object_api: &Arc<dyn ObjectLayer>, item: &mut admin_types::SRBucketMeta, cors_config_data: Option<&[u8]>) -> Result<bool> {
+        let (mut metadata, read_err) = read_bucket_metadata(&GLOBAL_CONTEXT, object_api, &item.bucket).await;
+        if let Some(error) = read_err {
+            return Err(wrap_sr_err(error).into());
         }
-        res
+
+        if metadata.created > item.updated_at {
+            if item.cors.is_some() {
+                repl_log_once_if(
+                    &GLOBAL_CONTEXT,
+                    anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", item.bucket, item.updated_at, metadata.created),
+                    &format!("cors-event-before-bucket-creation-{}", item.bucket),
+                    &[],
+                );
+            }
+            item.cors = None;
+        }
+
+        let updates = replicated_config_updates(item)?;
+        if !updates.is_empty()
+            && let Err(error) = ensure_bucket_metadata_created(&GLOBAL_CONTEXT, object_api, &mut metadata).await
+        {
+            log_bucket_config_replication(&GLOBAL_CONTEXT, ReplicationNote { bucket: &item.bucket, file: "bulk", reason: "indeterminate", source_time: item.updated_at, created: metadata.created, detail: &error.to_string() });
+            return Err(wrap_sr_err(error).into());
+        }
+        let configs_changed = apply_config_updates(item, &mut metadata, &updates)?;
+        let cors_changed = apply_cors_update(item, &mut metadata, cors_config_data);
+        if !configs_changed && !cors_changed {
+            return Ok(false);
+        }
+        self.deps().buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, object_api, &mut metadata).await?;
+        Ok(true)
+    }
+
+    /// Replaces one configuration document of a bucket with what a peer sent (a delete when it sent none).
+    pub(crate) async fn update_bucket_config_from_peer(&self, bucket: &str, config_file: &str, data: Vec<u8>, updated_at: Timestamp) -> Result<()> {
+        match self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, config_file, data, false, false, Some(updated_at)).await {
+            (_, Some(error)) => Err(wrap_sr_err(error).into()),
+            (_, None) => Ok(()),
+        }
     }
 
     /// PeerBucketPolicyHandler - copies/deletes policy to local cluster.
-    pub(crate) async fn peer_bucket_policy_handler(&self, bucket: &str, policy: Option<policy::BucketPolicy>, updated_at: Timestamp) -> Result<()> {
-        let mut data: Vec<u8> = Vec::new();
-        if let Some(policy) = &policy {
-            data = match canonical_bucket_policy(policy) {
-                Ok(d) => d.unwrap_or_default(),
-                Err(error) => return Err(wrap_sr_err(error).into()),
-            };
-        }
-        if let (_, Some(error)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_POLICY_CONFIG, data, false, false, Some(updated_at)).await {
-            return Err(wrap_sr_err(error).into());
-        }
-        Ok(())
+    pub(crate) async fn peer_bucket_policy_handler(&self, bucket: &str, bucket_policy: Option<policy::BucketPolicy>, updated_at: Timestamp) -> Result<()> {
+        let data = match &bucket_policy {
+            Some(bucket_policy) => canonical_bucket_policy(bucket_policy).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?.unwrap_or_default(),
+            None => Vec::new(),
+        };
+        self.update_bucket_config_from_peer(bucket, BUCKET_POLICY_CONFIG, data, updated_at).await
     }
 
     /// PeerBucketTaggingHandler - copies/deletes tags to local cluster.
     pub(crate) async fn peer_bucket_tagging_handler(&self, bucket: &str, tags: Option<String>, updated_at: Timestamp) -> Result<()> {
-        let mut data: Vec<u8> = Vec::new();
-        if let Some(tags) = &tags {
-            data = match base64::engine::general_purpose::STANDARD.decode(tags) {
-                Ok(d) => d,
-                Err(error) => return Err(wrap_sr_err(error).into()),
-            };
-        }
-        if let (_, Some(error)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_TAGGING_CONFIG, data, false, false, Some(updated_at)).await {
-            return Err(wrap_sr_err(error).into());
-        }
-        Ok(())
+        let data = decode_peer_payload(tags.as_deref())?;
+        self.update_bucket_config_from_peer(bucket, BUCKET_TAGGING_CONFIG, data, updated_at).await
     }
 }
 
@@ -177,32 +178,14 @@ impl SiteReplicationSys {
 
     /// PeerBucketObjectLockConfigHandler - sets object lock on local bucket.
     pub(crate) async fn peer_bucket_object_lock_config_handler(&self, bucket: &str, object_lock_data: Option<String>, updated_at: Timestamp) -> Result<()> {
-        let mut data: Vec<u8> = Vec::new();
-        if let Some(object_lock_data) = &object_lock_data {
-            data = match base64::engine::general_purpose::STANDARD.decode(object_lock_data) {
-                Ok(d) => d,
-                Err(error) => return Err(wrap_sr_err(error).into()),
-            };
-        }
-        if let (_, Some(error)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, OBJECT_LOCK_CONFIG, data, false, false, Some(updated_at)).await {
-            return Err(wrap_sr_err(error).into());
-        }
-        Ok(())
+        let data = decode_peer_payload(object_lock_data.as_deref())?;
+        self.update_bucket_config_from_peer(bucket, OBJECT_LOCK_CONFIG, data, updated_at).await
     }
 
     /// PeerBucketSSEConfigHandler - copies/deletes SSE config to local cluster.
     pub(crate) async fn peer_bucket_sse_config_handler(&self, bucket: &str, sse_config: Option<String>, updated_at: Timestamp) -> Result<()> {
-        let mut data: Vec<u8> = Vec::new();
-        if let Some(sse_config) = &sse_config {
-            data = match base64::engine::general_purpose::STANDARD.decode(sse_config) {
-                Ok(d) => d,
-                Err(error) => return Err(wrap_sr_err(error).into()),
-            };
-        }
-        if let (_, Some(error)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_SSE_CONFIG, data, false, false, Some(updated_at)).await {
-            return Err(wrap_sr_err(error).into());
-        }
-        Ok(())
+        let data = decode_peer_payload(sse_config.as_deref())?;
+        self.update_bucket_config_from_peer(bucket, BUCKET_SSE_CONFIG, data, updated_at).await
     }
 }
 

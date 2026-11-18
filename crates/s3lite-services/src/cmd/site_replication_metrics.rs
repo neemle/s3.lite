@@ -39,7 +39,7 @@ pub struct SRStats {
     pub replica_size: Arc<AtomicI64>,
     // Total Replica received
     pub replica_count: Arc<AtomicI64>,
-    pub m: Arc<PLRwLock<HashMap<String, SRStatus>>>, // json:"srStatusMap"
+    pub status_by_deployment: Arc<PLRwLock<HashMap<String, SRStatus>>>, // json:"srStatusMap"
 
     pub moving_avg_ticker: Duration, // Ticker for calculating moving averages (time.NewTicker(2s))
     pub lock: Arc<PLRwLock<()>>,   // mutex for srStats
@@ -74,116 +74,101 @@ pub struct SRStatus {
 }
 
 impl SRStats {
-    pub(crate) fn update(&self, state: &ReplStat, d_id: &str) {
-        let sr = self;
-        let _l = sr.lock.write(); // defer sr.lock.Unlock()
-        let mut m = sr.m.write();
-        if !m.contains_key(d_id) {
-            m.insert(d_id.to_string(), SRStatus {
-                xfer_rate_lrg: Some(new_xfer_stats()),
-                xfer_rate_sml: Some(new_xfer_stats()),
-                ..Default::default()
-            });
-        }
-        let srs = m.get_mut(d_id).unwrap();
-        srs.endpoint = state.endpoint.clone();
-        srs.secure = state.secure;
+    pub(crate) fn update(&self, state: &ReplStat, deployment_id: &str) {
+        let _write_guard = self.lock.write(); // defer sr.lock.Unlock()
+        let mut statuses = self.status_by_deployment.write();
+        let status = statuses.entry(deployment_id.to_string()).or_insert_with(|| SRStatus {
+            xfer_rate_lrg: Some(new_xfer_stats()),
+            xfer_rate_sml: Some(new_xfer_stats()),
+            ..Default::default()
+        });
+        status.endpoint = state.endpoint.clone();
+        status.secure = state.secure;
         if state.completed {
-            srs.replicated_size += state.transfer_size;
-            srs.replicated_count += 1;
+            status.replicated_size += state.transfer_size;
+            status.replicated_count += 1;
             if state.transfer_duration > Duration::ZERO {
-                srs.latency.update(state.transfer_size, state.transfer_duration);
-                srs.update_xfer_rate(state.transfer_size, state.transfer_duration);
+                status.latency.update(state.transfer_size, state.transfer_duration);
+                status.update_xfer_rate(state.transfer_size, state.transfer_duration);
             }
         } else if state.failed {
-            srs.failed.addsize(state.transfer_size, state.err.as_ref());
-        } else if state.pending {
+            status.failed.addsize(state.transfer_size, state.err.as_ref());
         }
     }
 
     pub fn get(&self, replication: &ReplState) -> HashMap<String, SRMetric> {
-        let sr = self;
-        let ep_map = replication.bucket_target_sys.read().clone().unwrap().health_stats();
+        let endpoint_health = replication.bucket_target_sys.read().clone().unwrap().health_stats();
 
-        let _l = sr.lock.read(); // defer sr.lock.RUnlock()
-        let sr_m = sr.m.read();
-        let mut m: HashMap<String, SRMetric> = HashMap::with_capacity(sr_m.len());
-        for (d_id, v) in sr_m.iter() {
-            let mut t = new_xfer_stats();
-            let mut mx: HashMap<RMetricName, XferStats> = HashMap::new();
-
-            if let Some(lrg) = &v.xfer_rate_lrg {
-                mx.insert(LARGE.to_string(), lrg.duplicate());
-                let mm = t.merge(lrg);
-                t = mm;
-            }
-            if let Some(sml) = &v.xfer_rate_sml {
-                mx.insert(SMALL.to_string(), sml.duplicate());
-                let mm = t.merge(sml);
-                t = mm;
-            }
-
-            mx.insert(TOTAL.to_string(), t);
-            let mut metric = SRMetric {
-                replicated_size: v.replicated_size,
-                replicated_count: v.replicated_count,
-                deployment_id: d_id.clone(),
-                failed: v.failed.to_metric(),
-                xfer_stats: mx,
-                ..Default::default()
-            };
-            if let Some(ep_health) = ep_map.get(&v.endpoint) {
-                metric.endpoint = ep_health.endpoint.clone();
-                metric.total_downtime = ep_health.offline_duration;
-                metric.last_online = ep_health.last_online;
-                metric.online = ep_health.online;
-                metric.latency = admin_types::LatencyStat {
-                    curr: ep_health.latency.curr,
-                    avg: ep_health.latency.avg,
-                    max: ep_health.latency.peak,
-                };
-            }
-            m.insert(d_id.clone(), metric);
-        }
-        m
+        let _read_guard = self.lock.read(); // defer sr.lock.RUnlock()
+        let statuses = self.status_by_deployment.read();
+        statuses.iter().map(|(deployment_id, status)| (deployment_id.clone(), status.to_metric(deployment_id, &endpoint_health))).collect()
     }
 }
 
 impl SRStatus {
     pub fn update_xfer_rate(&mut self, size: i64, duration: Duration) {
-        let srs = self;
-        if size > MIN_LARGE_OBJ_SIZE {
-            srs.xfer_rate_lrg.as_mut().unwrap().add_size(size, duration);
-        } else {
-            srs.xfer_rate_sml.as_mut().unwrap().add_size(size, duration);
+        let rate = if size > MIN_LARGE_OBJ_SIZE { &mut self.xfer_rate_lrg } else { &mut self.xfer_rate_sml };
+        rate.as_mut().unwrap().add_size(size, duration);
+    }
+
+    /// The transfer rates of the large and small uploads and their total, by metric name.
+    fn transfer_summary(&self) -> HashMap<RMetricName, XferStats> {
+        let mut total = new_xfer_stats();
+        let mut summary: HashMap<RMetricName, XferStats> = HashMap::new();
+        for (name, rate) in [(LARGE, &self.xfer_rate_lrg), (SMALL, &self.xfer_rate_sml)] {
+            if let Some(rate) = rate {
+                summary.insert(name.to_string(), rate.duplicate());
+                total = total.merge(rate);
+            }
         }
+        summary.insert(TOTAL.to_string(), total);
+        summary
+    }
+
+    /// The metric of the replication target of `deployment_id`, with what is known about the health of its endpoint.
+    fn to_metric(&self, deployment_id: &str, endpoint_health: &HashMap<String, EpHealth>) -> SRMetric {
+        let mut metric = SRMetric {
+            replicated_size: self.replicated_size,
+            replicated_count: self.replicated_count,
+            deployment_id: deployment_id.to_string(),
+            failed: self.failed.to_metric(),
+            xfer_stats: self.transfer_summary(),
+            ..Default::default()
+        };
+        if let Some(health) = endpoint_health.get(&self.endpoint) {
+            metric.endpoint = health.endpoint.clone();
+            metric.total_downtime = health.offline_duration;
+            metric.last_online = health.last_online;
+            metric.online = health.online;
+            metric.latency = admin_types::LatencyStat { curr: health.latency.curr, avg: health.latency.avg, max: health.latency.peak };
+        }
+        metric
     }
 }
 
 pub fn new_sr_stats() -> SRStats {
-    let s = SRStats {
+    let stats = SRStats {
         replica_size: Arc::new(AtomicI64::new(0)),
         replica_count: Arc::new(AtomicI64::new(0)),
-        m: Arc::new(PLRwLock::new(HashMap::new())),
+        status_by_deployment: Arc::new(PLRwLock::new(HashMap::new())),
         moving_avg_ticker: Duration::from_secs(2),
         lock: Arc::new(PLRwLock::new(())),
     };
-    let t = s.clone();
+    let tracked = stats.clone();
     spawn_supervised("site replication stats EWMA", GLOBAL_CONTEXT.to_token(), move || {
-        let t = t.clone();
-        async move { t.track_ewma().await }
+        let tracked = tracked.clone();
+        async move { tracked.track_ewma().await }
     });
-    s
+    stats
 }
 
 impl SRStats {
     pub async fn track_ewma(&self) {
-        let sr = self;
-        let mut ticker = tokio::time::interval(sr.moving_avg_ticker);
+        let mut ticker = tokio::time::interval(self.moving_avg_ticker);
         loop {
             tokio::select! {
                 _ = ticker.tick() => {
-                    sr.update_moving_avg();
+                    self.update_moving_avg();
                 }
                 _ = GLOBAL_CONTEXT.cancelled() => {
                     return;
@@ -193,11 +178,10 @@ impl SRStats {
     }
 
     pub fn update_moving_avg(&self) {
-        let sr = self;
-        let _l = sr.lock.write(); // defer sr.lock.Unlock()
-        for s in sr.m.read().values() {
-            s.xfer_rate_lrg.as_ref().unwrap().measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
-            s.xfer_rate_sml.as_ref().unwrap().measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
+        let _write_guard = self.lock.write(); // defer sr.lock.Unlock()
+        for status in self.status_by_deployment.read().values() {
+            status.xfer_rate_lrg.as_ref().unwrap().measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
+            status.xfer_rate_sml.as_ref().unwrap().measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
         }
     }
 }

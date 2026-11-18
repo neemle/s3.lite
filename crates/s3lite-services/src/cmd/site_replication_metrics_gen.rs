@@ -4,99 +4,70 @@
 use super::*;
 use crate::prelude::*;
 
+/// Reads an optional transfer statistic: nil clears it.
+fn unmarshal_optional_xfer_stats<'a>(bytes: &'a [u8], current: &Option<XferStats>, field: &str) -> Result<(Option<XferStats>, &'a [u8])> {
+    if msgp::is_nil(bytes) {
+        return Ok((None, msgp::read_nil_bytes(bytes)?));
+    }
+    let mut stats = msgp::opt_default(current);
+    let rest = msgp::wrap(stats.unmarshal_msg(bytes), &[field])?;
+    Ok((Some(stats), rest))
+}
+
+fn marshal_optional_xfer_stats(out: Vec<u8>, stats: Option<&XferStats>) -> Result<Vec<u8>> {
+    match stats {
+        None => Ok(msgp::append_nil(out)),
+        Some(stats) => msgp::wrap(stats.marshal_msg(out), &[]),
+    }
+}
+
 impl SRStatus {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 8);
-        o = msgp::append_string(o, "ReplicatedSize");
-        o = msgp::append_int64(o, (*(&z.replicated_size)) as i64);
-        o = msgp::append_string(o, "Failed");
-        o = msgp::wrap(z.failed.marshal_msg(o), &[])?;
-        o = msgp::append_string(o, "ReplicatedCount");
-        o = msgp::append_int64(o, (*(&z.replicated_count)) as i64);
-        o = msgp::append_string(o, "Latency");
-        o = msgp::wrap(z.latency.marshal_msg(o), &[])?;
-        o = msgp::append_string(o, "lt");
-        match z.xfer_rate_lrg.as_ref() {
-            None => { o = msgp::append_nil(o); }
-            Some(zv1) => {
-            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
-            }
-        }
-        o = msgp::append_string(o, "st");
-        match z.xfer_rate_sml.as_ref() {
-            None => { o = msgp::append_nil(o); }
-            Some(zv2) => {
-            o = msgp::wrap(zv2.marshal_msg(o), &[])?;
-            }
-        }
-        o = msgp::append_string(o, "Endpoint");
-        o = msgp::append_string(o, &z.endpoint);
-        o = msgp::append_string(o, "Secure");
-        o = msgp::append_bool(o, *(&z.secure));
-        Ok(o)
+        let mut out = bytes;
+        out = msgp::append_map_header(out, 8);
+        out = msgp::append_string(out, "ReplicatedSize");
+        out = msgp::append_int64(out, (*(&z.replicated_size)) as i64);
+        out = msgp::append_string(out, "Failed");
+        out = msgp::wrap(z.failed.marshal_msg(out), &[])?;
+        out = msgp::append_string(out, "ReplicatedCount");
+        out = msgp::append_int64(out, (*(&z.replicated_count)) as i64);
+        out = msgp::append_string(out, "Latency");
+        out = msgp::wrap(z.latency.marshal_msg(out), &[])?;
+        out = msgp::append_string(out, "lt");
+        out = marshal_optional_xfer_stats(out, z.xfer_rate_lrg.as_ref())?;
+        out = msgp::append_string(out, "st");
+        out = marshal_optional_xfer_stats(out, z.xfer_rate_sml.as_ref())?;
+        out = msgp::append_string(out, "Endpoint");
+        out = msgp::append_string(out, &z.endpoint);
+        out = msgp::append_string(out, "Secure");
+        out = msgp::append_bool(out, *(&z.secure));
+        Ok(out)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
+        let (mut field_count, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
+        while field_count > 0 {
+            field_count -= 1;
             let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
             bytes = rest;
             match msgp::unsafe_string(field) {
-                "ReplicatedSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedSize"])?;
-                    z.replicated_size = v as _;
-                    bytes = r;
-                }
-                "Failed" => {
-                    bytes = msgp::wrap(z.failed.unmarshal_msg(bytes), &["Failed"])?;
-                }
-                "ReplicatedCount" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedCount"])?;
-                    z.replicated_count = v as _;
-                    bytes = r;
-                }
-                "Latency" => {
-                    bytes = msgp::wrap(z.latency.unmarshal_msg(bytes), &["Latency"])?;
-                }
-                "lt" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.xfer_rate_lrg = None;
-                    } else {
-                        let mut zv3 = msgp::opt_default(&z.xfer_rate_lrg);
-                        bytes = msgp::wrap(zv3.unmarshal_msg(bytes), &["XferRateLrg"])?;
-                        z.xfer_rate_lrg = Some(zv3);
-                    }
-                }
-                "st" => {
-                    if msgp::is_nil(bytes) {
-                        bytes = msgp::read_nil_bytes(bytes)?;
-                        z.xfer_rate_sml = None;
-                    } else {
-                        let mut zv4 = msgp::opt_default(&z.xfer_rate_sml);
-                        bytes = msgp::wrap(zv4.unmarshal_msg(bytes), &["XferRateSml"])?;
-                        z.xfer_rate_sml = Some(zv4);
-                    }
-                }
+                "ReplicatedSize" => (z.replicated_size, bytes) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedSize"])?,
+                "Failed" => bytes = msgp::wrap(z.failed.unmarshal_msg(bytes), &["Failed"])?,
+                "ReplicatedCount" => (z.replicated_count, bytes) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicatedCount"])?,
+                "Latency" => bytes = msgp::wrap(z.latency.unmarshal_msg(bytes), &["Latency"])?,
+                "lt" => (z.xfer_rate_lrg, bytes) = unmarshal_optional_xfer_stats(bytes, &z.xfer_rate_lrg, "XferRateLrg")?,
+                "st" => (z.xfer_rate_sml, bytes) = unmarshal_optional_xfer_stats(bytes, &z.xfer_rate_sml, "XferRateSml")?,
                 "Endpoint" => {
-                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bytes), &["Endpoint"])?;
-                    z.endpoint = v.into();
-                    bytes = r;
+                    let (endpoint, rest) = msgp::wrap(msgp::read_string_bytes(bytes), &["Endpoint"])?;
+                    z.endpoint = endpoint.into();
+                    bytes = rest;
                 }
-                "Secure" => {
-                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Secure"])?;
-                    z.secure = v;
-                    bytes = r;
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
+                "Secure" => (z.secure, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Secure"])?,
+                _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
             }
         }
         Ok(bytes)
@@ -114,27 +85,27 @@ impl SRStatus {
 impl SRMetric {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 9);
-        o = msgp::append_string(o, "DeploymentID");
-        o = msgp::append_string(o, &z.deployment_id);
-        o = msgp::append_string(o, "Endpoint");
-        o = msgp::append_string(o, &z.endpoint);
-        o = msgp::append_string(o, "TotalDowntime");
-        o = msgp::append_duration(o, z.total_downtime.as_nanos() as i64);
-        o = msgp::append_string(o, "LastOnline");
-        o = msgp::append_go_time(o, z.last_online);
-        o = msgp::append_string(o, "Online");
-        o = msgp::append_bool(o, z.online);
-        o = msgp::append_string(o, "Latency");
-        o = msgp::wrap(z.latency.marshal_msg(o), &["Latency"])?;
-        o = msgp::append_string(o, "ReplicatedSize");
-        o = msgp::append_int64(o, z.replicated_size);
-        o = msgp::append_string(o, "ReplicatedCount");
-        o = msgp::append_int64(o, z.replicated_count);
-        o = msgp::append_string(o, "Failed");
-        o = msgp::wrap(z.failed.marshal_msg(o), &["Failed"])?;
-        Ok(o)
+        let mut out = bytes;
+        out = msgp::append_map_header(out, 9);
+        out = msgp::append_string(out, "DeploymentID");
+        out = msgp::append_string(out, &z.deployment_id);
+        out = msgp::append_string(out, "Endpoint");
+        out = msgp::append_string(out, &z.endpoint);
+        out = msgp::append_string(out, "TotalDowntime");
+        out = msgp::append_duration(out, z.total_downtime.as_nanos() as i64);
+        out = msgp::append_string(out, "LastOnline");
+        out = msgp::append_go_time(out, z.last_online);
+        out = msgp::append_string(out, "Online");
+        out = msgp::append_bool(out, z.online);
+        out = msgp::append_string(out, "Latency");
+        out = msgp::wrap(z.latency.marshal_msg(out), &["Latency"])?;
+        out = msgp::append_string(out, "ReplicatedSize");
+        out = msgp::append_int64(out, z.replicated_size);
+        out = msgp::append_string(out, "ReplicatedCount");
+        out = msgp::append_int64(out, z.replicated_count);
+        out = msgp::append_string(out, "Failed");
+        out = msgp::wrap(z.failed.marshal_msg(out), &["Failed"])?;
+        Ok(out)
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -148,9 +119,9 @@ impl SRMetric {
                 "DeploymentID" => (z.deployment_id, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["DeploymentID"])?,
                 "Endpoint" => (z.endpoint, bytes) = msgp::wrap(msgp::read_string_bytes(bytes), &["Endpoint"])?,
                 "TotalDowntime" => {
-                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bytes), &["TotalDowntime"])?;
-                    z.total_downtime = std::time::Duration::from_nanos(v.max(0) as u64);
-                    bytes = r;
+                    let (nanos, rest) = msgp::wrap(msgp::read_duration_bytes(bytes), &["TotalDowntime"])?;
+                    z.total_downtime = std::time::Duration::from_nanos(nanos.max(0) as u64);
+                    bytes = rest;
                 }
                 "LastOnline" => (z.last_online, bytes) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["LastOnline"])?,
                 "Online" => (z.online, bytes) = msgp::wrap(msgp::read_bool_bytes(bytes), &["Online"])?,
@@ -169,27 +140,27 @@ impl SRMetric {
 impl SRMetricsSummary {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 7);
-        o = msgp::append_string(o, "ActiveWorkers");
-        o = msgp::wrap(z.active_workers.marshal_msg(o), &["ActiveWorkers"])?;
-        o = msgp::append_string(o, "ReplicaSize");
-        o = msgp::append_int64(o, z.replica_size);
-        o = msgp::append_string(o, "ReplicaCount");
-        o = msgp::append_int64(o, z.replica_count);
-        o = msgp::append_string(o, "Queued");
-        o = msgp::wrap(z.queued.marshal_msg(o), &["Queued"])?;
-        o = msgp::append_string(o, "Proxied");
-        o = msgp::wrap(z.proxied.marshal_msg(o), &["Proxied"])?;
-        o = msgp::append_string(o, "Metrics");
-        o = msgp::append_map_header(o, z.metrics.len() as u32);
-        for (k, v) in z.metrics.iter() {
-            o = msgp::append_string(o, k);
-            o = msgp::wrap(v.marshal_msg(o), &["Metrics", k])?;
+        let mut out = bytes;
+        out = msgp::append_map_header(out, 7);
+        out = msgp::append_string(out, "ActiveWorkers");
+        out = msgp::wrap(z.active_workers.marshal_msg(out), &["ActiveWorkers"])?;
+        out = msgp::append_string(out, "ReplicaSize");
+        out = msgp::append_int64(out, z.replica_size);
+        out = msgp::append_string(out, "ReplicaCount");
+        out = msgp::append_int64(out, z.replica_count);
+        out = msgp::append_string(out, "Queued");
+        out = msgp::wrap(z.queued.marshal_msg(out), &["Queued"])?;
+        out = msgp::append_string(out, "Proxied");
+        out = msgp::wrap(z.proxied.marshal_msg(out), &["Proxied"])?;
+        out = msgp::append_string(out, "Metrics");
+        out = msgp::append_map_header(out, z.metrics.len() as u32);
+        for (k, metric) in z.metrics.iter() {
+            out = msgp::append_string(out, k);
+            out = msgp::wrap(metric.marshal_msg(out), &["Metrics", k])?;
         }
-        o = msgp::append_string(o, "Uptime");
-        o = msgp::append_int64(o, z.uptime);
-        Ok(o)
+        out = msgp::append_string(out, "Uptime");
+        out = msgp::append_int64(out, z.uptime);
+        Ok(out)
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -205,18 +176,7 @@ impl SRMetricsSummary {
                 "ReplicaCount" => (z.replica_count, bytes) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicaCount"])?,
                 "Queued" => bytes = msgp::wrap(z.queued.unmarshal_msg(bytes), &["Queued"])?,
                 "Proxied" => bytes = msgp::wrap(z.proxied.unmarshal_msg(bytes), &["Proxied"])?,
-                "Metrics" => {
-                    let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["Metrics"])?;
-                    z.metrics.clear();
-                    while m > 0 {
-                        m -= 1;
-                        let (k, r2) = msgp::wrap(msgp::read_string_bytes(r), &["Metrics"])?;
-                        let mut v = SRMetric::default();
-                        r = msgp::wrap(v.unmarshal_msg(r2), &["Metrics", &k])?;
-                        z.metrics.insert(k, v);
-                    }
-                    bytes = r;
-                }
+                "Metrics" => bytes = unmarshal_metrics_into(&mut z.metrics, bytes)?,
                 "Uptime" => (z.uptime, bytes) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Uptime"])?,
                 _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
             }
@@ -225,25 +185,58 @@ impl SRMetricsSummary {
     }
 }
 
+/// Reads the map of the metrics by deployment id into `metrics`.
+fn unmarshal_metrics_into<'a>(metrics: &mut HashMap<String, SRMetric>, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    let (mut entry_count, mut rest) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["Metrics"])?;
+    metrics.clear();
+    while entry_count > 0 {
+        entry_count -= 1;
+        let (key, after_key) = msgp::wrap(msgp::read_string_bytes(rest), &["Metrics"])?;
+        let mut metric = SRMetric::default();
+        rest = msgp::wrap(metric.unmarshal_msg(after_key), &["Metrics", &key])?;
+        metrics.insert(key, metric);
+    }
+    Ok(rest)
+}
+
+/// Reads the map of the statuses by deployment id; a nil entry is dropped.
+fn unmarshal_statuses<'a>(bytes: &'a [u8]) -> Result<(HashMap<String, SRStatus>, &'a [u8])> {
+    let (mut entry_count, mut rest) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["M"])?;
+    let mut statuses: HashMap<String, SRStatus> = HashMap::new();
+    while entry_count > 0 {
+        entry_count -= 1;
+        let (key, after_key) = msgp::wrap(msgp::read_string_bytes(rest), &["M"])?;
+        rest = after_key;
+        if msgp::is_nil(rest) {
+            rest = msgp::wrap(msgp::read_nil_bytes(rest), &["M", &key])?;
+            continue;
+        }
+        let mut status = SRStatus::default();
+        rest = msgp::wrap(status.unmarshal_msg(rest), &["M", &key])?;
+        statuses.insert(key, status);
+    }
+    Ok((statuses, rest))
+}
+
 // PORTED(msgp): SRStats (Go: map of 3; M is map[string]*SRStatus: a nil entry is dropped on decode). The Rust
 // struct keeps the shared fields behind Arc handles, so both directions go through them; the unexported
 // ticker and lock are not part of the wire form.
 impl SRStats {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 3);
-        o = msgp::append_string(o, "ReplicaSize");
-        o = msgp::append_int64(o, self.replica_size.load(std::sync::atomic::Ordering::SeqCst));
-        o = msgp::append_string(o, "ReplicaCount");
-        o = msgp::append_int64(o, self.replica_count.load(std::sync::atomic::Ordering::SeqCst));
-        o = msgp::append_string(o, "M");
-        let m = self.m.read();
-        o = msgp::append_map_header(o, m.len() as u32);
-        for (k, v) in m.iter() {
-            o = msgp::append_string(o, k);
-            o = msgp::wrap(v.marshal_msg(o), &["M", k])?;
+        let mut out = bytes;
+        out = msgp::append_map_header(out, 3);
+        out = msgp::append_string(out, "ReplicaSize");
+        out = msgp::append_int64(out, self.replica_size.load(std::sync::atomic::Ordering::SeqCst));
+        out = msgp::append_string(out, "ReplicaCount");
+        out = msgp::append_int64(out, self.replica_count.load(std::sync::atomic::Ordering::SeqCst));
+        out = msgp::append_string(out, "M");
+        let statuses = self.status_by_deployment.read();
+        out = msgp::append_map_header(out, statuses.len() as u32);
+        for (k, status) in statuses.iter() {
+            out = msgp::append_string(out, k);
+            out = msgp::wrap(status.marshal_msg(out), &["M", k])?;
         }
-        Ok(o)
+        Ok(out)
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -254,32 +247,19 @@ impl SRStats {
             bytes = rest;
             match msgp::unsafe_string(field) {
                 "ReplicaSize" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicaSize"])?;
-                    self.replica_size.store(v, std::sync::atomic::Ordering::SeqCst);
-                    bytes = r;
+                    let (size, rest) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicaSize"])?;
+                    self.replica_size.store(size, std::sync::atomic::Ordering::SeqCst);
+                    bytes = rest;
                 }
                 "ReplicaCount" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicaCount"])?;
-                    self.replica_count.store(v, std::sync::atomic::Ordering::SeqCst);
-                    bytes = r;
+                    let (count, rest) = msgp::wrap(msgp::read_int64_bytes(bytes), &["ReplicaCount"])?;
+                    self.replica_count.store(count, std::sync::atomic::Ordering::SeqCst);
+                    bytes = rest;
                 }
                 "M" => {
-                    let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bytes), &["M"])?;
-                    let mut out: HashMap<String, SRStatus> = HashMap::new();
-                    while m > 0 {
-                        m -= 1;
-                        let (k, r2) = msgp::wrap(msgp::read_string_bytes(r), &["M"])?;
-                        r = r2;
-                        if msgp::is_nil(r) {
-                            r = msgp::wrap(msgp::read_nil_bytes(r), &["M", &k])?;
-                            continue;
-                        }
-                        let mut v = SRStatus::default();
-                        r = msgp::wrap(v.unmarshal_msg(r), &["M", &k])?;
-                        out.insert(k, v);
-                    }
-                    *self.m.write() = out;
-                    bytes = r;
+                    let (statuses, rest) = unmarshal_statuses(bytes)?;
+                    *self.status_by_deployment.write() = statuses;
+                    bytes = rest;
                 }
                 _ => bytes = msgp::wrap(msgp::skip(bytes), &[])?,
             }

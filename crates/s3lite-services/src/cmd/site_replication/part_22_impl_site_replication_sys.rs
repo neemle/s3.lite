@@ -10,90 +10,146 @@ use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use super::*;
 
-impl SiteReplicationSys {
-    pub(crate) fn get_depl_id_for_endpoint(&self, ep: &str) -> Result<String> {
-        if ep.is_empty() {
-            return Err(anyhow!("no deployment id found for endpoint {ep}"));
+/// Adds the metrics of one peer to the summary of all peers.
+fn add_peer_metrics(summary: &mut admin_types::SRMetricsSummary, peer: &SRMetricsSummary) {
+    summary.active_workers.avg += peer.active_workers.avg;
+    summary.active_workers.curr += peer.active_workers.curr;
+    if peer.active_workers.max > summary.active_workers.max {
+        summary.active_workers.max += peer.active_workers.max;
+    }
+    summary.queued.avg.bytes += peer.queued.avg.bytes;
+    summary.queued.avg.count += peer.queued.avg.count;
+    summary.queued.curr.bytes += peer.queued.curr.bytes;
+    summary.queued.curr.count += peer.queued.curr.count;
+    if peer.queued.max.count > summary.queued.max.count {
+        summary.queued.max.bytes = peer.queued.max.bytes;
+        summary.queued.max.count = peer.queued.max.count;
+    }
+    summary.replica_count += peer.replica_count;
+    summary.replica_size += peer.replica_size;
+    summary.proxied.add_entry(admin_types::ReplProxyMetric::from(peer.proxied.clone()));
+    for (deployment_id, metric) in peer.metrics.iter() {
+        let merged = merge_target_metric(summary.metrics.get(deployment_id).cloned(), metric);
+        summary.metrics.insert(deployment_id.clone(), merged);
+    }
+}
+
+/// Merges the metric of a replication target as one peer reports it into what the other peers reported.
+fn merge_target_metric(known: Option<admin_types::SRMetric>, reported: &SRMetric) -> admin_types::SRMetric {
+    let mut merged = known.unwrap_or_else(|| {
+        let mut metric = admin_types::SRMetric::default();
+        metric.failed.err_counts = HashMap::new();
+        metric
+    });
+
+    // use target endpoint metrics from node which has been up the longest
+    if merged.last_online > reported.last_online || time_is_zero(&merged.last_online) {
+        merged.endpoint = reported.endpoint.clone();
+        merged.last_online = reported.last_online;
+        merged.latency = reported.latency.clone();
+        merged.online = reported.online;
+        merged.total_downtime = reported.total_downtime;
+        merged.deployment_id = reported.deployment_id.clone();
+    }
+    merged.replicated_count += reported.replicated_count;
+    merged.replicated_size += reported.replicated_size;
+    merged.failed = merged.failed.add_entry(reported.failed.clone());
+    for (error_kind, count) in reported.failed.err_counts.iter() {
+        *merged.failed.err_counts.entry(error_kind.clone()).or_default() += *count;
+    }
+    if merged.xfer_stats.is_nil() {
+        merged.xfer_stats = crate::admin_types::gomap::GoMap::make();
+    }
+    for (metric_name, stats) in reported.xfer_stats.iter() {
+        let name = replication::MetricName::from(metric_name.clone());
+        let mut transfer = merged.xfer_stats.get(&name).cloned().unwrap_or_default();
+        transfer.avg_rate += stats.avg;
+        transfer.curr_rate += stats.curr;
+        if stats.peak > transfer.peak_rate {
+            transfer.peak_rate = stats.peak;
         }
-        let _g = self.r_lock();
+        merged.xfer_stats.insert(name, transfer);
+    }
+    merged
+}
+
+impl SiteReplicationSys {
+    pub(crate) fn get_depl_id_for_endpoint(&self, endpoint: &str) -> Result<String> {
+        if endpoint.is_empty() {
+            return Err(anyhow!("no deployment id found for endpoint {endpoint}"));
+        }
+        let _read_guard = self.r_lock();
         if !*self.enabled.read() {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
-        for peer in self.state.read().peers.values() {
-            if ep == peer.endpoint {
-                return Ok(peer.deployment_id.clone());
-            }
-        }
-        Err(anyhow!("no deployment id found for endpoint {ep}"))
+        self.state
+            .read()
+            .peers
+            .values()
+            .find(|peer| endpoint == peer.endpoint)
+            .map(|peer| peer.deployment_id.clone())
+            .ok_or_else(|| anyhow!("no deployment id found for endpoint {endpoint}"))
     }
 
     pub(crate) async fn get_site_metrics(&self) -> Result<admin_types::SRMetricsSummary> {
         if !self.is_enabled() {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
-        let peer_s_metrics_list = self.deps().notify.notification_sys.get_cluster_site_metrics(&GLOBAL_CONTEXT).await;
-        let mut sm = admin_types::SRMetricsSummary::default();
-        sm.metrics = crate::admin_types::gomap::GoMap::make();
+        let peer_metrics = self.deps().notify.notification_sys.get_cluster_site_metrics(&GLOBAL_CONTEXT).await;
+        let mut summary = admin_types::SRMetricsSummary::default();
+        summary.metrics = crate::admin_types::gomap::GoMap::make();
 
-        for peer in peer_s_metrics_list.iter() {
-            sm.active_workers.avg += peer.active_workers.avg;
-            sm.active_workers.curr += peer.active_workers.curr;
-            if peer.active_workers.max > sm.active_workers.max {
-                sm.active_workers.max += peer.active_workers.max;
-            }
-            sm.queued.avg.bytes += peer.queued.avg.bytes;
-            sm.queued.avg.count += peer.queued.avg.count;
-            sm.queued.curr.bytes += peer.queued.curr.bytes;
-            sm.queued.curr.count += peer.queued.curr.count;
-            if peer.queued.max.count > sm.queued.max.count {
-                sm.queued.max.bytes = peer.queued.max.bytes;
-                sm.queued.max.count = peer.queued.max.count;
-            }
-            sm.replica_count += peer.replica_count;
-            sm.replica_size += peer.replica_size;
-            sm.proxied.add_entry(admin_types::ReplProxyMetric::from(peer.proxied.clone()));
-            for (d_id, v) in peer.metrics.iter() {
-                let mut v2 = match sm.metrics.get(d_id) {
-                    Some(x) => x.clone(),
-                    None => {
-                        let mut x = admin_types::SRMetric::default();
-                        x.failed.err_counts = HashMap::new();
-                        x
-                    }
-                };
-
-                // use target endpoint metrics from node which has been up the longest
-                if v2.last_online > v.last_online || time_is_zero(&v2.last_online) {
-                    v2.endpoint = v.endpoint.clone();
-                    v2.last_online = v.last_online;
-                    v2.latency = v.latency.clone();
-                    v2.online = v.online;
-                    v2.total_downtime = v.total_downtime;
-                    v2.deployment_id = v.deployment_id.clone();
-                }
-                v2.replicated_count += v.replicated_count;
-                v2.replicated_size += v.replicated_size;
-                v2.failed = v2.failed.add_entry(v.failed.clone());
-                for (k, v) in v.failed.err_counts.iter() {
-                    *v2.failed.err_counts.entry(k.clone()).or_default() += *v;
-                }
-                if v2.xfer_stats.is_nil() {
-                    v2.xfer_stats = crate::admin_types::gomap::GoMap::make();
-                }
-                for (rm, x) in v.xfer_stats.iter() {
-                    let mut x2 = v2.xfer_stats.get(&replication::MetricName::from(rm.clone())).cloned().unwrap_or_default();
-                    x2.avg_rate += x.avg;
-                    x2.curr_rate += x.curr;
-                    if x.peak > x2.peak_rate {
-                        x2.peak_rate = x.peak;
-                    }
-                    v2.xfer_stats.insert(replication::MetricName::from(rm.clone()), x2);
-                }
-                sm.metrics.insert(d_id.clone(), v2);
-            }
+        for peer in peer_metrics.iter() {
+            add_peer_metrics(&mut summary, peer);
         }
-        sm.uptime = utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.deps().app.life.boot_time).timestamp();
-        Ok(sm)
+        summary.uptime = utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.deps().app.life.boot_time).timestamp();
+        Ok(summary)
+    }
+}
+
+/// The rules of a lifecycle configuration by their ids.
+fn rules_by_id(config: &lifecycle::Lifecycle) -> HashMap<String, lifecycle::Rule> {
+    config.rules.iter().map(|rule| (rule.id.clone(), rule.clone())).collect()
+}
+
+/// Removes the expiration of the current rules that are not in the latest expiry rules: they may have been removed from
+/// the latest updated configuration.
+fn drop_stale_expiry(current_rules: &mut HashMap<String, lifecycle::Rule>, latest_rules: &HashMap<String, lifecycle::Rule>) {
+    let ids: Vec<String> = current_rules.keys().cloned().collect();
+    for id in ids {
+        let mut rule = current_rules[&id].clone();
+        let has_expiry = !rule.expiration.is_null() || !rule.noncurrent_version_expiration.is_null();
+        if !has_expiry || latest_rules.contains_key(&id) {
+            continue;
+        }
+        // if rule getting removed was pure expiry rule (may be got to this site
+        // as part of replication of expiry rules), remove it. Otherwise remove
+        // only the expiry part of it
+        if rule.transition.is_null() && rule.noncurrent_version_transition.is_null() {
+            current_rules.remove(&id);
+        } else {
+            rule.expiration = lifecycle::Expiration::default();
+            rule.noncurrent_version_expiration = lifecycle::NoncurrentVersionExpiration::default();
+            current_rules.insert(id, rule);
+        }
+    }
+}
+
+/// Adds the latest expiry rules. A rule that is already in the current rules gets the latest non transition details and
+/// keeps its transitions; this may happen if ILM expiry replication was disabled for sometime and rules were updated
+/// independently in different sites.
+fn merge_latest_rules(current_rules: &mut HashMap<String, lifecycle::Rule>, latest_rules: &HashMap<String, lifecycle::Rule>) {
+    for (id, rule) in latest_rules.iter() {
+        let merged = match current_rules.get(id) {
+            Some(existing) => {
+                let mut merged = rule.clone_non_transition();
+                merged.transition = existing.transition.clone();
+                merged.noncurrent_version_transition = existing.noncurrent_version_transition.clone();
+                merged
+            }
+            None => rule.clone(),
+        };
+        current_rules.insert(id.clone(), merged);
     }
 }
 
@@ -103,100 +159,47 @@ impl SiteReplicationSys {
 /// BucketMetadataSys.UpdateExpiryLCConfig) so a concurrent lifecycle transition
 /// change cannot be lost between the read and the merged save (issue #105).
 pub(crate) fn merge_expiry_with_lc_config(_bucket: &str, metadata: &BucketMetadata, exp_lc_cfg: Option<&str>, updated_at: Timestamp) -> Result<Vec<u8>> {
-    let mut r_map: HashMap<String, lifecycle::Rule> = HashMap::new();
+    let mut current_rules: HashMap<String, lifecycle::Rule> = HashMap::new();
     let mut xml_name = Default::default();
     if !metadata.lifecycle_config_xml.is_empty() {
-        let lc_cfg = lifecycle::Lifecycle::unmarshal_xml_bytes(&metadata.lifecycle_config_xml)?;
-        for rl in lc_cfg.rules.iter() {
-            r_map.insert(rl.id.clone(), rl.clone());
-        }
-        xml_name = lc_cfg.xml_name;
+        let current_config = lifecycle::Lifecycle::unmarshal_xml_bytes(&metadata.lifecycle_config_xml)?;
+        current_rules = rules_by_id(&current_config);
+        xml_name = current_config.xml_name;
     }
 
     // get latest expiry rules
-    let mut new_r_map: HashMap<String, lifecycle::Rule> = HashMap::new();
-    if let Some(exp_lc_cfg) = exp_lc_cfg {
-        let exp_lc_cfg_data = base64::engine::general_purpose::STANDARD.decode(exp_lc_cfg)?;
-        let config = lifecycle::Lifecycle::unmarshal_xml_bytes(&exp_lc_cfg_data)?;
-        for rl in config.rules.iter() {
-            new_r_map.insert(rl.id.clone(), rl.clone());
-        }
-        xml_name = config.xml_name;
+    let mut latest_rules: HashMap<String, lifecycle::Rule> = HashMap::new();
+    if let Some(encoded) = exp_lc_cfg {
+        let latest_data = base64::engine::general_purpose::STANDARD.decode(encoded)?;
+        let latest_config = lifecycle::Lifecycle::unmarshal_xml_bytes(&latest_data)?;
+        latest_rules = rules_by_id(&latest_config);
+        xml_name = latest_config.xml_name;
     }
 
     // check if current expiry rules are there in new one. if not remove the expiration
     // part of rule as they may have been removed from latest updated one
-    let ids: Vec<String> = r_map.keys().cloned().collect();
-    for id in ids.iter() {
-        let mut rl = r_map[id].clone();
-        if (!rl.expiration.is_null() || !rl.noncurrent_version_expiration.is_null())
-            && !new_r_map.contains_key(id) {
-                // if rule getting removed was pure expiry rule (may be got to this site
-                // as part of replication of expiry rules), remove it. Otherwise remove
-                // only the expiry part of it
-                if rl.transition.is_null() && rl.noncurrent_version_transition.is_null() {
-                    r_map.remove(id);
-                } else {
-                    rl.expiration = lifecycle::Expiration::default();
-                    rl.noncurrent_version_expiration = lifecycle::NoncurrentVersionExpiration::default();
-                    r_map.insert(id.clone(), rl);
-                }
-            }
-    }
-
+    drop_stale_expiry(&mut current_rules, &latest_rules);
     // append now
-    for (id, rl) in new_r_map.iter() {
-        // if rule is already in original list update non tranisition details with latest
-        // else simply add to the map. This may happen if ILM expiry replication
-        // was disabled for sometime and rules were updated independently in different
-        // sites. Latest changes would get applied but merge only the non transition details
-        if let Some(existing_rl) = r_map.get(id).cloned() {
-            let mut cloned_rl = rl.clone_non_transition();
-            cloned_rl.transition = existing_rl.transition.clone();
-            cloned_rl.noncurrent_version_transition = existing_rl.noncurrent_version_transition;
-            r_map.insert(id.clone(), cloned_rl);
-        } else {
-            r_map.insert(id.clone(), rl.clone());
-        }
-    }
-
-    let mut rules: Vec<lifecycle::Rule> = Vec::new();
-    for rule in r_map.values() {
-        rules.push(rule.clone());
-    }
+    merge_latest_rules(&mut current_rules, &latest_rules);
 
     // no rules, return
-    if rules.is_empty() {
+    if current_rules.is_empty() {
         return Ok(Vec::new());
     }
 
     // get final list for write
-    let final_lc_cfg = lifecycle::Lifecycle {
-        xml_name: xml_name,
-        rules: rules,
-        expiry_updated_at: Some(updated_at),
-        ..Default::default()
-    };
+    let final_config = lifecycle::Lifecycle { xml_name, rules: current_rules.into_values().collect(), expiry_updated_at: Some(updated_at), ..Default::default() };
 
     // Validate against the object-lock retention from the locked metadata
     // snapshot rather than re-reading it, which would risk a re-entrant
     // metadata load while metadata.lock is held (issue #105).
-    let mut rcfg = objectlock::Retention::default();
-    if let Some(olc) = &metadata.object_lock_config {
-        rcfg = olc.to_retention();
-    }
-    final_lc_cfg.ensure_valid(&rcfg)?;
-    let final_config_data = final_lc_cfg.marshal_xml_bytes()?;
-
-    Ok(final_config_data)
+    let retention = metadata.object_lock_config.as_ref().map_or_else(objectlock::Retention::default, |config| config.to_retention());
+    final_config.ensure_valid(&retention)?;
+    final_config.marshal_xml_bytes()
 }
 
 pub(crate) fn ilm_expiry_replication_enabled(sites: &HashMap<String, admin_types::PeerInfo>) -> bool {
-    let mut flag = true;
-    for pi in sites.values() {
-        flag = flag && pi.replicate_ilm_expiry;
-    }
-    flag
+    sites.values().all(|peer| peer.replicate_ilm_expiry)
 }
 
 #[derive(Default)]

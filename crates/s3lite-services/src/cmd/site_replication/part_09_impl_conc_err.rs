@@ -10,8 +10,8 @@ use super::*;
 
 impl ConcErr {
     pub fn error(&self) -> String {
-        if let Some(s) = &self.summary_err {
-            return s.to_string();
+        if let Some(summary) = &self.summary_err {
+            return summary.to_string();
         }
         "<nil>".to_string()
     }
@@ -28,24 +28,20 @@ impl SrState {
         }
 
         // Get ordered list of keys of errMap
-        let mut keys: Vec<String> = Vec::new();
-        for d in err_map.keys() {
-            keys.push(d.clone());
-        }
+        let mut keys: Vec<String> = err_map.keys().cloned().collect();
         keys.sort();
 
         let mut success = 0;
         let mut msgs: Vec<String> = Vec::new();
-        for d in keys.iter() {
-            let name = self.peers.get(d).map_or_default(|p| p.name.clone());
-            let error = &err_map[d];
-            match error {
+        for deployment_id in keys.iter() {
+            let name = self.peers.get(deployment_id).map_or_default(|peer| peer.name.clone());
+            match &err_map[deployment_id] {
                 Ok(()) => {
-                    msgs.push(format!("'{action_name}' on site {name} ({d}): succeeded"));
+                    msgs.push(format!("'{action_name}' on site {name} ({deployment_id}): succeeded"));
                     success += 1;
                 }
                 Err(error) => {
-                    msgs.push(format!("'{action_name}' on site {name} ({d}): failed({error})"));
+                    msgs.push(format!("'{action_name}' on site {name} ({deployment_id}): failed({error})"));
                 }
             }
         }
@@ -64,41 +60,42 @@ impl SrState {
     /// cluster and peerActionFn is run for each peer replication cluster. The state
     /// must be a snapshot or remain protected by the caller throughout the call.
     pub(crate) async fn conc_do(&self, replication: &ReplState, self_action_fn: Option<SelfActionFn<'_>>, peer_action_fn: PeerActionFn<'_>, action_name: &str) -> Result<()> {
-        let mut dep_i_ds: Vec<String> = Vec::with_capacity(self.peers.len());
-        for d in self.peers.keys() {
-            dep_i_ds.push(d.clone());
-        }
+        let deployment_ids: Vec<String> = self.peers.keys().cloned().collect();
         let self_id = replication.site_replication_sys.deployment_id();
-        let futs = dep_i_ds.iter().map(|dep_id| {
-            let self_id = &self_id;
-            let self_action_fn = &self_action_fn;
-            let peer_action_fn = &peer_action_fn;
+        let actions = deployment_ids.iter().map(|deployment_id| {
+            let (self_id, self_action_fn, peer_action_fn) = (&self_id, &self_action_fn, &peer_action_fn);
             async move {
-                if dep_id == self_id {
-                    match self_action_fn {
-                        Some(f) => f().await,
-                        None => Ok(()),
-                    }
-                } else {
-                    peer_action_fn(dep_id.clone(), self.peers[dep_id].clone()).await
+                if deployment_id != self_id {
+                    return peer_action_fn(deployment_id.clone(), self.peers[deployment_id].clone()).await;
+                }
+                match self_action_fn {
+                    Some(action) => action().await,
+                    None => Ok(()),
                 }
             }
         });
-        let errs: Vec<Result<()>> = futures::future::join_all(futs).await;
+        let results: Vec<Result<()>> = futures::future::join_all(actions).await;
         let mut err_map: HashMap<String, Result<()>> = HashMap::with_capacity(self.peers.len());
-        for (i, error) in errs.into_iter().enumerate() {
-            let dep_id = &dep_i_ds[i];
-            if let Err(e) = &error
-                && s3_client::is_network_or_host_down(e, true) {
-                    let ep = self.peers[dep_id].endpoint.clone();
-                    if let Ok(ep_url) = url::Url::parse(&ep)
-                        && !replication.bucket_target_sys.is_offline(&ep_url) {
-                            replication.bucket_target_sys.mark_offline(&ep_url);
-                        }
-                }
-            err_map.insert(dep_id.clone(), error);
+        for (deployment_id, result) in deployment_ids.into_iter().zip(results) {
+            if let Err(error) = &result {
+                self.mark_peer_offline_when_unreachable(replication, &deployment_id, error);
+            }
+            err_map.insert(deployment_id, result);
         }
         Err(self.new_conc_err(&err_map, action_name).into())
+    }
+
+    /// Marks the bucket target of a peer offline when the error says the peer cannot be reached.
+    fn mark_peer_offline_when_unreachable(&self, replication: &ReplState, deployment_id: &str, error: &anyhow::Error) {
+        if !s3_client::is_network_or_host_down(error, true) {
+            return;
+        }
+        let Ok(endpoint) = url::Url::parse(&self.peers[deployment_id].endpoint) else {
+            return;
+        };
+        if !replication.bucket_target_sys.is_offline(&endpoint) {
+            replication.bucket_target_sys.mark_offline(&endpoint);
+        }
     }
 
     pub(crate) fn annotate_err(&self, annotation: &str, error: Result<()>) -> Result<()> {
@@ -112,6 +109,13 @@ impl SrState {
         match error {
             Ok(()) => Ok(()),
             Err(error) => Err(anyhow!("{}->{}: {}: {}", self.name, dst_peer, annotation, error)),
+        }
+    }
+
+    /// Logs a failure of an action on a peer, annotated with the name of this site, the peer and the action.
+    pub(crate) fn log_peer_failure(&self, dst_peer: &str, annotation: &str, failure: anyhow::Error) {
+        if let Err(annotated) = self.annotate_peer_err(dst_peer, annotation, Err(failure)) {
+            repl_log_if(&GLOBAL_CONTEXT, annotated, &[]);
         }
     }
 }

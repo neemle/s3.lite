@@ -117,7 +117,7 @@ pub fn new_internode_http_transport(runtime: &RuntimeState, max_idle_conns_per_h
 // NewHTTPTransportWithClientCerts returns a new http configuration
 // used while communicating with the cloud backends.
 pub async fn new_http_transport_with_client_certs(runtime: &RuntimeState, client_cert: &str, client_key: &str) -> Arc<dyn xhttp::RoundTripper> {
-    let s = xhttp::ConnSettings {
+    let settings = xhttp::ConnSettings {
         dial_timeout: DEFAULT_DIAL_TIMEOUT,
         cipher_suites: crypto::tls_ciphers_backward_compatible(),
         enable_http2: false,
@@ -125,30 +125,28 @@ pub async fn new_http_transport_with_client_certs(runtime: &RuntimeState, client
     };
 
     if !client_cert.is_empty() && !client_key.is_empty() {
-        let token = tokio_util::sync::CancellationToken::new();
-        let ctx = Ctx::from(&token);
-        // context.WithTimeout(context.Background(), time.Second); defer cancel()
-        let _cancel = token.clone().drop_guard();
-        let transport = match tokio::time::timeout(Duration::from_secs(1), s.new_http_transport_with_client_certs(token.clone(), client_cert, client_key)).await {
-            Ok(Ok(t)) => Some(t),
-            Ok(Err(error)) => {
-                internal_log_if(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {error}")), &[]);
-                None
-            }
-            Err(error) => {
-                internal_log_if(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {error}")), &[]);
-                None
-            }
-        };
-        match transport {
-            None => {
-                // Client certs are not readable return default transport.
-                return Arc::new(s.new_http_transport_with_timeout(Duration::from_secs(60)));
-            }
-            Some(t) => return Arc::new(t),
+        if let Some(transport) = load_client_cert_transport(&settings, client_cert, client_key).await {
+            return Arc::new(transport);
         }
+        // Client certs are not readable return default transport.
+        return Arc::new(settings.new_http_transport_with_timeout(Duration::from_secs(60)));
     }
 
     // TODO(port): Go returns globalRemoteTargetTransport (reqwest::Client here is not an xhttp::RoundTripper); use an equivalent default transport.
-    Arc::new(s.new_http_transport_with_timeout(Duration::from_secs(60)))
+    Arc::new(settings.new_http_transport_with_timeout(Duration::from_secs(60)))
+}
+
+/// The transport with the client certificate loaded within a second; `None` (after the log) when that fails.
+async fn load_client_cert_transport(settings: &xhttp::ConnSettings, client_cert: &str, client_key: &str) -> Option<xhttp::Transport> {
+    let token = tokio_util::sync::CancellationToken::new();
+    let ctx = Ctx::from(&token);
+    // context.WithTimeout(context.Background(), time.Second); defer cancel()
+    let _cancel = token.clone().drop_guard();
+    let failure = match tokio::time::timeout(Duration::from_secs(1), settings.new_http_transport_with_client_certs(token.clone(), client_cert, client_key)).await {
+        Ok(Ok(transport)) => return Some(transport),
+        Ok(Err(error)) => error.to_string(),
+        Err(error) => error.to_string(),
+    };
+    internal_log_if(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {failure}")), &[]);
+    None
 }

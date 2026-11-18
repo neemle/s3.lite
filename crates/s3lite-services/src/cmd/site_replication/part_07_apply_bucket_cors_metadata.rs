@@ -15,61 +15,66 @@ pub(crate) struct CorsUpdate<'a> {
     pub local: bool,
 }
 
-pub(crate) async fn apply_bucket_cors_metadata(deps: SrDeps, object_api: &Arc<dyn ObjectLayer>, upd: CorsUpdate<'_>) -> Result<Timestamp> {
-    let CorsUpdate { bucket, config_data, source_updated_at, local } = upd;
-    if bucket.is_empty() || config_data.as_ref().is_some_and(|v| v.is_empty()) {
-        return Err(sentinel!(RequestError::InvalidArgument));
+impl CorsUpdate<'_> {
+    async fn load_metadata(&self, deps: SrDeps, object_api: &Arc<dyn ObjectLayer>) -> Result<BucketMetadata> {
+        if self.local {
+            return load_bucket_metadata_parse(deps.app, &GLOBAL_CONTEXT, object_api, self.bucket, true).await;
+        }
+        match read_bucket_metadata(&GLOBAL_CONTEXT, object_api, self.bucket).await {
+            (_, Some(error)) => Err(error),
+            (metadata, None) => Ok(metadata),
+        }
     }
-    validate_cors_replication_payload(config_data.as_deref())?;
 
-    let (_lock_ctx, unlock_fn) = lock_bucket_metadata(deps.app, &GLOBAL_CONTEXT, object_api, bucket).await?;
-    let mut unlock = Some(unlock_fn);
-    let res: Result<Timestamp> = async {
-        let mut metadata: BucketMetadata;
-        if local {
-            metadata = load_bucket_metadata_parse(deps.app, &GLOBAL_CONTEXT, object_api, bucket, true).await?;
-        } else {
-            let (m, error) = read_bucket_metadata(&GLOBAL_CONTEXT, object_api, bucket).await;
-            if let Some(error) = error {
-                return Err(error);
-            }
-            metadata = m;
+    /// The time stamp the update carries; `None` when the update must not change the metadata.
+    fn effective_updated_at(&self, metadata: &BucketMetadata) -> Option<Timestamp> {
+        if self.local {
+            return Some(local_cors_updated_at(metadata, utc_now()));
         }
-
+        // CreatedAt is the bucket-lineage floor: an event from an older
+        // incarnation of the bucket must not change the current one.
+        if self.source_updated_at < metadata.created {
+            repl_log_once_if(
+                &GLOBAL_CONTEXT,
+                anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", self.bucket, self.source_updated_at, metadata.created),
+                &format!("cors-event-before-bucket-creation-{}", self.bucket),
+                &[],
+            );
+            return None;
+        }
         let local_state = new_cors_replication_state(&metadata.cors_config_xml, metadata.cors_config_updated_at);
-        let mut updated_at = source_updated_at;
-        if local {
-            updated_at = local_cors_updated_at(&metadata, utc_now());
-        } else {
-            // CreatedAt is the bucket-lineage floor: an event from an older
-            // incarnation of the bucket must not change the current one.
-            if updated_at < metadata.created {
-                repl_log_once_if(
-                    &GLOBAL_CONTEXT, anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", bucket, updated_at, metadata.created),
-                    &format!("cors-event-before-bucket-creation-{bucket}"), &[],
-                );
-                return Ok(local_state.updated_at);
-            }
-            let incoming = new_cors_replication_state(config_data.as_deref().unwrap_or(&[]), updated_at);
-            if compare_cors_replication_states(&local_state, &incoming) >= 0 {
-                return Ok(local_state.updated_at);
-            }
-        }
+        let incoming = new_cors_replication_state(self.config_data.as_deref().unwrap_or(&[]), self.source_updated_at);
+        (compare_cors_replication_states(&local_state, &incoming) < 0).then_some(self.source_updated_at)
+    }
 
-        metadata.cors_config_xml = config_data.clone().unwrap_or_default();
+    /// Merges the update into the stored metadata and saves it. The time stamp of the CORS configuration and whether the
+    /// metadata was saved.
+    async fn merge(&self, deps: SrDeps, object_api: &Arc<dyn ObjectLayer>) -> Result<(Timestamp, bool)> {
+        let mut metadata = self.load_metadata(deps, object_api).await?;
+        let Some(updated_at) = self.effective_updated_at(&metadata) else {
+            return Ok((metadata.cors_config_updated_at, false));
+        };
+        metadata.cors_config_xml = self.config_data.clone().unwrap_or_default();
         metadata.cors_config_updated_at = updated_at;
         deps.buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, object_api, &mut metadata).await?;
-        if let Some(u) = unlock.take() {
-            u();
-        }
-        deps.notify.notification_sys.load_bucket_metadata(&GLOBAL_CONTEXT, bucket).await;
-        Ok(updated_at)
+        Ok((updated_at, true))
     }
-    .await;
-    if let Some(u) = unlock.take() {
-        u();
+}
+
+pub(crate) async fn apply_bucket_cors_metadata(deps: SrDeps, object_api: &Arc<dyn ObjectLayer>, update: CorsUpdate<'_>) -> Result<Timestamp> {
+    if update.bucket.is_empty() || update.config_data.as_ref().is_some_and(|data| data.is_empty()) {
+        return Err(sentinel!(RequestError::InvalidArgument));
     }
-    res
+    validate_cors_replication_payload(update.config_data.as_deref())?;
+
+    let (_lock_ctx, unlock) = lock_bucket_metadata(deps.app, &GLOBAL_CONTEXT, object_api, update.bucket).await?;
+    let merged = update.merge(deps, object_api).await;
+    unlock();
+    let (updated_at, saved) = merged?;
+    if saved {
+        deps.notify.notification_sys.load_bucket_metadata(&GLOBAL_CONTEXT, update.bucket).await;
+    }
+    Ok(updated_at)
 }
 
 impl SiteReplicationSys {
@@ -81,52 +86,34 @@ impl SiteReplicationSys {
             return Err(wrap_sr_err(sentinel!(RequestError::InvalidArgument)).into());
         }
 
-        let config_data = match decode_cors_replication_payload(cors_config.as_deref()) {
-            Ok(d) => d,
-            Err(error) => return Err(wrap_sr_err(error).into()),
-        };
-        if let Err(error) = apply_bucket_cors_metadata(self.deps(), &object_api, CorsUpdate { bucket, config_data, source_updated_at: updated_at, local: false }).await {
-            return Err(wrap_sr_err(error).into());
-        }
-        Ok(())
+        let config_data = decode_cors_replication_payload(cors_config.as_deref()).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
+        let update = CorsUpdate { bucket, config_data, source_updated_at: updated_at, local: false };
+        apply_bucket_cors_metadata(self.deps(), &object_api, update).await.map(|_| ()).map_err(|error| wrap_sr_err(error).into())
     }
 
     /// PeerBucketQuotaConfigHandler - copies/deletes policy to local cluster.
     pub(crate) async fn peer_bucket_quota_config_handler(&self, bucket: &str, quota: Option<admin_types::BucketQuota>, updated_at: Timestamp) -> Result<()> {
-        let mut data: Vec<u8> = Vec::new();
-        if let Some(quota) = &quota {
-            data = match serde_json::to_vec(quota) {
-                Ok(d) => d,
-                Err(error) => return Err(wrap_sr_err(error).into()),
-            };
-        }
-        if let (_, Some(error)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_QUOTA_CONFIG_FILE, data, false, false, Some(updated_at)).await {
-            return Err(wrap_sr_err(error).into());
-        }
-        Ok(())
+        let data = match &quota {
+            Some(quota) => serde_json::to_vec(quota).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?,
+            None => Vec::new(),
+        };
+        self.update_bucket_config_from_peer(bucket, BUCKET_QUOTA_CONFIG_FILE, data, updated_at).await
     }
 
     /// PeerBucketLCConfigHandler - copies/deletes lifecycle config to local cluster
     pub(crate) async fn peer_bucket_lc_config_handler(&self, bucket: &str, exp_lc_config: Option<String>, updated_at: Timestamp) -> Result<()> {
+        let metadata_sys = &self.deps().buckets.bucket_metadata_sys;
         // skip overwrite if local update is newer than peer update.
-        if !time_is_zero(&updated_at)
-            && let Ok((config, _)) = self.deps().buckets.bucket_metadata_sys.get_lifecycle_config(bucket).await
-                && config.expiry_updated_at.is_some_and(|t| t > updated_at) {
-                    return Ok(());
-                }
-
-        if let Some(exp_lc_config) = &exp_lc_config {
-            if let Err(error) = self.deps().buckets.bucket_metadata_sys.update_expiry_lc_config(&GLOBAL_CONTEXT, bucket, Some(exp_lc_config.as_str()), updated_at).await {
-                return Err(wrap_sr_err(error).into());
-            }
+        if !time_is_zero(&updated_at) && metadata_sys.get_lifecycle_config(bucket).await.is_ok_and(|(config, _)| config.expiry_updated_at.is_some_and(|stamp| stamp > updated_at)) {
             return Ok(());
         }
 
-        // Delete ILM config
-        if let Err(error) = self.deps().buckets.bucket_metadata_sys.delete(&GLOBAL_CONTEXT, bucket, BUCKET_LIFECYCLE_CONFIG).await {
-            return Err(wrap_sr_err(error).into());
-        }
-        Ok(())
+        let result = match &exp_lc_config {
+            Some(exp_lc_config) => metadata_sys.update_expiry_lc_config(&GLOBAL_CONTEXT, bucket, Some(exp_lc_config.as_str()), updated_at).await.map(|_| ()),
+            // Delete ILM config
+            None => metadata_sys.delete(&GLOBAL_CONTEXT, bucket, BUCKET_LIFECYCLE_CONFIG).await.map(|_| ()),
+        };
+        result.map_err(|error| wrap_sr_err(error).into())
     }
 
     pub(crate) fn clone_state(&self) -> SrState {

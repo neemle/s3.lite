@@ -46,290 +46,231 @@ impl SiteReplicationSys {
 
     /// AddPeerClusters - add cluster sites for replication configuration.
     pub async fn add_peer_clusters(&self, replication: &ReplState, psites: Vec<admin_types::PeerSite>, options: admin_types::SRAddOptions) -> Result<admin_types::ReplicateAddStatus> {
-        let deps = self.deps();
-        let (sites, serr) = self.get_site_statuses(replication, &psites).await;
-        serr?;
-        let mut curr_deployment_i_ds_set = set::new_string_set();
-        let curr_sites = match self.get_cluster_info().await {
-            Ok(s) => s,
-            Err(err) => return Err(err_sr_backend_issue(err)),
-        };
-        for v in &curr_sites.sites {
-            curr_deployment_i_ds_set.add_entry(v.deployment_id.clone());
+        let (sites, site_error) = self.get_site_statuses(replication, &psites).await;
+        site_error?;
+        let current_info = self.get_cluster_info().await.map_err(err_sr_backend_issue)?;
+        let plan = self.plan_join(sites, &current_info.sites)?;
+        // validate that all clusters are using the same IDP settings.
+        self.validate_idp_settings(&plan.sites).await?;
+        plan.check_data_placement()?;
+
+        // Create a common service account for all clusters, with root permissions.
+        let (svc_cred, secret_key) = self.ensure_replicator_credentials(&plan).await?;
+        let mut join_req = self.build_join_request(&plan, &svc_cred, &secret_key, &options);
+        if let Some(partial) = self.join_peers(&plan, &mut join_req).await? {
+            return Ok(partial);
         }
-        let mut deployment_i_ds_set = set::new_string_set();
+        if let Err(partial) = self.save_joined_state(replication, &plan, &join_req, &svc_cred).await {
+            return Ok(partial);
+        }
+        let mut result = admin_types::ReplicateAddStatus { success: true, status: admin_types::REPLICATE_ADD_STATUS_SUCCESS.to_string(), ..Default::default() };
+        if let Err(err) = self.sync_to_all_peers(replication, options).await {
+            result.initial_sync_error_message = err.to_string();
+        }
+        Ok(result)
+    }
+
+    /// Checks the sites an add request names against the existing setup.
+    fn plan_join(&self, sites: Vec<PeerSiteInfo>, current_sites: &[admin_types::PeerInfo]) -> Result<PeerJoinPlan> {
+        let mut current_deployment_ids = set::new_string_set();
+        for peer in current_sites {
+            current_deployment_ids.add_entry(peer.deployment_id.clone());
+        }
+        let mut deployment_ids = set::new_string_set();
         let mut local_has_buckets = false;
         let mut non_local_peer_with_buckets = String::new();
-        let mut self_idx: i64 = -1;
-        for (i, v) in sites.iter().enumerate() {
+        let mut self_index = None;
+        for (index, site) in sites.iter().enumerate() {
             // deploymentIDs must be unique
-            if deployment_i_ds_set.includes(&v.deployment_id) {
+            if deployment_ids.includes(&site.deployment_id) {
                 return Err(ERR_SR_DUPLICATE_SITES.clone().into());
             }
-            deployment_i_ds_set.add_entry(v.deployment_id.clone());
+            deployment_ids.add_entry(site.deployment_id.clone());
 
-            if v.self_site {
-                self_idx = i as i64;
-                local_has_buckets = !v.empty;
-                continue;
-            }
-            if !v.empty && !curr_deployment_i_ds_set.includes(&v.deployment_id) {
-                non_local_peer_with_buckets = v.name.clone();
+            if site.self_site {
+                self_index = Some(index);
+                local_has_buckets = !site.empty;
+            } else if !site.empty && !current_deployment_ids.includes(&site.deployment_id) {
+                non_local_peer_with_buckets = site.name.clone();
             }
         }
-        if self_idx == -1 {
-            return Err(err_sr_backend_issue(anyhow!("global deployment ID {} mismatch, expected one of {:?}", self.deployment_id(), deployment_i_ds_set)));
-        }
-        let self_idx = self_idx as usize;
-        if !curr_deployment_i_ds_set.is_blank() {
+        let Some(self_index) = self_index else {
+            return Err(err_sr_backend_issue(anyhow!("global deployment ID {} mismatch, expected one of {:?}", self.deployment_id(), deployment_ids)));
+        };
+        if !current_deployment_ids.is_blank() {
             // If current cluster is already SR enabled and no new site being added ,fail.
-            if curr_deployment_i_ds_set.equals(&deployment_i_ds_set) {
+            if current_deployment_ids.equals(&deployment_ids) {
                 return Err(ERR_SR_CANNOT_JOIN.clone().into());
             }
-            if curr_deployment_i_ds_set.intersection(&deployment_i_ds_set).len() != curr_deployment_i_ds_set.len() {
-                let diff_slc = get_missing_site_names(&curr_deployment_i_ds_set, &deployment_i_ds_set, &curr_sites.sites);
-                return Err(err_sr_invalid_request(anyhow!("all existing replicated sites must be specified - missing {}", diff_slc.join(" "))));
+            if current_deployment_ids.intersection(&deployment_ids).len() != current_deployment_ids.len() {
+                let missing = get_missing_site_names(&current_deployment_ids, &deployment_ids, current_sites);
+                return Err(err_sr_invalid_request(anyhow!("all existing replicated sites must be specified - missing {}", missing.join(" "))));
             }
         }
+        Ok(PeerJoinPlan { sites, self_index, local_has_buckets, non_local_peer_with_buckets, current_deployment_ids })
+    }
 
-        // validate that all clusters are using the same IDP settings.
-        self.validate_idp_settings(&sites).await?;
-
-        // For this `add` API, either all clusters must be empty or the local
-        // cluster must be the only one having some buckets.
-        if local_has_buckets && !non_local_peer_with_buckets.is_empty() {
-            return Err(err_sr_invalid_request(anyhow!("only one cluster may have data when configuring site replication")));
-        }
-
-        if !local_has_buckets && !non_local_peer_with_buckets.is_empty() {
-            return Err(err_sr_invalid_request(anyhow!("please send your request to the cluster containing data/buckets: {non_local_peer_with_buckets}")));
-        }
-
-        // FIXME: Ideally, we also need to check if there are any global IAM
-        // policies and any (LDAP user created) service accounts on the other
-        // peer clusters, and if so, reject the cluster replicate add request.
-        // This is not yet implemented.
-
-        // VALIDATIONS COMPLETE.
-
-        // Create a common service account for all clusters, with root
-        // permissions.
-
-        // Create a local service account.
-
-        // Generate a secret key for the service account if not created already.
-        let secret_key: String;
-        let svc_cred: auth::Credentials;
-        match self.deps().iam.iam_sys.get_service_account_identity(&GLOBAL_CONTEXT, SITE_REPLICATOR_SVC_ACC).await {
+    /// The service account the sites replicate with and its secret key, created on this site when it is missing.
+    async fn ensure_replicator_credentials(&self, plan: &PeerJoinPlan) -> Result<(auth::Credentials, String)> {
+        let iam_sys = &self.deps().iam.iam_sys;
+        match iam_sys.get_service_account_identity(&GLOBAL_CONTEXT, SITE_REPLICATOR_SVC_ACC).await {
             Err(err) if err_eq(&err, &IamError::NoSuchServiceAccount) => {
-                let (_, sk) = match auth::generate_credentials() {
-                    Ok(v) => v,
-                    Err(err) => return Err(err_sr_service_account(anyhow!("unable to create local service account: {err}"))),
+                let (_, secret_key) = auth::generate_credentials().map_err(|err| err_sr_service_account(anyhow!("unable to create local service account: {err}")))?;
+                let options = NewServiceAccountOpts {
+                    access_key: SITE_REPLICATOR_SVC_ACC.to_string(),
+                    secret_key: secret_key.clone(),
+                    allow_site_replicator_account: true,
+                    ..Default::default()
                 };
-                secret_key = sk;
-                svc_cred = match self.deps().iam.iam_sys
-                    .new_service_account(
-                        &GLOBAL_CONTEXT,
-                        &sites[self_idx].access_key,
-                        Vec::new(),
-                        NewServiceAccountOpts {
-                            access_key: SITE_REPLICATOR_SVC_ACC.to_string(),
-                            secret_key: secret_key.clone(),
-                            allow_site_replicator_account: true,
-                            ..Default::default()
-                        },
-                    )
+                let (credentials, _) = iam_sys
+                    .new_service_account(&GLOBAL_CONTEXT, &plan.local_site().access_key, Vec::new(), options)
                     .await
-                {
-                    Ok((c, _)) => c,
-                    Err(err) => return Err(err_sr_service_account(anyhow!("unable to create local service account: {err}"))),
-                };
+                    .map_err(|err| err_sr_service_account(anyhow!("unable to create local service account: {err}")))?;
+                Ok((credentials, secret_key))
             }
-            Ok((sa, _)) => {
-                svc_cred = sa.credentials;
-                secret_key = svc_cred.secret_key.clone();
+            Ok((identity, _)) => {
+                let secret_key = identity.credentials.secret_key.clone();
+                Ok((identity.credentials, secret_key))
             }
-            Err(err) => return Err(err_sr_backend_issue(err)),
+            Err(err) => Err(err_sr_backend_issue(err)),
         }
+    }
 
-        let curr_time = Timestamp::now();
+    fn build_join_request(&self, plan: &PeerJoinPlan, svc_cred: &auth::Credentials, secret_key: &str, options: &admin_types::SRAddOptions) -> admin_types::SRPeerJoinReq {
+        // if peers already exist and for one of them ReplicateILMExpiry set true, that means earlier replication of ILM
+        // expiry was set for the site replication. All new sites added to the setup should get this enabled as well
+        let ilm_expiry_already_replicated = self.clone_state().peers.values().any(|peer| peer.replicate_ilm_expiry);
         let mut join_req = admin_types::SRPeerJoinReq {
             svc_acct_access_key: svc_cred.access_key.clone(),
-            svc_acct_secret_key: secret_key.clone(),
+            svc_acct_secret_key: secret_key.to_string(),
             peers: HashMap::new(),
-            updated_at: curr_time,
+            updated_at: Timestamp::now(),
             ..Default::default()
         };
-        // check if few peers exist already and ILM expiry replcation is set to true
-        let mut replicate_ilm_expiry_set = false;
-        for pi in self.clone_state().peers.values() {
-            if pi.replicate_ilm_expiry {
-                replicate_ilm_expiry_set = true;
-                break;
-            }
-        }
-        for v in &sites {
-            // if peers already exist and for one of them ReplicateILMExpiry
-            // set true, that means earlier replication of ILM expiry was set
-            // for the site replication. All new sites added to the setup should
-            // get this enabled as well
-            let peer_replicate_ilm_expiry: bool = if replicate_ilm_expiry_set {
-                replicate_ilm_expiry_set
-            } else {
-                options.replicate_ilm_expiry
-            };
+        for site in &plan.sites {
             join_req.peers.insert(
-                v.deployment_id.clone(),
+                site.deployment_id.clone(),
                 admin_types::PeerInfo {
-                    endpoint: v.endpoint.clone(),
-                    name: v.name.clone(),
-                    deployment_id: v.deployment_id.clone(),
-                    replicate_ilm_expiry: peer_replicate_ilm_expiry,
+                    endpoint: site.endpoint.clone(),
+                    name: site.name.clone(),
+                    deployment_id: site.deployment_id.clone(),
+                    replicate_ilm_expiry: ilm_expiry_already_replicated || options.replicate_ilm_expiry,
                     ..Default::default()
                 },
             );
         }
+        join_req
+    }
 
+    /// Asks every other site to join. The status to answer with when only some of them did, `None` when all joined; an
+    /// error when none did.
+    async fn join_peers(&self, plan: &PeerJoinPlan, join_req: &mut admin_types::SRPeerJoinReq) -> Result<Option<admin_types::ReplicateAddStatus>> {
+        let deps = self.deps();
         let mut added_count = 0;
         let mut peer_add_err: Option<anyhow::Error> = None;
-
-        for v in &sites {
-            if v.self_site {
-                continue;
-            }
-            let site_client = if curr_deployment_i_ds_set.includes(&v.deployment_id) {
-                self.get_site_client(&v.deployment_id).await
+        for site in plan.sites.iter().filter(|site| !site.self_site) {
+            let site_client = if plan.current_deployment_ids.includes(&site.deployment_id) {
+                self.get_site_client(&site.deployment_id).await
             } else {
-                get_site_client(deps, &v.endpoint, &v.access_key, &v.secret_key)
+                get_site_client(deps, &site.endpoint, &site.access_key, &site.secret_key)
             };
             let site_client = match site_client {
-                Ok(c) => c,
+                Ok(client) => client,
                 Err(err) => {
-                    peer_add_err = Some(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", v.name, err)));
+                    peer_add_err = Some(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", site.name, err)));
                     break;
                 }
             };
-            join_req.svc_acct_parent = v.access_key.clone();
-            if let Err(err) = site_client.join(&join_req).await {
-                peer_add_err = Some(err_sr_peer_resp(anyhow!("unable to link with peer {}: {}", v.name, err)));
+            join_req.svc_acct_parent = site.access_key.clone();
+            if let Err(err) = site_client.join(join_req).await {
+                peer_add_err = Some(err_sr_peer_resp(anyhow!("unable to link with peer {}: {}", site.name, err)));
                 break;
             }
             added_count += 1;
         }
-
-        if let Some(peer_add_err) = peer_add_err {
-            if added_count == 0 {
-                return Err(peer_add_err);
-            }
-            // In this case, it means at least one cluster was added
-            // successfully, we need to send a response to the client with
-            // some details - FIXME: the disks on this cluster would need to
-            // be cleaned to recover.
-            let partial = admin_types::ReplicateAddStatus {
-                status: admin_types::REPLICATE_ADD_STATUS_PARTIAL.to_string(),
-                err_detail: peer_add_err.to_string(),
-                ..Default::default()
-            };
-
-            return Ok(partial);
+        let Some(peer_add_err) = peer_add_err else {
+            return Ok(None);
+        };
+        if added_count == 0 {
+            return Err(peer_add_err);
         }
+        // In this case, it means at least one cluster was added successfully, we need to send a response to the client with
+        // some details - FIXME: the disks on this cluster would need to be cleaned to recover.
+        Ok(Some(admin_types::ReplicateAddStatus {
+            status: admin_types::REPLICATE_ADD_STATUS_PARTIAL.to_string(),
+            err_detail: peer_add_err.to_string(),
+            ..Default::default()
+        }))
+    }
 
-        // Other than handling existing buckets, we can now save the cluster
-        // replication configuration state.
+    /// Saves the cluster replication configuration state, the status to answer with when that fails.
+    async fn save_joined_state(&self, replication: &ReplState, plan: &PeerJoinPlan, join_req: &admin_types::SRPeerJoinReq, svc_cred: &auth::Credentials) -> std::result::Result<(), admin_types::ReplicateAddStatus> {
         let state = SrState {
-            name: sites[self_idx].name.clone(),
+            name: plan.local_site().name.clone(),
             peers: join_req.peers.clone(),
             service_account_access_key: svc_cred.access_key.clone(),
-            updated_at: curr_time,
+            updated_at: join_req.updated_at,
         };
-
         if let Err(err) = self.save_to_disk(state).await {
-            return Ok(admin_types::ReplicateAddStatus {
+            return Err(admin_types::ReplicateAddStatus {
                 status: admin_types::REPLICATE_ADD_STATUS_PARTIAL.to_string(),
                 err_detail: format!("unable to save cluster-replication state on local: {err}"),
                 ..Default::default()
             });
         }
-
         if !replication.site_replicator_cred.is_valid() {
             replication.site_replicator_cred.set(&svc_cred.secret_key);
         }
-        let mut result = admin_types::ReplicateAddStatus {
-            success: true,
-            status: admin_types::REPLICATE_ADD_STATUS_SUCCESS.to_string(),
-            ..Default::default()
-        };
-
-        if let Err(err) = self.sync_to_all_peers(replication, options).await {
-            result.initial_sync_error_message = err.to_string();
-        }
-
-        Ok(result)
+        Ok(())
     }
 
     /// PeerJoinReq - internal API handler to respond to a peer cluster's request to join.
     pub async fn peer_join_req(&self, replication: &ReplState, arg: admin_types::SRPeerJoinReq) -> Result<()> {
-        let mut our_name = String::new();
-        for (d, p) in arg.peers.iter() {
-            if *d == self.deployment_id() {
-                our_name = p.name.clone();
-                break;
-            }
-        }
-        if our_name.is_empty() {
+        let Some(our_name) = arg.peers.iter().find(|(deployment_id, _)| **deployment_id == self.deployment_id()).map(|(_, peer)| peer.name.clone()).filter(|name| !name.is_empty()) else {
             return Err(ERR_SR_SELF_NOT_FOUND.clone().into());
-        }
-
-        let mut r = self.deps().iam.iam_sys.get_service_account(&GLOBAL_CONTEXT, &arg.svc_acct_access_key).await;
-        if let Err(e) = &r
-            && err_eq(e, &IamError::NoSuchServiceAccount) {
-                r = self.deps().iam.iam_sys
-                    .new_service_account(
-                        &GLOBAL_CONTEXT,
-                        &arg.svc_acct_parent,
-                        Vec::new(),
-                        NewServiceAccountOpts {
-                            access_key: arg.svc_acct_access_key.clone(),
-                            secret_key: arg.svc_acct_secret_key.clone(),
-                            allow_site_replicator_account: arg.svc_acct_access_key == SITE_REPLICATOR_SVC_ACC,
-                            ..Default::default()
-                        },
-                    )
-                    .await
-                    .map(|(c, _)| (c, None));
-            }
-        let sa = match r {
-            Ok((sa, _)) => sa,
-            Err(error) => return Err(err_sr_service_account(anyhow!("unable to create service account on {our_name}: {error}"))),
         };
+        let service_account = self
+            .ensure_joining_service_account(&arg)
+            .await
+            .map_err(|error| err_sr_service_account(anyhow!("unable to create service account on {our_name}: {error}")))?;
 
-        let prev_peers = self.clone_state().peers;
+        let previous_peers = self.clone_state().peers;
         let mut peers: HashMap<String, admin_types::PeerInfo> = HashMap::with_capacity(arg.peers.len());
-        for (d_id, pi) in arg.peers.iter() {
-            let mut pi = pi.clone();
-            if let Some(existing_peer) = prev_peers.get(d_id) {
-                // retain existing ReplicateILMExpiry of peer if its already set
-                // and incoming arg has it false. it could be default false
-                if !pi.replicate_ilm_expiry && existing_peer.replicate_ilm_expiry {
-                    pi.replicate_ilm_expiry = existing_peer.replicate_ilm_expiry;
-                }
+        for (deployment_id, peer) in arg.peers.iter() {
+            let mut peer = peer.clone();
+            // retain existing ReplicateILMExpiry of peer if its already set and incoming arg has it false. it could be default false
+            if previous_peers.get(deployment_id).is_some_and(|existing_peer| existing_peer.replicate_ilm_expiry) {
+                peer.replicate_ilm_expiry = true;
             }
-            peers.insert(d_id.clone(), pi);
+            peers.insert(deployment_id.clone(), peer);
         }
-        let state = SrState {
-            name: our_name.clone(),
-            peers: peers,
-            service_account_access_key: arg.svc_acct_access_key.clone(),
-            updated_at: arg.updated_at,
-        };
+        let state = SrState { name: our_name.clone(), peers, service_account_access_key: arg.svc_acct_access_key.clone(), updated_at: arg.updated_at };
         if let Err(error) = self.save_to_disk(state).await {
             return Err(err_sr_backend_issue(anyhow!("unable to save cluster-replication state to drive on {our_name}: {error}")));
         }
         if !replication.site_replicator_cred.is_valid() {
-            replication.site_replicator_cred.set(&sa.secret_key);
+            replication.site_replicator_cred.set(&service_account.secret_key);
         }
 
         Ok(())
+    }
+
+    /// The service account a joining request names, created on this site when it does not exist yet.
+    async fn ensure_joining_service_account(&self, arg: &admin_types::SRPeerJoinReq) -> Result<auth::Credentials> {
+        let iam_sys = &self.deps().iam.iam_sys;
+        match iam_sys.get_service_account(&GLOBAL_CONTEXT, &arg.svc_acct_access_key).await {
+            Ok((credentials, _)) => Ok(credentials),
+            Err(err) if err_eq(&err, &IamError::NoSuchServiceAccount) => {
+                let options = NewServiceAccountOpts {
+                    access_key: arg.svc_acct_access_key.clone(),
+                    secret_key: arg.svc_acct_secret_key.clone(),
+                    allow_site_replicator_account: arg.svc_acct_access_key == SITE_REPLICATOR_SVC_ACC,
+                    ..Default::default()
+                };
+                iam_sys.new_service_account(&GLOBAL_CONTEXT, &arg.svc_acct_parent, Vec::new(), options).await.map(|(credentials, _)| credentials)
+            }
+            Err(err) => Err(err),
+        }
     }
 
     /// GetIDPSettings returns info about the configured identity provider. It is
@@ -349,5 +290,31 @@ impl SiteReplicationSys {
             s.open_id.region = self.deps().cfg.site.read().region();
         }
         s
+    }
+}
+
+/// The sites an add request joins to the setup, and what was learned about them.
+struct PeerJoinPlan {
+    sites: Vec<PeerSiteInfo>,
+    self_index: usize,
+    local_has_buckets: bool,
+    non_local_peer_with_buckets: String,
+    current_deployment_ids: set::StringSet,
+}
+
+impl PeerJoinPlan {
+    fn local_site(&self) -> &PeerSiteInfo {
+        &self.sites[self.self_index]
+    }
+
+    /// For an add request either all clusters must be empty or the local cluster must be the only one having some buckets.
+    fn check_data_placement(&self) -> Result<()> {
+        if self.non_local_peer_with_buckets.is_empty() {
+            return Ok(());
+        }
+        if self.local_has_buckets {
+            return Err(err_sr_invalid_request(anyhow!("only one cluster may have data when configuring site replication")));
+        }
+        Err(err_sr_invalid_request(anyhow!("please send your request to the cluster containing data/buckets: {}", self.non_local_peer_with_buckets)))
     }
 }

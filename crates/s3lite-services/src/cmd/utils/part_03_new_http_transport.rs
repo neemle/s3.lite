@@ -132,47 +132,39 @@ pub fn lcp_suffix(strs: &[String]) -> String {
 
 pub(crate) fn lcp(strs: &[String], pre: bool) -> String {
     // short-circuit empty list
-    if strs.is_empty() {
+    let Some((first, others)) = strs.split_first() else {
         return String::new();
-    }
-    let mut xfix: Vec<u8> = strs[0].as_bytes().to_vec();
+    };
     // short-circuit single-element list
-    if strs.len() == 1 {
-        return strs[0].clone();
+    if others.is_empty() {
+        return first.clone();
     }
+    let mut common = first.as_bytes();
     // compare first to rest
-    for str_ in strs[1..].iter() {
-        let str_ = str_.as_bytes();
-        let xfixl = xfix.len();
-        let strl = str_.len();
+    for other in others {
+        let other = other.as_bytes();
         // short-circuit empty strings
-        if xfixl == 0 || strl == 0 {
+        if common.is_empty() || other.is_empty() {
             return String::new();
         }
         // maximum possible length
-        let maxl = std::cmp::min(strl, xfixl);
+        let max_len = std::cmp::min(common.len(), other.len());
         // compare letters
-        if pre {
+        common = if pre {
             // prefix, iterate left to right
-            for i in 0..maxl {
-                if xfix[i] != str_[i] {
-                    xfix = xfix[..i].to_vec();
-                    break;
-                }
+            match (0..max_len).find(|&i| common[i] != other[i]) {
+                Some(mismatch) => &common[..mismatch],
+                None => common,
             }
         } else {
             // suffix, iterate right to left
-            for i in 0..maxl {
-                let xi = xfixl - i - 1;
-                let si = strl - i - 1;
-                if xfix[xi] != str_[si] {
-                    xfix = xfix[xi + 1..].to_vec();
-                    break;
-                }
+            match (0..max_len).find(|&i| common[common.len() - i - 1] != other[other.len() - i - 1]) {
+                Some(mismatch) => &common[common.len() - mismatch..],
+                None => common,
             }
-        }
+        };
     }
-    String::from_utf8_lossy(&xfix).to_string()
+    String::from_utf8_lossy(common).to_string()
 }
 
 // Returns the mode in which s3.lite is running

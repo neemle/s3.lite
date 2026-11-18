@@ -165,69 +165,69 @@ pub(crate) async fn veeam_sosapi_head_object(host: VeeamHost<'_>, ctx: &Ctx, obj
     }
 }
 
-pub(crate) async fn veeam_sosapi_get_object(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, rs: Option<&HTTPRangeSpec>, options: ObjectOptions) -> Result<GetObjectReader> {
+/// The system.xml answer: the protocol the server speaks and what it recommends.
+fn system_info_response() -> Vec<u8> {
+    let mut system_info = SystemInfo {
+        protocol_version: "\"1.0\"".to_string(),
+        model_name: "\"s3.lite ".to_string() + RELEASE_TAG + "\"",
+        ..Default::default()
+    };
+    system_info.protocol_capabilities.capacity_info = true;
+
+    // Default recommended block size with s3.lite.
+    system_info.system_recommendations.kb_block_size = 4096;
+
+    encode_response(&system_info)
+}
+
+/// The capacity.xml answer: the capacity of the bucket (its quota, else what the drives can hold) and what is used.
+async fn capacity_info_response(host: VeeamHost<'_>, ctx: &Ctx, bucket: &str) -> Vec<u8> {
+    let quota = host.buckets.bucket_quota_sys.get_value(ctx, bucket).await.unwrap_or(None);
+    let usage = host.buckets.bucket_quota_sys.get_bucket_usage_info(ctx, bucket).await;
+
+    let mut capacity_info = CapacityInfo { used: usage.size as i64, ..Default::default() };
+
+    let quota_size = get_bucket_quota_size(quota.as_deref()) as i64;
+
+    if quota_size == 0 {
+        let mut info = host.api.storage_info(ctx, true).await;
+        info.backend = host.api.backend_info();
+
+        capacity_info.capacity = get_total_usable_capacity(&info.disks, &info) as i64;
+    } else {
+        capacity_info.capacity = quota_size;
+    }
+    capacity_info.available = capacity_info.capacity - capacity_info.used;
+
+    encode_response(&capacity_info)
+}
+
+pub(crate) async fn veeam_sosapi_get_object(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, range: Option<&HTTPRangeSpec>, options: ObjectOptions) -> Result<GetObjectReader> {
     let ObjRef { bucket, object } = obj;
     let buffer: Vec<u8> = match object {
-        SYSTEM_XML_OBJECT => {
-            let mut si = SystemInfo {
-                protocol_version: "\"1.0\"".to_string(),
-                model_name: "\"s3.lite ".to_string() + RELEASE_TAG + "\"",
-                ..Default::default()
-            };
-            si.protocol_capabilities.capacity_info = true;
-
-            // Default recommended block size with s3.lite.
-            si.system_recommendations.kb_block_size = 4096;
-
-            encode_response(&si)
-        }
-        CAPACITY_XML_OBJECT => {
-            let obj_api = host.api;
-            let q = host.buckets.bucket_quota_sys.get_value(ctx, bucket).await.unwrap_or(None);
-            let binfo = host.buckets.bucket_quota_sys.get_bucket_usage_info(ctx, bucket).await;
-
-            let mut ci = CapacityInfo {
-                used: binfo.size as i64,
-                ..Default::default()
-            };
-
-            let quota_size = get_bucket_quota_size(q.as_deref()) as i64;
-
-            if quota_size == 0 {
-                let mut info = obj_api.storage_info(ctx, true).await;
-                info.backend = obj_api.backend_info();
-
-                ci.capacity = get_total_usable_capacity(&info.disks, &info) as i64;
-            } else {
-                ci.capacity = quota_size;
-            }
-            ci.available = ci.capacity - ci.used;
-
-            encode_response(&ci)
-        }
+        SYSTEM_XML_OBJECT => system_info_response(),
+        CAPACITY_XML_OBJECT => capacity_info_response(host, ctx, bucket).await,
         _ => {
             return Err(anyhow::Error::new(StorageError::FileNotFound));
         }
     };
 
     let etag = get_md5_hash(&buffer);
-    let mut r = std::io::Cursor::new(buffer);
-    let r_size = r.get_ref().len() as i64;
+    let mut reader = std::io::Cursor::new(buffer);
+    let reader_size = reader.get_ref().len() as i64;
 
-    let (mut off, mut length) = (0i64, r_size);
-    if let Some(rs) = rs {
-        let (o, l) = Some(rs.clone()).get_offset_length(r_size)?;
-        off = o;
-        length = l;
+    let (mut offset, mut length) = (0i64, reader_size);
+    if let Some(range) = range {
+        (offset, length) = Some(range.clone()).get_offset_length(reader_size)?;
     }
-    let _ = std::io::Seek::seek(&mut r, std::io::SeekFrom::Start(off as u64)); // r.Seek(off, io.SeekStart)
+    let _ = std::io::Seek::seek(&mut reader, std::io::SeekFrom::Start(offset as u64)); // r.Seek(off, io.SeekStart)
 
     new_get_object_reader_from_reader(
-        Box::new(tokio::io::AsyncReadExt::take(r, length as u64)), // io.LimitReader(r, length)
+        Box::new(tokio::io::AsyncReadExt::take(reader, length as u64)), // io.LimitReader(r, length)
         ObjectInfo {
             bucket: bucket.to_string(),
             name: object.to_string(),
-            size: r_size,
+            size: reader_size,
             is_latest: true,
             content_type: MIME_XML.to_string(),
             num_versions: 1,

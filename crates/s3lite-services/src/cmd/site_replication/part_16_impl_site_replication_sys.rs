@@ -201,61 +201,53 @@ pub fn get_sr_bucket_delete_op(is_site_replicated: bool) -> SRBucketDeleteOp {
     MARK_DELETE
 }
 
+/// The state of the peer whose state was updated last.
+#[derive(Default)]
+struct LatestPeerState {
+    deployment_id: String,
+    updated_at: Timestamp,
+    peers: HashMap<String, admin_types::PeerInfo>,
+}
+
+impl LatestPeerState {
+    fn pick(peer_states: &HashMap<String, admin_types::SRStateInfo>) -> Self {
+        let mut latest = Self::default();
+        for (deployment_id, peer_state) in peer_states.iter() {
+            if time_is_zero(&latest.updated_at) || peer_state.updated_at > latest.updated_at {
+                latest = Self { deployment_id: deployment_id.clone(), updated_at: peer_state.updated_at, peers: peer_state.peers.clone().into_iter().collect() };
+            }
+        }
+        latest
+    }
+
+    /// Whether the ILM expiry flags of the peers of `peer_state` are those of the latest state.
+    fn has_same_ilm_expiry_flags(&self, peer_state: &admin_types::SRStateInfo) -> bool {
+        self.peers.iter().all(|(deployment_id, peer)| peer_state.peers.get(deployment_id).is_some_and(|known| known.replicate_ilm_expiry) == peer.replicate_ilm_expiry)
+    }
+}
+
 impl SiteReplicationSys {
     pub(crate) async fn heal_ilm_expiry_config(&self, _obj_api: &Arc<dyn ObjectLayer>, info: &SrStatusInfo) -> Result<()> {
         let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
         }
-        let mut latest_id = String::new();
-        let mut last_update = Timestamp::default();
-        let mut latest_peers: HashMap<String, admin_types::PeerInfo> = HashMap::new();
+        let latest = LatestPeerState::pick(&info.peer_states);
+        let latest_peer_name = info.sites.get(&latest.deployment_id).map_or_default(|peer| peer.name.clone());
 
-        for (d_id, ps) in info.peer_states.iter() {
-            if time_is_zero(&last_update) {
-                last_update = ps.updated_at;
-                latest_id = d_id.clone();
-                latest_peers = ps.peers.clone().into_iter().collect();
-            }
-            if ps.updated_at > last_update {
-                last_update = ps.updated_at;
-                latest_id = d_id.clone();
-                latest_peers = ps.peers.clone().into_iter().collect();
-            }
-        }
-        let latest_peer_name = info.sites.get(&latest_id).map_or_default(|p| p.name.clone());
-
-        for (d_id, ps) in info.peer_states.iter() {
-            // If latest peers ILM expiry flags are equal to current peer, no need to heal
-            let mut flag_equal = true;
-            for (id, peer) in latest_peers.iter() {
-                if ps.peers.get(id).is_some_and(|p| p.replicate_ilm_expiry) != peer.replicate_ilm_expiry {
-                    flag_equal = false;
-                    break;
-                }
-            }
-            if flag_equal {
-                continue;
-            }
-
-            // Dont apply the self state to self
-            if *d_id == self.deployment_id() {
+        for (deployment_id, peer_state) in info.peer_states.iter() {
+            // If latest peers ILM expiry flags are equal to current peer, no need to heal; dont apply the self state to self
+            if latest.has_same_ilm_expiry_flags(peer_state) || *deployment_id == self.deployment_id() {
                 continue;
             }
 
             // Send details to other sites for healing
-            let site_client = match state.get_site_client(self.deps(), d_id) {
-                Ok(c) => c,
-                Err(error) => return Err(wrap_sr_err(error).into()),
-            };
-            if let Err(error) = site_client.edit_state(&admin_types::SRStateEditReq { peers: latest_peers.clone(), updated_at: last_update }).await
-                && let Err(e) = state.annotate_peer_err(
-                    &ps.name,
-                    SITE_REPLICATION_EDIT,
-                    Err(anyhow!("Unable to heal site replication state for peer {} from peer {} : {}", ps.name, latest_peer_name, error)),
-                ) {
-                    repl_log_if(&GLOBAL_CONTEXT, e, &[]);
-                }
+            let site_client = state.get_site_client(self.deps(), deployment_id).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
+            let edit_request = admin_types::SRStateEditReq { peers: latest.peers.clone(), updated_at: latest.updated_at };
+            if let Err(error) = site_client.edit_state(&edit_request).await {
+                let failure = anyhow!("Unable to heal site replication state for peer {} from peer {} : {}", peer_state.name, latest_peer_name, error);
+                state.log_peer_failure(&peer_state.name, SITE_REPLICATION_EDIT, failure);
+            }
         }
         Ok(())
     }
@@ -264,46 +256,51 @@ impl SiteReplicationSys {
         let replication = &self.deps().repl;
         let buckets = self.list_buckets().await?;
         let mut ilm_expiry_cfg_healed = false;
-        let options = ValidateReplicationDestinationOptions { check_ready: true, ..Default::default() };
-        for bi in buckets.iter() {
-            let bucket = bi.name.clone();
-            let info = self
-                .compute_site_replication_status(replication,
-                    obj_api,
-                    admin_types::SRStatusOptions {
-                        entity: admin_types::SR_BUCKET_ENTITY,
-                        entity_value: bucket.clone(),
-                        show_deleted: true,
-                        ilm_expiry_rules: true,
-                        peer_state: true,
-                        ..Default::default()
-                    },
-                )
-                .await?;
+        for bucket_info in buckets.iter() {
+            let bucket = bucket_info.name.clone();
+            let options = admin_types::SRStatusOptions {
+                entity: admin_types::SR_BUCKET_ENTITY,
+                entity_value: bucket.clone(),
+                show_deleted: true,
+                ilm_expiry_rules: true,
+                peer_state: true,
+                ..Default::default()
+            };
+            let info = self.compute_site_replication_status(replication, obj_api, options).await?;
 
             let _ = self.heal_bucket(obj_api, &bucket, &info).await; // Go ignores the returned error
 
-            if time_is_zero(&bi.deleted) || (!time_is_zero(&bi.created) && bi.deleted < bi.created) {
-                let _ = self.heal_versioning_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.heal_o_lock_config_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.heal_sse_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.heal_cors_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.heal_bucket_replication_config(obj_api, &bucket, &info, &options).await; // Go ignores the returned error
-                let _ = self.heal_bucket_policies(obj_api, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.heal_tag_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.heal_bucket_quota_config(obj_api, &bucket, &info).await; // Go ignores the returned error
+            if time_is_zero(&bucket_info.deleted) || (!time_is_zero(&bucket_info.created) && bucket_info.deleted < bucket_info.created) {
+                self.heal_bucket_configs(obj_api, &bucket, &info).await;
                 if !ilm_expiry_cfg_healed {
                     let _ = self.heal_ilm_expiry_config(obj_api, &info).await; // Go ignores the returned error
                     ilm_expiry_cfg_healed = true;
                 }
-                let (state, ok) = self.state_snapshot();
-                if ok && ilm_expiry_replication_enabled(&state.peers) {
-                    let _ = self.heal_bucket_ilm_expiry(obj_api, &bucket, &info).await; // Go ignores the returned error
-                }
+                self.heal_bucket_ilm_expiry_when_replicated(obj_api, &bucket, &info).await;
             }
             // Notification and ILM are site specific settings.
         }
         Ok(())
+    }
+
+    /// Heals the configurations of a live bucket; the errors are ignored, as the Go code does.
+    async fn heal_bucket_configs(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) {
+        let options = ValidateReplicationDestinationOptions { check_ready: true, ..Default::default() };
+        let _ = self.heal_versioning_metadata(obj_api, bucket, info).await;
+        let _ = self.heal_o_lock_config_metadata(obj_api, bucket, info).await;
+        let _ = self.heal_sse_metadata(obj_api, bucket, info).await;
+        let _ = self.heal_cors_metadata(obj_api, bucket, info).await;
+        let _ = self.heal_bucket_replication_config(obj_api, bucket, info, &options).await;
+        let _ = self.heal_bucket_policies(obj_api, bucket, info).await;
+        let _ = self.heal_tag_metadata(obj_api, bucket, info).await;
+        let _ = self.heal_bucket_quota_config(obj_api, bucket, info).await;
+    }
+
+    async fn heal_bucket_ilm_expiry_when_replicated(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) {
+        let (state, ok) = self.state_snapshot();
+        if ok && ilm_expiry_replication_enabled(&state.peers) {
+            let _ = self.heal_bucket_ilm_expiry(obj_api, bucket, info).await; // Go ignores the returned error
+        }
     }
 }
 pub use s3lite_ports::cmd::engine_vocab::{MARK_DELETE, NO_OP, PURGE, SRBucketDeleteOp};

@@ -10,55 +10,618 @@ use crate::internal::bucket::replication as sreplication;
 use crate::pkg::policy;
 use futures::FutureExt;
 use super::*;
+use crate::admin_types::gomap::GoMap;
+
+/// For every entity (bucket, policy, user, ...) one cell per site, in the order of the site reports.
+type SiteCells<Cell> = HashMap<String, Vec<Cell>>;
+
+/// Fills `table` with one cell per site for every entity name that any site reports. `entities` selects the entity map of a
+/// site report; `make_cell` builds a cell from the entity name, the entity of that site (`None` when the site lacks it) and the
+/// deployment id of the site.
+fn collect_site_cells<Entity, Cell: Clone + Default>(
+    table: &mut SiteCells<Cell>,
+    reports: &[admin_types::SRInfo],
+    entities: impl Fn(&admin_types::SRInfo) -> &GoMap<String, Entity>,
+    make_cell: impl Fn(&str, Option<&Entity>, &str) -> Cell,
+) {
+    let names: std::collections::HashSet<&String> = reports.iter().flat_map(|report| entities(report).keys()).collect();
+    for (site_index, report) in reports.iter().enumerate() {
+        for name in names.iter() {
+            let cell = make_cell(name, entities(report).get(*name), &report.deployment_id);
+            table.entry((*name).clone()).or_insert_with(|| vec![Cell::default(); reports.len()])[site_index] = cell;
+        }
+    }
+}
+
+/// The per site cells of every entity kind of a status request.
+#[derive(Default)]
+struct SiteCellTables {
+    buckets: SiteCells<SrBucketMetaInfo>,
+    policies: SiteCells<SrPolicy>,
+    user_policies: SiteCells<SrPolicyMapping>,
+    group_policies: SiteCells<SrPolicyMapping>,
+    user_infos: SiteCells<SrUserInfo>,
+    group_descriptions: SiteCells<SrGroupDesc>,
+    ilm_expiry_rules: SiteCells<SrILMExpiryRule>,
+}
+
+impl SiteCellTables {
+    fn collect(reports: &[admin_types::SRInfo]) -> Self {
+        let mut tables = Self::default();
+        collect_site_cells(&mut tables.buckets, reports, |report| &report.buckets, |name, bucket_info, deployment_id| SrBucketMetaInfo {
+            sr_bucket_info: bucket_info.cloned().unwrap_or_else(|| admin_types::SRBucketInfo { bucket: name.to_string(), ..Default::default() }),
+            deployment_id: deployment_id.to_string(),
+        });
+        // if an entity is not present in a site, the zero value is used for it.
+        collect_site_cells(&mut tables.policies, reports, |report| &report.policies, |_, policy, deployment_id| SrPolicy {
+            sriam_policy: policy.cloned().unwrap_or_default(),
+            deployment_id: deployment_id.to_string(),
+        });
+        collect_site_cells(&mut tables.user_policies, reports, |report| &report.user_policies, |_, mapping, deployment_id| SrPolicyMapping {
+            sr_policy_mapping: mapping.cloned().unwrap_or_default(),
+            deployment_id: deployment_id.to_string(),
+        });
+        collect_site_cells(&mut tables.group_policies, reports, |report| &report.group_policies, |_, mapping, deployment_id| SrPolicyMapping {
+            sr_policy_mapping: mapping.cloned().unwrap_or_default(),
+            deployment_id: deployment_id.to_string(),
+        });
+        collect_site_cells(&mut tables.user_infos, reports, |report| &report.user_info_map, |_, user_info, deployment_id| SrUserInfo {
+            user_info: user_info.cloned().unwrap_or_default(),
+            deployment_id: deployment_id.to_string(),
+        });
+        collect_site_cells(&mut tables.group_descriptions, reports, |report| &report.group_desc_map, |_, description, deployment_id| SrGroupDesc {
+            group_desc: description.cloned().unwrap_or_default(),
+            deployment_id: deployment_id.to_string(),
+        });
+        collect_site_cells(&mut tables.ilm_expiry_rules, reports, |report| &report.ilm_expiry_rules, |_, rule, deployment_id| SrILMExpiryRule {
+            ilm_expiry_rule: rule.cloned().unwrap_or_default(),
+            deployment_id: deployment_id.to_string(),
+        });
+        tables
+    }
+}
+
+/// Which site a bucket configuration was read from, for the log of configurations that do not parse.
+struct BucketConfigSource<'source> {
+    bucket: &'source str,
+    deployment_id: &'source str,
+}
+
+impl BucketConfigSource<'_> {
+    fn log_invalid(&self, config_type: &str, err: anyhow::Error) {
+        repl_log_once_if(
+            &GLOBAL_CONTEXT,
+            anyhow!("unable to parse {} metadata for bucket {} from site {}: {}", config_type, self.bucket, self.deployment_id, err),
+            &format!("site-replication-status-{}-{}-{}", config_type, self.bucket, self.deployment_id),
+            &[],
+        );
+    }
+
+    /// Decodes a base64 encoded configuration, logging the failure.
+    fn decode(&self, config_type: &str, encoded: &str) -> Option<Vec<u8>> {
+        match base64::engine::general_purpose::STANDARD.decode(encoded) {
+            Ok(document) => Some(document),
+            Err(err) => {
+                self.log_invalid(config_type, err.into());
+                None
+            }
+        }
+    }
+}
+
+/// What the sites report for one bucket configuration that is compared by its content (tags, object lock, SSE, versioning):
+/// the distinct contents and which sites have it.
+struct ContentTally {
+    present: Vec<bool>,
+    count: i32,
+    distinct: set::StringSet,
+}
+
+impl ContentTally {
+    fn new(site_count: usize) -> Self {
+        Self { present: vec![false; site_count], count: 0, distinct: set::new_string_set() }
+    }
+
+    fn record(&mut self, site_index: usize, content: &[u8]) {
+        self.present[site_index] = true;
+        self.count += 1;
+        let content = String::from_utf8_lossy(content).to_string();
+        if !self.distinct.includes(&content) {
+            self.distinct.add_entry(content);
+        }
+    }
+
+    fn record_encoded(&mut self, site_index: usize, encoded: Option<&String>, config_type: &str, source: &BucketConfigSource<'_>) {
+        if let Some(document) = encoded.and_then(|encoded| source.decode(config_type, encoded)) {
+            self.record(site_index, &document);
+        }
+    }
+
+    fn mismatch(&self, site_count: i32) -> bool {
+        !is_replicated(self.count, site_count, &self.distinct)
+    }
+}
+
+/// The parsed bucket configurations of the sites, `None` for a site that has none or whose configuration does not parse.
+struct ParsedConfigs<Config> {
+    parsed: Vec<Option<Config>>,
+}
+
+impl<Config> ParsedConfigs<Config> {
+    fn new(site_count: usize) -> Self {
+        Self { parsed: (0..site_count).map(|_| None).collect() }
+    }
+
+    fn has(&self, site_index: usize) -> bool {
+        self.parsed[site_index].is_some()
+    }
+
+    fn count(&self) -> i32 {
+        self.parsed.iter().filter(|config| config.is_some()).count() as i32
+    }
+}
+
+/// The comparison of one bucket configuration across the sites.
+struct BucketMismatches {
+    tags: bool,
+    object_lock: bool,
+    sse: bool,
+    cors: bool,
+    versioning: bool,
+    policy: bool,
+    replication: bool,
+    quota: bool,
+}
+
+/// The configurations of one bucket as the sites report them.
+struct BucketConfigTally<'tally> {
+    bucket: &'tally str,
+    site_count: usize,
+    tags: ContentTally,
+    object_lock: ContentTally,
+    sse: ContentTally,
+    versioning: ContentTally,
+    policies: ParsedConfigs<policy::BucketPolicy>,
+    replication: ParsedConfigs<sreplication::Config>,
+    quota: ParsedConfigs<admin_types::BucketQuota>,
+    cors: ParsedConfigs<()>,
+}
+
+impl<'tally> BucketConfigTally<'tally> {
+    fn collect(bucket: &'tally str, cells: &[SrBucketMetaInfo]) -> Self {
+        let site_count = cells.len();
+        let mut tally = Self {
+            bucket,
+            site_count,
+            tags: ContentTally::new(site_count),
+            object_lock: ContentTally::new(site_count),
+            sse: ContentTally::new(site_count),
+            versioning: ContentTally::new(site_count),
+            policies: ParsedConfigs::new(site_count),
+            replication: ParsedConfigs::new(site_count),
+            quota: ParsedConfigs::new(site_count),
+            cors: ParsedConfigs::new(site_count),
+        };
+        for (site_index, cell) in cells.iter().enumerate() {
+            tally.read_site(site_index, cell);
+        }
+        tally
+    }
+
+    fn read_site(&mut self, site_index: usize, cell: &SrBucketMetaInfo) {
+        let source = BucketConfigSource { bucket: self.bucket, deployment_id: &cell.deployment_id };
+        self.read_replication(site_index, cell, &source);
+        self.versioning.record_encoded(site_index, cell.versioning.as_ref(), "versioning", &source);
+        self.read_quota(site_index, cell, &source);
+        self.tags.record_encoded(site_index, cell.tags.as_ref(), "tags", &source);
+        if !cell.policy.is_empty() {
+            match policy::parse_bucket_policy_config(cell.policy.as_slice(), self.bucket) {
+                Ok(bucket_policy) => self.policies.parsed[site_index] = Some(bucket_policy),
+                Err(err) => source.log_invalid("policy", err),
+            }
+        }
+        self.object_lock.record_encoded(site_index, cell.object_lock_config.as_ref(), "object-lock", &source);
+        self.sse.record_encoded(site_index, cell.sse_config.as_ref(), "sse", &source);
+        match cors_replication_state_from_info(&cell.sr_bucket_info) {
+            Err(err) => source.log_invalid("cors", err),
+            Ok(cors_state) if cors_state.kind == CORS_REPLICATION_LIVE => self.cors.parsed[site_index] = Some(()),
+            Ok(_) => {}
+        }
+    }
+
+    fn read_replication(&mut self, site_index: usize, cell: &SrBucketMetaInfo, source: &BucketConfigSource<'_>) {
+        let Some(document) = cell.replication_config.as_ref().and_then(|encoded| source.decode("replication", encoded)) else {
+            return;
+        };
+        match sreplication::parse_config(&mut &document[..]) {
+            Ok(config) => self.replication.parsed[site_index] = Some(config),
+            Err(err) => source.log_invalid("replication", err),
+        }
+    }
+
+    fn read_quota(&mut self, site_index: usize, cell: &SrBucketMetaInfo, source: &BucketConfigSource<'_>) {
+        let Some(document) = cell.quota_config.as_ref().and_then(|encoded| source.decode("quota", encoded)) else {
+            return;
+        };
+        match parse_bucket_quota(self.bucket, &document) {
+            Ok(config) if config != admin_types::BucketQuota::default() => self.quota.parsed[site_index] = Some(config),
+            Ok(_) => {}
+            Err(err) => source.log_invalid("quota", err),
+        }
+    }
+
+    fn mismatches(&self, cells: &[SrBucketMetaInfo]) -> BucketMismatches {
+        let site_count = self.site_count as i32;
+        BucketMismatches {
+            tags: self.tags.mismatch(site_count),
+            object_lock: self.object_lock.mismatch(site_count),
+            sse: self.sse.mismatch(site_count),
+            cors: !are_cors_replication_states_equal(cells),
+            versioning: self.versioning.mismatch(site_count),
+            policy: !is_bkt_policy_replicated(site_count, &self.policies.parsed),
+            replication: !is_bkt_repl_cfg_replicated(site_count, &self.replication.parsed),
+            quota: !is_bkt_quota_cfg_replicated(site_count, &self.quota.parsed),
+        }
+    }
+}
+
+/// Reads the report of the peers and of this site and compiles it to the status of the whole site replication setup.
+struct SiteStatusAssembler<'assembler> {
+    options: &'assembler admin_types::SRStatusOptions,
+    reports: Vec<admin_types::SRInfo>,
+    deployment_index: HashMap<String, usize>,
+    info: SrStatusInfo,
+}
+
+impl SiteStatusAssembler<'_> {
+    fn site_count(&self) -> i32 {
+        self.reports.len() as i32
+    }
+
+    fn summary(&mut self, deployment_id: &str) -> &mut admin_types::SRSiteSummary {
+        self.info.stats_summary.entry(deployment_id.to_string()).or_default()
+    }
+
+    fn report_of(&self, deployment_id: &str) -> &admin_types::SRInfo {
+        &self.reports[self.deployment_index[deployment_id]]
+    }
+
+    fn wants(&self, entity: admin_types::SREntityType, requested: bool) -> bool {
+        requested || self.options.entity == entity
+    }
+
+    fn assemble(&mut self, tables: &SiteCellTables) {
+        self.info.stats_summary = HashMap::with_capacity(self.reports.len());
+        if self.wants(admin_types::SR_USER_ENTITY, self.options.users) {
+            self.summarize_user_policy_mappings(&tables.user_policies);
+            self.summarize_user_infos(&tables.user_infos);
+        }
+        if self.wants(admin_types::SR_GROUP_ENTITY, self.options.groups) {
+            self.summarize_group_policy_mappings(&tables.group_policies);
+            self.summarize_group_descriptions(&tables.group_descriptions);
+        }
+        if self.wants(admin_types::SR_POLICY_ENTITY, self.options.policies) {
+            self.summarize_policies(&tables.policies);
+        }
+        if self.wants(admin_types::SR_BUCKET_ENTITY, self.options.buckets) {
+            self.summarize_buckets(&tables.buckets);
+        }
+        if self.wants(admin_types::SRILM_EXPIRY_RULE_ENTITY, self.options.ilm_expiry_rules) {
+            self.summarize_ilm_expiry_rules(&tables.ilm_expiry_rules);
+        }
+        if self.options.peer_state {
+            self.info.peer_states = HashMap::with_capacity(self.reports.len());
+            for report in self.reports.iter() {
+                self.info.peer_states.insert(report.deployment_id.clone(), report.state.clone());
+            }
+        }
+    }
+
+    fn summarize_user_policy_mappings(&mut self, table: &SiteCells<SrPolicyMapping>) {
+        let site_count = self.site_count();
+        for (user, cells) in table.iter() {
+            self.info.user_stats.entry(user.clone()).or_default();
+            let policy_mappings: Vec<admin_types::SRPolicyMapping> = cells.iter().map(|cell| cell.sr_policy_mapping.clone()).collect();
+            for cell in cells.iter() {
+                self.summary(&cell.deployment_id).total_user_policy_mapping_count += 1;
+            }
+            let mismatch = !is_policy_mapping_replicated(policy_mappings.len() as i32, site_count, &policy_mappings);
+            for cell in cells.iter() {
+                let has_user = self.report_of(&cell.deployment_id).user_policies.contains_key(user);
+                let site_stats = SrUserStatsSummary {
+                    sr_user_stats_summary: admin_types::SRUserStatsSummary {
+                        policy_mismatch: mismatch,
+                        has_user,
+                        has_policy_mapping: !cell.policy.is_empty(),
+                        ..Default::default()
+                    },
+                    user_policy: cell.clone(),
+                    ..Default::default()
+                };
+                self.info.user_stats.entry(user.clone()).or_default().insert(cell.deployment_id.clone(), site_stats);
+                if (!mismatch || self.options.entity != admin_types::SR_USER_ENTITY) && !cell.is_group {
+                    self.summary(&cell.deployment_id).replicated_user_policy_mappings += 1;
+                }
+            }
+        }
+    }
+
+    fn summarize_user_infos(&mut self, table: &SiteCells<SrUserInfo>) {
+        let site_count = self.site_count();
+        for (user, cells) in table.iter() {
+            let user_infos: Vec<admin_types::UserInfo> = cells.iter().map(|cell| cell.user_info.clone()).collect();
+            for cell in cells.iter() {
+                self.summary(&cell.deployment_id).total_users_count += 1;
+            }
+            let mismatch = !is_user_info_replicated(user_infos.len() as i32, site_count, &user_infos);
+            for cell in cells.iter() {
+                let has_user = self.report_of(&cell.deployment_id).user_info_map.contains_key(user);
+                let site_stats_map = self.info.user_stats.entry(user.clone()).or_default();
+                let mut site_stats = site_stats_map.get(&cell.deployment_id).cloned().unwrap_or_else(|| SrUserStatsSummary {
+                    sr_user_stats_summary: admin_types::SRUserStatsSummary { has_user, ..Default::default() },
+                    ..Default::default()
+                });
+                site_stats.user_info_mismatch = mismatch;
+                site_stats.user_info = cell.clone();
+                site_stats_map.insert(cell.deployment_id.clone(), site_stats);
+                if !mismatch || self.options.entity != admin_types::SR_USER_ENTITY {
+                    self.summary(&cell.deployment_id).replicated_users += 1;
+                }
+            }
+        }
+    }
+
+    fn summarize_group_policy_mappings(&mut self, table: &SiteCells<SrPolicyMapping>) {
+        let site_count = self.site_count();
+        for (group, cells) in table.iter() {
+            let policy_mappings: Vec<admin_types::SRPolicyMapping> = cells.iter().map(|cell| cell.sr_policy_mapping.clone()).collect();
+            for cell in cells.iter() {
+                self.summary(&cell.deployment_id).total_group_policy_mapping_count += 1;
+            }
+            let mismatch = !is_policy_mapping_replicated(policy_mappings.len() as i32, site_count, &policy_mappings);
+            self.info.group_stats.entry(group.clone()).or_default();
+            for cell in cells.iter() {
+                let has_group = self.report_of(&cell.deployment_id).group_policies.contains_key(group);
+                let site_stats = SrGroupStatsSummary {
+                    sr_group_stats_summary: admin_types::SRGroupStatsSummary {
+                        policy_mismatch: mismatch,
+                        has_group,
+                        has_policy_mapping: !cell.policy.is_empty(),
+                        deployment_id: cell.deployment_id.clone(),
+                        ..Default::default()
+                    },
+                    group_policy: cell.clone(),
+                    ..Default::default()
+                };
+                self.info.group_stats.entry(group.clone()).or_default().insert(cell.deployment_id.clone(), site_stats);
+                if !mismatch && self.options.entity != admin_types::SR_GROUP_ENTITY {
+                    self.summary(&cell.deployment_id).replicated_group_policy_mappings += 1;
+                }
+            }
+        }
+    }
+
+    fn summarize_group_descriptions(&mut self, table: &SiteCells<SrGroupDesc>) {
+        let site_count = self.site_count();
+        for (group, cells) in table.iter() {
+            let descriptions: Vec<admin_types::GroupDesc> = cells.iter().map(|cell| cell.group_desc.clone()).collect();
+            for cell in cells.iter() {
+                self.summary(&cell.deployment_id).total_groups_count += 1;
+            }
+            let mismatch = !is_group_desc_replicated(descriptions.len() as i32, site_count, &descriptions);
+            for cell in cells.iter() {
+                let has_group = self.report_of(&cell.deployment_id).group_desc_map.contains_key(group);
+                let site_stats_map = self.info.group_stats.entry(group.clone()).or_default();
+                let mut site_stats = site_stats_map.get(&cell.deployment_id).cloned().unwrap_or_else(|| SrGroupStatsSummary {
+                    sr_group_stats_summary: admin_types::SRGroupStatsSummary { has_group, ..Default::default() },
+                    ..Default::default()
+                });
+                site_stats.group_desc_mismatch = mismatch;
+                site_stats.group_desc = cell.clone();
+                site_stats_map.insert(cell.deployment_id.clone(), site_stats);
+                if !mismatch && self.options.entity != admin_types::SR_GROUP_ENTITY {
+                    self.summary(&cell.deployment_id).replicated_groups += 1;
+                }
+            }
+        }
+    }
+
+    fn summarize_policies(&mut self, table: &SiteCells<SrPolicy>) {
+        let site_count = self.site_count();
+        for (policy_name, cells) in table.iter() {
+            let mut policies: Vec<policy::Policy> = Vec::new();
+            for cell in cells.iter() {
+                let Ok(parsed) = policy::parse_config(cell.policy.as_slice()) else { continue };
+                policies.push(parsed);
+                self.summary(&cell.deployment_id).total_iam_policies_count += 1;
+            }
+            self.info.policy_stats.entry(policy_name.clone()).or_default();
+            let mismatch = !is_iam_policy_replicated(policies.len() as i32, site_count, &policies);
+            for cell in cells.iter() {
+                let has_policy = self.report_of(&cell.deployment_id).policies.contains_key(policy_name);
+                let site_stats = SrPolicyStatsSummary {
+                    sr_policy_stats_summary: admin_types::SRPolicyStatsSummary { policy_mismatch: mismatch, has_policy, ..Default::default() },
+                    policy: cell.clone(),
+                    ..Default::default()
+                };
+                self.info.policy_stats.entry(policy_name.clone()).or_default().insert(cell.deployment_id.clone(), site_stats);
+                if !mismatch && self.options.entity != admin_types::SR_POLICY_ENTITY {
+                    self.summary(&cell.deployment_id).replicated_iam_policies += 1;
+                }
+            }
+        }
+    }
+
+    fn summarize_ilm_expiry_rules(&mut self, table: &SiteCells<SrILMExpiryRule>) {
+        let site_count = self.site_count();
+        for (rule_id, cells) in table.iter() {
+            let mut rules: Vec<lifecycle::Rule> = Vec::new();
+            for cell in cells.iter() {
+                let Ok(rule) = xml_unmarshal::<lifecycle::Rule>(cell.ilm_rule.as_bytes()) else { continue };
+                rules.push(rule);
+                self.summary(&cell.deployment_id).total_ilm_expiry_rules_count += 1;
+            }
+            self.info.ilm_expiry_rules_stats.entry(rule_id.clone()).or_default();
+            let mismatch = !is_ilm_exp_rule_replicated(rules.len() as i32, site_count, &rules);
+            for cell in cells.iter() {
+                let has_rule = self.report_of(&cell.deployment_id).ilm_expiry_rules.contains_key(rule_id);
+                let site_stats = SrILMExpiryRuleStatsSummary {
+                    srilm_expiry_stats_summary: admin_types::SRILMExpiryStatsSummary {
+                        ilm_expiry_rule_mismatch: mismatch,
+                        has_ilm_expiry_rules: has_rule,
+                        ..Default::default()
+                    },
+                };
+                self.info.ilm_expiry_rules_stats.entry(rule_id.clone()).or_default().insert(cell.deployment_id.clone(), site_stats);
+                if !mismatch && self.options.entity != admin_types::SRILM_EXPIRY_RULE_ENTITY {
+                    self.summary(&cell.deployment_id).replicated_ilm_expiry_rules += 1;
+                }
+            }
+        }
+    }
+
+    fn summarize_buckets(&mut self, table: &SiteCells<SrBucketMetaInfo>) {
+        for (bucket, cells) in table.iter() {
+            let tally = BucketConfigTally::collect(bucket, cells);
+            for (site_index, cell) in cells.iter().enumerate() {
+                self.add_bucket_totals(site_index, cell, &tally);
+            }
+            let mismatches = tally.mismatches(cells);
+            self.info.bucket_stats.insert(bucket.clone(), HashMap::with_capacity(cells.len()));
+            for (site_index, cell) in cells.iter().enumerate() {
+                let site_stats = self.bucket_site_stats(table, site_index, cell, &tally, &mismatches);
+                self.info.bucket_stats.entry(bucket.clone()).or_default().insert(cell.deployment_id.clone(), site_stats);
+            }
+            for cell in cells.iter() {
+                self.add_replicated_counts(&cell.deployment_id, &tally, &mismatches);
+            }
+        }
+    }
+
+    /// Counts the bucket and its configurations in the totals of the site.
+    fn add_bucket_totals(&mut self, site_index: usize, cell: &SrBucketMetaInfo, tally: &BucketConfigTally<'_>) {
+        let site_count = self.reports.len();
+        let summary = self.summary(&cell.deployment_id);
+        // increment total number of replicated buckets
+        if tally.site_count == site_count {
+            summary.replicated_buckets += 1;
+        }
+        summary.total_buckets_count += 1;
+        summary.total_tags_count += i64::from(tally.tags.present[site_index]);
+        summary.total_lock_config_count += i64::from(tally.object_lock.present[site_index]);
+        summary.total_sse_config_count += i64::from(tally.sse.present[site_index]);
+        summary.total_cors_config_count += i64::from(tally.cors.has(site_index));
+        summary.total_versioning_config_count += i64::from(tally.versioning.present[site_index]);
+        summary.total_bucket_policies_count += i64::from(tally.policies.has(site_index));
+        summary.total_quota_config_count += i64::from(tally.quota.has(site_index));
+    }
+
+    fn bucket_site_stats(
+        &self,
+        table: &SiteCells<SrBucketMetaInfo>,
+        site_index: usize,
+        cell: &SrBucketMetaInfo,
+        tally: &BucketConfigTally<'_>,
+        mismatches: &BucketMismatches,
+    ) -> SrBucketStatsSummary {
+        let deployment_position = self.deployment_index[&cell.deployment_id];
+        let mut has_bucket = false;
+        let mut is_bucket_marked_deleted = false;
+        if let Some(bucket_info) = self.reports[deployment_position].buckets.get(&cell.bucket) {
+            is_bucket_marked_deleted = !time_is_zero(&bucket_info.deleted_at) && (time_is_zero(&bucket_info.created_at) || bucket_info.deleted_at > bucket_info.created_at);
+            has_bucket = !time_is_zero(&bucket_info.created_at);
+        }
+        let stats = admin_types::SRBucketStatsSummary {
+            deployment_id: cell.deployment_id.clone(),
+            has_bucket,
+            bucket_marked_deleted: is_bucket_marked_deleted,
+            tag_mismatch: mismatches.tags,
+            o_lock_config_mismatch: mismatches.object_lock,
+            sse_config_mismatch: mismatches.sse,
+            cors_cfg_mismatch: mismatches.cors,
+            versioning_config_mismatch: mismatches.versioning,
+            policy_mismatch: mismatches.policy,
+            replication_cfg_mismatch: mismatches.replication,
+            quota_cfg_mismatch: mismatches.quota,
+            has_replication_cfg: tally.replication.has(site_index),
+            has_tags_set: tally.tags.present[site_index],
+            has_o_lock_config_set: tally.object_lock.present[site_index],
+            has_policy_set: tally.policies.has(site_index),
+            has_quota_cfg_set: has_bucket && tally.quota.has(site_index),
+            has_sse_cfg_set: tally.sse.present[site_index],
+            has_cors_cfg_set: tally.cors.has(site_index),
+            ..Default::default()
+        };
+        let meta = table[&cell.bucket].get(deployment_position).cloned().unwrap_or_default();
+        SrBucketStatsSummary { sr_bucket_stats_summary: stats, meta }
+    }
+
+    /// Counts every bucket configuration that is present and equal on all sites.
+    fn add_replicated_counts(&mut self, deployment_id: &str, tally: &BucketConfigTally<'_>, mismatches: &BucketMismatches) {
+        let site_count = self.site_count();
+        let summary = self.summary(deployment_id);
+        if !mismatches.object_lock && tally.object_lock.count == site_count {
+            summary.replicated_lock_config += 1;
+        }
+        if !mismatches.versioning && tally.versioning.count == site_count {
+            summary.replicated_versioning_config += 1;
+        }
+        if !mismatches.sse && tally.sse.count == site_count {
+            summary.replicated_sse_config += 1;
+        }
+        if !mismatches.cors && tally.cors.count() == site_count {
+            summary.replicated_cors_config += 1;
+        }
+        if !mismatches.policy && tally.policies.count() == site_count {
+            summary.replicated_bucket_policies += 1;
+        }
+        if !mismatches.tags && tally.tags.count == site_count {
+            summary.replicated_tags += 1;
+        }
+        if !mismatches.quota && tally.quota.count() == site_count {
+            summary.replicated_quota_config += 1;
+        }
+    }
+}
 
 impl SiteReplicationSys {
-    /// siteReplicationStatus returns the site replication status across clusters participating in site replication.
-    pub(crate) async fn compute_site_replication_status(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, options: admin_types::SRStatusOptions) -> Result<SrStatusInfo> {
+    /// Asks this site and every peer for its meta info; the reports come back in the order of the returned deployment index.
+    async fn fetch_site_reports(
+        &self,
+        replication: &ReplState,
+        obj_api: &Arc<dyn ObjectLayer>,
+        options: &admin_types::SRStatusOptions,
+        state: &SrState,
+    ) -> Result<(Vec<admin_types::SRInfo>, HashMap<String, usize>)> {
         let deps = self.deps();
-        let mut info = SrStatusInfo::default();
-        let (state, ok) = self.state_snapshot();
-        if !ok {
-            return Ok(info);
-        }
-        // Local IAM reads can re-enter the replication lock. Remote work must
-        // also leave topology changes free to proceed. Use one peer snapshot for
-        // dispatch, result indexing and error reporting throughout this request.
+        let reports = parking_lot::Mutex::new(vec![admin_types::SRInfo::default(); state.peers.len()]);
+        let deployment_index: HashMap<String, usize> = state.peers.keys().enumerate().map(|(position, deployment_id)| (deployment_id.clone(), position)).collect();
 
-        let sris = parking_lot::Mutex::new(vec![admin_types::SRInfo::default(); state.peers.len()]);
-        let mut dep_idx: HashMap<String, usize> = HashMap::with_capacity(state.peers.len());
-        let mut i = 0;
-        for d in state.peers.keys() {
-            dep_idx.insert(d.clone(), i);
-            i += 1;
-        }
-
-        let meta_info_conc_err = state
+        let conc_result = state
             .conc_do(
                 deps.repl,
                 Some(Box::new(|| {
                     async {
-                        let sr_info = self.site_replication_meta_info(replication, obj_api, options.clone()).await?;
-                        sris.lock()[dep_idx[&self.deployment_id()]] = sr_info;
+                        let report = self.site_replication_meta_info(replication, obj_api, options.clone()).await?;
+                        reports.lock()[deployment_index[&self.deployment_id()]] = report;
                         Ok::<(), anyhow::Error>(())
                     }
                     .boxed()
                 })),
-                Box::new(|deployment_id: String, p: admin_types::PeerInfo| {
-                    let (state, sris, dep_idx, options) = (&state, &sris, &dep_idx, &options);
+                Box::new(|deployment_id: String, peer: admin_types::PeerInfo| {
+                    let (reports, deployment_index) = (&reports, &deployment_index);
                     async move {
                         let creds = state.get_peer_creds(deps.iam)?;
-                        let site_client = match get_site_client(deps, &p.endpoint, &creds.access_key, &creds.secret_key) {
-                            Ok(c) => c,
-                            Err(err) => {
-                                if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&err).is_some() {
-                                    sris.lock()[dep_idx[&deployment_id]] = admin_types::SRInfo::default();
-                                    return Ok(());
-                                }
-                                return Err(err);
+                        let site_client = match get_site_client(deps, &peer.endpoint, &creds.access_key, &creds.secret_key) {
+                            Ok(client) => client,
+                            Err(err) if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&err).is_some() => {
+                                reports.lock()[deployment_index[&deployment_id]] = admin_types::SRInfo::default();
+                                return Ok(());
                             }
+                            Err(err) => return Err(err),
                         };
-                        let sr_info = site_client.meta_info(options).await?;
-                        sris.lock()[dep_idx[&deployment_id]] = sr_info;
+                        let report = site_client.meta_info(options).await?;
+                        reports.lock()[deployment_index[&deployment_id]] = report;
                         Ok::<(), anyhow::Error>(())
                     }
                     .boxed()
@@ -66,605 +629,39 @@ impl SiteReplicationSys {
                 REPLICATION_STATUS_FIELD,
             )
             .await;
-        let sris = sris.into_inner();
-        if let Err(err) = errors_unwrap(meta_info_conc_err) {
-            return Err(err_sr_backend_issue(err));
+        errors_unwrap(conc_result).map_err(err_sr_backend_issue)?;
+        Ok((reports.into_inner(), deployment_index))
+    }
+
+    /// siteReplicationStatus returns the site replication status across clusters participating in site replication.
+    pub(crate) async fn compute_site_replication_status(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, options: admin_types::SRStatusOptions) -> Result<SrStatusInfo> {
+        let mut info = SrStatusInfo::default();
+        let (state, enabled) = self.state_snapshot();
+        if !enabled {
+            return Ok(info);
         }
+        // Local IAM reads can re-enter the replication lock. Remote work must
+        // also leave topology changes free to proceed. Use one peer snapshot for
+        // dispatch, result indexing and error reporting throughout this request.
+        let (reports, deployment_index) = self.fetch_site_reports(replication, obj_api, &options, &state).await?;
 
         info.enabled = true;
         info.sites = state.peers.clone();
         info.updated_at = state.updated_at;
-
-        let mut max_buckets_: usize = 0;
-        for sri in sris.iter() {
-            if sri.buckets.len() > max_buckets_ {
-                max_buckets_ = sri.buckets.len();
-            }
-        }
-        // mapping b/w entity and entity config across sites
-        let mut bucket_stats: HashMap<String, Vec<SrBucketMetaInfo>> = HashMap::new();
-        let mut policy_stats: HashMap<String, Vec<SrPolicy>> = HashMap::new();
-        let mut user_policy_stats: HashMap<String, Vec<SrPolicyMapping>> = HashMap::new();
-        let mut group_policy_stats: HashMap<String, Vec<SrPolicyMapping>> = HashMap::new();
-        let mut user_info_stats: HashMap<String, Vec<SrUserInfo>> = HashMap::new();
-        let mut group_desc_stats: HashMap<String, Vec<SrGroupDesc>> = HashMap::new();
-        let mut ilm_expiry_rule_stats: HashMap<String, Vec<SrILMExpiryRule>> = HashMap::new();
-
-        let num_sites = sris.len();
-        let mut all_buckets = set::new_string_set(); // across sites
-        let mut all_users = set::new_string_set();
-        let mut all_user_w_policies = set::new_string_set();
-        let mut all_groups = set::new_string_set();
-        let mut all_group_w_policies = set::new_string_set();
-        let mut all_ilm_expiry_rules = set::new_string_set();
-
-        let mut all_policies = set::new_string_set();
-        for sri in sris.iter() {
-            for b in sri.buckets.keys() {
-                all_buckets.add_entry(b.clone());
-            }
-            for u in sri.user_info_map.keys() {
-                all_users.add_entry(u.clone());
-            }
-            for g in sri.group_desc_map.keys() {
-                all_groups.add_entry(g.clone());
-            }
-            for p in sri.policies.keys() {
-                all_policies.add_entry(p.clone());
-            }
-            for u in sri.user_policies.keys() {
-                all_user_w_policies.add_entry(u.clone());
-            }
-            for g in sri.group_policies.keys() {
-                all_group_w_policies.add_entry(g.clone());
-            }
-            for r in sri.ilm_expiry_rules.keys() {
-                all_ilm_expiry_rules.add_entry(r.clone());
-            }
-        }
-
-        for (i, sri) in sris.iter().enumerate() {
-            for b in all_buckets.to_slice() {
-                if !bucket_stats.contains_key(&b) {
-                    bucket_stats.insert(b.clone(), vec![SrBucketMetaInfo::default(); num_sites]);
-                }
-                let si = match sri.buckets.get(&b) {
-                    Some(si) => si.clone(),
-                    None => admin_types::SRBucketInfo { bucket: b.clone(), ..Default::default() },
-                };
-                bucket_stats.get_mut(&b).unwrap()[i] = SrBucketMetaInfo { sr_bucket_info: si, deployment_id: sri.deployment_id.clone() };
-            }
-
-            for pname in all_policies.to_slice() {
-                if !policy_stats.contains_key(&pname) {
-                    policy_stats.insert(pname.clone(), vec![SrPolicy::default(); num_sites]);
-                }
-
-                // if pname is not present in the map, the zero value
-                // will be returned.
-                let pi = sri.policies.get(&pname).cloned().unwrap_or_default();
-                policy_stats.get_mut(&pname).unwrap()[i] = SrPolicy { sriam_policy: pi, deployment_id: sri.deployment_id.clone() };
-            }
-            for user in all_user_w_policies.to_slice() {
-                if !user_policy_stats.contains_key(&user) {
-                    user_policy_stats.insert(user.clone(), vec![SrPolicyMapping::default(); num_sites]);
-                }
-                let up = sri.user_policies.get(&user).cloned().unwrap_or_default();
-                user_policy_stats.get_mut(&user).unwrap()[i] = SrPolicyMapping { sr_policy_mapping: up, deployment_id: sri.deployment_id.clone() };
-            }
-            for group in all_group_w_policies.to_slice() {
-                if !group_policy_stats.contains_key(&group) {
-                    group_policy_stats.insert(group.clone(), vec![SrPolicyMapping::default(); num_sites]);
-                }
-                let up = sri.group_policies.get(&group).cloned().unwrap_or_default();
-                group_policy_stats.get_mut(&group).unwrap()[i] = SrPolicyMapping { sr_policy_mapping: up, deployment_id: sri.deployment_id.clone() };
-            }
-            for u in all_users.to_slice() {
-                if !user_info_stats.contains_key(&u) {
-                    user_info_stats.insert(u.clone(), vec![SrUserInfo::default(); num_sites]);
-                }
-                let ui = sri.user_info_map.get(&u).cloned().unwrap_or_default();
-                user_info_stats.get_mut(&u).unwrap()[i] = SrUserInfo { user_info: ui, deployment_id: sri.deployment_id.clone() };
-            }
-            for g in all_groups.to_slice() {
-                if !group_desc_stats.contains_key(&g) {
-                    group_desc_stats.insert(g.clone(), vec![SrGroupDesc::default(); num_sites]);
-                }
-                let gd = sri.group_desc_map.get(&g).cloned().unwrap_or_default();
-                group_desc_stats.get_mut(&g).unwrap()[i] = SrGroupDesc { group_desc: gd, deployment_id: sri.deployment_id.clone() };
-            }
-            for r in all_ilm_expiry_rules.to_slice() {
-                if !ilm_expiry_rule_stats.contains_key(&r) {
-                    ilm_expiry_rule_stats.insert(r.clone(), vec![SrILMExpiryRule::default(); num_sites]);
-                }
-                let rl = sri.ilm_expiry_rules.get(&r).cloned().unwrap_or_default();
-                ilm_expiry_rule_stats.get_mut(&r).unwrap()[i] = SrILMExpiryRule { ilm_expiry_rule: rl, deployment_id: sri.deployment_id.clone() };
-            }
-        }
-
-        info.stats_summary = HashMap::with_capacity(state.peers.len());
-        info.bucket_stats = HashMap::new();
-        info.policy_stats = HashMap::new();
-        info.user_stats = HashMap::new();
-        info.group_stats = HashMap::new();
-        info.ilm_expiry_rules_stats = HashMap::new();
-        // collect user policy mapping replication status across sites
-        if options.users || options.entity == admin_types::SR_USER_ENTITY {
-            for (u, pslc) in user_policy_stats.iter() {
-                if info.user_stats.get(u).map_or(0, std::collections::HashMap::len) == 0 {
-                    info.user_stats.insert(u.clone(), HashMap::new());
-                }
-                let mut policy_mappings: Vec<admin_types::SRPolicyMapping> = Vec::new();
-                let mut u_policy_count = 0;
-                for ps in pslc.iter() {
-                    policy_mappings.push(ps.sr_policy_mapping.clone());
-                    u_policy_count += 1;
-                    info.stats_summary.entry(ps.deployment_id.clone()).or_default().total_user_policy_mapping_count += 1;
-                }
-                let user_policy_mismatch = !is_policy_mapping_replicated(u_policy_count, num_sites as i32, &policy_mappings);
-                for ps in pslc.iter() {
-                    let d_id = dep_idx[&ps.deployment_id];
-                    let has_user = sris[d_id].user_policies.contains_key(u);
-                    info.user_stats.get_mut(u).unwrap().insert(
-                        ps.deployment_id.clone(),
-                        SrUserStatsSummary {
-                            sr_user_stats_summary: admin_types::SRUserStatsSummary {
-                                policy_mismatch: user_policy_mismatch,
-                                has_user: has_user,
-                                has_policy_mapping: !ps.policy.is_empty(),
-                                ..Default::default()
-                            },
-                            user_policy: ps.clone(),
-                            ..Default::default()
-                        },
-                    );
-                    if !user_policy_mismatch || options.entity != admin_types::SR_USER_ENTITY {
-                        let sum = info.stats_summary.entry(ps.deployment_id.clone()).or_default();
-                        if !ps.is_group {
-                            sum.replicated_user_policy_mappings += 1;
-                        }
-                    }
-                }
-            }
-
-            // collect user info replication status across sites
-            for (u, pslc) in user_info_stats.iter() {
-                let mut ui_slc: Vec<admin_types::UserInfo> = Vec::new();
-                let mut user_count = 0;
-                for ps in pslc.iter() {
-                    ui_slc.push(ps.user_info.clone());
-                    user_count += 1;
-                    info.stats_summary.entry(ps.deployment_id.clone()).or_default().total_users_count += 1;
-                }
-                let user_info_mismatch = !is_user_info_replicated(user_count, num_sites as i32, &ui_slc);
-                for ps in pslc.iter() {
-                    let d_id = dep_idx[&ps.deployment_id];
-                    let has_user = sris[d_id].user_info_map.contains_key(u);
-                    if info.user_stats.get(u).map_or(0, std::collections::HashMap::len) == 0 {
-                        info.user_stats.insert(u.clone(), HashMap::new());
-                    }
-                    let mut umis = match info.user_stats[u].get(&ps.deployment_id) {
-                        Some(x) => x.clone(),
-                        None => SrUserStatsSummary {
-                            sr_user_stats_summary: admin_types::SRUserStatsSummary {
-                                has_user: has_user,
-                                ..Default::default()
-                            },
-                            ..Default::default()
-                        },
-                    };
-                    umis.user_info_mismatch = user_info_mismatch;
-                    umis.user_info = ps.clone();
-                    info.user_stats.get_mut(u).unwrap().insert(ps.deployment_id.clone(), umis);
-                    if !user_info_mismatch || options.entity != admin_types::SR_USER_ENTITY {
-                        info.stats_summary.entry(ps.deployment_id.clone()).or_default().replicated_users += 1;
-                    }
-                }
-            }
-        }
-        if options.groups || options.entity == admin_types::SR_GROUP_ENTITY {
-            // collect group policy mapping replication status across sites
-            for (g, pslc) in group_policy_stats.iter() {
-                let mut policy_mappings: Vec<admin_types::SRPolicyMapping> = Vec::new();
-                let mut g_policy_count = 0;
-                for ps in pslc.iter() {
-                    policy_mappings.push(ps.sr_policy_mapping.clone());
-                    g_policy_count += 1;
-                    info.stats_summary.entry(ps.deployment_id.clone()).or_default().total_group_policy_mapping_count += 1;
-                }
-                let group_policy_mismatch = !is_policy_mapping_replicated(g_policy_count, num_sites as i32, &policy_mappings);
-                if info.group_stats.get(g).map_or(0, std::collections::HashMap::len) == 0 {
-                    info.group_stats.insert(g.clone(), HashMap::new());
-                }
-                for ps in pslc.iter() {
-                    let d_id = dep_idx[&ps.deployment_id];
-                    let has_group = sris[d_id].group_policies.contains_key(g);
-                    info.group_stats.get_mut(g).unwrap().insert(
-                        ps.deployment_id.clone(),
-                        SrGroupStatsSummary {
-                            sr_group_stats_summary: admin_types::SRGroupStatsSummary {
-                                policy_mismatch: group_policy_mismatch,
-                                has_group: has_group,
-                                has_policy_mapping: !ps.policy.is_empty(),
-                                deployment_id: ps.deployment_id.clone(),
-                                ..Default::default()
-                            },
-                            group_policy: ps.clone(),
-                            ..Default::default()
-                        },
-                    );
-                    if !group_policy_mismatch && options.entity != admin_types::SR_GROUP_ENTITY {
-                        info.stats_summary.entry(ps.deployment_id.clone()).or_default().replicated_group_policy_mappings += 1;
-                    }
-                }
-            }
-
-            // collect group desc replication status across sites
-            for (g, pslc) in group_desc_stats.iter() {
-                let mut gds: Vec<admin_types::GroupDesc> = Vec::new();
-                let mut group_count = 0;
-                for ps in pslc.iter() {
-                    group_count += 1;
-                    info.stats_summary.entry(ps.deployment_id.clone()).or_default().total_groups_count += 1;
-                    gds.push(ps.group_desc.clone());
-                }
-                let gd_mismatch = !is_group_desc_replicated(group_count, num_sites as i32, &gds);
-                for ps in pslc.iter() {
-                    let d_id = dep_idx[&ps.deployment_id];
-                    let has_group = sris[d_id].group_desc_map.contains_key(g);
-                    if info.group_stats.get(g).map_or(0, std::collections::HashMap::len) == 0 {
-                        info.group_stats.insert(g.clone(), HashMap::new());
-                    }
-                    let mut gmis = match info.group_stats[g].get(&ps.deployment_id) {
-                        Some(x) => x.clone(),
-                        None => SrGroupStatsSummary {
-                            sr_group_stats_summary: admin_types::SRGroupStatsSummary {
-                                has_group: has_group,
-                                ..Default::default()
-                            },
-                            ..Default::default()
-                        },
-                    };
-                    gmis.group_desc_mismatch = gd_mismatch;
-                    gmis.group_desc = ps.clone();
-                    info.group_stats.get_mut(g).unwrap().insert(ps.deployment_id.clone(), gmis);
-                    if !gd_mismatch && options.entity != admin_types::SR_GROUP_ENTITY {
-                        info.stats_summary.entry(ps.deployment_id.clone()).or_default().replicated_groups += 1;
-                    }
-                }
-            }
-        }
-        if options.policies || options.entity == admin_types::SR_POLICY_ENTITY {
-            // collect IAM policy replication status across sites
-            for (p, pslc) in policy_stats.iter() {
-                let mut policies: Vec<policy::Policy> = Vec::new();
-                let mut u_policy_count = 0;
-                for ps in pslc.iter() {
-                    let Ok(plcy) = policy::parse_config(ps.policy.as_slice()) else { continue };
-                    policies.push(plcy);
-                    u_policy_count += 1;
-                    info.stats_summary.entry(ps.deployment_id.clone()).or_default().total_iam_policies_count += 1;
-                }
-                if info.policy_stats.get(p).map_or(0, std::collections::HashMap::len) == 0 {
-                    info.policy_stats.insert(p.clone(), HashMap::new());
-                }
-                let policy_mismatch = !is_iam_policy_replicated(u_policy_count, num_sites as i32, &policies);
-                for ps in pslc.iter() {
-                    let d_id = dep_idx[&ps.deployment_id];
-                    let has_policy = sris[d_id].policies.contains_key(p);
-                    info.policy_stats.get_mut(p).unwrap().insert(
-                        ps.deployment_id.clone(),
-                        SrPolicyStatsSummary {
-                            sr_policy_stats_summary: admin_types::SRPolicyStatsSummary {
-                                policy_mismatch: policy_mismatch,
-                                has_policy: has_policy,
-                                ..Default::default()
-                            },
-                            policy: ps.clone(),
-                            ..Default::default()
-                        },
-                    );
-                    if policy_mismatch || options.entity == admin_types::SR_POLICY_ENTITY {
-                    } else {
-                        let sum = info.stats_summary.entry(ps.deployment_id.clone()).or_default();
-                        if !policy_mismatch {
-                            sum.replicated_iam_policies += 1;
-                        }
-                    }
-                }
-            }
-        }
-        if options.buckets || options.entity == admin_types::SR_BUCKET_ENTITY {
-            // collect bucket metadata replication stats across sites
-            for (b, slc) in bucket_stats.iter() {
-                let mut tag_set = set::new_string_set();
-                let mut olock_config_set = set::new_string_set();
-                let mut policies: Vec<Option<policy::BucketPolicy>> = vec![None; num_sites];
-                let mut repl_cfgs: Vec<Option<sreplication::Config>> = vec![None; num_sites];
-                let mut quota_cfgs: Vec<Option<admin_types::BucketQuota>> = vec![None; num_sites];
-                let mut sse_cfg_set = set::new_string_set();
-                let mut version_cfg_set = set::new_string_set();
-                let mut valid_repl_cfg = vec![false; num_sites];
-                let mut valid_version_cfg = vec![false; num_sites];
-                let mut valid_quota_cfg = vec![false; num_sites];
-                let mut valid_tags = vec![false; num_sites];
-                let mut valid_policies = vec![false; num_sites];
-                let mut valid_object_lock_cfg = vec![false; num_sites];
-                let mut valid_sse_cfg = vec![false; num_sites];
-                let mut valid_cors_cfg = vec![false; num_sites];
-                let (mut tag_count, mut olock_cfg_count, mut policy_count, mut quota_cfg_count, mut sse_cfg_count, mut cors_cfg_count, mut version_cfg_count) = (0, 0, 0, 0, 0, 0, 0);
-                for (i, s) in slc.iter().enumerate() {
-                    let log_invalid = |config_type: &str, err: anyhow::Error| {
-                        repl_log_once_if(
-                            &GLOBAL_CONTEXT, anyhow!("unable to parse {} metadata for bucket {} from site {}: {}", config_type, b, s.deployment_id, err),
-                            &format!("site-replication-status-{}-{}-{}", config_type, b, s.deployment_id), &[],
-                        );
-                    };
-                    if let Some(rc) = &s.replication_config {
-                        match base64::engine::general_purpose::STANDARD.decode(rc) {
-                            Ok(cfg_bytes) => match sreplication::parse_config(&mut &cfg_bytes[..]) {
-                                Ok(cfg) => {
-                                    repl_cfgs[i] = Some(cfg);
-                                    valid_repl_cfg[i] = true;
-                                }
-                                Err(err) => log_invalid("replication", err),
-                            },
-                            Err(err) => log_invalid("replication", err.into()),
-                        }
-                    }
-                    if let Some(v) = &s.versioning {
-                        match base64::engine::general_purpose::STANDARD.decode(v) {
-                            Ok(config_data) => {
-                                valid_version_cfg[i] = true;
-                                version_cfg_count += 1;
-                                let k = String::from_utf8_lossy(&config_data).to_string();
-                                if !version_cfg_set.includes(&k) {
-                                    version_cfg_set.add_entry(k);
-                                }
-                            }
-                            Err(err) => log_invalid("versioning", err.into()),
-                        }
-                    }
-                    if let Some(q) = &s.quota_config {
-                        match base64::engine::general_purpose::STANDARD.decode(q) {
-                            Ok(cfg_bytes) => match parse_bucket_quota(b, &cfg_bytes) {
-                                Ok(cfg) => {
-                                    if cfg != admin_types::BucketQuota::default() {
-                                        quota_cfgs[i] = Some(cfg);
-                                        valid_quota_cfg[i] = true;
-                                        quota_cfg_count += 1;
-                                    }
-                                }
-                                Err(err) => log_invalid("quota", err),
-                            },
-                            Err(err) => log_invalid("quota", err.into()),
-                        }
-                    }
-                    if let Some(t) = &s.tags {
-                        match base64::engine::general_purpose::STANDARD.decode(t) {
-                            Ok(tag_bytes) => {
-                                valid_tags[i] = true;
-                                tag_count += 1;
-                                let k = String::from_utf8_lossy(&tag_bytes).to_string();
-                                if !tag_set.includes(&k) {
-                                    tag_set.add_entry(k);
-                                }
-                            }
-                            Err(err) => log_invalid("tags", err.into()),
-                        }
-                    }
-                    if !s.policy.is_empty() {
-                        match policy::parse_bucket_policy_config(s.policy.as_slice(), b) {
-                            Ok(plcy) => {
-                                policies[i] = Some(plcy);
-                                valid_policies[i] = true;
-                                policy_count += 1;
-                            }
-                            Err(err) => log_invalid("policy", err),
-                        }
-                    }
-                    if let Some(o) = &s.object_lock_config {
-                        match base64::engine::general_purpose::STANDARD.decode(o) {
-                            Ok(config_data) => {
-                                valid_object_lock_cfg[i] = true;
-                                olock_cfg_count += 1;
-                                let k = String::from_utf8_lossy(&config_data).to_string();
-                                if !olock_config_set.includes(&k) {
-                                    olock_config_set.add_entry(k);
-                                }
-                            }
-                            Err(err) => log_invalid("object-lock", err.into()),
-                        }
-                    }
-                    if let Some(sc) = &s.sse_config {
-                        match base64::engine::general_purpose::STANDARD.decode(sc) {
-                            Ok(config_data) => {
-                                valid_sse_cfg[i] = true;
-                                sse_cfg_count += 1;
-                                let k = String::from_utf8_lossy(&config_data).to_string();
-                                if !sse_cfg_set.includes(&k) {
-                                    sse_cfg_set.add_entry(k);
-                                }
-                            }
-                            Err(err) => log_invalid("sse", err.into()),
-                        }
-                    }
-                    match cors_replication_state_from_info(&s.sr_bucket_info) {
-                        Err(err) => log_invalid("cors", err),
-                        Ok(cors_state) => {
-                            if cors_state.kind == CORS_REPLICATION_LIVE {
-                                valid_cors_cfg[i] = true;
-                                cors_cfg_count += 1;
-                            }
-                        }
-                    }
-                    let mut ss = info.stats_summary.get(&s.deployment_id).cloned().unwrap_or_default();
-                    // increment total number of replicated buckets
-                    if slc.len() == num_sites {
-                        ss.replicated_buckets += 1;
-                    }
-                    ss.total_buckets_count += 1;
-                    if valid_tags[i] {
-                        ss.total_tags_count += 1;
-                    }
-                    if valid_object_lock_cfg[i] {
-                        ss.total_lock_config_count += 1;
-                    }
-                    if valid_sse_cfg[i] {
-                        ss.total_sse_config_count += 1;
-                    }
-                    if valid_cors_cfg[i] {
-                        ss.total_cors_config_count += 1;
-                    }
-                    if valid_version_cfg[i] {
-                        ss.total_versioning_config_count += 1;
-                    }
-                    if valid_policies[i] {
-                        ss.total_bucket_policies_count += 1;
-                    }
-                    if valid_quota_cfg[i] {
-                        ss.total_quota_config_count += 1;
-                    }
-                    info.stats_summary.insert(s.deployment_id.clone(), ss);
-                }
-                let tag_mismatch = !is_replicated(tag_count, num_sites as i32, &tag_set);
-                let olock_cfg_mismatch = !is_replicated(olock_cfg_count, num_sites as i32, &olock_config_set);
-                let sse_cfg_mismatch = !is_replicated(sse_cfg_count, num_sites as i32, &sse_cfg_set);
-                let cors_cfg_mismatch = !are_cors_replication_states_equal(slc);
-                let version_cfg_mismatch = !is_replicated(version_cfg_count, num_sites as i32, &version_cfg_set);
-                let policy_mismatch = !is_bkt_policy_replicated(num_sites as i32, &policies);
-                let repl_cfg_mismatch = !is_bkt_repl_cfg_replicated(num_sites as i32, &repl_cfgs);
-                let quota_cfg_mismatch = !is_bkt_quota_cfg_replicated(num_sites as i32, &quota_cfgs);
-                info.bucket_stats.insert(b.clone(), HashMap::with_capacity(num_sites));
-                for (i, s) in slc.iter().enumerate() {
-                    let d_idx = dep_idx[&s.deployment_id];
-                    let mut has_bucket = false;
-                    let mut is_bucket_marked_deleted = false;
-
-                    if let Some(bi) = sris[d_idx].buckets.get(&s.bucket) {
-                        is_bucket_marked_deleted = !time_is_zero(&bi.deleted_at) && (time_is_zero(&bi.created_at) || bi.deleted_at > bi.created_at);
-                        has_bucket = !time_is_zero(&bi.created_at);
-                    }
-                    let quota_cfg_set = has_bucket && quota_cfgs[i].as_ref().is_some_and(|q| *q != admin_types::BucketQuota::default());
-                    let ss = admin_types::SRBucketStatsSummary {
-                        deployment_id: s.deployment_id.clone(),
-                        has_bucket: has_bucket,
-                        bucket_marked_deleted: is_bucket_marked_deleted,
-                        tag_mismatch: tag_mismatch,
-                        o_lock_config_mismatch: olock_cfg_mismatch,
-                        sse_config_mismatch: sse_cfg_mismatch,
-                        cors_cfg_mismatch: cors_cfg_mismatch,
-                        versioning_config_mismatch: version_cfg_mismatch,
-                        policy_mismatch: policy_mismatch,
-                        replication_cfg_mismatch: repl_cfg_mismatch,
-                        quota_cfg_mismatch: quota_cfg_mismatch,
-                        has_replication_cfg: valid_repl_cfg[i],
-                        has_tags_set: valid_tags[i],
-                        has_o_lock_config_set: valid_object_lock_cfg[i],
-                        has_policy_set: valid_policies[i],
-                        has_quota_cfg_set: quota_cfg_set,
-                        has_sse_cfg_set: valid_sse_cfg[i],
-                        has_cors_cfg_set: valid_cors_cfg[i],
-                        ..Default::default()
-                    };
-                    let mut m = SrBucketMetaInfo::default();
-                    if bucket_stats[&s.bucket].len() > d_idx {
-                        m = bucket_stats[&s.bucket][d_idx].clone();
-                    }
-                    info.bucket_stats.get_mut(b).unwrap().insert(
-                        s.deployment_id.clone(),
-                        SrBucketStatsSummary {
-                            sr_bucket_stats_summary: ss,
-                            meta: m,
-                        },
-                    );
-                }
-                // no mismatch
-                for s in slc.iter() {
-                    let sum = info.stats_summary.entry(s.deployment_id.clone()).or_default();
-                    if !olock_cfg_mismatch && olock_cfg_count == num_sites as i32 {
-                        sum.replicated_lock_config += 1;
-                    }
-                    if !version_cfg_mismatch && version_cfg_count == num_sites as i32 {
-                        sum.replicated_versioning_config += 1;
-                    }
-                    if !sse_cfg_mismatch && sse_cfg_count == num_sites as i32 {
-                        sum.replicated_sse_config += 1;
-                    }
-                    if !cors_cfg_mismatch && cors_cfg_count == num_sites as i32 {
-                        sum.replicated_cors_config += 1;
-                    }
-                    if !policy_mismatch && policy_count == num_sites as i32 {
-                        sum.replicated_bucket_policies += 1;
-                    }
-                    if !tag_mismatch && tag_count == num_sites as i32 {
-                        sum.replicated_tags += 1;
-                    }
-                    if !quota_cfg_mismatch && quota_cfg_count == num_sites as i32 {
-                        sum.replicated_quota_config += 1;
-                    }
-                }
-            }
-        }
-        if options.ilm_expiry_rules || options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
-            // collect ILM expiry rules replication status across sites
-            for (id, ilm_exp_rules) in ilm_expiry_rule_stats.iter() {
-                let mut rules: Vec<lifecycle::Rule> = Vec::new();
-                let mut u_rule_count = 0;
-                for rl in ilm_exp_rules.iter() {
-                    let rule: lifecycle::Rule = match xml_unmarshal(rl.ilm_rule.as_bytes()) {
-                        Ok(r) => r,
-                        Err(_) => continue,
-                    };
-                    rules.push(rule);
-                    u_rule_count += 1;
-                    info.stats_summary.entry(rl.deployment_id.clone()).or_default().total_ilm_expiry_rules_count += 1;
-                }
-                if info.ilm_expiry_rules_stats.get(id).map_or(0, std::collections::HashMap::len) == 0 {
-                    info.ilm_expiry_rules_stats.insert(id.clone(), HashMap::new());
-                }
-                let ilm_exp_rule_mismatch = !is_ilm_exp_rule_replicated(u_rule_count, num_sites as i32, &rules);
-                for rl in ilm_exp_rules.iter() {
-                    let d_id = dep_idx[&rl.deployment_id];
-                    let has_ilm_exp_rule = sris[d_id].ilm_expiry_rules.contains_key(id);
-                    info.ilm_expiry_rules_stats.get_mut(id).unwrap().insert(
-                        rl.deployment_id.clone(),
-                        SrILMExpiryRuleStatsSummary {
-                            srilm_expiry_stats_summary: admin_types::SRILMExpiryStatsSummary {
-                                ilm_expiry_rule_mismatch: ilm_exp_rule_mismatch,
-                                has_ilm_expiry_rules: has_ilm_exp_rule,
-                                ..Default::default()
-                            },
-                        },
-                    );
-                    if ilm_exp_rule_mismatch || options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
-                    } else {
-                        let sum = info.stats_summary.entry(rl.deployment_id.clone()).or_default();
-                        if !ilm_exp_rule_mismatch {
-                            sum.replicated_ilm_expiry_rules += 1;
-                        }
-                    }
-                }
-            }
-        }
-        if options.peer_state {
-            info.peer_states = HashMap::with_capacity(num_sites);
-            for sri in sris.iter() {
-                info.peer_states.insert(sri.deployment_id.clone(), sri.state.clone());
-            }
-        }
-
+        let tables = SiteCellTables::collect(&reports);
+        let mut assembler = SiteStatusAssembler { options: &options, reports, deployment_index, info };
+        assembler.assemble(&tables);
+        let mut info = assembler.info;
         if options.metrics {
-            let m = replication.site_replication_sys.get_site_metrics().await?;
-            info.metrics = m;
+            info.metrics = replication.site_replication_sys.get_site_metrics().await?;
         }
 
         // maximum buckets users etc seen across sites
-        info.max_buckets = bucket_stats.len();
-        info.max_users = user_info_stats.len();
-        info.max_groups = group_desc_stats.len();
-        info.max_policies = policy_stats.len();
-        info.max_ilm_expiry_rules = ilm_expiry_rule_stats.len();
+        info.max_buckets = tables.buckets.len();
+        info.max_users = tables.user_infos.len();
+        info.max_groups = tables.group_descriptions.len();
+        info.max_policies = tables.policies.len();
+        info.max_ilm_expiry_rules = tables.ilm_expiry_rules.len();
         Ok(info)
     }
 }

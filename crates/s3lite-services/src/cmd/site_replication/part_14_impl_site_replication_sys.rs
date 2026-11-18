@@ -8,376 +8,391 @@ use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 use super::*;
 use crate::admin_types::gomap::GoMap;
+/// Whether a bucket is live: it was never deleted, or it was created again after its deletion.
+fn bucket_is_live(bucket_info: &BucketInfo) -> bool {
+    time_is_zero(&bucket_info.deleted) || (!time_is_zero(&bucket_info.created) && bucket_info.created > bucket_info.deleted)
+}
+
+/// The base64 form of a stored bucket configuration document, `None` when the bucket has no such configuration.
+fn encoded_config(document: &[u8]) -> Option<String> {
+    (!document.is_empty()).then(|| base64::engine::general_purpose::STANDARD.encode(document))
+}
+
+/// Builds the metadata report of one site (buckets, policies, IAM entities) for one status request.
+struct SiteMetaInfoCollector<'collector> {
+    site: &'collector SiteReplicationSys,
+    replication: &'collector ReplState,
+    object_layer: &'collector Arc<dyn ObjectLayer>,
+    options: &'collector admin_types::SRStatusOptions,
+}
+
+/// Whether the requested bucket entity exists.
+enum BucketLookup {
+    Found,
+    Missing,
+}
+
+impl SiteMetaInfoCollector<'_> {
+    fn wants_iam_cache(&self) -> bool {
+        self.options.users && self.options.groups && self.options.policies && !self.options.buckets
+    }
+
+    fn list_options(&self) -> BucketOptions {
+        BucketOptions { deleted: self.options.show_deleted, ..Default::default() }
+    }
+
+    /// The buckets the request is about, `None` when the requested bucket entity does not exist.
+    async fn target_buckets(&self) -> Result<Option<Vec<BucketInfo>>> {
+        if self.options.entity != admin_types::SR_BUCKET_ENTITY {
+            return self.object_layer.list_buckets(&GLOBAL_CONTEXT, self.list_options()).await.map(Some).map_err(err_sr_backend_issue);
+        }
+        match self.object_layer.get_bucket_info(&GLOBAL_CONTEXT, &self.options.entity_value, self.list_options()).await {
+            Ok(bucket_info) => Ok(Some(vec![bucket_info])),
+            Err(error) if is_err_bucket_not_found(&error) => Ok(None),
+            Err(error) => Err(err_sr_backend_issue(error)),
+        }
+    }
+
+    async fn collect_buckets(&self, info: &mut admin_types::SRInfo) -> Result<BucketLookup> {
+        let Some(buckets) = self.target_buckets().await? else {
+            return Ok(BucketLookup::Missing);
+        };
+        info.buckets = GoMap::make();
+        for bucket_info in buckets.iter() {
+            let report = self.bucket_report(bucket_info).await?;
+            info.buckets.insert(bucket_info.name.clone(), report);
+        }
+        Ok(BucketLookup::Found)
+    }
+
+    async fn bucket_report(&self, bucket_info: &BucketInfo) -> Result<admin_types::SRBucketInfo> {
+        let mut report = admin_types::SRBucketInfo {
+            bucket: bucket_info.name.clone(),
+            created_at: bucket_info.created,
+            deleted_at: bucket_info.deleted,
+            ..Default::default()
+        };
+        if !bucket_is_live(bucket_info) {
+            return Ok(report);
+        }
+        let metadata = self.site.bucket_metadata_or_default(&bucket_info.name).await?;
+        self.fill_bucket_configs(&mut report, &metadata);
+        fill_expiry_lifecycle(&mut report, &metadata)?;
+        Ok(report)
+    }
+
+    /// Whether a configuration that is gone from the bucket still counts through its deletion time stamp.
+    fn is_tombstone(&self, metadata: &BucketMetadata, updated_at: Timestamp) -> bool {
+        self.replication.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !time_is_zero(&metadata.created) && updated_at > metadata.created
+    }
+
+    fn fill_bucket_configs(&self, report: &mut admin_types::SRBucketInfo, metadata: &BucketMetadata) {
+        report.policy = metadata.policy_config_json.clone();
+        report.policy_updated_at = metadata.policy_config_updated_at;
+
+        if let Some(tags) = encoded_config(&metadata.tagging_config_xml) {
+            report.tags = Some(tags);
+            report.tag_config_updated_at = metadata.tagging_config_updated_at;
+        } else if self.is_tombstone(metadata, metadata.tagging_config_updated_at) {
+            report.tag_config_updated_at = metadata.tagging_config_updated_at;
+        }
+
+        if let Some(versioning) = encoded_config(&metadata.versioning_config_xml) {
+            report.versioning = Some(versioning);
+            report.versioning_config_updated_at = metadata.versioning_config_updated_at;
+        }
+
+        if let Some(object_lock) = encoded_config(&metadata.object_lock_config_xml) {
+            report.object_lock_config = Some(object_lock);
+            report.object_lock_config_updated_at = metadata.object_lock_config_updated_at;
+        }
+
+        if let Some(quota) = encoded_config(&metadata.quota_config_json) {
+            report.quota_config = Some(quota);
+            report.quota_config_updated_at = metadata.quota_config_updated_at;
+        } else if self.is_tombstone(metadata, metadata.quota_config_updated_at) {
+            report.quota_config_updated_at = metadata.quota_config_updated_at;
+        }
+
+        if let Some(sse) = encoded_config(&metadata.encryption_config_xml) {
+            report.sse_config = Some(sse);
+            report.sse_config_updated_at = metadata.encryption_config_updated_at;
+        } else if self.is_tombstone(metadata, metadata.encryption_config_updated_at) {
+            report.sse_config_updated_at = metadata.encryption_config_updated_at;
+        }
+
+        report.cors_config_updated_at = metadata.cors_config_updated_at;
+        report.cors_config = encoded_config(&metadata.cors_config_xml);
+
+        if let Some(replication) = encoded_config(&metadata.replication_config_xml) {
+            report.replication_config = Some(replication);
+            report.replication_config_updated_at = metadata.replication_config_updated_at;
+        }
+    }
+
+    async fn collect_policies(&self, info: &mut admin_types::SRInfo) -> Result<()> {
+        let deps = self.site.deps();
+        let store = deps.iam.iam_sys.store();
+        let mut all_policies: HashMap<String, PolicyDoc> = HashMap::new();
+        if self.options.entity == admin_types::SR_POLICY_ENTITY {
+            if let Ok(policy_doc) = store.get_policy_doc(&self.options.entity_value) {
+                all_policies = HashMap::from([(self.options.entity_value.clone(), policy_doc)]);
+            }
+        } else {
+            // Replicate IAM policies on local to all peers.
+            all_policies = store.list_cached_policy_docs(&GLOBAL_CONTEXT, "").await.map_err(err_sr_backend_issue)?;
+        }
+        info.policies = GoMap::make();
+        for (policy_name, policy_doc) in all_policies.iter() {
+            let policy_json = serde_json::to_vec(&policy_doc.policy).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
+            info.policies.insert(policy_name.clone(), admin_types::SRIAMPolicy { policy: policy_json, updated_at: policy_doc.update_date, ..Default::default() });
+        }
+        Ok(())
+    }
+
+    async fn collect_ilm_expiry_rules(&self, info: &mut admin_types::SRInfo) -> Result<()> {
+        info.ilm_expiry_rules = GoMap::make();
+        let buckets = self.object_layer.list_buckets(&GLOBAL_CONTEXT, self.list_options()).await.map_err(err_sr_backend_issue)?;
+
+        let mut all_rules: HashMap<String, admin_types::ILMExpiryRule> = HashMap::new();
+        for bucket_info in buckets.iter().filter(|bucket_info| bucket_is_live(bucket_info)) {
+            let metadata = self.site.bucket_metadata_or_default(&bucket_info.name).await?;
+            collect_expiry_rules(&mut all_rules, &bucket_info.name, &metadata)?;
+        }
+        if self.options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
+            if let Some(rule) = all_rules.get(&self.options.entity_value) {
+                info.ilm_expiry_rules.insert(self.options.entity_value.clone(), rule.clone());
+            }
+        } else {
+            info.ilm_expiry_rules.extend(all_rules);
+        }
+        Ok(())
+    }
+
+    async fn collect_user_policy_mappings(&self, info: &mut admin_types::SRInfo) -> Result<()> {
+        // Replicate policy mappings on local to all peers.
+        let deps = self.site.deps();
+        let store = deps.iam.iam_sys.store();
+        let user_policy_map = MappedPolicyMap::new();
+        let sts_policy_map = MappedPolicyMap::new();
+        let svc_policy_map = MappedPolicyMap::new();
+        if self.options.entity == admin_types::SR_USER_ENTITY {
+            let (mapped_policy, found) = store.get_mapped_policy(&self.options.entity_value, false);
+            if found {
+                user_policy_map.insert(self.options.entity_value.clone(), mapped_policy);
+            }
+        } else {
+            store.load_mapped_policies(&GLOBAL_CONTEXT, STS_USER, false, &sts_policy_map).await.map_err(err_sr_backend_issue)?;
+            store.load_mapped_policies(&GLOBAL_CONTEXT, REG_USER, false, &user_policy_map).await.map_err(err_sr_backend_issue)?;
+            store.load_mapped_policies(&GLOBAL_CONTEXT, SVC_USER, false, &svc_policy_map).await.map_err(err_sr_backend_issue)?;
+        }
+        info.user_policies = GoMap::make();
+        for (user_type, policy_map) in [(REG_USER, &user_policy_map), (STS_USER, &sts_policy_map), (SVC_USER, &svc_policy_map)] {
+            for (user, mapped_policy) in snapshot(policy_map) {
+                info.user_policies.insert(
+                    user.clone(),
+                    admin_types::SRPolicyMapping {
+                        is_group: false,
+                        user_or_group: user,
+                        user_type: user_type as i32,
+                        policy: mapped_policy.policies.clone(),
+                        updated_at: mapped_policy.updated_at,
+                    },
+                );
+            }
+        }
+        Ok(())
+    }
+
+    async fn collect_user_accounts(&self, info: &mut admin_types::SRInfo) -> Result<()> {
+        let deps = self.site.deps();
+        info.user_info_map = GoMap::make();
+        if self.options.entity == admin_types::SR_USER_ENTITY {
+            if let Ok(user_info) = deps.iam.iam_sys.get_user_info(&GLOBAL_CONTEXT, &self.options.entity_value).await {
+                info.user_info_map.insert(self.options.entity_value.clone(), user_info);
+            }
+            return Ok(());
+        }
+        let mut user_accounts: HashMap<String, UserIdentity> = HashMap::new();
+        for user_type in [REG_USER, SVC_USER, STS_USER] {
+            deps.iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, user_type, &mut user_accounts).await.map_err(err_sr_backend_issue)?;
+        }
+        let root_access_key = deps.iam.active_cred.read().access_key.clone();
+        for (access_key, identity) in user_accounts.iter() {
+            // Skip the site replicator service account, it is already replicated, and every service account of the root user.
+            if access_key == SITE_REPLICATOR_SVC_ACC || (!identity.credentials.parent_user.is_empty() && identity.credentials.parent_user == root_access_key) {
+                continue;
+            }
+            info.user_info_map.insert(
+                access_key.clone(),
+                admin_types::UserInfo { status: identity.credentials.status.clone().into(), updated_at: identity.updated_at, ..Default::default() },
+            );
+        }
+        Ok(())
+    }
+
+    async fn collect_group_policy_mappings(&self, info: &mut admin_types::SRInfo) -> Result<()> {
+        // Replicate policy mappings on local to all peers.
+        let deps = self.site.deps();
+        let store = deps.iam.iam_sys.store();
+        let group_policy_map = MappedPolicyMap::new();
+        if self.options.entity == admin_types::SR_GROUP_ENTITY {
+            let (mapped_policy, found) = store.get_mapped_policy(&self.options.entity_value, true);
+            if found {
+                group_policy_map.insert(self.options.entity_value.clone(), mapped_policy);
+            }
+        } else {
+            store.load_mapped_policies(&GLOBAL_CONTEXT, STS_USER, true, &group_policy_map).await.map_err(err_sr_backend_issue)?;
+            store.load_mapped_policies(&GLOBAL_CONTEXT, REG_USER, true, &group_policy_map).await.map_err(err_sr_backend_issue)?;
+        }
+        info.group_policies = GoMap::make();
+        for (group, mapped_policy) in snapshot(&group_policy_map) {
+            info.group_policies.insert(
+                group.clone(),
+                admin_types::SRPolicyMapping {
+                    is_group: true,
+                    user_or_group: group,
+                    policy: mapped_policy.policies.clone(),
+                    updated_at: mapped_policy.updated_at,
+                    ..Default::default()
+                },
+            );
+        }
+        Ok(())
+    }
+
+    async fn collect_group_descriptions(&self, info: &mut admin_types::SRInfo) -> Result<()> {
+        let deps = self.site.deps();
+        info.group_desc_map = GoMap::make();
+        if self.options.entity == admin_types::SR_GROUP_ENTITY {
+            if let Ok(description) = deps.iam.iam_sys.get_group_description(&self.options.entity_value).await {
+                info.group_desc_map.insert(self.options.entity_value.clone(), description);
+            }
+            return Ok(());
+        }
+        // get users/group info on local.
+        let groups = deps.iam.iam_sys.store().list_cached_groups(&GLOBAL_CONTEXT).await.map_err(err_sr_backend_issue)?;
+        let mut group_desc_map: HashMap<String, admin_types::GroupDesc> = HashMap::with_capacity(groups.len());
+        for group in groups.iter() {
+            let description = deps.iam.iam_sys.get_group_description(group).await.map_err(err_sr_backend_issue)?;
+            group_desc_map.insert(group.clone(), description);
+        }
+        info.group_desc_map.extend(group_desc_map);
+        Ok(())
+    }
+
+    async fn collect_iam_entities(&self, info: &mut admin_types::SRInfo) -> Result<()> {
+        if self.options.policies || self.options.entity == admin_types::SR_POLICY_ENTITY {
+            self.collect_policies(info).await?;
+        }
+        if self.options.ilm_expiry_rules || self.options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
+            self.collect_ilm_expiry_rules(info).await?;
+        }
+        if self.options.users || self.options.entity == admin_types::SR_USER_ENTITY {
+            self.collect_user_policy_mappings(info).await?;
+            self.collect_user_accounts(info).await?;
+        }
+        if self.options.groups || self.options.entity == admin_types::SR_GROUP_ENTITY {
+            self.collect_group_policy_mappings(info).await?;
+            self.collect_group_descriptions(info).await?;
+        }
+        Ok(())
+    }
+}
+
+/// The rules of the lifecycle configuration that expire objects.
+fn expiry_rules(lifecycle_config: &lifecycle::Lifecycle) -> impl Iterator<Item = &lifecycle::Rule> {
+    lifecycle_config.rules.iter().filter(|rule| !rule.expiration.is_null() || !rule.noncurrent_version_expiration.is_null())
+}
+
+/// The lifecycle configuration with the expiry rules of `lifecycle_config` only (without their transition details).
+pub(super) fn expiry_only_lifecycle(lifecycle_config: &lifecycle::Lifecycle) -> lifecycle::Lifecycle {
+    let mut expiry_config = lifecycle::Lifecycle::default();
+    expiry_config.xml_name = lifecycle_config.xml_name.clone();
+    // copy the non transition details of the rule
+    expiry_config.rules = expiry_rules(lifecycle_config).map(|rule| rule.clone_non_transition()).collect();
+    expiry_config
+}
+
+/// Reports the expiry rules of the bucket lifecycle (the rules without transitions) as one lifecycle document.
+fn fill_expiry_lifecycle(report: &mut admin_types::SRBucketInfo, metadata: &BucketMetadata) -> Result<()> {
+    let Some(lifecycle_config) = &metadata.lifecycle_config else {
+        return Ok(());
+    };
+    let mut expiry_config = expiry_only_lifecycle(lifecycle_config);
+    expiry_config.expiry_updated_at = lifecycle_config.expiry_updated_at;
+    let config_data = expiry_config.marshal_xml_bytes().map_err(err_sr_backend_issue)?;
+    report.expiry_lc_config = Some(base64::engine::general_purpose::STANDARD.encode(&config_data));
+    // if all non expiry rules only, ExpiryUpdatedAt would be nil
+    if let Some(updated_at) = lifecycle_config.expiry_updated_at {
+        report.expiry_lc_config_updated_at = updated_at;
+    }
+    Ok(())
+}
+
+/// Adds the expiry rules of one bucket lifecycle (the rules without transitions) to `all_rules`.
+fn collect_expiry_rules(all_rules: &mut HashMap<String, admin_types::ILMExpiryRule>, bucket: &str, metadata: &BucketMetadata) -> Result<()> {
+    let Some(lifecycle_config) = metadata.lifecycle_config.as_ref().filter(|lifecycle_config| lifecycle_config.has_expiry()) else {
+        return Ok(());
+    };
+    let updated_at = lifecycle_config.expiry_updated_at.unwrap_or_default();
+    for rule in expiry_rules(lifecycle_config) {
+        // copy the non transition details of the rule
+        let rule_data = lifecycle::xml_marshal(&rule.clone_non_transition(), "Rule").map(std::string::String::into_bytes).map_err(err_sr_backend_issue)?;
+        all_rules.insert(rule.id.clone(), admin_types::ILMExpiryRule { ilm_rule: String::from_utf8_lossy(&rule_data).to_string(), bucket: bucket.to_string(), updated_at });
+    }
+    Ok(())
+}
 
 impl SiteReplicationSys {
+    /// The stored metadata of a bucket, the metadata of a new bucket when there is none.
+    pub(super) async fn bucket_metadata_or_default(&self, bucket: &str) -> Result<BucketMetadata> {
+        match self.deps().buckets.bucket_metadata_sys.get_config_from_disk(&GLOBAL_CONTEXT, bucket).await {
+            Ok(metadata) => Ok(metadata),
+            Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => Ok(new_bucket_metadata(bucket)),
+            Err(error) => Err(err_sr_backend_issue(error)),
+        }
+    }
+
+    /// Records the peer state in `info` when asked for; `false` when site replication is not enabled.
+    fn fill_peer_state(&self, info: &mut admin_types::SRInfo, options: &admin_types::SRStatusOptions) -> bool {
+        let _read_guard = self.r_lock();
+        if !*self.enabled.read() {
+            return false;
+        }
+        if options.peer_state {
+            let state = self.state.read();
+            info.state = admin_types::SRStateInfo { name: state.name.clone(), peers: state.peers.clone().into(), updated_at: state.updated_at, ..Default::default() };
+        }
+        true
+    }
+
     /// SiteReplicationMetaInfo returns the metadata info on buckets, policies etc for the replicated site
     pub async fn site_replication_meta_info(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, options: admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
         let mut info = admin_types::SRInfo::default();
-        {
-            let _g = self.r_lock();
-            if !*self.enabled.read() {
-                return Ok(info);
-            }
-            if options.peer_state {
-                let st = self.state.read();
-                info.state = admin_types::SRStateInfo {
-                    name: st.name.clone(),
-                    peers: st.peers.clone().into(),
-                    updated_at: st.updated_at,
-                    ..Default::default()
-                };
-            }
+        if !self.fill_peer_state(&mut info, &options) {
+            return Ok(info);
         }
         info.deployment_id = self.deployment_id();
-        if options.buckets || options.entity == admin_types::SR_BUCKET_ENTITY {
-            let mut buckets: Vec<BucketInfo> = Vec::new();
-            if options.entity == admin_types::SR_BUCKET_ENTITY {
-                match obj_api.get_bucket_info(&GLOBAL_CONTEXT, &options.entity_value, BucketOptions { deleted: options.show_deleted, ..Default::default() }).await {
-                    Err(error) => {
-                        if is_err_bucket_not_found(&error) {
-                            return Ok(info);
-                        }
-                        return Err(err_sr_backend_issue(error));
-                    }
-                    Ok(bi) => buckets.push(bi),
-                }
-            } else {
-                buckets = match obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions { deleted: options.show_deleted, ..Default::default() }).await {
-                    Ok(b) => b,
-                    Err(error) => return Err(err_sr_backend_issue(error)),
-                };
-            }
-            info.buckets = GoMap::make();
-            for bucket_info in buckets.iter() {
-                let bucket = bucket_info.name.clone();
-                let bucket_exists = time_is_zero(&bucket_info.deleted) || (!time_is_zero(&bucket_info.created) && bucket_info.created > bucket_info.deleted);
-                let mut bms = admin_types::SRBucketInfo {
-                    bucket: bucket.clone(),
-                    created_at: bucket_info.created,
-                    deleted_at: bucket_info.deleted,
-                    ..Default::default()
-                };
-                if !bucket_exists {
-                    info.buckets.insert(bucket.clone(), bms);
-                    continue;
-                }
-
-                let metadata = match self.deps().buckets.bucket_metadata_sys.get_config_from_disk(&GLOBAL_CONTEXT, &bucket).await {
-                    Ok(m) => m,
-                    Err(error) => {
-                        if !s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                            return Err(err_sr_backend_issue(error));
-                        }
-                        new_bucket_metadata(&bucket)
-                    }
-                };
-
-                bms.policy = metadata.policy_config_json.clone();
-                bms.policy_updated_at = metadata.policy_config_updated_at;
-
-                if !metadata.tagging_config_xml.is_empty() {
-                    let tag_cfg_str = base64::engine::general_purpose::STANDARD.encode(&metadata.tagging_config_xml);
-                    bms.tags = Some(tag_cfg_str);
-                    bms.tag_config_updated_at = metadata.tagging_config_updated_at;
-                } else if replication.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !time_is_zero(&metadata.created) && metadata.tagging_config_updated_at > metadata.created {
-                    bms.tag_config_updated_at = metadata.tagging_config_updated_at;
-                }
-
-                if !metadata.versioning_config_xml.is_empty() {
-                    let versioning_cfg_str = base64::engine::general_purpose::STANDARD.encode(&metadata.versioning_config_xml);
-                    bms.versioning = Some(versioning_cfg_str);
-                    bms.versioning_config_updated_at = metadata.versioning_config_updated_at;
-                }
-
-                if !metadata.object_lock_config_xml.is_empty() {
-                    let obj_lock_str = base64::engine::general_purpose::STANDARD.encode(&metadata.object_lock_config_xml);
-                    bms.object_lock_config = Some(obj_lock_str);
-                    bms.object_lock_config_updated_at = metadata.object_lock_config_updated_at;
-                }
-
-                if !metadata.quota_config_json.is_empty() {
-                    let quota_config_str = base64::engine::general_purpose::STANDARD.encode(&metadata.quota_config_json);
-                    bms.quota_config = Some(quota_config_str);
-                    bms.quota_config_updated_at = metadata.quota_config_updated_at;
-                } else if replication.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !time_is_zero(&metadata.created) && metadata.quota_config_updated_at > metadata.created {
-                    bms.quota_config_updated_at = metadata.quota_config_updated_at;
-                }
-
-                if !metadata.encryption_config_xml.is_empty() {
-                    let sse_config_str = base64::engine::general_purpose::STANDARD.encode(&metadata.encryption_config_xml);
-                    bms.sse_config = Some(sse_config_str);
-                    bms.sse_config_updated_at = metadata.encryption_config_updated_at;
-                } else if replication.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !time_is_zero(&metadata.created) && metadata.encryption_config_updated_at > metadata.created {
-                    bms.sse_config_updated_at = metadata.encryption_config_updated_at;
-                }
-
-                bms.cors_config_updated_at = metadata.cors_config_updated_at;
-                if !metadata.cors_config_xml.is_empty() {
-                    let cors_config_str = base64::engine::general_purpose::STANDARD.encode(&metadata.cors_config_xml);
-                    bms.cors_config = Some(cors_config_str);
-                }
-
-                if !metadata.replication_config_xml.is_empty() {
-                    let rcfg_xml_str = base64::engine::general_purpose::STANDARD.encode(&metadata.replication_config_xml);
-                    bms.replication_config = Some(rcfg_xml_str);
-                    bms.replication_config_updated_at = metadata.replication_config_updated_at;
-                }
-
-                if let Some(lc) = &metadata.lifecycle_config {
-                    let mut exp_lcl_cfg = lifecycle::Lifecycle::default();
-                    exp_lcl_cfg.xml_name = lc.xml_name.clone();
-                    for rule in lc.rules.iter() {
-                        if !rule.expiration.is_null() || !rule.noncurrent_version_expiration.is_null() {
-                            // copy the non transition details of the rule
-                            exp_lcl_cfg.rules.push(rule.clone_non_transition());
-                        }
-                    }
-                    exp_lcl_cfg.expiry_updated_at = lc.expiry_updated_at;
-                    let ilm_config_data = match exp_lcl_cfg.marshal_xml_bytes() {
-                        Ok(d) => d,
-                        Err(error) => return Err(err_sr_backend_issue(error)),
-                    };
-
-                    let exp_lcl_cfg_str = base64::engine::general_purpose::STANDARD.encode(&ilm_config_data);
-                    bms.expiry_lc_config = Some(exp_lcl_cfg_str);
-                    // if all non expiry rules only, ExpiryUpdatedAt would be nil
-                    if let Some(t) = lc.expiry_updated_at {
-                        bms.expiry_lc_config_updated_at = t;
-                    }
-                }
-
-                info.buckets.insert(bucket.clone(), bms);
-            }
+        let collector = SiteMetaInfoCollector { site: self, replication, object_layer: obj_api, options: &options };
+        if (options.buckets || options.entity == admin_types::SR_BUCKET_ENTITY) && matches!(collector.collect_buckets(&mut info).await?, BucketLookup::Missing) {
+            return Ok(info);
         }
-
-        if options.users && options.groups && options.policies && !options.buckets {
+        if collector.wants_iam_cache() {
             // serialize SiteReplicationMetaInfo calls - if data in cache is within
             // healing interval, avoid fetching IAM data again from disk.
-            let (mut meta_info, ok) = self.get_sr_cached_iam_info();
-            if ok {
+            let (mut meta_info, found) = self.get_sr_cached_iam_info();
+            if found {
                 // PeerState belongs to this request, not to the cached IAM data.
                 meta_info.state = info.state.clone();
                 return Ok(meta_info);
             }
         }
-        if options.policies || options.entity == admin_types::SR_POLICY_ENTITY {
-            let mut all_policies: HashMap<String, PolicyDoc> = HashMap::new();
-            if options.entity == admin_types::SR_POLICY_ENTITY {
-                if let Ok(p) = self.deps().iam.iam_sys.store().get_policy_doc(&options.entity_value) {
-                    all_policies = HashMap::from([(options.entity_value.clone(), p)]);
-                }
-            } else {
-                // Replicate IAM policies on local to all peers.
-                all_policies = match self.deps().iam.iam_sys.store().list_cached_policy_docs(&GLOBAL_CONTEXT, "").await {
-                    Ok(p) => p,
-                    Err(error) => return Err(err_sr_backend_issue(error)),
-                };
-            }
-            info.policies = GoMap::make();
-            for (pname, policy_doc) in all_policies.iter() {
-                let policy_json = match serde_json::to_vec(&policy_doc.policy) {
-                    Ok(p) => p,
-                    Err(error) => return Err(wrap_sr_err(error).into()),
-                };
-                info.policies.insert(pname.clone(), admin_types::SRIAMPolicy { policy: policy_json, updated_at: policy_doc.update_date, ..Default::default() });
-            }
-        }
-        if options.ilm_expiry_rules || options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
-            info.ilm_expiry_rules = GoMap::make();
-            let buckets = match obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions { deleted: options.show_deleted, ..Default::default() }).await {
-                Ok(b) => b,
-                Err(error) => return Err(err_sr_backend_issue(error)),
-            };
-
-            let mut all_rules: HashMap<String, admin_types::ILMExpiryRule> = HashMap::new();
-            for bucket_info in buckets.iter() {
-                let bucket = bucket_info.name.clone();
-                let bucket_exists = time_is_zero(&bucket_info.deleted) || (!time_is_zero(&bucket_info.created) && bucket_info.created > bucket_info.deleted);
-                if !bucket_exists {
-                    continue;
-                }
-
-                let metadata = match self.deps().buckets.bucket_metadata_sys.get_config_from_disk(&GLOBAL_CONTEXT, &bucket).await {
-                    Ok(m) => m,
-                    Err(error) => {
-                        if !s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                            return Err(err_sr_backend_issue(error));
-                        }
-                        new_bucket_metadata(&bucket)
-                    }
-                };
-
-                if let Some(lc) = &metadata.lifecycle_config
-                    && lc.has_expiry() {
-                        let mut updated_at = Timestamp::default();
-                        if let Some(t) = lc.expiry_updated_at {
-                            updated_at = t;
-                        }
-                        for rule in lc.rules.iter() {
-                            if !rule.expiration.is_null() || !rule.noncurrent_version_expiration.is_null() {
-                                // copy the non transition details of the rule
-                                let rule_data = match lifecycle::xml_marshal(&rule.clone_non_transition(), "Rule").map(std::string::String::into_bytes) {
-                                    Ok(d) => d,
-                                    Err(error) => return Err(err_sr_backend_issue(error)),
-                                };
-                                all_rules.insert(
-                                    rule.id.clone(),
-                                    admin_types::ILMExpiryRule { ilm_rule: String::from_utf8_lossy(&rule_data).to_string(), bucket: bucket.clone(), updated_at: updated_at },
-                                );
-                            }
-                        }
-                    }
-            }
-            if options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
-                if let Some(rule) = all_rules.get(&options.entity_value) {
-                    info.ilm_expiry_rules.insert(options.entity_value.clone(), rule.clone());
-                }
-            } else {
-                info.ilm_expiry_rules.extend(all_rules);
-            }
-        }
-
-        if options.users || options.entity == admin_types::SR_USER_ENTITY {
-            // Replicate policy mappings on local to all peers.
-            let user_policy_map = MappedPolicyMap::new();
-            let sts_policy_map = MappedPolicyMap::new();
-            let svc_policy_map = MappedPolicyMap::new();
-            if options.entity == admin_types::SR_USER_ENTITY {
-                let (mp, ok) = self.deps().iam.iam_sys.store().get_mapped_policy(&options.entity_value, false);
-                if ok {
-                    user_policy_map.insert(options.entity_value.clone(), mp);
-                }
-            } else {
-                if let Err(sts_err) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, STS_USER, false, &sts_policy_map).await {
-                    return Err(err_sr_backend_issue(sts_err));
-                }
-                if let Err(usr_err) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, REG_USER, false, &user_policy_map).await {
-                    return Err(err_sr_backend_issue(usr_err));
-                }
-                if let Err(svc_err) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, SVC_USER, false, &svc_policy_map).await {
-                    return Err(err_sr_backend_issue(svc_err));
-                }
-            }
-            info.user_policies = GoMap::make();
-            let mut add_policy = |t: IAMUserType, mp: &MappedPolicyMap| {
-                for (k, mp) in snapshot(mp) {
-                    info.user_policies.insert(
-                        k.clone(),
-                        admin_types::SRPolicyMapping {
-                            is_group: false,
-                            user_or_group: k,
-                            user_type: t as i32,
-                            policy: mp.policies.clone(),
-                            updated_at: mp.updated_at,
-                        },
-                    );
-                }
-            };
-            add_policy(REG_USER, &user_policy_map);
-            add_policy(STS_USER, &sts_policy_map);
-            add_policy(SVC_USER, &svc_policy_map);
-
-            info.user_info_map = GoMap::make();
-            if options.entity == admin_types::SR_USER_ENTITY {
-                if let Ok(ui) = self.deps().iam.iam_sys.get_user_info(&GLOBAL_CONTEXT, &options.entity_value).await {
-                    info.user_info_map.insert(options.entity_value.clone(), ui);
-                }
-            } else {
-                let mut user_accounts: HashMap<String, UserIdentity> = HashMap::new();
-                if let Err(uerr) = self.deps().iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, REG_USER, &mut user_accounts).await {
-                    return Err(err_sr_backend_issue(uerr));
-                }
-
-                if let Err(serr) = self.deps().iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, SVC_USER, &mut user_accounts).await {
-                    return Err(err_sr_backend_issue(serr));
-                }
-
-                if let Err(terr) = self.deps().iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, STS_USER, &mut user_accounts).await {
-                    return Err(err_sr_backend_issue(terr));
-                }
-
-                for (k, v) in user_accounts.iter() {
-                    if k == SITE_REPLICATOR_SVC_ACC {
-                        // skip the site replicate svc account as it is
-                        // already replicated.
-                        continue;
-                    }
-
-                    if !v.credentials.parent_user.is_empty() && v.credentials.parent_user == self.deps().iam.active_cred.read().access_key {
-                        // skip all root user service accounts.
-                        continue;
-                    }
-
-                    info.user_info_map.insert(
-                        k.clone(),
-                        admin_types::UserInfo {
-                            status: v.credentials.status.clone().into(),
-                            updated_at: v.updated_at,
-                            ..Default::default()
-                        },
-                    );
-                }
-            }
-        }
-
-        if options.groups || options.entity == admin_types::SR_GROUP_ENTITY {
-            // Replicate policy mappings on local to all peers.
-            let group_policy_map = MappedPolicyMap::new();
-            if options.entity == admin_types::SR_GROUP_ENTITY {
-                let (mp, ok) = self.deps().iam.iam_sys.store().get_mapped_policy(&options.entity_value, true);
-                if ok {
-                    group_policy_map.insert(options.entity_value.clone(), mp);
-                }
-            } else {
-                if let Err(sts_err) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, STS_USER, true, &group_policy_map).await {
-                    return Err(err_sr_backend_issue(sts_err));
-                }
-                if let Err(user_err) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, REG_USER, true, &group_policy_map).await {
-                    return Err(err_sr_backend_issue(user_err));
-                }
-            }
-
-            info.group_policies = GoMap::make();
-            for (group, mp) in snapshot(&group_policy_map) {
-                info.group_policies.insert(
-                    group.clone(),
-                    admin_types::SRPolicyMapping {
-                        is_group: true,
-                        user_or_group: group,
-                        policy: mp.policies.clone(),
-                        updated_at: mp.updated_at,
-                        ..Default::default()
-                    },
-                );
-            }
-            info.group_desc_map = GoMap::make();
-            if options.entity == admin_types::SR_GROUP_ENTITY {
-                if let Ok(gd) = self.deps().iam.iam_sys.get_group_description(&options.entity_value).await {
-                    info.group_desc_map.insert(options.entity_value.clone(), gd);
-                }
-            } else {
-                //  get users/group info on local.
-                let groups = match self.deps().iam.iam_sys.store().list_cached_groups(&GLOBAL_CONTEXT).await {
-                    Ok(g) => g,
-                    Err(err_g) => return Err(err_sr_backend_issue(err_g)),
-                };
-                let mut group_desc_map: HashMap<String, admin_types::GroupDesc> = HashMap::with_capacity(groups.len());
-                for g in groups.iter() {
-                    match self.deps().iam.iam_sys.get_group_description(g).await {
-                        Ok(gd) => {
-                            group_desc_map.insert(g.clone(), gd);
-                        }
-                        Err(err_g) => return Err(err_sr_backend_issue(err_g)),
-                    }
-                }
-                info.group_desc_map.extend(group_desc_map);
-            }
-        }
+        collector.collect_iam_entities(&mut info).await?;
         // cache SR metadata info for IAM
-        if options.users && options.groups && options.policies && !options.buckets {
+        if collector.wants_iam_cache() {
             self.sr_cache_iam_info(info.clone());
         }
-
         Ok(info)
     }
 }

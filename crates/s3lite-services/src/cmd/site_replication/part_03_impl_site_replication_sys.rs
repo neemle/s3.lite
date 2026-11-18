@@ -45,39 +45,27 @@ impl SiteReplicationSys {
 
     /// Netperf for site-replication net perf
     pub async fn netperf(&self, duration: Duration) -> Result<admin_types::SiteNetPerfResult> {
-        let mut results = admin_types::SiteNetPerfResult::default();
         let infos = self.get_cluster_info().await?;
-        let results_mu: tokio::sync::Mutex<Vec<admin_types::SiteNetPerfNodeResult>> = tokio::sync::Mutex::new(Vec::new());
-        let mut wg = Vec::new();
-        for info in infos.sites.iter() {
-            // the local site runs the test itself (siteNetperf: DevNull streams to the others); the others run theirs when asked (NetPerf)
-            if self.deployment_id() == info.deployment_id {
-                wg.push(Box::pin(async {
-                    let mut result = admin_types::SiteNetPerfNodeResult::default();
-                    match self.get_site_client(&info.deployment_id).await {
-                        Err(err) => {
-                            result.error = err.to_string();
-                        }
-                        Ok(cli) => {
-                            result = site_netperf(self.deps().app, &GLOBAL_CONTEXT, duration).await;
-                            result.endpoint = cli.endpoint().to_string();
-                        }
-                    }
-                    results_mu.lock().await.push(result);
-                }) as std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>>);
-                continue;
-            }
-            wg.push(Box::pin(async {
-                let result = match self.get_site_client(&info.deployment_id).await {
-                    Ok(client) => client.net_perf(duration).await.unwrap_or_else(|err| admin_types::SiteNetPerfNodeResult { endpoint: client.endpoint().to_string(), error: err.to_string(), ..Default::default() }),
-                    Err(err) => admin_types::SiteNetPerfNodeResult { error: err.to_string(), ..Default::default() },
-                };
-                results_mu.lock().await.push(result);
-            }));
+        let node_results = futures::future::join_all(infos.sites.iter().map(|site| self.site_netperf_result(&site.deployment_id, duration))).await;
+        Ok(admin_types::SiteNetPerfResult { node_results, ..Default::default() })
+    }
+
+    /// The network performance of one site. The local site runs the test itself (siteNetperf: DevNull streams to the
+    /// others); the others run theirs when asked (NetPerf).
+    async fn site_netperf_result(&self, deployment_id: &str, duration: Duration) -> admin_types::SiteNetPerfNodeResult {
+        let client = match self.get_site_client(deployment_id).await {
+            Ok(client) => client,
+            Err(err) => return admin_types::SiteNetPerfNodeResult { error: err.to_string(), ..Default::default() },
+        };
+        if self.deployment_id() == deployment_id {
+            let mut result = site_netperf(self.deps().app, &GLOBAL_CONTEXT, duration).await;
+            result.endpoint = client.endpoint().to_string();
+            return result;
         }
-        futures::future::join_all(wg).await;
-        results.node_results = results_mu.into_inner();
-        Ok(results)
+        client
+            .net_perf(duration)
+            .await
+            .unwrap_or_else(|err| admin_types::SiteNetPerfNodeResult { endpoint: client.endpoint().to_string(), error: err.to_string(), ..Default::default() })
     }
 
     /// GetClusterInfo - returns site replication information.
@@ -144,90 +132,73 @@ impl SiteReplicationSys {
     /// on remote clusters, and creating replication rules on local and peer
     /// clusters.
     pub async fn make_bucket_hook(&self, bucket: &str, mut options: MakeBucketOptions) -> Result<()> {
-        let deps = self.deps();
         // At this point, the local bucket is created.
-
         let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
         }
-
-        let mut opts_map: HashMap<String, String> = HashMap::new();
-        if options.lock_enabled {
-            opts_map.insert("lockEnabled".to_string(), "true".to_string());
-            opts_map.insert("versioningEnabled".to_string(), "true".to_string());
-        }
-        if options.versioning_enabled {
-            opts_map.insert("versioningEnabled".to_string(), "true".to_string());
-        }
-        if options.force_create {
-            opts_map.insert("forceCreate".to_string(), "true".to_string());
-        }
-        let mut created_at = self.deps().buckets.bucket_metadata_sys.created_at(bucket).await.unwrap_or_default();
-        if time_is_zero(&created_at) {
-            created_at = options.created_at;
-        }
-        if time_is_zero(&created_at) {
-            // Never send a create without a time: peers holding a deletion tombstone could not order it (upstream #241).
-            created_at = utc_now();
-        }
-        opts_map.insert("createdAt".to_string(), created_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
-        options.created_at = created_at;
-
-        let state_ref = &state;
-        let opts_map_ref = &opts_map;
+        options.created_at = self.bucket_creation_time(bucket, &options).await;
+        let options_map = make_bucket_options_map(&options);
 
         // Create bucket and enable versioning on all peers.
-        let make_bucket_conc_err = state
+        let make_bucket_conc_err = self.make_bucket_on_peers(&state, bucket, &options, &options_map).await;
+        // Create bucket remotes and add replication rules for the bucket on self and peers.
+        let make_remotes_conc_err = self.configure_bucket_replication_on_peers(&state, bucket).await;
+
+        errors_unwrap(make_bucket_conc_err)?;
+        errors_unwrap(make_remotes_conc_err)
+    }
+
+    async fn bucket_creation_time(&self, bucket: &str, options: &MakeBucketOptions) -> Timestamp {
+        let created_at = self.deps().buckets.bucket_metadata_sys.created_at(bucket).await.unwrap_or_default();
+        if !time_is_zero(&created_at) {
+            return created_at;
+        }
+        if !time_is_zero(&options.created_at) {
+            return options.created_at;
+        }
+        // Never send a create without a time: peers holding a deletion tombstone could not order it (upstream #241).
+        utc_now()
+    }
+
+    async fn make_bucket_on_peers(&self, state: &SrState, bucket: &str, options: &MakeBucketOptions, options_map: &HashMap<String, String>) -> Result<()> {
+        let deps = self.deps();
+        state
             .conc_do(
                 deps.repl,
                 Some(Box::new(|| {
-                    async {
-                        state.annotate_err(MAKE_BUCKET_WITH_VERSION, self.peer_bucket_make_with_versioning_handler(bucket, options.clone()).await)
-                    }
-                    .boxed()
+                    async { state.annotate_err(MAKE_BUCKET_WITH_VERSION, self.peer_bucket_make_with_versioning_handler(bucket, options.clone()).await) }.boxed()
                 })),
-                Box::new(|deployment_id: String, p: admin_types::PeerInfo| {
+                Box::new(|deployment_id: String, peer: admin_types::PeerInfo| {
                     async move {
-                        let state = state_ref;
-                        let site_client = match state.get_site_client(deps, &deployment_id) {
-                            Ok(c) => c,
-                            Err(error) => return Err(error),
-                        };
-
-                        state.annotate_peer_err(&p.name, MAKE_BUCKET_WITH_VERSION, site_client.bucket_ops(bucket, admin_types::MAKE_WITH_VERSIONING_BKT_OP, Some(opts_map_ref)).await)
+                        let site_client = state.get_site_client(deps, &deployment_id)?;
+                        state.annotate_peer_err(&peer.name, MAKE_BUCKET_WITH_VERSION, site_client.bucket_ops(bucket, admin_types::MAKE_WITH_VERSIONING_BKT_OP, Some(options_map)).await)
                     }
                     .boxed()
                 }),
                 MAKE_BUCKET_WITH_VERSION,
             )
-            .await;
+            .await
+    }
 
-        // Create bucket remotes and add replication rules for the bucket on self and peers.
-        let make_remotes_conc_err = state
+    async fn configure_bucket_replication_on_peers(&self, state: &SrState, bucket: &str) -> Result<()> {
+        let deps = self.deps();
+        state
             .conc_do(
                 deps.repl,
                 Some(Box::new(|| {
-                    async { state.annotate_err(CONFIGURE_REPLICATION, self.peer_bucket_configure_repl_handler(self.deps().repl, bucket).await) }.boxed()
+                    async { state.annotate_err(CONFIGURE_REPLICATION, self.peer_bucket_configure_repl_handler(deps.repl, bucket).await) }.boxed()
                 })),
-                Box::new(|deployment_id: String, p: admin_types::PeerInfo| {
+                Box::new(|deployment_id: String, peer: admin_types::PeerInfo| {
                     async move {
-                        let state = state_ref;
-                        let site_client = match state.get_site_client(deps, &deployment_id) {
-                            Ok(c) => c,
-                            Err(error) => return Err(error),
-                        };
-
-                        state.annotate_peer_err(&p.name, CONFIGURE_REPLICATION, site_client.bucket_ops(bucket, admin_types::CONFIGURE_REPL_BKT_OP, None).await)
+                        let site_client = state.get_site_client(deps, &deployment_id)?;
+                        state.annotate_peer_err(&peer.name, CONFIGURE_REPLICATION, site_client.bucket_ops(bucket, admin_types::CONFIGURE_REPL_BKT_OP, None).await)
                     }
                     .boxed()
                 }),
                 CONFIGURE_REPLICATION,
             )
-            .await;
-
-        errors_unwrap(make_bucket_conc_err)?;
-        errors_unwrap(make_remotes_conc_err)
+            .await
     }
 
     /// DeleteBucketHook - called during a regular delete bucket call when cluster
@@ -269,6 +240,23 @@ impl SiteReplicationSys {
             .await;
         errors_unwrap(cerr)
     }
+}
+
+/// The options of a bucket creation as the peers get them.
+fn make_bucket_options_map(options: &MakeBucketOptions) -> HashMap<String, String> {
+    let mut options_map: HashMap<String, String> = HashMap::new();
+    if options.lock_enabled {
+        options_map.insert("lockEnabled".to_string(), "true".to_string());
+        options_map.insert("versioningEnabled".to_string(), "true".to_string());
+    }
+    if options.versioning_enabled {
+        options_map.insert("versioningEnabled".to_string(), "true".to_string());
+    }
+    if options.force_create {
+        options_map.insert("forceCreate".to_string(), "true".to_string());
+    }
+    options_map.insert("createdAt".to_string(), options.created_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
+    options_map
 }
 
 /// enablePeerBucketVersioning turns versioning on for a bucket that is being

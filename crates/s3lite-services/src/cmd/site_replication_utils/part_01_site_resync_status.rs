@@ -103,7 +103,7 @@ pub struct SiteResyncMetrics {
 }
 
 pub fn new_site_resync_metrics(replication: &'static ReplState, infra: &'static InfraState, ctx: &Ctx) -> Arc<SiteResyncMetrics> {
-    let s = Arc::new(SiteResyncMetrics {
+    let metrics = Arc::new(SiteResyncMetrics {
         repl: replication,
         infra,
         rw_mutex: PLRwLock::new(SiteResyncMetricsState {
@@ -111,26 +111,19 @@ pub fn new_site_resync_metrics(replication: &'static ReplState, infra: &'static 
             peer_resync_map: HashMap::new(),
         }),
     });
-    {
-        let s = s.clone();
-        let ctx = ctx.clone();
-        tokio::spawn(async move { s.save(&ctx).await });
-    }
-    {
-        let s = s.clone();
-        let ctx = ctx.clone();
-        tokio::spawn(async move { s.init(&ctx).await });
-    }
-    s
+    let (saver, saver_ctx) = (metrics.clone(), ctx.clone());
+    tokio::spawn(async move { saver.save(&saver_ctx).await });
+    let (loader, loader_ctx) = (metrics.clone(), ctx.clone());
+    tokio::spawn(async move { loader.init(&loader_ctx).await });
+    metrics
 }
 
 impl SiteResyncMetrics {
     // init site resync metrics
     pub async fn init(&self, ctx: &Ctx) {
-        let sm = self;
         // Run the site resync metrics load in a loop
         loop {
-            if sm.load(sm.infra.object_layer()).await.is_ok() {
+            if self.load(self.infra.object_layer()).await.is_ok() {
                 ctx.cancelled().await;
                 return;
             }
@@ -143,94 +136,61 @@ impl SiteResyncMetrics {
 
     // load resync metrics saved on disk into memory
     pub async fn load(&self, obj_api: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
-        let sm = self;
         let Some(obj_api) = obj_api else { return Err(anyhow::Error::new(PeerError::ServerNotInitialized)) };
-        let info = sm.repl.site_replication_sys.get_cluster_info().await?;
+        let info = self.repl.site_replication_sys.get_cluster_info().await?;
         if !info.enabled {
             return Ok(());
         }
-        for peer in info.sites.iter() {
-            if peer.deployment_id == sm.repl.site_replication_sys.deployment_id() {
-                continue;
-            }
-            let rs = load_site_resync_metadata(&obj_api, &peer.deployment_id).await?;
-            let mut g = sm.rw_mutex.write();
-            if !g.peer_resync_map.contains_key(&peer.deployment_id) {
-                g.peer_resync_map.insert(peer.deployment_id.clone(), ResyncState { resync_id: rs.resync_id.clone(), last_saved: Timestamp::default() });
-                g.resync_status.insert(rs.resync_id.clone(), rs);
+        for peer in info.sites.iter().filter(|peer| peer.deployment_id != self.repl.site_replication_sys.deployment_id()) {
+            let status = load_site_resync_metadata(&obj_api, &peer.deployment_id).await?;
+            let mut state = self.rw_mutex.write();
+            if !state.peer_resync_map.contains_key(&peer.deployment_id) {
+                state.peer_resync_map.insert(peer.deployment_id.clone(), ResyncState { resync_id: status.resync_id.clone(), last_saved: Timestamp::default() });
+                state.resync_status.insert(status.resync_id.clone(), status);
             }
         }
         Ok(())
     }
 
-    pub fn report(&self, d_id: &str) -> Option<admin_types::SiteResyncMetrics> {
-        let sm = self;
-        let g = sm.rw_mutex.read();
-        let rst = g.peer_resync_map.get(d_id)?;
-        let rs = g.resync_status.get(&rst.resync_id)?;
-        let mut m = admin_types::SiteResyncMetrics {
-            collected_at: rs.last_update,
-            start_time: rs.start_time,
-            last_update: rs.last_update,
-            resync_status: rs.status.string(),
-            resync_id: rst.resync_id.clone(),
-            depl_id: rs.depl_id.clone(),
-            replicated_size: rs.replicated_size,
-            replicated_count: rs.replicated_count,
-            failed_size: rs.failed_size,
-            failed_count: rs.failed_count,
-            bucket: rs.bucket.clone(),
-            object: rs.object.clone(),
-            num_buckets: rs.tot_buckets as i64,
+    pub fn report(&self, deployment_id: &str) -> Option<admin_types::SiteResyncMetrics> {
+        let state = self.rw_mutex.read();
+        let resync_state = state.peer_resync_map.get(deployment_id)?;
+        let status = state.resync_status.get(&resync_state.resync_id)?;
+        let mut metrics = admin_types::SiteResyncMetrics {
+            collected_at: status.last_update,
+            start_time: status.start_time,
+            last_update: status.last_update,
+            resync_status: status.status.string(),
+            resync_id: resync_state.resync_id.clone(),
+            depl_id: status.depl_id.clone(),
+            replicated_size: status.replicated_size,
+            replicated_count: status.replicated_count,
+            failed_size: status.failed_size,
+            failed_count: status.failed_count,
+            bucket: status.bucket.clone(),
+            object: status.object.clone(),
+            num_buckets: status.tot_buckets as i64,
             ..Default::default()
         };
-        for (b, state) in rs.bucket_statuses.iter() {
-            if *state == RESYNC_FAILED {
-                m.failed_buckets.push(b.clone());
-            }
-        }
-        Some(m)
+        metrics.failed_buckets.extend(status.bucket_statuses.iter().filter(|(_, bucket_status)| **bucket_status == RESYNC_FAILED).map(|(bucket, _)| bucket.clone()));
+        Some(metrics)
     }
 
     // save in-memory stats to disk
     pub async fn save(&self, ctx: &Ctx) {
-        let sm = self;
-        let mut s_timer = Box::pin(tokio::time::sleep(SITE_RESYNC_SAVE_INTERVAL));
+        let mut save_timer = Box::pin(tokio::time::sleep(SITE_RESYNC_SAVE_INTERVAL));
         loop {
             tokio::select! {
-                _ = &mut s_timer => {
-                    if sm.repl.site_replication_sys.is_enabled() {
+                _ = &mut save_timer => {
+                    if self.repl.site_replication_sys.is_enabled() {
                         // NOTE(port): Go holds sm.Lock across wg.Wait(); a parking_lot guard cannot be
                         // held across .await, so the state is updated under the lock and the lock is
                         // released before waiting for the save tasks.
-                        let mut handles = Vec::new();
-                        {
-                            let mut g = sm.rw_mutex.write();
-                            let keys: Vec<String> = g.peer_resync_map.keys().cloned().collect();
-                            for d_id in keys {
-                                let mut rs = g.peer_resync_map.get(&d_id).unwrap().clone();
-                                let state = g.resync_status.get(&rs.resync_id).cloned();
-                                if let Some(state) = state {
-                                    let updt = state.status.is_valid() && state.last_update > rs.last_saved;
-                                    if !updt {
-                                        continue;
-                                    }
-                                    rs.last_saved = utc_now();
-                                    g.peer_resync_map.insert(d_id, rs);
-                                    let infra = sm.infra;
-                                    handles.push(tokio::spawn(async move {
-                                        if let Some(obj_api) = infra.object_layer() {
-                                            let _ = save_site_resync_metadata(&state, &obj_api).await;
-                                        }
-                                    }));
-                                }
-                            }
-                        }
-                        for h in handles {
-                            let _ = h.await;
+                        for handle in self.start_pending_saves() {
+                            let _ = handle.await;
                         }
                     }
-                    s_timer.as_mut().reset(tokio::time::Instant::now() + SITE_RESYNC_SAVE_INTERVAL);
+                    save_timer.as_mut().reset(tokio::time::Instant::now() + SITE_RESYNC_SAVE_INTERVAL);
                 }
                 _ = ctx.cancelled() => {
                     return;
@@ -239,38 +199,55 @@ impl SiteResyncMetrics {
         }
     }
 
+    /// Starts saving the status of every peer whose status changed since it was saved last.
+    fn start_pending_saves(&self) -> Vec<tokio::task::JoinHandle<()>> {
+        let mut handles = Vec::new();
+        let mut state = self.rw_mutex.write();
+        let deployment_ids: Vec<String> = state.peer_resync_map.keys().cloned().collect();
+        for deployment_id in deployment_ids {
+            let mut resync_state = state.peer_resync_map.get(&deployment_id).unwrap().clone();
+            let Some(status) = state.resync_status.get(&resync_state.resync_id).cloned() else { continue };
+            if !(status.status.is_valid() && status.last_update > resync_state.last_saved) {
+                continue;
+            }
+            resync_state.last_saved = utc_now();
+            state.peer_resync_map.insert(deployment_id, resync_state);
+            let infra = self.infra;
+            handles.push(tokio::spawn(async move {
+                if let Some(obj_api) = infra.object_layer() {
+                    let _ = save_site_resync_metadata(&status, &obj_api).await;
+                }
+            }));
+        }
+        handles
+    }
+
     // update overall site resync state
-    pub fn update_state(&self, s: &SiteResyncStatus) -> Result<()> {
-        let sm = self;
-        if !sm.repl.site_replication_sys.is_enabled() {
+    pub fn update_state(&self, status: &SiteResyncStatus) -> Result<()> {
+        if !self.repl.site_replication_sys.is_enabled() {
             return Ok(());
         }
-        let mut g = sm.rw_mutex.write(); // defer sm.Unlock()
-        match s.status {
+        let mut state = self.rw_mutex.write(); // defer sm.Unlock()
+        match status.status {
             RESYNC_STARTED => {
-                g.peer_resync_map.insert(s.depl_id.clone(), ResyncState { resync_id: s.resync_id.clone(), last_saved: Timestamp::default() });
-                g.resync_status.insert(s.resync_id.clone(), s.clone());
+                state.peer_resync_map.insert(status.depl_id.clone(), ResyncState { resync_id: status.resync_id.clone(), last_saved: Timestamp::default() });
+                state.resync_status.insert(status.resync_id.clone(), status.clone());
             }
             RESYNC_COMPLETED | RESYNC_CANCELED | RESYNC_FAILED => {
-                if let Some(state) = g.resync_status.get_mut(&s.resync_id) {
-                    state.last_update = s.last_update;
-                    state.status = s.status;
-                    if s.status == RESYNC_CANCELED {
-                        for (_bucket, status) in state.bucket_statuses.iter_mut() {
-                            if *status == RESYNC_PENDING || *status == RESYNC_STARTED {
-                                *status = RESYNC_CANCELED;
-                            }
-                        }
+                if let Some(known) = state.resync_status.get_mut(&status.resync_id) {
+                    known.last_update = status.last_update;
+                    known.status = status.status;
+                    if status.status == RESYNC_CANCELED {
+                        cancel_unfinished_buckets(known);
                     }
                     return Ok(());
                 }
-                g.resync_status.insert(s.resync_id.clone(), s.clone());
+                state.resync_status.insert(status.resync_id.clone(), status.clone());
                 // TODO(port): saveSiteResyncMetadata is async in Rust; blocking here to keep the Go call shape
-                let Some(obj_api) = sm.infra.object_layer() else {
+                let Some(obj_api) = self.infra.object_layer() else {
                     return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
                 };
-                let s2 = s.clone();
-                return s3lite_rt::block_on(save_site_resync_metadata(&s2, &obj_api));
+                return s3lite_rt::block_on(save_site_resync_metadata(status, &obj_api));
             }
             _ => {}
         }
@@ -278,86 +255,69 @@ impl SiteResyncMetrics {
     }
 
     // increment SyncedBuckets count
-    pub(crate) fn inc_bucket(&self, replication: &ReplState, o: &ResyncOpts, bkt_status: ResyncStatusType) {
-        let sm = self;
+    pub(crate) fn inc_bucket(&self, replication: &ReplState, options: &ResyncOpts, bucket_status: ResyncStatusType) {
         if !replication.site_replication_sys.is_enabled() {
             return;
         }
-        let mut g = sm.rw_mutex.write(); // defer sm.Unlock()
-        if let Some(state) = g.resync_status.get_mut(&o.resync_id) {
-            if state.bucket_statuses.is_empty() {
-                state.bucket_statuses = HashMap::new();
+        let mut state = self.rw_mutex.write(); // defer sm.Unlock()
+        let Some(status) = state.resync_status.get_mut(&options.resync_id) else { return };
+        if status.bucket_statuses.get(&options.bucket) == Some(&RESYNC_CANCELED) {
+            return;
+        }
+        match bucket_status {
+            RESYNC_CANCELED => {
+                status.bucket_statuses.insert(options.bucket.clone(), RESYNC_CANCELED);
+                status.status = RESYNC_CANCELED;
+                status.last_update = utc_now();
             }
-            if state.bucket_statuses.get(&o.bucket) == Some(&RESYNC_CANCELED) {
-                return;
+            RESYNC_COMPLETED | RESYNC_FAILED => {
+                status.bucket_statuses.insert(options.bucket.clone(), bucket_status);
+                status.status = site_resync_status(status.status, &status.bucket_statuses);
+                status.last_update = utc_now();
             }
-            match bkt_status {
-                RESYNC_CANCELED => {
-                    state.bucket_statuses.insert(o.bucket.clone(), RESYNC_CANCELED);
-                    state.status = RESYNC_CANCELED;
-                    state.last_update = utc_now();
-                }
-                RESYNC_COMPLETED => {
-                    state.bucket_statuses.insert(o.bucket.clone(), RESYNC_COMPLETED);
-                    state.status = site_resync_status(state.status, &state.bucket_statuses);
-                    state.last_update = utc_now();
-                }
-                RESYNC_FAILED => {
-                    state.bucket_statuses.insert(o.bucket.clone(), RESYNC_FAILED);
-                    state.status = site_resync_status(state.status, &state.bucket_statuses);
-                    state.last_update = utc_now();
-                }
-                _ => {}
-            }
+            _ => {}
         }
     }
 
     // remove deleted bucket from active resync tracking
-    pub(crate) fn delete_bucket(&self, replication: &ReplState, b: &str) {
-        let sm = self;
+    pub(crate) fn delete_bucket(&self, replication: &ReplState, bucket: &str) {
         if !replication.site_replication_sys.is_enabled() {
             return;
         }
-        let mut g = sm.rw_mutex.write(); // defer sm.Unlock()
-        let ids: Vec<String> = g.peer_resync_map.values().map(|rs| rs.resync_id.clone()).collect();
-        for resync_id in ids {
-            let Some(state) = g.resync_status.get_mut(&resync_id) else { return };
-            match state.status {
-                RESYNC_COMPLETED | RESYNC_FAILED => {
-                    return;
-                }
-                _ => {
-                    state.bucket_statuses.remove(b);
-                }
+        let mut state = self.rw_mutex.write(); // defer sm.Unlock()
+        let resync_ids: Vec<String> = state.peer_resync_map.values().map(|resync_state| resync_state.resync_id.clone()).collect();
+        for resync_id in resync_ids {
+            let Some(status) = state.resync_status.get_mut(&resync_id) else { return };
+            if matches!(status.status, RESYNC_COMPLETED | RESYNC_FAILED) {
+                return;
             }
+            status.bucket_statuses.remove(bucket);
+        }
+    }
+}
+
+/// Marks the buckets of a canceled resync that did not finish as canceled.
+fn cancel_unfinished_buckets(status: &mut SiteResyncStatus) {
+    for bucket_status in status.bucket_statuses.values_mut() {
+        if *bucket_status == RESYNC_PENDING || *bucket_status == RESYNC_STARTED {
+            *bucket_status = RESYNC_CANCELED;
         }
     }
 }
 
 // returns overall resync status from individual bucket resync status map
-pub(crate) fn site_resync_status(curr_st: ResyncStatusType, map: &HashMap<String, ResyncStatusType>) -> ResyncStatusType {
+pub(crate) fn site_resync_status(current_status: ResyncStatusType, bucket_statuses: &HashMap<String, ResyncStatusType>) -> ResyncStatusType {
     // avoid overwriting canceled resync status
-    if curr_st != RESYNC_STARTED {
-        return curr_st;
+    if current_status != RESYNC_STARTED {
+        return current_status;
     }
-    let tot_buckets = map.len();
-    let mut cmp_count = 0usize;
-    let mut fail_count = 0usize;
-    for state in map.values() {
-        match *state {
-            RESYNC_COMPLETED => {
-                cmp_count += 1;
-            }
-            RESYNC_FAILED => {
-                fail_count += 1;
-            }
-            _ => {}
-        }
-    }
-    if cmp_count == tot_buckets {
+    let total_buckets = bucket_statuses.len();
+    let completed_count = bucket_statuses.values().filter(|status| **status == RESYNC_COMPLETED).count();
+    let failed_count = bucket_statuses.values().filter(|status| **status == RESYNC_FAILED).count();
+    if completed_count == total_buckets {
         return RESYNC_COMPLETED;
     }
-    if cmp_count + fail_count == tot_buckets {
+    if completed_count + failed_count == total_buckets {
         return RESYNC_FAILED;
     }
     RESYNC_STARTED

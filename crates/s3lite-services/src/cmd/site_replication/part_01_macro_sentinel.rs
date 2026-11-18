@@ -279,41 +279,39 @@ impl SiteReplicationSys {
     /// Init - initialize the site replication manager.
     pub async fn initialize(self: Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-        {
-            let c = self.clone();
-            let o = obj_api.clone();
-            let context = ctx.clone();
-            self.heal_once.call_once(move || {
-                spawn_supervised("site replication heal", context.clone(), move || {
-                    c.clone().start_heal_routine(c.deps().repl, context.clone(), o.clone())
-                });
-            });
+        self.start_heal_once(ctx, obj_api.clone());
+        if !self.load_state_until_ready(&obj_api).await {
+            return Ok(());
         }
-        loop {
-            let error = self.load_from_disk(&obj_api).await;
-            match error {
-                Err(e) => {
-                    if err_eq(&e, &ConfigError::NotFound) {
-                        return Ok(());
-                    }
-                    repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("unable to initialize site replication subsystem: ({e})"), "site-relication-init", &[]);
-
-                    let r: f64 = rand::random::<f64>();
-                    let duration = std::cmp::max(
-                        Duration::from_secs_f64(r * 60.0),
-                        // Make sure to sleep at least a second to avoid high CPU ticks.
-                        Duration::from_secs(1),
-                    );
-                    tokio::time::sleep(duration).await;
-                }
-                Ok(()) => break,
-            }
-        }
-        let _g = self.r_lock();
+        let _read_guard = self.r_lock();
         if *self.enabled.read() {
             logger::info("Cluster replication initialized", &[]);
         }
         Ok(())
+    }
+
+    /// Starts the healing loop, once for the lifetime of the system.
+    fn start_heal_once(self: &Arc<Self>, ctx: tokio_util::sync::CancellationToken, obj_api: Arc<dyn ObjectLayer>) {
+        let site = self.clone();
+        self.heal_once.call_once(move || {
+            spawn_supervised("site replication heal", ctx.clone(), move || site.clone().start_heal_routine(site.deps().repl, ctx.clone(), obj_api.clone()));
+        });
+    }
+
+    /// Loads the state from disk, retrying with a random pause until it works. `false` when there is no state on disk.
+    async fn load_state_until_ready(&self, obj_api: &Arc<dyn ObjectLayer>) -> bool {
+        loop {
+            match self.load_from_disk(obj_api).await {
+                Ok(()) => return true,
+                Err(err) if err_eq(&err, &ConfigError::NotFound) => return false,
+                Err(err) => {
+                    repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("unable to initialize site replication subsystem: ({err})"), "site-relication-init", &[]);
+                    let random_fraction: f64 = rand::random::<f64>();
+                    // Make sure to sleep at least a second to avoid high CPU ticks.
+                    tokio::time::sleep(std::cmp::max(Duration::from_secs_f64(random_fraction * 60.0), Duration::from_secs(1))).await;
+                }
+            }
+        }
     }
 
     pub(crate) async fn load_from_disk(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {

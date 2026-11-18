@@ -14,11 +14,13 @@ pub(crate) fn is_replicated(cnt_replicated: i32, total: i32, val_set: &set::Stri
     if cnt_replicated > 0 && cnt_replicated < total {
         return false;
     }
-    if val_set.len() > 1 {
-        // mismatch - one or more sites has differing tags/policy
-        return false;
-    }
-    true
+    // more than one entry: one or more sites has differing tags/policy
+    val_set.len() <= 1
+}
+
+/// Whether every item equals the first one, by `same`.
+fn all_match_first<Item>(items: &[Item], same: impl Fn(&Item, &Item) -> bool) -> bool {
+    items.first().is_none_or(|first| items.iter().skip(1).all(|item| same(first, item)))
 }
 
 /// isIAMPolicyReplicated returns true if count of replicated IAM policies matches total
@@ -28,17 +30,7 @@ pub(crate) fn is_iam_policy_replicated(cnt_replicated: i32, total: i32, policies
         return false;
     }
     // check if policies match between sites
-    let mut previous: Option<&policy::Policy> = None;
-    for (i, p) in policies.iter().enumerate() {
-        if i == 0 {
-            previous = Some(p);
-            continue;
-        }
-        if previous.unwrap() != p {
-            return false;
-        }
-    }
-    true
+    all_match_first(policies, |first, policy| first == policy)
 }
 
 /// isPolicyMappingReplicated returns true if count of replicated IAM policy mappings matches total
@@ -48,17 +40,7 @@ pub(crate) fn is_policy_mapping_replicated(cnt_replicated: i32, total: i32, poli
         return false;
     }
     // check if policies match between sites
-    let mut previous = admin_types::SRPolicyMapping::default();
-    for (i, p) in policies.iter().enumerate() {
-        if i == 0 {
-            previous = p.clone();
-            continue;
-        }
-        if previous.is_group != p.is_group || previous.policy != p.policy || previous.user_or_group != p.user_or_group {
-            return false;
-        }
-    }
-    true
+    all_match_first(policies, |first, mapping| first.is_group == mapping.is_group && first.policy == mapping.policy && first.user_or_group == mapping.user_or_group)
 }
 
 pub(crate) fn is_user_info_replicated(cnt_replicated: i32, total: i32, uis: &[admin_types::UserInfo]) -> bool {
@@ -66,17 +48,7 @@ pub(crate) fn is_user_info_replicated(cnt_replicated: i32, total: i32, uis: &[ad
         return false;
     }
     // check if policies match between sites
-    let mut previous = admin_types::UserInfo::default();
-    for (i, ui) in uis.iter().enumerate() {
-        if i == 0 {
-            previous = ui.clone();
-            continue;
-        }
-        if !is_user_info_equal(&previous, ui) {
-            return false;
-        }
-    }
-    true
+    all_match_first(uis, is_user_info_equal)
 }
 
 pub(crate) fn is_group_desc_replicated(cnt_replicated: i32, total: i32, gds: &[admin_types::GroupDesc]) -> bool {
@@ -84,129 +56,73 @@ pub(crate) fn is_group_desc_replicated(cnt_replicated: i32, total: i32, gds: &[a
         return false;
     }
     // check if policies match between sites
-    let mut previous = admin_types::GroupDesc::default();
-    for (i, gd) in gds.iter().enumerate() {
-        if i == 0 {
-            previous = gd.clone();
-            continue;
-        }
-        if !is_group_desc_equal(&previous, gd) {
-            return false;
-        }
+    all_match_first(gds, is_group_desc_equal)
+}
+
+/// Whether two bucket quotas are the same limit.
+fn quotas_match(reference: &admin_types::BucketQuota, quota: &admin_types::BucketQuota) -> bool {
+    if reference.type_ != quota.type_ {
+        return false;
     }
-    true
+    if reference.type_ == admin_types::HARD_QUOTA {
+        return get_bucket_quota_size(Some(reference)) == get_bucket_quota_size(Some(quota));
+    }
+    reference.size == quota.size && reference.quota == quota.quota
 }
 
 pub(crate) fn is_bkt_quota_cfg_replicated(total: i32, quota_cfgs: &[Option<admin_types::BucketQuota>]) -> bool {
-    let mut numquota_cfgs = 0;
-    for q in quota_cfgs.iter() {
-        if q.is_none() {
-            continue;
-        }
-        numquota_cfgs += 1;
-    }
-    if numquota_cfgs == 0 {
+    let configured = quota_cfgs.iter().flatten().count() as i32;
+    if configured == 0 {
         return true;
     }
-    if numquota_cfgs > 0 && numquota_cfgs != total {
+    if configured != total {
         return false;
     }
-    let mut previous: Option<&admin_types::BucketQuota> = None;
-    for (i, q) in quota_cfgs.iter().enumerate() {
-        let Some(q) = q else { return false };
-        if i == 0 {
-            previous = Some(q);
-            continue;
-        }
-        let prevq = previous.unwrap();
-        if prevq.type_ != q.type_ {
-            return false;
-        }
-        if prevq.type_ == admin_types::HARD_QUOTA {
-            if get_bucket_quota_size(Some(prevq)) != get_bucket_quota_size(Some(q)) {
-                return false;
-            }
-            continue;
-        }
-        if prevq.size != q.size || prevq.quota != q.quota {
-            return false;
-        }
-    }
-    true
+    let Some(reference) = quota_cfgs.first().and_then(Option::as_ref) else { return false };
+    quota_cfgs.iter().skip(1).all(|quota| quota.as_ref().is_some_and(|quota| quotas_match(reference, quota)))
 }
 
 /// isBktPolicyReplicated returns true if count of replicated bucket policies matches total
 /// number of sites and bucket policies are identical.
 pub(crate) fn is_bkt_policy_replicated(total: i32, policies: &[Option<policy::BucketPolicy>]) -> bool {
-    let mut num_policies = 0;
-    for p in policies.iter() {
-        if p.is_none() {
-            continue;
-        }
-        num_policies += 1;
-    }
-    if num_policies > 0 && num_policies != total {
+    let configured = policies.iter().flatten().count() as i32;
+    if configured > 0 && configured != total {
         return false;
     }
     // check if policies match between sites
-    let mut previous: Option<Vec<u8>> = None;
-    let mut first = true;
-    for p in policies.iter() {
-        let Some(p) = p else { continue };
+    let mut keys = Vec::with_capacity(policies.len());
+    for bucket_policy in policies.iter().flatten() {
         // Heal treats statement/set permutations as the same effective state.
         // Status must agree even when an upgraded peer retains legacy bytes.
-        let Ok(key) = canonical_bucket_policy(p) else { return false };
-        if !first && previous != key {
-            return false;
-        }
-        previous = key;
-        first = false;
+        let Ok(key) = canonical_bucket_policy(bucket_policy) else { return false };
+        keys.push(key);
     }
-    true
+    all_match_first(&keys, |first, key| first == key)
+}
+
+/// Whether a replication rule of a bucket is a site replication rule with all replication features enabled.
+fn is_site_replication_rule(rule: &sreplication::Rule) -> bool {
+    rule.id.starts_with("site-repl-")
+        && rule.delete_marker_replication.status != sreplication::DISABLED
+        && rule.delete_replication.status != sreplication::DISABLED
+        && rule.existing_object_replication.status != sreplication::DISABLED
+        && rule.source_selection_criteria.replica_modifications.status != sreplication::DISABLED
 }
 
 /// isBktReplCfgReplicated returns true if all the sites have same number
 /// of replication rules with all replication features enabled.
 pub(crate) fn is_bkt_repl_cfg_replicated(total: i32, cfgs: &[Option<sreplication::Config>]) -> bool {
-    let mut cnt_replicated = 0;
-    for c in cfgs.iter() {
-        if c.is_none() {
-            continue;
-        }
-        cnt_replicated += 1;
-    }
-
-    if cnt_replicated > 0 && cnt_replicated != total {
+    let configured = cfgs.iter().flatten().count() as i32;
+    if configured > 0 && configured != total {
         return false;
     }
     // check if policies match between sites
-    let mut previous: Option<&sreplication::Config> = None;
-    for (i, c) in cfgs.iter().enumerate() {
-        let Some(c) = c else { continue };
-        if i == 0 {
-            previous = Some(c);
-            continue;
-        }
-        if previous.unwrap().rules.len() != c.rules.len() {
-            return false;
-        }
-        if c.rules.len() as i32 != total - 1 {
-            return false;
-        }
-        for r in c.rules.iter() {
-            if !r.id.starts_with("site-repl-") {
-                return false;
-            }
-            if r.delete_marker_replication.status == sreplication::DISABLED
-                || r.delete_replication.status == sreplication::DISABLED
-                || r.existing_object_replication.status == sreplication::DISABLED
-                || r.source_selection_criteria.replica_modifications.status == sreplication::DISABLED
-            {
-                return false;
-            }
-        }
-    }
-    true
+    let Some(reference) = cfgs.first().and_then(Option::as_ref) else {
+        return configured == 0;
+    };
+    cfgs.iter().skip(1).flatten().all(|config| {
+        reference.rules.len() == config.rules.len() && config.rules.len() as i32 == total - 1 && config.rules.iter().all(is_site_replication_rule)
+    })
 }
 
 /// isILMExpRuleReplicated returns true if count of replicated ILM Expiry rules matches total
@@ -216,20 +132,13 @@ pub(crate) fn is_ilm_exp_rule_replicated(cnt_replicated: i32, total: i32, rules:
         return false;
     }
     // check if policies match between sites
-    let mut previous: Option<&lifecycle::Rule> = None;
-    for (i, r) in rules.iter().enumerate() {
-        if i == 0 {
-            previous = Some(r);
-            continue;
-        }
-        // Check equality of rules
-        let Ok(prev_r_data) = xml_marshal(previous.unwrap()) else { return false };
-        let Ok(r_data) = xml_marshal(r) else { return false };
-        if prev_r_data != r_data {
-            return false;
-        }
+    let Some((first, others)) = rules.split_first() else { return true };
+    if others.is_empty() {
+        return true;
     }
-    true
+    let Ok(first_data) = xml_marshal(first) else { return false };
+    // Check equality of rules
+    others.iter().all(|rule| xml_marshal(rule).is_ok_and(|data| data == first_data))
 }
 
 /// cache of IAM info fetched in last SiteReplicationMetaInfo call

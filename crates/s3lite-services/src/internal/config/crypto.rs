@@ -36,42 +36,41 @@ pub async fn decrypt_bytes(k: &kms::KMS, ciphertext: &[u8], associated_data: &km
 /// The same context must be provided when decrypting the
 /// ciphertext.
 pub async fn encrypt(k: &kms::KMS, plaintext: Box<dyn Read + Send>, ctx: &kms::Context) -> Result<Box<dyn Read + Send>> {
-    let mut algorithm = sio::AES_256_GCM;
+    use rand::Rng;
     // TODO(port): sioutil.NativeAES()
-    if !sio::sioutil::native_aes() {
-        algorithm = sio::CHA_CHA20_POLY1305;
-    }
+    let algorithm = if sio::sioutil::native_aes() { sio::AES_256_GCM } else { sio::CHA_CHA20_POLY1305 };
 
     // TODO(port): kms call is sync here; may be async in the kms port
     let key = k.generate_key(&mut kms::GenerateKeyRequest { associated_data: ctx.clone(), ..Default::default() }).await?;
     // TODO(port): algorithm.Stream(key.Plaintext)
     let stream = algorithm.stream(&key.plaintext)?;
     let mut nonce = vec![0u8; stream.nonce_size()];
-    {
-        use rand::Rng;
-        rand::rng().fill_bytes(&mut nonce);
-    }
+    rand::rng().fill_bytes(&mut nonce);
 
-    const MAX_METADATA_SIZE: usize = 1 << 20; // max. size of the metadata
-    const VERSION: u8 = 1;
-    let mut header = [0u8; 5];
-    let mut buffer: Vec<u8> = Vec::new();
     let metadata = serde_json::to_vec(&EncryptedObject {
         key_id: key.key_id.clone(),
         kms_key: key.ciphertext,
         algorithm: algorithm.clone(),
         nonce: nonce.clone(),
     })?;
+    let header = encrypted_header(&metadata)?;
+
+    // TODO(port): stream.EncryptReader(plaintext, nonce, nil)
+    Ok(Box::new(std::io::Cursor::new(header).chain(stream.encrypt_reader(plaintext, &nonce, None))))
+}
+
+/// The version, the size of the metadata and the metadata of an encrypted config.
+fn encrypted_header(metadata: &[u8]) -> Result<Vec<u8>> {
+    const MAX_METADATA_SIZE: usize = 1 << 20; // max. size of the metadata
+    const VERSION: u8 = 1;
     if metadata.len() > MAX_METADATA_SIZE {
         return Err(anyhow!("config: encryption metadata is too large"));
     }
-    header[0] = VERSION;
-    header[1..5].copy_from_slice(&(metadata.len() as u32).to_le_bytes());
-    buffer.extend_from_slice(&header);
-    buffer.extend_from_slice(&metadata);
-
-    // TODO(port): stream.EncryptReader(plaintext, nonce, nil)
-    Ok(Box::new(std::io::Cursor::new(buffer).chain(stream.encrypt_reader(plaintext, &nonce, None))))
+    let mut header = Vec::with_capacity(5 + metadata.len());
+    header.push(VERSION);
+    header.extend_from_slice(&(metadata.len() as u32).to_le_bytes());
+    header.extend_from_slice(metadata);
+    Ok(header)
 }
 
 /// Decrypt decrypts the ciphertext using a key managed by the KMS.
@@ -111,13 +110,13 @@ pub async fn decrypt(k: &kms::KMS, mut ciphertext: Box<dyn Read + Send>, associa
 
 mod b64bytes {
     use base64::Engine as _;
-    pub fn serialize<S: serde::Serializer>(v: &Vec<u8>, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(v))
+    pub fn serialize<S: serde::Serializer>(bytes: &Vec<u8>, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&base64::engine::general_purpose::STANDARD.encode(bytes))
     }
     pub fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
         use serde::Deserialize;
-        let s = String::deserialize(deserializer)?;
-        base64::engine::general_purpose::STANDARD.decode(s.as_bytes()).map_err(serde::de::Error::custom)
+        let encoded = String::deserialize(deserializer)?;
+        base64::engine::general_purpose::STANDARD.decode(encoded.as_bytes()).map_err(serde::de::Error::custom)
     }
 }
 
