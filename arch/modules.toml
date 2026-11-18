@@ -564,7 +564,7 @@ modules = [
 [crates.s3lite-sysio]
 zone = "infra"
 cargo = "s3lite-sysio"
-description = "OS file primitives (directio, fdatasync, noatime, file lock, rename, readdir)"
+description = "OS primitives (disk info, O_DIRECT, fdatasync, file system operations, mount table, process limits)"
 modules = [
   "internal::disk",
 ]

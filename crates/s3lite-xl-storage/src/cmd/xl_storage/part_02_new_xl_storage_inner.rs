@@ -75,19 +75,12 @@ fn apply_format_data(storage: &mut XlStorage, ep: &Endpoint) -> Result<()> {
     Ok(())
 }
 
-// Takes the request queue size and the kind (rotational or not) of the drive over to its xlStorage.
-fn apply_disk_tuning(storage: &mut XlStorage, info: &disk::Info) {
-    // Sanitize before setting it
-    if info.nr_requests > 0 {
-        storage.nr_requests = info.nr_requests;
-    }
-
-    // We stagger listings only on HDDs.
-    if info.rotational.is_none_or(|rotational| rotational) {
-        storage.rotational = true;
-        storage.walk_mu = Some(Arc::new(tokio::sync::Mutex::new(())));
-        storage.walk_read_mu = Some(Arc::new(tokio::sync::Mutex::new(())));
-    }
+// The kind of the drive is not probed (the sysfs lookup of the queue depth and the rotational flag is not made), and an
+// unknown kind counts as rotational: listings are staggered.
+fn apply_disk_tuning(storage: &mut XlStorage) {
+    storage.rotational = true;
+    storage.walk_mu = Some(Arc::new(tokio::sync::Mutex::new(())));
+    storage.walk_read_mu = Some(Arc::new(tokio::sync::Mutex::new(())));
 }
 
 // Return an error if ODirect is not supported. Single disk will have
@@ -122,7 +115,7 @@ pub(super) fn new_xl_storage_inner(storage: &mut XlStorage, ep: &Endpoint, clean
         return Err(StorageError::DriveIsRoot.into());
     }
 
-    apply_disk_tuning(storage, &info);
+    apply_disk_tuning(storage);
 
     if clean_up {
         storage.host.cleanup_tmp(&storage.drive_path, &storage.sys); // cleanup any old data.
@@ -224,7 +217,7 @@ pub(crate) fn get_disk_info(host: &dyn XlStorageHost, drive_path: &str) -> Resul
     let mut root_drive = false;
     let mut err: Option<Error> = check_path_length(drive_path).err();
     if err.is_none() {
-        match disk::get_info(drive_path, false) {
+        match disk::get_info(drive_path) {
             Ok(info) => di = info,
             Err(error) => err = Some(error),
         }

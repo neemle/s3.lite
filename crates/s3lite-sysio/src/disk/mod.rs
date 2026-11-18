@@ -1,31 +1,15 @@
-//! Go package `internal/disk`. Files are glob re-exported to mimic Go's package-wide namespace.
-#![warn(unused_must_use)]
+//! Disks: capacity of a volume, drive I/O counters, aligned buffers and O_DIRECT access.
+mod aligned;
+mod direct_io;
+mod io_stats;
+mod space;
 
-mod directio_unix;
-pub use directio_unix::*;
-mod disk;
-pub use disk::*;
-mod disk_unix;
-pub use disk_unix::*;
-mod fdatasync_linux;
-pub use fdatasync_linux::*;
-mod root_disk;
-pub use root_disk::*;
-#[cfg(not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86")))]
-mod stat_linux;
-#[cfg(not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86")))]
-pub use stat_linux::*;
-#[cfg(any(target_arch = "arm", target_arch = "x86"))]
-mod stat_linux_32bit;
-#[cfg(any(target_arch = "arm", target_arch = "x86"))]
-pub use stat_linux_32bit::*;
-#[cfg(target_arch = "s390x")]
-mod stat_linux_s390x;
-#[cfg(target_arch = "s390x")]
-pub use stat_linux_s390x::*;
-#[cfg(not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86")))]
-mod type_linux;
-#[cfg(not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86")))]
-pub(crate) use type_linux::*;
-#[cfg(test)]
-mod tests;
+pub use aligned::AlignedBuf;
+pub use direct_io::{disable_direct_io, fdatasync, open_file_direct_io};
+pub use io_stats::{get_drive_stats, IOStats};
+pub use space::{get_info, is_root_disk, Info};
+
+/// A zeroed buffer of `block_size` bytes that is valid for O_DIRECT I/O.
+pub fn aligned_block(block_size: usize) -> AlignedBuf {
+    AlignedBuf::new(block_size)
+}

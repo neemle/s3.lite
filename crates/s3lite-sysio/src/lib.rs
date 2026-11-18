@@ -1,58 +1,35 @@
-//! s3lite-sysio: OS primitives (disk info, file locks, mount info, process limits). Rank R0 (see
-//! `arch/modules.toml` `[cargo.ranks]`): depends on no other s3lite crate, only on std, `libc` and a few
-//! utility crates. Linux is the only supported platform: there are no per-OS fallbacks.
+//! s3lite-sysio: OS primitives (disk info, file system operations, mount table, process limits). Rank R0 (see
+//! `arch/modules.toml` `[cargo.ranks]`): depends on no other s3lite crate, only on std, `libc` and `anyhow`. Linux is
+//! the only supported platform: there are no per-OS fallbacks.
 //!
 //! # Public contract
 //!
-//! A downstream crate may import exactly the modules below. The item names keep the Go spelling of the
-//! ported packages (`GetInfo`, `LockedOpenFile`, ...), because the callers are still ports of Go code.
-//! Fallible functions return `anyhow::Result`; there are no traits and no global state.
+//! A downstream crate may import exactly the modules below. Fallible functions return `anyhow::Result` (the I/O ones of
+//! [`fsops`] the raw `io::Error`); there are no traits and no global state.
 //!
-//! * [`disk`] (Go `internal/disk`)
-//!   - [`disk::Info`] / [`disk::IOStats`]: plain serde structs (volume capacity, inodes, fs type, device
-//!     numbers, rotational flag; per-drive IO counters).
-//!   - [`disk::GetInfo`] `(path, first_time)` and [`disk::GetDriveStats`] `(major, minor)`; Linux reads
-//!     statfs, `/proc/diskstats` and `/sys/block/*`.
-//!     [`disk::readDriveStats`] / [`disk::readStat`] parse a sysfs `stat` file.
-//!   - [`disk::SameDisk`] `(a, b)` and [`disk::IsRootDisk`] `(path, root)`: same-device test.
-//!   - O_DIRECT support: [`disk::OpenFileDirectIO`], [`disk::DisableDirectIO`],
-//!     [`disk::AlignedBlock`] and [`disk::AlignedBuf`] (a 4096-byte aligned heap block that derefs to
-//!     `[u8]`).
-//!   - [`disk::Fdatasync`] and [`disk::FadviseDontNeed`].
-//! * [`lock`] (Go `internal/lock`): advisory `flock` wrappers. [`lock::LockedOpenFile`] (blocking),
-//!   [`lock::TryLockedOpenFile`] (fails with [`lock::ErrAlreadyLocked`]), [`lock::RLockedOpenFile`] with the
-//!   reference-counted [`lock::RLockedFile`], [`lock::LockedFile`] / [`lock::OsFile`], and [`lock::Open`]
-//!   (plain open with raw libc flags).
-//! * [`mountinfo`] (Go `internal/mountinfo`): [`mountinfo::CheckCrossDevice`] (refuses an export path with
-//!   sub-mounts, reads `/proc/mounts`) and [`mountinfo::IsLikelyMountPoint`]. The `/proc/mounts`
-//!   parser items (`mountInfo`, `mountInfos`, `readProcMounts`, `parseMountFrom`, `checkCrossDevice`,
-//!   `procMountsPath`) are public as in the Go package namespace, but only the two functions above are the
-//!   contract.
-//! * [`fsops`]: named file system operations whose exact semantics the disk layout relies on (`mkdir`, `mkdir_all`,
-//!   `remove`, `remove_all`, `rename`, `open_file` with the [`fsops::oflag`] bits), snake_case, raw `io::Error`.
+//! * [`disk`]
+//!   - [`disk::get_info`] `(path)`: [`disk::Info`] of the volume that holds a path (statfs: capacity, inodes, file system
+//!     type name, device numbers); [`disk::is_root_disk`] `(path, root)`: same-device test.
+//!   - [`disk::get_drive_stats`] `(major, minor)`: [`disk::IOStats`], the counters of `/sys/dev/block/<major>:<minor>/stat`.
+//!   - O_DIRECT support: [`disk::open_file_direct_io`], [`disk::disable_direct_io`], [`disk::aligned_block`] and
+//!     [`disk::AlignedBuf`] (a 4096-byte aligned heap block that derefs to `[u8]`).
+//!   - [`disk::fdatasync`].
+//! * [`mountinfo`]: [`mountinfo::check_cross_device`] refuses an export path that has sub-mounts in `/proc/mounts`.
+//! * [`fsops`]: named file system operations whose exact semantics the disk layout relies on (`mkdir`, `remove`,
+//!   `remove_all`, `open_file` with the [`fsops::oflag`] bits, `close`, `read_at`), raw `io::Error`.
 //! * [`fsmode`]: [`fsmode::FileMode`], a file's type and permission bits in the bit layout of Go's `os.FileMode`
 //!   (a wire format: `StatInfo.Mode`).
-//! * [`sys`] (Go `pkg/sys`): [`sys::GetMaxOpenFileLimit`] / [`sys::SetMaxOpenFileLimit`],
-//!   [`sys::GetMaxMemoryLimit`] / [`sys::SetMaxMemoryLimit`] (`(current, max)` pairs) and [`sys::GetMaxThreads`].
+//! * [`sys`]: [`sys::get_max_open_file_limit`] / [`sys::set_max_open_file_limit`] (`(soft, hard)` pairs),
+//!   [`sys::get_max_memory_limit`] and [`sys::get_max_threads`].
 //!
-//! Each module re-exports its per-platform files with a glob, which mimics the package-wide namespace of the
-//! Go source; the glob is the contract, the per-file layout is not. Items that were private in the files stay
-//! private; new helpers are at most `pub(super)` and only exist so the unit tests can reach them.
-//!
-//! The application crate `s3lite-services` keeps the old paths (`crate::internal::{disk, lock, mountinfo}`, `crate::pkg::sys`) with a
-//! one-line `pub use s3lite_sysio::<module>;` facade each.
-//!
-//! # Platform coverage
-//!
-//! Linux is the only supported platform. The 32-bit Linux (arm/x86) and s390x `stat` files cannot be compiled
-//! or run in the x86_64 CI container; they are listed as exempt in `arch/coverage/s3lite-sysio.json`.
+//! The application crates keep their old paths (`crate::internal::{disk, mountinfo}`, `crate::pkg::sys`) with a one-line
+//! `pub use s3lite_sysio::<module>;` facade each.
 
 pub mod disk;
 pub mod fsmode;
 pub mod fsops;
-pub mod lock;
 pub mod mountinfo;
-mod prelude;
 pub mod sys;
+
 #[cfg(test)]
 mod tests;

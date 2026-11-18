@@ -1,118 +1,91 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-sysio",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 514,
-  "total": 514,
+  "covered": 275,
+  "total": 275,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 68,
-  "total": 68,
+  "covered": 46,
+  "total": 46,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 352,
-  "total": 356,
-  "percent": 98.8764,
-  "uncovered": 4
+  "covered": 343,
+  "total": 343,
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
-  "covered": 0,
-  "total": 0,
-  "percent": null,
+  "covered": 42,
+  "total": 42,
+  "percent": 100.0,
   "uncovered": 0
  },
  "files": {
-  "crates/s3lite-sysio/src/disk/directio_unix.rs": {
-   "lines": [28, 28],
+  "crates/s3lite-sysio/src/disk/aligned.rs": {
+   "lines": [9, 9],
    "functions": [3, 3],
-   "regions": [15, 15],
+   "regions": [13, 13],
    "branches": [0, 0]
   },
-  "crates/s3lite-sysio/src/disk/disk.rs": {
+  "crates/s3lite-sysio/src/disk/direct_io.rs": {
+   "lines": [22, 22],
+   "functions": [5, 5],
+   "regions": [37, 37],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-sysio/src/disk/io_stats.rs": {
    "lines": [32, 32],
-   "functions": [7, 7],
-   "regions": [15, 15],
-   "branches": [0, 0]
+   "functions": [3, 3],
+   "regions": [39, 39],
+   "branches": [4, 4]
   },
-  "crates/s3lite-sysio/src/disk/disk_unix.rs": {
-   "lines": [5, 5],
+  "crates/s3lite-sysio/src/disk/mod.rs": {
+   "lines": [3, 3],
    "functions": [1, 1],
-   "regions": [9, 9],
+   "regions": [3, 3],
    "branches": [0, 0]
   },
-  "crates/s3lite-sysio/src/disk/fdatasync_linux.rs": {
-   "lines": [16, 16],
-   "functions": [2, 2],
-   "regions": [10, 10],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-sysio/src/disk/root_disk.rs": {
-   "lines": [4, 4],
-   "functions": [1, 1],
-   "regions": [1, 1],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-sysio/src/disk/stat_linux.rs": {
-   "lines": [146, 146],
-   "functions": [17, 17],
-   "regions": [119, 121],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-sysio/src/disk/type_linux.rs": {
-   "lines": [26, 26],
-   "functions": [2, 2],
-   "regions": [5, 5],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-sysio/src/lock/lock.rs": {
-   "lines": [49, 49],
-   "functions": [8, 8],
-   "regions": [27, 27],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-sysio/src/lock/lock_nix.rs": {
-   "lines": [57, 57],
+  "crates/s3lite-sysio/src/disk/space.rs": {
+   "lines": [56, 56],
    "functions": [7, 7],
-   "regions": [43, 44],
+   "regions": [67, 67],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-sysio/src/fsmode.rs": {
+   "lines": [25, 25],
+   "functions": [6, 6],
+   "regions": [28, 28],
    "branches": [0, 0]
   },
-  "crates/s3lite-sysio/src/mountinfo/mountinfo.rs": {
-   "lines": [6, 6],
-   "functions": [2, 2],
-   "regions": [2, 2],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-sysio/src/mountinfo/mountinfo_linux.rs": {
-   "lines": [86, 86],
+  "crates/s3lite-sysio/src/fsops.rs": {
+   "lines": [59, 59],
    "functions": [8, 8],
-   "regions": [78, 78],
-   "branches": [0, 0]
+   "regions": [72, 72],
+   "branches": [18, 18]
+  },
+  "crates/s3lite-sysio/src/mountinfo/mod.rs": {
+   "lines": [38, 38],
+   "functions": [6, 6],
+   "regions": [47, 47],
+   "branches": [8, 8]
   },
   "crates/s3lite-sysio/src/sys.rs": {
-   "lines": [59, 59],
-   "functions": [10, 10],
-   "regions": [28, 29],
-   "branches": [0, 0]
+   "lines": [31, 31],
+   "functions": [7, 7],
+   "regions": [37, 37],
+   "branches": [4, 4]
   }
  },
- "exempt": [
-  {
-   "path": "crates/s3lite-sysio/src/disk/stat_linux_32bit.rs",
-   "reason": "32-bit Linux (arm/x86) only: not compiled for the x86_64 test target"
-  },
-  {
-   "path": "crates/s3lite-sysio/src/disk/stat_linux_s390x.rs",
-   "reason": "s390x Linux only: not compiled for the x86_64 test target"
-  }
- ],
+ "exempt": [],
  "inline_test_modules": 0,
- "unwrap_expect": 2,
- "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 (stable toolchain, RUSTC_BOOTSTRAP=1 --branch)",
  "mode": "pkg",
- "measured": "2026-11-14"
+ "measured": "2026-11-18"
 }

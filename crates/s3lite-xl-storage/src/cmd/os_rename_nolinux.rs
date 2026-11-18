@@ -5,6 +5,6 @@ use s3lite_types::reloc::misc::RenameError;
 
 // renameTyped is the rename whose failure is a RenameError (not a bare io error), see isLinkError.
 pub(crate) fn rename_typed(src: &str, destination: &str) -> Result<()> {
-    s3lite_sysio::fsops::rename(src, destination)
+    std::fs::rename(src, destination)
         .map_err(|source| anyhow::Error::new(RenameError { from: src.to_string(), to: destination.to_string(), source }))
 }

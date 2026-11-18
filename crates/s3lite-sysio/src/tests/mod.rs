@@ -26,10 +26,10 @@ impl TempDir {
 
     /// Creates `name` (and missing parents) with `content` and returns its path.
     pub(crate) fn write(&self, name: &str, content: &str) -> String {
-        let p = self.0.join(name);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        std::fs::write(&p, content).unwrap();
-        p.to_str().unwrap().to_string()
+        let path = self.0.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, content).unwrap();
+        path.to_str().unwrap().to_string()
     }
 }
 

@@ -9,14 +9,7 @@ publish = false
 
 [dependencies]
 anyhow = { workspace = true }
-thiserror = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
-parking_lot = { workspace = true }
 libc = { workspace = true }
-
-[dev-dependencies]
-serde_json = { workspace = true }
-s3lite-testkit = { path = "../s3lite-testkit" }
 
 [lints]
 workspace = true

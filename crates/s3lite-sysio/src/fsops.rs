@@ -5,62 +5,35 @@
 //!
 //! * [`remove`] deletes a file *or* an empty directory (`std` needs two calls and picks the wrong error);
 //! * [`remove_all`] treats a missing path as success and never follows a symlink out of the tree;
-//! * [`mkdir`] / [`mkdir_all`] apply the permission bits at creation time (before the umask) and `mkdir_all`
-//!   tolerates losing a creation race against another process;
-//! * [`rename`] is `std::fs::rename` (POSIX `rename(2)`: atomic replace within a file system).
+//! * [`mkdir`] applies the permission bits at creation time (before the umask);
+//! * [`open_file`] opens with a flag word of [`oflag`] bits, [`close`] reports the error of `close(2)`, [`read_at`] reads
+//!   without moving the file position.
 //!
 //! Every function returns the raw `io::Error`, so callers classify failures with `ErrorKind` or `raw_os_error`.
 
 use std::fs;
 use std::io;
+use std::os::unix::fs::FileExt;
 use std::path::Path;
-
-fn dir_builder(recursive: bool, mode: u32) -> fs::DirBuilder {
-    use std::os::unix::fs::DirBuilderExt;
-    let mut builder = fs::DirBuilder::new();
-    builder.recursive(recursive);
-    builder.mode(mode & 0o7777);
-    builder
-}
-
-fn is_not_a_directory(err: &io::Error) -> bool {
-    err.raw_os_error() == Some(libc::ENOTDIR)
-}
 
 /// Creates one directory with the permission bits `mode` (the umask still applies).
 pub fn mkdir(path: impl AsRef<Path>, mode: u32) -> io::Result<()> {
-    dir_builder(false, mode).create(path)
-}
-
-/// Creates `path` and every missing parent; succeeds when `path` already is a directory (also when another process
-/// created it first) and fails with `ENOTDIR` when it is a file.
-pub fn mkdir_all(path: impl AsRef<Path>, mode: u32) -> io::Result<()> {
-    let path = path.as_ref();
-    if let Ok(meta) = fs::metadata(path) {
-        return if meta.is_dir() { Ok(()) } else { Err(not_a_directory()) };
-    }
-    match dir_builder(true, mode).create(path) {
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
-        other => other,
-    }
-}
-
-fn not_a_directory() -> io::Error {
-    io::Error::from_raw_os_error(libc::ENOTDIR)
+    use std::os::unix::fs::DirBuilderExt;
+    fs::DirBuilder::new().mode(mode & 0o7777).create(path)
 }
 
 /// Removes a file, a symlink or an empty directory. When both attempts fail the error of the directory removal is
 /// reported, unless the path is not a directory at all (then the file removal error is the meaningful one).
 pub fn remove(path: impl AsRef<Path>) -> io::Result<()> {
     let path = path.as_ref();
-    let file_err = match fs::remove_file(path) {
+    let file_error = match fs::remove_file(path) {
         Ok(()) => return Ok(()),
         Err(error) => error,
     };
     match fs::remove_dir(path) {
+        Err(directory_error) if directory_error.raw_os_error() != Some(libc::ENOTDIR) => Err(directory_error),
         Ok(()) => Ok(()),
-        Err(dir_err) if is_not_a_directory(&dir_err) => Err(file_err),
-        Err(dir_err) => Err(dir_err),
+        Err(_) => Err(file_error),
     }
 }
 
@@ -71,21 +44,11 @@ pub fn remove_all(path: impl AsRef<Path>) -> io::Result<()> {
     if path.as_os_str().is_empty() {
         return Ok(());
     }
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
-    };
-    let removed = if metadata.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
+    let removed = fs::symlink_metadata(path).and_then(|metadata| if metadata.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) });
     match removed {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
     }
-}
-
-/// Moves `from` to `to`, replacing an existing `to` atomically (same file system).
-pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
-    fs::rename(from, to)
 }
 
 /// Flag bits of [`open_file`]: the libc values.
@@ -99,9 +62,12 @@ pub mod oflag {
     pub const TRUNC: i32 = libc::O_TRUNC;
 }
 
-fn access_options(flags: i32) -> fs::OpenOptions {
+/// open(2) for a flag word of [`oflag`] bits; any other bit (`O_DIRECT`, `O_DSYNC`, ...) is passed through
+/// and the descriptor is close-on-exec. `mode` are the permission bits of a created file (the umask applies).
+pub fn open_file(path: impl AsRef<Path>, flags: i32, mode: u32) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
     let mut options = fs::OpenOptions::new();
-    match flags & (oflag::RDONLY | oflag::WRONLY | oflag::RDWR) {
+    match flags & libc::O_ACCMODE {
         oflag::WRONLY => options.write(true),
         oflag::RDWR => options.read(true).write(true),
         _ => options.read(true),
@@ -114,20 +80,8 @@ fn access_options(flags: i32) -> fs::OpenOptions {
             options.create(true);
         }
     }
-    options
-}
-
-fn platform_options(options: &mut fs::OpenOptions, flags: i32, mode: u32) {
-    use std::os::unix::fs::OpenOptionsExt;
-    let known = oflag::RDONLY | oflag::WRONLY | oflag::RDWR | oflag::APPEND | oflag::CREATE | oflag::EXCL | oflag::TRUNC;
+    let known = oflag::APPEND | oflag::CREATE | oflag::EXCL | oflag::TRUNC;
     options.custom_flags((flags & !known & !libc::O_ACCMODE) | libc::O_CLOEXEC).mode(mode & 0o7777);
-}
-
-/// open(2) for a flag word of [`oflag`] bits; any other bit (`O_DIRECT`, `O_DSYNC`, ...) is passed through
-/// and the descriptor is close-on-exec. `mode` are the permission bits of a created file (the umask applies).
-pub fn open_file(path: impl AsRef<Path>, flags: i32, mode: u32) -> io::Result<fs::File> {
-    let mut options = access_options(flags);
-    platform_options(&mut options, flags, mode);
     options.open(path)
 }
 
@@ -135,28 +89,31 @@ pub fn open_file(path: impl AsRef<Path>, flags: i32, mode: u32) -> io::Result<fs
 /// dropping the `File` ignores it.
 pub fn close(file: fs::File) -> io::Result<()> {
     use std::os::fd::IntoRawFd;
-    // SAFETY: `into_raw_fd` hands over sole ownership of the descriptor, so it is closed exactly once.
-    if unsafe { libc::close(file.into_raw_fd()) } != 0 {
+    close_descriptor(file.into_raw_fd())
+}
+
+fn close_descriptor(descriptor: i32) -> io::Result<()> {
+    // SAFETY: the caller owns `descriptor` and does not use it again; a bad descriptor is reported as EBADF.
+    if unsafe { libc::close(descriptor) } != 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(())
 }
 
-fn read_at_once(file: &fs::File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
-    std::os::unix::fs::FileExt::read_at(file, buffer, offset)
-}
-
-/// Reads from `offset` until `buf` is full or the file ends, without moving the file position; returns the byte count
-/// (a short count means the end of the file, 0 means `offset` is at or past it).
-pub fn read_at(file: &fs::File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
+/// Reads from `offset` until `buffer` is full or the file ends, without moving the file position; returns the byte
+/// count (a short count means the end of the file, 0 means `offset` is at or past it).
+pub fn read_at(file: &impl FileExt, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
     let mut done = 0;
     while done < buffer.len() {
-        match read_at_once(file, &mut buffer[done..], offset + done as u64) {
+        match file.read_at(&mut buffer[done..], offset + done as u64) {
             Ok(0) => break,
-            Ok(n) => done += n,
+            Ok(count) => done += count,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(error) => return Err(error),
         }
     }
     Ok(done)
 }
+
+#[cfg(test)]
+mod tests;

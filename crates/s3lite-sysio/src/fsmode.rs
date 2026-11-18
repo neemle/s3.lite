@@ -1,25 +1,18 @@
 //! [`FileMode`]: a file's type and permission bits in the bit layout of Go's `os.FileMode`.
 //!
-//! The layout is a wire format, not a convenience: the storage REST `StatInfo.Mode` field
-//! carries these values between processes, so the numbers below must never change. The type bits sit at the top of
-//! the word (`DIR` is bit 31, `SYMLINK` bit 27, ...), the permission bits at the bottom (`0o777`), which is
-//! *different* from the `st_mode` of POSIX (`S_IFDIR` is `0o040000`). Use [`FileMode::from_metadata`] to convert what
-//! `std::fs` reports.
-
-use serde::{Deserialize, Serialize};
-use std::fmt;
-use std::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, Not};
+//! The layout is a wire format, not a convenience: the storage REST `StatInfo.Mode` field carries these values between
+//! processes, so the numbers below must never change. The type bits sit at the top of the word (`DIR` is bit 31,
+//! `SYMLINK` bit 27, ...), the permission bits at the bottom (`0o777`), which is *different* from the `st_mode` of POSIX
+//! (`S_IFDIR` is `0o040000`). Use [`FileMode::from_metadata`] to convert what `std::fs` reports.
 
 /// Type and permission bits of a file, Go layout (see the module docs). The inner value is public: callers store it in
 /// wire structs and compare raw bits.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FileMode(pub u32);
 
 impl FileMode {
     /// `d`: is a directory.
     pub const DIR: FileMode = FileMode(1 << 31);
-    /// `a`: append-only.
-    pub const APPEND: FileMode = FileMode(1 << 30);
     /// `L`: symbolic link.
     pub const SYMLINK: FileMode = FileMode(1 << 27);
     /// `D`: device file.
@@ -29,21 +22,15 @@ impl FileMode {
     /// `S`: Unix domain socket.
     pub const SOCKET: FileMode = FileMode(1 << 24);
     /// `u`: setuid.
-    pub const SETUID: FileMode = FileMode(1 << 23);
+    const SETUID: FileMode = FileMode(1 << 23);
     /// `g`: setgid.
-    pub const SETGID: FileMode = FileMode(1 << 22);
+    const SETGID: FileMode = FileMode(1 << 22);
     /// `c`: Unix character device, when `DEVICE` is also set.
-    pub const CHAR_DEVICE: FileMode = FileMode(1 << 21);
+    const CHAR_DEVICE: FileMode = FileMode(1 << 21);
     /// `t`: sticky.
-    pub const STICKY: FileMode = FileMode(1 << 20);
-    /// `?`: non-regular file; nothing else is known about it.
-    pub const IRREGULAR: FileMode = FileMode(1 << 19);
+    const STICKY: FileMode = FileMode(1 << 20);
     /// Mask of the type bits; a regular file has none of them set.
-    pub const TYPE: FileMode = FileMode(
-        Self::DIR.0 | Self::SYMLINK.0 | Self::NAMED_PIPE.0 | Self::SOCKET.0 | Self::DEVICE.0 | Self::CHAR_DEVICE.0 | Self::IRREGULAR.0,
-    );
-    /// Mask of the Unix permission bits.
-    pub const PERM: FileMode = FileMode(0o777);
+    pub const TYPE: FileMode = FileMode(Self::DIR.0 | Self::SYMLINK.0 | Self::NAMED_PIPE.0 | Self::SOCKET.0 | Self::DEVICE.0 | Self::CHAR_DEVICE.0);
 
     /// Whether the mode describes a directory.
     pub fn is_dir(self) -> bool {
@@ -55,103 +42,31 @@ impl FileMode {
         self.0 & Self::TYPE.0 == 0
     }
 
-    /// The Unix permission bits (`self & PERM`).
-    pub fn perm(self) -> FileMode {
-        FileMode(self.0 & Self::PERM.0)
+    /// The mode of a file as `std::fs` reports it.
+    pub fn from_metadata(metadata: &std::fs::Metadata) -> FileMode {
+        use std::os::unix::fs::MetadataExt;
+        FileMode::from_posix(metadata.mode())
     }
 
-    /// The mode of a file as `std::fs` reports it. The permission, setuid, setgid and sticky bits and the file
-    /// type are translated from `st_mode`.
-    pub fn from_metadata(md: &std::fs::Metadata) -> FileMode {
-        use std::os::unix::fs::{FileTypeExt, MetadataExt};
-        let ft = md.file_type();
-        let raw = md.mode();
-        let mut mode = FileMode(raw & 0o777);
-        if ft.is_dir() {
-            mode |= FileMode::DIR;
-        } else if ft.is_symlink() {
-            mode |= FileMode::SYMLINK;
-        } else if ft.is_block_device() {
-            mode |= FileMode::DEVICE;
-        } else if ft.is_char_device() {
-            mode |= FileMode::DEVICE | FileMode::CHAR_DEVICE;
-        } else if ft.is_fifo() {
-            mode |= FileMode::NAMED_PIPE;
-        } else if ft.is_socket() {
-            mode |= FileMode::SOCKET;
-        }
-        for (posix, go) in [(libc::S_ISGID, FileMode::SETGID), (libc::S_ISUID, FileMode::SETUID), (libc::S_ISVTX, FileMode::STICKY)] {
-            if raw & posix as u32 != 0 {
-                mode |= go;
-            }
-        }
-        mode
+    /// The mode for the POSIX `st_mode` `raw`: the permission bits as they are, the file type and the setuid, setgid and
+    /// sticky bits translated.
+    fn from_posix(raw: u32) -> FileMode {
+        let file_type = match raw & libc::S_IFMT {
+            libc::S_IFDIR => FileMode::DIR.0,
+            libc::S_IFLNK => FileMode::SYMLINK.0,
+            libc::S_IFBLK => FileMode::DEVICE.0,
+            libc::S_IFCHR => FileMode::DEVICE.0 | FileMode::CHAR_DEVICE.0,
+            libc::S_IFIFO => FileMode::NAMED_PIPE.0,
+            libc::S_IFSOCK => FileMode::SOCKET.0,
+            _ => 0,
+        };
+        let special: u32 = [(libc::S_ISGID, FileMode::SETGID), (libc::S_ISUID, FileMode::SETUID), (libc::S_ISVTX, FileMode::STICKY)]
+            .into_iter()
+            .filter(|(posix, _)| raw & posix != 0)
+            .fold(0, |bits, (_, mode)| bits | mode.0);
+        FileMode(raw & 0o777 | file_type | special)
     }
 }
 
-/// Renders the mode like `ls -l` does and like Go's `FileMode.String`: the letters of the type bits (or `-`), then
-/// `rwxrwxrwx` with `-` for each missing permission bit.
-impl fmt::Display for FileMode {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const TYPE_LETTERS: &[u8; 13] = b"dalTLDpSugct?";
-        const PERM_LETTERS: &[u8; 9] = b"rwxrwxrwx";
-        let mut out = String::with_capacity(13 + 9);
-        for (i, letter) in TYPE_LETTERS.iter().enumerate() {
-            if self.0 & (1 << (31 - i)) != 0 {
-                out.push(*letter as char);
-            }
-        }
-        if out.is_empty() {
-            out.push('-');
-        }
-        for (i, letter) in PERM_LETTERS.iter().enumerate() {
-            out.push(if self.0 & (1 << (8 - i)) != 0 { *letter as char } else { '-' });
-        }
-        f.write_str(&out)
-    }
-}
-
-impl BitAnd for FileMode {
-    type Output = FileMode;
-    fn bitand(self, rhs: FileMode) -> FileMode {
-        FileMode(self.0 & rhs.0)
-    }
-}
-
-impl BitOr for FileMode {
-    type Output = FileMode;
-    fn bitor(self, rhs: FileMode) -> FileMode {
-        FileMode(self.0 | rhs.0)
-    }
-}
-
-impl BitAndAssign for FileMode {
-    fn bitand_assign(&mut self, rhs: FileMode) {
-        self.0 &= rhs.0;
-    }
-}
-
-impl BitOrAssign for FileMode {
-    fn bitor_assign(&mut self, rhs: FileMode) {
-        self.0 |= rhs.0;
-    }
-}
-
-impl Not for FileMode {
-    type Output = FileMode;
-    fn not(self) -> FileMode {
-        FileMode(!self.0)
-    }
-}
-
-impl From<u32> for FileMode {
-    fn from(bits: u32) -> FileMode {
-        FileMode(bits)
-    }
-}
-
-impl From<FileMode> for u32 {
-    fn from(mode: FileMode) -> u32 {
-        mode.0
-    }
-}
+#[cfg(test)]
+mod tests;

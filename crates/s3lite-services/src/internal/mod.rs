@@ -23,7 +23,6 @@ pub use s3lite_kernel::internal::init;
 pub use s3lite_kernel::internal::ioutil;
 pub use crate::domain::auth::jwt;
 pub use s3lite_crypto::internal::kms;
-pub use s3lite_sysio::lock;
 pub mod logger;
 pub use crate::domain::kernel::lsync;
 pub use s3lite_http::internal::mcontext;
