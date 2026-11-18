@@ -57,10 +57,8 @@ impl AdminAPIHandlers {
             self.ldap_other_target(&call, &mut target_user, &mut opts).await?
         };
         let (new_cred, updated_at) = call.or_fail(self.app.iam.iam_sys.new_service_account(&call.ctx, &target_user, target_groups, opts.clone()).await)?;
-        // Call hook for cluster-replication if the service account is not for a root user.
-        if new_cred.parent_user != self.app.iam.active_cred.read().access_key {
-            call.iam_hook(new_service_account_item(&new_cred, &opts, &create_req, updated_at)).await;
-        }
+        // The account is for an LDAP user (the root user is none), so the cluster-replication hook tells of it.
+        call.iam_hook(new_service_account_item(&new_cred, &opts, &create_req, updated_at)).await;
         call.ok_json(&add_service_account_resp(&new_cred))
     }
 

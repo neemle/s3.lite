@@ -15,70 +15,68 @@ impl AdminAPIHandlers {
         call.auth(policy::EXPORT_IAM_ACTION).await?;
         // The zip of the IAM documents, written whole: a failing file gives an error reply, not a broken zip.
         let mut zip_writer = ZipBuf::new();
-        for f in IAM_EXPORT_FILES.iter() {
-            let iam_file = path_join(&[IAM_ASSETS_DIR, f]);
-            let data = self.iam_export_data(&call.ctx, f).await.map_err(|error| call.fail_api(export_error(&call.ctx, &error, &iam_file, "")))?;
-            if let Err(error) = zip_writer.add(&iam_file, 0o600, Timestamp::now(), &data) {
-                admin_log_if(&call.ctx, &error, &[]);
-            }
+        for file in IAM_EXPORT_FILES {
+            let iam_file = path_join(&[IAM_ASSETS_DIR, file]);
+            let data = self.iam_export_data(&call.ctx, file).await.map_err(|error| call.fail_api(export_error(&call.ctx, &error, &iam_file, "")))?;
+            zip_writer.add(&iam_file, 0o600, Timestamp::now(), &data).expect("a zip in memory takes a file");
         }
-        match zip_writer.into_reply() {
-            Ok(response) => Ok(response),
-            Err(error) => Err(call.fail_api(export_error(&call.ctx, &error, IAM_ASSETS_DIR, ""))),
-        }
+        Ok(zip_writer.into_reply().expect("a zip in memory is finished"))
     }
 
-    /// The JSON document of one file of the IAM export.
+    /// The JSON document of one file of [`IAM_EXPORT_FILES`] (the last of them, the mappings of the STS users, is the one that
+    /// no other name matches).
     async fn iam_export_data(&self, ctx: &Ctx, file: &str) -> Result<Vec<u8>> {
         let iam = &self.app.iam.iam_sys;
-        let data = match file {
-            ALL_POLICIES_FILE => serde_json::to_vec(&iam.list_policies(ctx, "").await.inspect_err(|error| admin_log_if(ctx, error, &[]))?)?,
-            ALL_USERS_FILE => serde_json::to_vec(&self.exported_users(ctx).await?)?,
+        match file {
+            ALL_POLICIES_FILE => iam.list_policies(ctx, "").await.inspect_err(|error| admin_log_if(ctx, error, &[])).map(|policies| json_document(&policies)),
+            ALL_USERS_FILE => self.exported_users(ctx).await.map(|users| json_document(&users)),
             ALL_GROUPS_FILE => {
                 let mut groups: HashMap<String, GroupInfo> = HashMap::new();
-                iam.store().load_groups(ctx, &mut groups).await?;
-                serde_json::to_vec(&groups)?
+                iam.store().load_groups(ctx, &mut groups).await.map(|()| json_document(&groups))
             }
-            ALL_SVC_ACCTS_FILE => serde_json::to_vec(&self.exported_service_accounts(ctx).await?)?,
-            USER_POLICY_MAPPINGS_FILE => serde_json::to_vec(&self.exported_mappings(ctx, REG_USER, false).await?)?,
-            GROUP_POLICY_MAPPINGS_FILE => serde_json::to_vec(&self.exported_mappings(ctx, REG_USER, true).await?)?,
-            STS_USER_POLICY_MAPPINGS_FILE => serde_json::to_vec(&self.exported_mappings(ctx, STS_USER, false).await?)?,
-            _ => bail!("unknown IAM export file {file}"),
-        };
-        Ok(data)
+            ALL_SVC_ACCTS_FILE => self.exported_service_accounts(ctx).await.map(|accounts| json_document(&accounts)),
+            USER_POLICY_MAPPINGS_FILE => self.exported_mappings(ctx, REG_USER, false).await.map(|mappings| json_document(&mappings)),
+            GROUP_POLICY_MAPPINGS_FILE => self.exported_mappings(ctx, REG_USER, true).await.map(|mappings| json_document(&mappings)),
+            _ => self.exported_mappings(ctx, STS_USER, false).await.map(|mappings| json_document(&mappings)),
+        }
     }
 
     /// The built-in users with their secret keys and the status the credential has now.
     async fn exported_users(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::AddOrUpdateUserReq>> {
         let mut user_identities: HashMap<String, UserIdentity> = HashMap::new();
-        self.app.iam.iam_sys.store().load_users(ctx, REG_USER, &mut user_identities).await?;
-        Ok(user_identities
-            .iter()
-            .map(|(user, uid)| {
-                // Export current credential status
-                let status = if uid.credentials.status == auth::ACCOUNT_OFF { admin_types::ACCOUNT_DISABLED } else { admin_types::ACCOUNT_ENABLED };
-                (user.clone(), admin_types::AddOrUpdateUserReq { secret_key: uid.credentials.secret_key.clone(), status: status, ..Default::default() })
-            })
-            .collect())
+        self.app.iam.iam_sys.store().load_users(ctx, REG_USER, &mut user_identities).await.map(|()| {
+            user_identities
+                .iter()
+                .map(|(user, uid)| {
+                    // Export current credential status
+                    let status = if uid.credentials.status == auth::ACCOUNT_OFF { admin_types::ACCOUNT_DISABLED } else { admin_types::ACCOUNT_ENABLED };
+                    (user.clone(), admin_types::AddOrUpdateUserReq { secret_key: uid.credentials.secret_key.clone(), status: status, ..Default::default() })
+                })
+                .collect()
+        })
     }
 
     /// The service accounts as the site replication creation requests, without the account of the replication itself.
     async fn exported_service_accounts(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::SRSvcAccCreate>> {
         let mut service_accounts: HashMap<String, UserIdentity> = HashMap::new();
-        self.app.iam.iam_sys.store().load_users(ctx, SVC_USER, &mut service_accounts).await?;
-        let mut svc_accts: HashMap<String, admin_types::SRSvcAccCreate> = HashMap::new();
-        for (user, acc) in service_accounts.iter().filter(|(user, _)| **user != SITE_REPLICATOR_SVC_ACC) {
-            // The stored record only: this server's cache may not have
-            // heard of an edit made through another server.
-            svc_accts.insert(user.clone(), service_account_snapshot(&self.auth(), acc.clone())?);
-        }
-        Ok(svc_accts)
+        self.app.iam.iam_sys.store().load_users(ctx, SVC_USER, &mut service_accounts).await.and_then(|()| {
+            // The stored record only: this server's cache may not have heard of an edit made through another server.
+            service_accounts
+                .iter()
+                .filter(|(user, _)| **user != SITE_REPLICATOR_SVC_ACC)
+                .map(|(user, acc)| service_account_snapshot(&self.auth(), acc.clone()).map(|snapshot| (user.clone(), snapshot)))
+                .collect()
+        })
     }
 
     /// The policy mappings of the users or the groups of one user type.
     async fn exported_mappings(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool) -> Result<HashMap<String, MappedPolicy>> {
         let policy_map = MappedPolicyMap::new();
-        self.app.iam.iam_sys.store().load_mapped_policies(ctx, user_type, is_group, &policy_map).await?;
-        Ok(mapped_policies_to_map(&policy_map))
+        self.app.iam.iam_sys.store().load_mapped_policies(ctx, user_type, is_group, &policy_map).await.map(|()| mapped_policies_to_map(&policy_map))
     }
+}
+
+/// The JSON of an IAM document: maps of strings to records, which always serialize.
+fn json_document<T: Serialize>(document: &T) -> Vec<u8> {
+    serde_json::to_vec(document).expect("an IAM document serializes to JSON")
 }

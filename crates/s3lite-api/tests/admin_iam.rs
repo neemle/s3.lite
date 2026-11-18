@@ -200,8 +200,8 @@ async fn only_known_identity_provider_types_are_served() {
     let (status, body) = failure(idp_config_type(&call("GET", "/api/v1/identity-providers/saml", &[("type", "saml")], ""))).await;
     assert_eq!(status, 400);
     assert!(body["error"].is_string(), "{body}");
-    assert_eq!(idp_config_type(&call("GET", "/x", &[("type", "openid")], "")).ok(), Some("openid".to_string()));
-    assert_eq!(idp_config_type(&call("GET", "/x", &[("type", "ldap")], "")).ok(), Some("ldap".to_string()));
+    assert_eq!(idp_config_type(&call("GET", "/x", &[("type", "openid")], "")).ok().map(IdpKind::name), Some("openid"));
+    assert_eq!(idp_config_type(&call("GET", "/x", &[("type", "ldap")], "")).ok().map(IdpKind::name), Some("ldap"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -225,9 +225,8 @@ fn policy_association_replies_name_what_was_attached_or_detached() {
 
 #[test]
 fn identity_provider_types_have_their_sub_systems() {
-    assert_eq!(idp_sub_sys("openid"), "identity_openid");
-    assert_eq!(idp_sub_sys("ldap"), "identity_ldap");
-    assert_eq!(idp_sub_sys("saml"), "");
+    assert_eq!(IdpKind::OpenId.sub_sys(), "identity_openid");
+    assert_eq!(IdpKind::Ldap.sub_sys(), "identity_ldap");
 }
 
 #[test]
@@ -239,8 +238,8 @@ fn identity_provider_config_is_a_key_value_line_of_its_target() {
 #[test]
 fn create_and_update_of_a_named_identity_provider_need_the_right_state() {
     let (iam, cfg) = (&fresh().iam, Config::default());
-    assert_eq!(handle_create_update_validation(iam, &cfg, "identity_openid", "dex1", true), ERR_ADMIN_CONFIG_IDP_CFG_NAME_DOES_NOT_EXIST);
-    assert_eq!(handle_create_update_validation(iam, &cfg, "identity_openid", "dex1", false), ERR_NONE);
+    assert_eq!(handle_create_update_validation(iam, &cfg, IdpKind::OpenId, "dex1", true), ERR_ADMIN_CONFIG_IDP_CFG_NAME_DOES_NOT_EXIST);
+    assert_eq!(handle_create_update_validation(iam, &cfg, IdpKind::OpenId, "dex1", false), ERR_NONE);
 }
 
 #[test]

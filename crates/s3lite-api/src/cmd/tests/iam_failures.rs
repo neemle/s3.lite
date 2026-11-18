@@ -226,3 +226,25 @@ async fn an_import_of_mappings_refuses_a_temporary_user_and_a_state_of_the_iam_i
     let unready = server.put("/api/v1/iam/import", zip_of(&[(USER_POLICY_MAPPINGS_FILE, mapping("bob"))])).await;
     assert_eq!(unready.status, 500, "{}", unready.text());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_export_names_the_file_of_the_service_accounts_when_the_user_of_them_cannot_be_read() {
+    let server = start_with_users("failures-export").await;
+    service_account(&server, &Who::user("alice"), json!({})).await;
+    corrupt_documents(&server, "users/alice/identity.json");
+    let exported = server.get("/api/v1/iam/export").await;
+    assert_eq!(exported.status, 500, "{}", exported.text());
+    assert!(exported.text().contains("error exporting iam-assets/svcaccts.json"), "{}", exported.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_export_has_the_users_with_the_status_of_their_credentials() {
+    let server = start_with_users("failures-export-status").await;
+    assert_eq!(server.put("/api/v1/users/bob/status?status=disabled", "").await.status, 200);
+    let exported = server.get("/api/v1/iam/export").await;
+    let mut archive = ZipIn::new(exported.body.to_vec()).unwrap();
+    let mut users = String::new();
+    std::io::Read::read_to_string(&mut archive.open(&path_join(&[IAM_ASSETS_DIR, ALL_USERS_FILE])).unwrap(), &mut users).unwrap();
+    let users: serde_json::Value = serde_json::from_str(&users).unwrap();
+    assert_eq!((users["bob"]["status"].as_str(), users["alice"]["status"].as_str()), (Some("disabled"), Some("enabled")), "{users}");
+}
