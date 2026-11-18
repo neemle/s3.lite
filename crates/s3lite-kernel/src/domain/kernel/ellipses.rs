@@ -6,8 +6,8 @@ use regex::Regex;
 use std::ops::{Deref, DerefMut};
 
 /// Ellipses constants
-pub const openBraces: &str = "{";
-pub const closeBraces: &str = "}";
+pub(crate) const openBraces: &str = "{";
+pub(crate) const closeBraces: &str = "}";
 pub const ellipses: &str = "...";
 
 // Ellipses regex - (.*)({[0-9a-z]*\.\.\.[0-9a-z]*})(.*)

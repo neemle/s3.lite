@@ -14,10 +14,10 @@ use std::borrow::Cow;
 pub const ENV_INTERNAL_META_PREFIX: &str = "S3LITE_INTERNAL_META_PREFIX";
 
 /// The prefix s3.lite writes by default (lower-case spelling).
-pub const DEFAULT_META_PREFIX: &str = "x-s3lite-internal-";
+pub(crate) const DEFAULT_META_PREFIX: &str = "x-s3lite-internal-";
 
 /// The prefix of upstream volumes (lower-case spelling); set [`ENV_INTERNAL_META_PREFIX`] to it to stay compatible.
-pub const UPSTREAM_META_PREFIX: &str = "x-minio-internal-";
+pub(crate) const UPSTREAM_META_PREFIX: &str = "x-minio-internal-";
 
 /// The logical (in-process) prefix, lower-case spelling. Equal to [`DEFAULT_META_PREFIX`].
 pub const LOGICAL_LOWER: &str = DEFAULT_META_PREFIX;

@@ -5,6 +5,5 @@ mod part_01_rb_err;
 mod part_02_impl_ring_buffer;
 mod part_03_impl_ring_buffer;
 pub use part_01_rb_err::*;
-pub use part_03_impl_ring_buffer::*;
 #[cfg(test)]
 mod tests;

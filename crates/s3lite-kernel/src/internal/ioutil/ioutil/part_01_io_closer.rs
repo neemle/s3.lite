@@ -159,7 +159,7 @@ pub fn WriteOnClose(w: Box<dyn IoWriter>) -> WriteOnCloser {
     WriteOnCloser { Writer: w, hasWritten: false }
 }
 
-pub struct ioret<V> {
+pub(crate) struct ioret<V> {
     pub val: Option<V>,
     pub err: Option<Error>,
 }
@@ -384,7 +384,7 @@ pub fn LimitedWriter(w: Box<dyn IoWriter>, skipBytes: i64, limit: i64) -> LimitW
     LimitWriter { Writer: w, skipBytes, wLimit: limit }
 }
 
-pub struct nopCloser {
+pub(crate) struct nopCloser {
     pub Writer: Box<dyn IoWriter>,
 }
 

@@ -13,7 +13,7 @@ pub const betaBucket: f64 = 0.1; // Number of averages considered = 1/(1-betaObj
 
 /// State guarded by bucketMeasurement.lock (Go keeps it as sibling fields).
 #[derive(Default)]
-pub struct bucketMeasurementState {
+pub(crate) struct bucketMeasurementState {
     pub startTime: Option<Instant>, // Start time for window (None == zero time.Time)
     pub expMovingAvg: f64,          // Previously calculate sliding window
 }
@@ -21,7 +21,7 @@ pub struct bucketMeasurementState {
 /// bucketMeasurement captures the bandwidth details for one bucket
 #[derive(Default)]
 pub struct bucketMeasurement {
-    pub lock: parking_lot::Mutex<bucketMeasurementState>, // guards startTime and expMovingAvg
+    pub(crate) lock: parking_lot::Mutex<bucketMeasurementState>, // guards startTime and expMovingAvg
     pub bytesSinceLastWindow: AtomicU64, // Total bytes since last window was processed
 }
 

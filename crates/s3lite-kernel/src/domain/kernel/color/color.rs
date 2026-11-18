@@ -27,7 +27,6 @@ const FgRed_: u8 = 31;
 const FgGreen: u8 = 32;
 const FgYellow: u8 = 33;
 const FgBlue: u8 = 34;
-const FgCyan: u8 = 36;
 const FgWhite_: u8 = 37;
 const BgRed_: u8 = 41;
 const BgYellow_: u8 = 43;
@@ -67,10 +66,6 @@ pub fn RedBold(s: &str) -> String {
     paint(&[FgRed_, Bold_], s)
 }
 
-pub fn RedBoldf(s: &str) -> String {
-    paint(&[FgRed_, Bold_], s)
-}
-
 pub fn Red(s: &str) -> String {
     paint(&[FgRed_], s)
 }
@@ -87,24 +82,8 @@ pub fn Green(s: &str) -> String {
     paint(&[FgGreen], s)
 }
 
-pub fn Greenf(s: &str) -> String {
-    paint(&[FgGreen], s)
-}
-
-pub fn GreenBold(s: &str) -> String {
-    paint(&[FgGreen, Bold_], s)
-}
-
-pub fn CyanBold(s: &str) -> String {
-    paint(&[FgCyan, Bold_], s)
-}
-
 pub fn YellowBold(s: &str) -> String {
     paint(&[FgYellow, Bold_], s)
-}
-
-pub fn BlueBold(s: &str) -> String {
-    paint(&[FgBlue, Bold_], s)
 }
 
 pub fn BgYellow(s: &str) -> String {
@@ -129,10 +108,6 @@ pub fn FgWhite(s: &str) -> String {
 
 pub fn TurnOff() {
     NoColor.store(true, Ordering::SeqCst);
-}
-
-pub fn TurnOn() {
-    NoColor.store(false, Ordering::SeqCst);
 }
 
 #[cfg(test)]

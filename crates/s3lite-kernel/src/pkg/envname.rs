@@ -35,7 +35,7 @@ pub fn canonical(name: &str) -> Cow<'_, str> {
 }
 
 /// Whether `name` carries a legacy prefix.
-pub fn is_legacy(name: &str) -> bool {
+pub(crate) fn is_legacy(name: &str) -> bool {
     let body = name.strip_prefix('_').unwrap_or(name);
     LEGACY_PREFIXES.iter().any(|p| body.starts_with(p))
 }
@@ -112,7 +112,7 @@ fn primary_list(names: &[String]) -> String {
 }
 
 /// The text of the deprecation notice for `u`, `None` when no legacy variable is set. Names only, never values.
-pub fn legacy_warning_text(u: &LegacyUse) -> Option<String> {
+pub(crate) fn legacy_warning_text(u: &LegacyUse) -> Option<String> {
     if u.used.is_empty() && u.shadowed.is_empty() {
         return None;
     }

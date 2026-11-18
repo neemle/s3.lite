@@ -16,7 +16,7 @@ pub fn HardLimitReader(r: Box<dyn Read + Send>, n: i64) -> Box<dyn Read + Send> 
 // data returned to just N bytes. Each call to Read
 // updates N to reflect the new amount remaining.
 // Read returns EOF when N <= 0 or when the underlying R returns EOF.
-pub struct HardLimitedReader {
+pub(crate) struct HardLimitedReader {
     pub R: Box<dyn Read + Send>, // underlying reader
     pub N: i64,                  // max bytes remaining
 }

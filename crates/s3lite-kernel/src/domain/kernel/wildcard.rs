@@ -122,7 +122,7 @@ impl Matcher<'_> {
 
 /// Keep one backtracking point instead of recursively exploring both
 /// alternatives for every '*'. Like Go, '?' consumes one BYTE (not one rune).
-pub fn deepMatchRune(str_: &str, pattern: &str, simple: bool) -> bool {
+pub(crate) fn deepMatchRune(str_: &str, pattern: &str, simple: bool) -> bool {
     let mut m = Matcher { str_: str_.as_bytes(), pattern: pattern.as_bytes(), simple, s: 0, p: 0, star: None, mark: 0 };
     while m.s < m.str_.len() || m.p < m.pattern.len() {
         match m.step() {

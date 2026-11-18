@@ -13,7 +13,7 @@ use std::sync::Arc;
 pub const ENV_SYS_DIR: &str = "S3LITE_SYS_DIR";
 
 /// The system directory name of a new s3.lite volume.
-pub const DEFAULT_SYS_DIR: &str = ".s3lite.sys";
+pub(crate) const DEFAULT_SYS_DIR: &str = ".s3lite.sys";
 
 /// The system directory name of upstream volumes (set [`ENV_SYS_DIR`] to it to open such a volume).
 pub const LEGACY_SYS_DIR: &str = ".minio.sys";

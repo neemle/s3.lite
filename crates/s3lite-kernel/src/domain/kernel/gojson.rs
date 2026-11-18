@@ -44,13 +44,6 @@ pub fn to_writer<W: std::io::Write, T: Serialize + ?Sized>(w: W, v: &T) -> serde
     v.serialize(&mut ser)
 }
 
-/// `json.Encoder.Encode`: [`to_vec`] followed by a newline.
-pub fn to_line<T: Serialize + ?Sized>(v: &T) -> serde_json::Result<Vec<u8>> {
-    let mut buf = to_vec(v)?;
-    buf.push(b'\n');
-    Ok(buf)
-}
-
 /// `json.Unmarshal`: like `serde_json::from_slice`, with Go's text for truncated input (the legacy format.json
 /// vectors pin it: `unexpected end of JSON input`).
 pub fn from_slice<T: serde::de::DeserializeOwned>(data: &[u8]) -> anyhow::Result<T> {
@@ -68,6 +61,5 @@ mod tests {
         let v = serde_json::json!({"a": "<b>&\u{2028}\u{2029}", "c": [1, 2], "d": {}});
         let s = String::from_utf8(to_vec(&v).unwrap()).unwrap();
         assert_eq!(s, concat!(r#"{"a":"#, r#""\u003cb\u003e\u0026\u2028\u2029""#, r#","c":[1,2],"d":{}}"#));
-        assert_eq!(to_line(&"x").unwrap(), b"\"x\"\n");
     }
 }

@@ -74,7 +74,7 @@ pub(super) fn copy(dst: &mut [u8], src: &[u8]) -> usize {
 }
 
 /// State protected by RingBuffer.mu
-pub struct rbInner {
+pub(crate) struct rbInner {
     pub(super) buf: Vec<u8>,
     pub(super) size: usize,
     pub(super) r: usize, // next position to read

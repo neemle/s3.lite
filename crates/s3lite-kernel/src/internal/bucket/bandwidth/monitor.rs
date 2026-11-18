@@ -23,13 +23,13 @@ pub mod rate {
 
     pub type Limit = f64;
 
-    pub struct Limiter {
+    pub(crate) struct Limiter {
         pub limit: Limit,
         pub burst: i64,
         pub state: parking_lot::Mutex<(f64, std::time::Instant)>,
     }
 
-    pub fn NewLimiter(r: Limit, b: i64) -> Limiter {
+    pub(crate) fn NewLimiter(r: Limit, b: i64) -> Limiter {
         Limiter { limit: r, burst: b, state: parking_lot::Mutex::new((b as f64, std::time::Instant::now())) }
     }
 
@@ -41,7 +41,7 @@ pub mod rate {
             st.1 = now;
         }
 
-        pub fn Burst(&self) -> i64 {
+        pub(crate) fn Burst(&self) -> i64 {
             self.burst
         }
 
@@ -52,7 +52,7 @@ pub mod rate {
             st.0
         }
 
-        pub async fn WaitN(&self, ctx: &CancellationToken, n: isize) -> Result<()> {
+        pub(crate) async fn WaitN(&self, ctx: &CancellationToken, n: isize) -> Result<()> {
             let n = n as i64;
             if n > self.burst {
                 return Err(anyhow!("rate: Wait(n={}) exceeds limiter's burst {}", n, self.burst));
@@ -92,7 +92,7 @@ pub mod rate {
 }
 
 pub struct bucketThrottle {
-    pub Limiter: Option<Arc<rate::Limiter>>, // embedded *rate.Limiter
+    pub(crate) Limiter: Option<Arc<rate::Limiter>>, // embedded *rate.Limiter
     pub NodeBandwidthPerSec: i64,
 }
 
@@ -132,7 +132,7 @@ pub fn NewMonitor(ctx: CancellationToken, numNodes: u64) -> Arc<Monitor> {
 }
 
 impl Monitor {
-    pub fn updateMeasurement(&self, opts: &BucketOptions, bytes: u64) {
+    pub(crate) fn updateMeasurement(&self, opts: &BucketOptions, bytes: u64) {
         let mut mlock = self.bucketsMeasurement.write();
 
         let tm = mlock.get(opts).cloned().unwrap_or_else(|| Arc::new(bucketMeasurement::default()));
@@ -142,7 +142,7 @@ impl Monitor {
 }
 
 /// SelectionFunction for buckets
-pub type SelectionFunction = Box<dyn Fn(&str) -> bool + Send + Sync>;
+pub(crate) type SelectionFunction = Box<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// SelectBuckets will select all the buckets passed in.
 pub fn SelectBuckets(buckets: Vec<String>) -> SelectionFunction {
@@ -176,7 +176,7 @@ impl Monitor {
         self.getReport(selectBucket)
     }
 
-    pub fn getReport(&self, selectBucket: &SelectionFunction) -> BucketBandwidthReport {
+    pub(crate) fn getReport(&self, selectBucket: &SelectionFunction) -> BucketBandwidthReport {
         let mut report = BucketBandwidthReport { BucketStats: HashMap::new() };
         let mlock = self.bucketsMeasurement.read();
         for (bucketOpts, bucketMeasurement) in mlock.iter() {

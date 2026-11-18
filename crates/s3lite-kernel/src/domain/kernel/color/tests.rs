@@ -18,22 +18,16 @@ fn paint_if_wraps_text_in_sgr_sequences_only_when_enabled() {
 #[test]
 fn every_helper_paints_with_its_own_attributes() {
     let _g = SWITCH.lock();
-    TurnOn();
     // whether colors are really on depends on stdout being a terminal when the process started
     let enabled = *initialIsTerminal && IsTerminal();
-    let table: [(Painter, &[u8]); 17] = [
+    let table: [(Painter, &[u8]); 12] = [
         (Bold, &[Bold_]),
         (RedBold, &[FgRed_, Bold_]),
-        (RedBoldf, &[FgRed_, Bold_]),
         (Red, &[FgRed_]),
         (Blue, &[FgBlue]),
         (Yellow, &[FgYellow]),
         (Green, &[FgGreen]),
-        (Greenf, &[FgGreen]),
-        (GreenBold, &[FgGreen, Bold_]),
-        (CyanBold, &[FgCyan, Bold_]),
         (YellowBold, &[FgYellow, Bold_]),
-        (BlueBold, &[FgBlue, Bold_]),
         (BgYellow, &[BgYellow_]),
         (Black, &[FgBlack]),
         (FgRed, &[FgRed_]),
@@ -46,20 +40,18 @@ fn every_helper_paints_with_its_own_attributes() {
 }
 
 #[test]
-fn turn_off_disables_every_helper_and_turn_on_restores_the_startup_state() {
+fn turn_off_disables_every_helper() {
     let _g = SWITCH.lock();
     TurnOff();
     assert!(!IsTerminal());
-    for f in [Bold, Red, RedBold, GreenBold, BgRed] {
+    for f in [Bold, Red, RedBold, BgRed] {
         assert_eq!(f("body"), "body");
     }
-    TurnOn();
-    assert!(IsTerminal());
 }
 
 #[test]
 fn the_sgr_codes_are_the_ansi_ones() {
-    assert_eq!((Bold_, FgBlack, FgRed_, FgGreen, FgYellow, FgBlue, FgCyan, FgWhite_, BgRed_, BgYellow_), (1, 30, 31, 32, 33, 34, 36, 37, 41, 43));
+    assert_eq!((Bold_, FgBlack, FgRed_, FgGreen, FgYellow, FgBlue, FgWhite_, BgRed_, BgYellow_), (1, 30, 31, 32, 33, 34, 37, 41, 43));
 }
 
 #[test]

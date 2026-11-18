@@ -18,7 +18,7 @@ pub fn NopCloser(w: Box<dyn IoWriter>) -> Box<dyn IoWriteCloser> {
 
 // SkipReader skips a given number of bytes and then returns all
 // remaining data.
-pub struct SkipReader {
+pub(crate) struct SkipReader {
     pub Reader: Box<dyn Read + Send>,
 
     pub skipCount: i64,

@@ -7,7 +7,7 @@ use tokio_util::sync::CancellationToken;
 
 // State guarded by LRWMutex.mu (Go keeps these as plain fields next to mu).
 #[derive(Default)]
-pub struct lrwState {
+pub(crate) struct lrwState {
     id: String,
     source: String,
     isWriteLock: bool,
@@ -123,7 +123,7 @@ impl LRWMutex {
     }
 }
 
-pub const lockRetryInterval: Duration = Duration::from_millis(50);
+pub(crate) const lockRetryInterval: Duration = Duration::from_millis(50);
 
 impl LRWMutex {
     // lockLoop will acquire either a read or a write lock

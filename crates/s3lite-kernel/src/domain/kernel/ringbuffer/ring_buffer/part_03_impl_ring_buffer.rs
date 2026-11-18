@@ -62,7 +62,7 @@ impl RingBuffer {
     }
 }
 
-pub struct writeCloser {
+pub(crate) struct writeCloser {
     pub RingBuffer: Arc<RingBuffer>,
 }
 

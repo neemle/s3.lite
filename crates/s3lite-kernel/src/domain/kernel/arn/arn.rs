@@ -13,10 +13,10 @@ use crate::prelude::*;
 //
 // Reference: https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html
 
-pub const arnPrefixArn: &str = "arn";
-pub const arnPartitionSrv: &str = "minio";
-pub const arnServiceIAM: &str = "iam";
-pub const arnResourceTypeRole: &str = "role";
+pub(crate) const arnPrefixArn: &str = "arn";
+pub(crate) const arnPartitionSrv: &str = "minio";
+pub(crate) const arnServiceIAM: &str = "iam";
+pub(crate) const arnResourceTypeRole: &str = "role";
 
 /// ARN - representation of resources based on AWS ARNs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -30,7 +30,7 @@ pub struct ARN {
 
 /// Allows english letters, numbers, '.', '-', '_' and '/'. Starts with a
 /// letter or digit. At least 1 character long.
-pub static validResourceIDRegex: std::sync::LazyLock<regex::Regex> =
+pub(crate) static validResourceIDRegex: std::sync::LazyLock<regex::Regex> =
     std::sync::LazyLock::new(|| regex::Regex::new(r"[A-Za-z0-9_/\.-]+$").unwrap());
 
 /// NewIAMRoleARN - returns an ARN for a role in s3.lite.

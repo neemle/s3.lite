@@ -42,7 +42,7 @@ impl sync_WaitGroup {
 
 // pipeState - shared state of a synchronous in-memory pipe
 #[derive(Default)]
-pub struct pipeState {
+pub(crate) struct pipeState {
     data: Vec<u8>,
     has_data: bool,
     rerr: Option<String>,   // reader closed with this error (None = still open)

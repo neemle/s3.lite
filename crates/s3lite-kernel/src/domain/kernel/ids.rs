@@ -12,7 +12,7 @@ pub fn short_uuid() -> String {
 }
 
 /// Encodes `value` as base57, least-significant digit first, padded to 22 characters.
-pub fn encode_base57(mut value: u128) -> String {
+pub(crate) fn encode_base57(mut value: u128) -> String {
     let base = ALPHABET.len() as u128;
     let mut out = String::with_capacity(ENCODED_LEN);
     while value > 0 {
