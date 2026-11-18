@@ -2,51 +2,6 @@
 use SourceIPTrust::*;
 use super::*;
 
-// forwardedSourceIP resolves the client address for a request whose peer is an
-// allow-listed proxy.
-//
-// The forwarding chains are read right-to-left, stepping over entries that name
-// a configured proxy, and the first remaining address wins. That direction is
-// what makes the header usable: each proxy appends the peer it actually saw, so
-// an entry a client injected sits to the left of the one its proxy wrote, and
-// the walk stops before reaching it.
-//
-// That holds only while the allow-list names proxies. A list broad enough to
-// cover addresses clients also occupy makes those clients skippable too, and the
-// walk then continues past a real client into whatever it placed to the left. A
-// broad list therefore does not merely trust more peers - it lets those peers
-// forge. Configure proxy addresses, not the subnet the proxies sit in.
-//
-// X-Real-IP carries no chain and so cannot be checked against the allow-list; it
-// is taken at face value, and only when the chain headers yield nothing. The
-// deployment contract is that a configured proxy overwrites whichever headers it
-// sets. A proxy that instead relays a client's copy is choosing to let the
-// client answer this question, and no amount of parsing here can undo that.
-//
-// Note this orders the headers differently from getSTSLDAPTrustedProxySourceIP
-// (cmd/sts-handlers.go), which prefers X-Real-IP. Neither order is safe for
-// every proxy - preferring X-Real-IP is wrong where the proxy authors only
-// X-Forwarded-For and relays the client's X-Real-IP (AWS ALB), and preferring
-// X-Forwarded-For is wrong in the mirror case (an nginx that sets only
-// X-Real-IP). The chain-validated header is preferred here because this decides
-// access control rather than rate-limit bucketing, so the value that can be
-// checked against the allow-list should win; it also keeps the header precedence
-// identical to the default mode. Deployments whose proxy authors only X-Real-IP
-// must strip X-Forwarded-For at the edge.
-pub(crate) fn forwarded_source_ip(source_request: &SourceReq<'_>) -> String {
-    if *ENABLE_XFF_HEADER {
-        let address = untrusted_hop(&hdr_values(source_request, X_FORWARDED_FOR), canonical_source_ip);
-        if address != "" {
-            return address;
-        }
-    }
-    let address = canonical_source_ip(&last_value(&hdr_values(source_request, X_REAL_IP)));
-    if address != "" {
-        return address;
-    }
-    untrusted_hop(&hdr_values(source_request, FORWARDED), forwarded_for_addr)
-}
-
 // maxForwardedHops bounds how far back along a chain the walk will look.
 //
 // Real chains are a handful of hops and the answer sits at the right-hand end,
@@ -57,6 +12,134 @@ pub(crate) fn forwarded_source_ip(source_request: &SourceReq<'_>) -> String {
 // same safe direction as a chain of entirely trusted hops.
 pub(crate) const MAX_FORWARDED_HOPS: i32 = 100;
 
+impl SourceTrust {
+    // forwardedSourceIP resolves the client address for a request whose peer is an
+    // allow-listed proxy.
+    //
+    // The forwarding chains are read right-to-left, stepping over entries that name
+    // a configured proxy, and the first remaining address wins. That direction is
+    // what makes the header usable: each proxy appends the peer it actually saw, so
+    // an entry a client injected sits to the left of the one its proxy wrote, and
+    // the walk stops before reaching it.
+    //
+    // That holds only while the allow-list names proxies. A list broad enough to
+    // cover addresses clients also occupy makes those clients skippable too, and the
+    // walk then continues past a real client into whatever it placed to the left. A
+    // broad list therefore does not merely trust more peers - it lets those peers
+    // forge. Configure proxy addresses, not the subnet the proxies sit in.
+    //
+    // X-Real-IP carries no chain and so cannot be checked against the allow-list; it
+    // is taken at face value, and only when the chain headers yield nothing. The
+    // deployment contract is that a configured proxy overwrites whichever headers it
+    // sets. A proxy that instead relays a client's copy is choosing to let the
+    // client answer this question, and no amount of parsing here can undo that.
+    //
+    // Note this orders the headers differently from getSTSLDAPTrustedProxySourceIP
+    // (cmd/sts-handlers.go), which prefers X-Real-IP. Neither order is safe for
+    // every proxy - preferring X-Real-IP is wrong where the proxy authors only
+    // X-Forwarded-For and relays the client's X-Real-IP (AWS ALB), and preferring
+    // X-Forwarded-For is wrong in the mirror case (an nginx that sets only
+    // X-Real-IP). The chain-validated header is preferred here because this decides
+    // access control rather than rate-limit bucketing, so the value that can be
+    // checked against the allow-list should win; it also keeps the header precedence
+    // identical to the default mode. Deployments whose proxy authors only X-Real-IP
+    // must strip X-Forwarded-For at the edge.
+    pub(crate) fn forwarded_source_ip(&self, source_request: &SourceReq<'_>) -> String {
+        if self.xff_header_enabled {
+            let address = self.untrusted_hop(&hdr_values(source_request, X_FORWARDED_FOR), canonical_source_ip);
+            if address != "" {
+                return address;
+            }
+        }
+        let address = canonical_source_ip(&last_value(&hdr_values(source_request, X_REAL_IP)));
+        if address != "" {
+            return address;
+        }
+        self.untrusted_hop(&hdr_values(source_request, FORWARDED), forwarded_for_addr)
+    }
+
+    // untrustedHop walks a forwarding chain from the right and returns the first
+    // address that is not itself a trusted hop, using addrOf to read one element.
+    //
+    // values holds the header's lines in the order received; repeated field lines
+    // are equivalent to one comma-joined line, and proxies disagree on which they
+    // emit - Go's reverse proxy and nginx rewrite a single line, while HAProxy's
+    // forwardfor adds a second. Reading only the first would leave a client's own
+    // line ahead of the proxy's, which is the position this walk exists to step over.
+    //
+    // The scan runs backwards over the raw text rather than over a split slice, so
+    // that a long chain costs no allocation.
+    pub(crate) fn untrusted_hop(&self, values: &[String], addr_of: fn(&str) -> String) -> String {
+        let mut budget = MAX_FORWARDED_HOPS;
+        for line in values.iter().rev() {
+            if budget <= 0 {
+                break;
+            }
+            if let Some(address) = self.untrusted_in_line(line, &mut budget, addr_of) {
+                return address;
+            }
+        }
+        String::new()
+    }
+
+    // The first address of one header line, read from the right, that is not a trusted hop; every element read costs one hop.
+    fn untrusted_in_line(&self, line: &str, budget: &mut i32, addr_of: fn(&str) -> String) -> Option<String> {
+        let mut entry: &str = line;
+        while entry.len() > 0 && *budget > 0 {
+            let (rest, element) = match entry.rfind(',') {
+                Some(comma) => (&entry[..comma], &entry[comma + 1..]),
+                None => ("", entry),
+            };
+            entry = rest;
+            let address = addr_of(element);
+            if address != "" && !self.is_trusted_hop(&address) {
+                return Some(address);
+            }
+            *budget -= 1;
+        }
+        None
+    }
+
+    // isTrustedHop reports whether a chain entry names one of the configured
+    // proxies, and so is an address to step over rather than attribute a request to.
+    //
+    // This deliberately does not extend the loopback exemption peerMayForward
+    // grants. Loopback is trusted as a *peer* because the local front-ends connect
+    // from there; a 127.0.0.1 entry inside a forwarding chain is just an address,
+    // and stepping over it would discard a real answer in favor of whatever sits
+    // further left.
+    pub(crate) fn is_trusted_hop(&self, address: &str) -> bool {
+        self.proxies.includes(address)
+    }
+
+    // peerMayForward reports whether the request's TCP peer is allowed to speak for
+    // someone else.
+    //
+    // Loopback is always allowed, configured or not: a front-end on the same host
+    // reaches the S3 layer over 127.0.0.1 and declares the client with
+    // X-Forwarded-For, so excluding loopback would attribute every such request to
+    // the server itself.
+    pub(crate) fn peer_may_forward(&self, source_request: &SourceReq<'_>) -> bool {
+        let peer = canonical_source_ip(&remote_addr(source_request));
+        if peer == "" {
+            return false;
+        }
+        if net_parse_ip(&peer).is_some_and(|ip| ip.is_loopback()) {
+            return true;
+        }
+        self.proxies.includes(&peer)
+    }
+
+    // Whether the source-address headers already present on a request may be believed.
+    fn trusts_forwarded_headers(&self, source_request: &SourceReq<'_>) -> bool {
+        match self.policy {
+            TrustNoPeer => false,
+            TrustListedPeers => self.peer_may_forward(source_request),
+            TrustAnyPeer => true,
+        }
+    }
+}
+
 // lastValue returns the final line of a repeated header. X-Real-IP carries no
 // chain to walk, so where a client's line and a proxy's line both survive, the
 // later one is the one added closer to this server.
@@ -65,42 +148,6 @@ pub(crate) fn last_value(values: &[String]) -> String {
         return String::new();
     }
     values[values.len() - 1].clone()
-}
-
-// untrustedHop walks a forwarding chain from the right and returns the first
-// address that is not itself a trusted hop, using addrOf to read one element.
-//
-// values holds the header's lines in the order received; repeated field lines
-// are equivalent to one comma-joined line, and proxies disagree on which they
-// emit - Go's reverse proxy and nginx rewrite a single line, while HAProxy's
-// forwardfor adds a second. Reading only the first would leave a client's own
-// line ahead of the proxy's, which is the position this walk exists to step over.
-//
-// The scan runs backwards over the raw text rather than over a split slice, so
-// that a long chain costs no allocation.
-pub(crate) fn untrusted_hop(values: &[String], addr_of: fn(&str) -> String) -> String {
-    let mut budget = MAX_FORWARDED_HOPS;
-    let mut i = values.len() as i64 - 1;
-    while i >= 0 && budget > 0 {
-        let mut entry: &str = &values[i as usize];
-        while entry.len() > 0 && budget > 0 {
-            let element: &str;
-            if let Some(comma) = entry.rfind(',') {
-                element = &entry[comma + 1..];
-                entry = &entry[..comma];
-            } else {
-                element = entry;
-                entry = "";
-            }
-            let address = addr_of(element);
-            if address != "" && !is_trusted_hop(&address) {
-                return address;
-            }
-            budget -= 1;
-        }
-        i -= 1;
-    }
-    String::new()
 }
 
 // forwardedForAddr reads the for= address out of one RFC 7239 Forwarded element.
@@ -142,48 +189,11 @@ pub fn canonical_source_ip(address: &str) -> String {
     String::new()
 }
 
-// isTrustedHop reports whether a chain entry names one of the configured
-// proxies, and so is an address to step over rather than attribute a request to.
-//
-// This deliberately does not extend the loopback exemption peerMayForward
-// grants. Loopback is trusted as a *peer* because the local front-ends connect
-// from there; a 127.0.0.1 entry inside a forwarding chain is just an address,
-// and stepping over it would discard a real answer in favor of whatever sits
-// further left.
-pub(crate) fn is_trusted_hop(address: &str) -> bool {
-    TRUSTED_PROXIES.read().includes(address)
-}
-
-// peerMayForward reports whether the request's TCP peer is allowed to speak for
-// someone else.
-//
-// Loopback is always allowed, configured or not: a front-end on the same host
-// reaches the S3 layer over 127.0.0.1 and declares the client with
-// X-Forwarded-For, so excluding loopback would attribute every such request to
-// the server itself.
-pub(crate) fn peer_may_forward(source_request: &SourceReq<'_>) -> bool {
-    let peer = canonical_source_ip(&remote_addr(source_request));
-    if peer == "" {
-        return false;
-    }
-    if let Some(ip) = net_parse_ip(&peer)
-        && ip.is_loopback() {
-            return true;
-        }
-    TRUSTED_PROXIES.read().includes(&peer)
-}
-
 // TrustsForwardedHeaders reports whether the source-address headers already
 // present on a request may be believed. The node-to-node forwarder uses this to
 // decide whether to relay what it received or overwrite it.
 pub fn trusts_forwarded_headers(source_request: &SourceReq<'_>) -> bool {
-    ensure_init();
-    let policy = *SOURCE_IP_POLICY.read();
-    match policy {
-        TrustNoPeer => false,
-        TrustListedPeers => peer_may_forward(source_request),
-        _ => true,
-    }
+    source_request.trust.trusts_forwarded_headers(source_request)
 }
 
 // GetSourceIPRaw retrieves the IP from the request headers

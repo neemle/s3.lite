@@ -138,14 +138,6 @@
      "LEGACY_BUCKET_RESOURCE_MATCH"
     ]
    }
-  },
-  {
-   "reason": "init-once flag of the source-address trust policy (with sourceIPPolicy/trustedProxies): the policy is read from the environment at boot (ConfigureSourceIPTrust) and is a process constant afterwards; the per-request helpers take only a SourceReq, which has no state handle",
-   "files": {
-    "crates/s3lite-http/src/internal/handlers/proxy/part_01_x_forwarded_for.rs": [
-     "INIT_DONE"
-    ]
-   }
   }
  ]
 }

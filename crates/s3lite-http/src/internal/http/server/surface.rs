@@ -6,6 +6,7 @@
 //! the S3 listener except the [`ConnMeta`] request extension that carries the connection facts (peer address, TLS
 //! state, connection context, protocol upgrade).
 use super::*;
+use crate::internal::handlers::SourceTrust;
 use axum::body::Body;
 use futures::TryStreamExt;
 use http_body_util::BodyExt;
@@ -55,6 +56,8 @@ pub struct ConnMeta {
     pub conn_ctx: Ctx,
     /// Ends when the response is complete or dropped.
     pub req_ctx: Ctx,
+    /// Which peers may tell the server where a request came from (see `Server::use_source_trust`).
+    pub source_trust: Arc<SourceTrust>,
     upgrade: UpgradeSlot,
     h2: bool,
     error_log: Option<Arc<dyn Fn(&str) + Send + Sync>>,
@@ -68,6 +71,7 @@ impl ConnMeta {
             tls: None,
             conn_ctx: Ctx::background(),
             req_ctx: Ctx::background(),
+            source_trust: Arc::default(),
             upgrade: Arc::default(),
             h2: false,
             error_log: None,
@@ -81,6 +85,7 @@ impl ConnMeta {
             tls: ci.tls.clone(),
             conn_ctx: ci.ctx.clone(),
             req_ctx,
+            source_trust: ci.cfg.source_trust.clone(),
             upgrade: ci.upgrade.clone(),
             h2: ci.h2,
             error_log: ci.cfg.error_log.clone(),

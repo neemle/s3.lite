@@ -18,36 +18,43 @@ impl Client {
     pub(crate) fn run_health_check(self: &Arc<Self>) -> bool {
         // Start goroutine that will attempt to reconnect.
         // If server is already trying to reconnect this will have no effect.
-        if self.health_check_fn.is_some() && self.connected.compare_exchange(ONLINE, OFFLINE, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-            let client = self.clone();
-            tokio::spawn(async move {
-                let mut back_off = exponential_backoff_wait(
-                    rand::rngs::StdRng::seed_from_u64(unix_nano(SystemTime::now()) as u64),
-                    Duration::from_millis(200),
-                    Duration::from_secs(30),
-                );
-
-                let mut attempt: u32 = 0;
-                loop {
-                    if client.connected.load(Ordering::SeqCst) == CLOSED {
-                        return;
-                    }
-                    if probe_health(&client).await {
-                        if client.connected.compare_exchange(OFFLINE, ONLINE, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-                            let now = SystemTime::now();
-                            let disconnected = now.duration_since(client.last_conn()).unwrap_or_default();
-                            rest_log_event(&Ctx::background(), "healthcheck", "Client '%s' re-connected in %s", &[&client.url.to_string(), &format!("{:?}", disconnected)]);
-                            client.last_conn.store(unix_nano(now), Ordering::SeqCst);
-                        }
-                        return;
-                    }
-                    attempt += 1;
-                    tokio::time::sleep(back_off(attempt)).await;
-                }
-            });
-            return true;
+        if self.health_check_fn.is_none() || self.connected.compare_exchange(ONLINE, OFFLINE, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            return false;
         }
-        false
+        tokio::spawn(self.clone().reconnect());
+        true
+    }
+
+    /// Probes the health check with exponential back-off until it succeeds or the client is closed.
+    async fn reconnect(self: Arc<Self>) {
+        let mut back_off = exponential_backoff_wait(
+            rand::rngs::StdRng::seed_from_u64(unix_nano(SystemTime::now()) as u64),
+            Duration::from_millis(200),
+            Duration::from_secs(30),
+        );
+        let mut attempt: u32 = 0;
+        loop {
+            if self.connected.load(Ordering::SeqCst) == CLOSED {
+                return;
+            }
+            if probe_health(&self).await {
+                self.mark_online();
+                return;
+            }
+            attempt += 1;
+            tokio::time::sleep(back_off(attempt)).await;
+        }
+    }
+
+    /// The health check succeeded: an offline client is back online (and says so in the log).
+    fn mark_online(&self) {
+        if self.connected.compare_exchange(OFFLINE, ONLINE, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            return;
+        }
+        let now = SystemTime::now();
+        let disconnected = now.duration_since(self.last_conn()).unwrap_or_default();
+        rest_log_event(&Ctx::background(), "healthcheck", "Client '%s' re-connected in %s", &[&self.url.to_string(), &format!("{:?}", disconnected)]);
+        self.last_conn.store(unix_nano(now), Ordering::SeqCst);
     }
 
     /// MarkOffline - will mark a client as being offline and spawns

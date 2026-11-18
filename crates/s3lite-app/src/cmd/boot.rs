@@ -337,6 +337,7 @@ fn new_http_server(app: App, surfaces: Vec<xhttp::Surface>, get_cert: Option<cer
         .use_read_header_timeout(read_header_timeout)
         .use_base_context(&GLOBAL_CONTEXT.clone())
         .use_custom_logger(Arc::new(|_: &str| {})) // Turn-off random logging by Go stdlib: log.New(io.Discard, "", 0)
+        .use_source_trust(Arc::new(s3lite_http::internal::handlers::SourceTrust::from_env().0))
         .use_tcp_options(app.rt.tcp_options.read().clone());
 
     http_server.tcp_options.trace = Some(Arc::new(move |message: &str| bootstrap_trace_msg(app, message)));

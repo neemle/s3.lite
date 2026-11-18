@@ -92,7 +92,7 @@ pub(crate) fn conn_of(extensions: &http::Extensions) -> ConnMeta {
 pub(crate) fn head_of(method: &http::Method, uri: &http::Uri, headers: &http::HeaderMap, connection: &ConnMeta) -> ReqHead {
     let mut headers = headers.clone();
     xhttp::alias_request_headers(&mut headers);
-    ReqHead::new(method, uri, &headers, &connection.remote, connection.tls.is_some())
+    ReqHead::new(method, uri, &headers, &connection.remote, connection.tls.is_some()).with_source_trust(connection.source_trust.clone())
 }
 
 pub(crate) fn new_ctx(state: &AppState, api: &str, target: (&str, &str), head: &ReqHead, id: Option<String>) -> Ctx {

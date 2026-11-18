@@ -1,6 +1,6 @@
 //! The bucket CORS configuration operations (Put, Get, Delete), step by step like the old handlers. Only these three
 //! operations are here: answering preflights and adding the CORS headers from the stored rules is a layer of the front.
-use crate::cfg_common::{api_error, b64, from_stored_xml, malformed, require_bucket, site_hook, to_xml};
+use crate::cfg_common::{api_error, b64, from_stored_xml, malformed, to_xml};
 use crate::cfg_digest;
 use crate::ctx::Cx;
 use s3lite_services::cmd::{ConfigError, SrDeps, MAX_BUCKET_CORS_SIZE, update_local_bucket_cors_metadata};
@@ -18,7 +18,7 @@ use s3s::{S3Request, S3Response, S3Result};
 pub(crate) async fn put_bucket_cors(request: S3Request<PutBucketCorsInput>) -> S3Result<S3Response<PutBucketCorsOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("PutBucketCors", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     check_length(&context)?;
     cfg_digest::require(&context, &request)?;
     let data = validated(&request.input.cors_configuration)?;
@@ -33,7 +33,7 @@ pub(crate) async fn put_bucket_cors(request: S3Request<PutBucketCorsInput>) -> S
         updated_at: updated_at,
         ..Default::default()
     };
-    site_hook(&context, metadata).await;
+    context.site_hook(metadata).await;
     Ok(S3Response::new(PutBucketCorsOutput::default()))
 }
 
@@ -60,7 +60,7 @@ fn validated(dto: &CORSConfiguration) -> S3Result<Vec<u8>> {
 pub(crate) async fn get_bucket_cors(request: S3Request<GetBucketCorsInput>) -> S3Result<S3Response<GetBucketCorsOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("GetBucketCors", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     let (xml, _) = match context.state.buckets.bucket_metadata_sys.get_cors_config_xml(&bucket).await {
         Ok(found) => found,
         Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => return Err(context.deny(ERR_NO_SUCH_CORS_CONFIGURATION)),
@@ -77,7 +77,7 @@ pub(crate) async fn delete_bucket_cors(
 ) -> S3Result<S3Response<DeleteBucketCorsOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("DeleteBucketCors", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     let updated_at = update_local_bucket_cors_metadata(SrDeps::of(context.state), &context.objects, &bucket, None)
         .await
         .map_err(|error| context.fail(&error))?;
@@ -88,6 +88,6 @@ pub(crate) async fn delete_bucket_cors(
         updated_at: updated_at,
         ..Default::default()
     };
-    site_hook(&context, metadata).await;
+    context.site_hook(metadata).await;
     Ok(S3Response::new(DeleteBucketCorsOutput::default()))
 }

@@ -43,7 +43,7 @@ pub(crate) async fn put_object_lock_configuration(
         .await
         .map_err(|error| context.fail(&error))?;
     let metadata = new_sr_bucket_object_lock_meta(&bucket, Some(b64(&data)), updated_at);
-    crate::cfg_common::site_hook(&context, metadata).await;
+    context.site_hook(metadata).await;
     Ok(S3Response::new(PutObjectLockConfigurationOutput::default()))
 }
 

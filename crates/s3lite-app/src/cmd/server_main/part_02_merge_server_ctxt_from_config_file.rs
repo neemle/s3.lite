@@ -177,6 +177,7 @@ fn setup_transports(app: App, ctxt: &ServerCtxt) {
 
     *app.infra.forwarder.write() = Some(Arc::new(handlers::new_forwarder(handlers::Forwarder {
         pass_host: true,
+        source_trust: Arc::new(handlers::SourceTrust::from_env().0),
         round_tripper: None, // TODO(compile): Forwarder.RoundTripper is a reqwest::Client (defaults to a new client); should be globalRemoteTargetTransport
         logger: Some(Arc::new(|err: &Error| {
             if !logger::errors_is_msg(err, "context canceled") {

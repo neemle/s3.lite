@@ -23,7 +23,10 @@ impl Policy {
             // FIXME: Audit that the environment access only happens in single-threaded code.
             unsafe { std::env::set_var(h::ENV_TRUSTED_PROXIES, value) };
         }
-        let verdict = h::configure_source_ip_trust();
+        let verdict = match h::SourceTrust::from_env().1 {
+            Some(error) => Err(error),
+            None => Ok(()),
+        };
         (Policy { _guard: guard }, verdict)
     }
 }
@@ -32,7 +35,6 @@ impl Drop for Policy {
     fn drop(&mut self) {
         // FIXME: Audit that the environment access only happens in single-threaded code.
         unsafe { std::env::remove_var(h::ENV_TRUSTED_PROXIES) };
-        let _ = h::configure_source_ip_trust();
     }
 }
 
@@ -40,11 +42,13 @@ impl Drop for Policy {
 struct Req {
     headers: http::HeaderMap,
     remote: String,
+    /// The policy of the environment at the time the request was made.
+    trust: h::SourceTrust,
 }
 
 impl Req {
     fn view(&self) -> h::SourceReq<'_> {
-        h::SourceReq { headers: &self.headers, remote: &self.remote, tls: false, host: "" }
+        h::SourceReq { headers: &self.headers, remote: &self.remote, tls: false, host: "", trust: &self.trust }
     }
 }
 
@@ -53,7 +57,7 @@ fn request(remote: &str, headers: &[(&str, &str)]) -> Req {
     for (k, v) in headers {
         map.append(http::HeaderName::from_bytes(k.as_bytes()).unwrap(), http::HeaderValue::from_str(v).unwrap());
     }
-    Req { headers: map, remote: remote.to_string() }
+    Req { headers: map, remote: remote.to_string(), trust: h::SourceTrust::from_env().0 }
 }
 
 /// The helpers under test, on a `Req`.
@@ -76,37 +80,38 @@ mod src {
 
 #[test]
 fn an_empty_policy_value_trusts_every_peer() {
-    let (p, trust, error) = h::lookup_source_ip_trust("");
-    assert_eq!(p, h::SourceIPTrust::TrustAnyPeer);
+    let (trust, error) = h::SourceTrust::lookup("");
+    assert_eq!(trust.policy(), h::SourceIPTrust::TrustAnyPeer);
     assert!(error.is_none());
-    assert!(!trust.includes("1.2.3.4"));
+    assert!(!trust.proxies().includes("1.2.3.4"));
 }
 
 #[test]
 fn none_and_off_trust_no_peer_in_any_case_and_spacing() {
     for v in ["none", " NONE ", "off", "Off"] {
-        let (p, _, error) = h::lookup_source_ip_trust(v);
-        assert_eq!(p, h::SourceIPTrust::TrustNoPeer, "{v:?}");
+        let (trust, error) = h::SourceTrust::lookup(v);
+        assert_eq!(trust.policy(), h::SourceIPTrust::TrustNoPeer, "{v:?}");
         assert!(error.is_none(), "{v:?}");
     }
 }
 
 #[test]
 fn a_list_of_addresses_and_blocks_trusts_listed_peers_only() {
-    let (p, trust, error) = h::lookup_source_ip_trust("10.0.0.0/8, 192.168.1.7");
-    assert_eq!(p, h::SourceIPTrust::TrustListedPeers);
+    let (trust, error) = h::SourceTrust::lookup("10.0.0.0/8, 192.168.1.7");
+    assert_eq!(trust.policy(), h::SourceIPTrust::TrustListedPeers);
     assert!(error.is_none());
-    assert!(trust.includes("10.2.3.4") && trust.includes("192.168.1.7"));
-    assert!(!trust.includes("192.168.1.8") && !trust.includes("11.0.0.1"));
+    let proxies = trust.proxies();
+    assert!(proxies.includes("10.2.3.4") && proxies.includes("192.168.1.7"));
+    assert!(!proxies.includes("192.168.1.8") && !proxies.includes("11.0.0.1"));
 }
 
 #[test]
 fn a_malformed_list_fails_closed_with_an_error() {
     for v in ["not-an-address", "10.0.0.0/8, nonsense", ",,", " ; "] {
-        let (p, trust, error) = h::lookup_source_ip_trust(v);
-        assert_eq!(p, h::SourceIPTrust::TrustNoPeer, "{v:?}");
+        let (trust, error) = h::SourceTrust::lookup(v);
+        assert_eq!(trust.policy(), h::SourceIPTrust::TrustNoPeer, "{v:?}");
         assert!(error.is_some(), "{v:?} must report an error");
-        assert!(!trust.includes("10.1.1.1"));
+        assert!(!trust.proxies().includes("10.1.1.1"));
     }
 }
 

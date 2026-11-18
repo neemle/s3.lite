@@ -35,14 +35,9 @@ impl Manager {
 
     /// Reload reloads all certificates right now, returns the first error (if any).
     pub fn reload(&self) -> Result<()> {
-        let mut first: Option<Error> = None;
-        for certificate in self.inner.certs.read().iter() {
-            if let Err(error) = certificate.reload()
-                && first.is_none() {
-                    first = Some(error);
-                }
-        }
-        match first {
+        // every certificate is reloaded, the first failure is the answer
+        let failures: Vec<Error> = self.inner.certs.read().iter().filter_map(|certificate| certificate.reload().err()).collect();
+        match failures.into_iter().next() {
             Some(error) => Err(error),
             None => Ok(()),
         }
@@ -61,17 +56,13 @@ impl Manager {
         if certs.len() == 1 {
             return Ok(def.get_arc());
         }
-        let mut host = hello.server_name.as_str();
-        if host == "" {
-            host = hello.local_addr.as_str();
-        }
-        if host != "" {
-            for certificate in certs.iter() {
-                let tc = certificate.get_arc();
-                if let Some(leaf) = tc.certificate.first()
-                    && verify_hostname(leaf.as_ref(), host) {
-                        return Ok(tc);
-                    }
+        let host = if hello.server_name.is_empty() { hello.local_addr.as_str() } else { hello.server_name.as_str() };
+        if !host.is_empty() {
+            let matching = certs.iter().map(|certificate| certificate.get_arc()).find(|candidate| {
+                candidate.certificate.first().is_some_and(|leaf| verify_hostname(leaf.as_ref(), host))
+            });
+            if let Some(matching) = matching {
+                return Ok(matching);
             }
         }
         // no match, serve the default certificate.
@@ -90,66 +81,53 @@ impl Manager {
 
 /// verifyHostname - equivalent of x509.Certificate.VerifyHostname == nil.
 pub(super) fn verify_hostname(der: &[u8], host: &str) -> bool {
-    use x509_parser::extensions::GeneralName;
     use x509_parser::prelude::*;
 
-    let (_, cert) = match X509Certificate::from_der(der) {
-        Ok(certificate) => certificate,
-        Err(_) => return false,
-    };
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    let ip: Option<std::net::IpAddr> = host.trim_start_matches('[').trim_end_matches(']').parse().ok();
+    match X509Certificate::from_der(der) {
+        Ok((_, certificate)) => HostnameMatcher::new(host).accepts(&certificate),
+        Err(_) => false,
+    }
+}
 
-    let match_dns = |pattern: &str| -> bool {
+/// The host a certificate is checked against: a DNS name (wildcards match one label) or an IP address.
+struct HostnameMatcher {
+    host: String,
+    ip: Option<std::net::IpAddr>,
+}
+
+impl HostnameMatcher {
+    fn new(host: &str) -> HostnameMatcher {
+        let host = host.trim_end_matches('.').to_ascii_lowercase();
+        let ip = host.trim_start_matches('[').trim_end_matches(']').parse().ok();
+        HostnameMatcher { host, ip }
+    }
+
+    fn dns_matches(&self, pattern: &str) -> bool {
         let pattern = pattern.trim_end_matches('.').to_ascii_lowercase();
-        if let Some(rest) = pattern.strip_prefix("*.") {
+        match pattern.strip_prefix("*.") {
             // wildcard only matches a single label
-            match host.split_once('.') {
-                Some((label, tail)) => !label.is_empty() && tail == rest,
-                None => false,
-            }
-        } else {
-            pattern == host
+            Some(rest) => self.host.split_once('.').is_some_and(|(label, tail)| !label.is_empty() && tail == rest),
+            None => pattern == self.host,
         }
-    };
+    }
 
-    match cert.subject_alternative_name() {
-        Ok(Some(san)) => {
-            for gn in &san.value.general_names {
-                match gn {
-                    GeneralName::DNSName(dns_name) => {
-                        if ip.is_none() && match_dns(dns_name) {
-                            return true;
-                        }
-                    }
-                    GeneralName::IPAddress(octets) => {
-                        if let Some(ip) = ip {
-                            let bytes: Vec<u8> = match ip {
-                                std::net::IpAddr::V4(ipv4_address) => ipv4_address.octets().to_vec(),
-                                std::net::IpAddr::V6(ipv6_address) => ipv6_address.octets().to_vec(),
-                            };
-                            if *octets == bytes.as_slice() {
-                                return true;
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            false
+    fn name_matches(&self, name: &x509_parser::extensions::GeneralName<'_>) -> bool {
+        use x509_parser::extensions::GeneralName;
+        match name {
+            GeneralName::DNSName(dns_name) => self.ip.is_none() && self.dns_matches(dns_name),
+            GeneralName::IPAddress(octets) => self.ip.is_some_and(|ip| match ip {
+                std::net::IpAddr::V4(ipv4_address) => *octets == ipv4_address.octets().as_slice(),
+                std::net::IpAddr::V6(ipv6_address) => *octets == ipv6_address.octets().as_slice(),
+            }),
+            _ => false,
         }
-        _ => {
+    }
+
+    fn accepts(&self, certificate: &x509_parser::certificate::X509Certificate<'_>) -> bool {
+        match certificate.subject_alternative_name() {
+            Ok(Some(alternative_names)) => alternative_names.value.general_names.iter().any(|name| self.name_matches(name)),
             // legacy: fall back to the common name
-            if ip.is_some() {
-                return false;
-            }
-            for cn in cert.subject().iter_common_name() {
-                if let Ok(text) = cn.as_str()
-                    && match_dns(text) {
-                        return true;
-                    }
-            }
-            false
+            _ => self.ip.is_none() && certificate.subject().iter_common_name().any(|common_name| common_name.as_str().is_ok_and(|text| self.dns_matches(text))),
         }
     }
 }

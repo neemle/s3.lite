@@ -2,7 +2,7 @@
 //! and the logging hooks, against a fake `RoundTripper` and (for the transport adapters) a real in-process server.
 use crate::common::{app, header_of, reply, serve};
 use anyhow::{anyhow, Result};
-use s3lite_http::internal::rest::{self, HttpRequest, HttpResponse, RequestBody, RoundTripper};
+use s3lite_http::internal::rest::{self, HttpRequest, HttpResponse, RequestBody, RestCall, RoundTripper};
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -83,7 +83,7 @@ async fn call_posts_to_the_joined_path_with_the_sorted_query() {
     let mut v = no_values();
     v.insert("b".into(), vec!["x y".into()]);
     v.insert("a".into(), vec!["1".into(), "2".into()]);
-    let out = c.call(&CancellationToken::new(), "v1/ping", &v, None, -1).await.unwrap();
+    let out = c.call(&CancellationToken::new(), RestCall::new("v1/ping", &v)).await.unwrap();
     assert_eq!(read_all(out), "pong");
     let seen = f.seen.lock()[0].clone();
     assert_eq!(seen.method, "POST");
@@ -95,7 +95,7 @@ async fn call_with_http_method_uses_the_given_verb_and_sends_the_body() {
     let f = fake(|_| Ok((200, Vec::new())));
     let c = Arc::new(client(&f, "http://node1:9000"));
     let body = RequestBody::Buffer(bytes::Bytes::from_static(b"payload"));
-    c.call_with_http_method(&CancellationToken::new(), "PUT", "/obj", &no_values(), Some(body), -1).await.unwrap();
+    c.call_with_http_method(&CancellationToken::new(), "PUT", RestCall::new("/obj", &no_values()).with_body(Some(body), -1)).await.unwrap();
     let seen = f.seen.lock()[0].clone();
     assert_eq!((seen.method.as_str(), seen.url.as_str()), ("PUT", "http://node1:9000/obj"));
     assert_eq!(seen.body, b"payload");
@@ -107,7 +107,7 @@ async fn an_explicit_length_overrides_the_buffer_length_for_streams() {
     let f = fake(|_| Ok((200, Vec::new())));
     let c = Arc::new(client(&f, "http://node1:9000"));
     let stream = RequestBody::Reader(Box::new(rest::NopCloser(Cursor::new(b"0123456789".to_vec()))));
-    c.call(&CancellationToken::new(), "/up", &no_values(), Some(stream), 10).await.unwrap();
+    c.call(&CancellationToken::new(), RestCall::new("/up", &no_values()).with_body(Some(stream), 10)).await.unwrap();
     let seen = f.seen.lock()[0].clone();
     assert_eq!(seen.content_length, 10);
     assert_eq!(seen.body, b"0123456789");
@@ -118,7 +118,7 @@ async fn requests_carry_a_bearer_token_from_the_auth_callback_and_a_nanosecond_t
     let f = fake(|_| Ok((200, Vec::new())));
     let auth: Arc<dyn Fn() -> String + Send + Sync> = Arc::new(|| "tok-123".to_string());
     let c = Arc::new(rest::new_client(&url::Url::parse("http://n:1").unwrap(), f.clone(), Some(auth)));
-    c.call(&CancellationToken::new(), "x", &no_values(), None, -1).await.unwrap();
+    c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.unwrap();
     let seen = f.seen.lock()[0].clone();
     assert_eq!(seen.auth.as_deref(), Some("Bearer tok-123"));
     let ns: i64 = seen.stamp.unwrap().parse().unwrap();
@@ -130,7 +130,7 @@ async fn requests_carry_a_bearer_token_from_the_auth_callback_and_a_nanosecond_t
 async fn no_auth_callback_means_no_authorization_header() {
     let f = fake(|_| Ok((200, Vec::new())));
     let c = Arc::new(client(&f, "http://n:1"));
-    c.call(&CancellationToken::new(), "x", &no_values(), None, -1).await.unwrap();
+    c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.unwrap();
     assert_eq!(f.seen.lock()[0].auth, None);
 }
 
@@ -138,7 +138,7 @@ async fn no_auth_callback_means_no_authorization_header() {
 async fn a_non_200_answer_becomes_an_error_carrying_the_body() {
     let f = fake(|_| Ok((403, b"access denied".to_vec())));
     let c = Arc::new(client(&f, "http://n:1"));
-    let e = c.call(&CancellationToken::new(), "x", &no_values(), None, -1).await.err().unwrap();
+    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
     assert_eq!(e.to_string(), "access denied");
     assert!(c.is_online(), "an application error does not take the peer offline");
 }
@@ -147,7 +147,7 @@ async fn a_non_200_answer_becomes_an_error_carrying_the_body() {
 async fn a_non_200_answer_without_a_body_reports_the_status_line() {
     let f = fake(|_| Ok((500, Vec::new())));
     let c = Arc::new(client(&f, "http://n:1"));
-    let e = c.call(&CancellationToken::new(), "x", &no_values(), None, -1).await.err().unwrap();
+    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
     assert_eq!(e.to_string(), "500 status");
 }
 
@@ -156,7 +156,7 @@ async fn an_error_body_is_cut_at_max_err_response_size() {
     let f = fake(|_| Ok((400, b"0123456789".to_vec())));
     let mut c = client(&f, "http://n:1");
     c.max_err_response_size = 4;
-    let e = Arc::new(c).call(&CancellationToken::new(), "x", &no_values(), None, -1).await.err().unwrap();
+    let e = Arc::new(c).call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
     assert_eq!(e.to_string(), "0123");
 }
 
@@ -166,7 +166,7 @@ async fn a_closed_client_refuses_calls_without_touching_the_transport() {
     let c = Arc::new(client(&f, "http://n:1"));
     c.close();
     assert!(!c.is_online());
-    let e = c.call(&CancellationToken::new(), "x", &no_values(), None, -1).await.err().unwrap();
+    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
     let ne = e.downcast_ref::<rest::NetworkError>().expect("a NetworkError");
     assert_eq!(ne.error(), rest::ERR_CLIENT_CLOSED);
     assert!(f.seen.lock().is_empty());
@@ -176,7 +176,7 @@ async fn a_closed_client_refuses_calls_without_touching_the_transport() {
 async fn a_transport_error_is_a_network_error_and_without_health_check_the_client_stays_online() {
     let f = fake(|_| Err(anyhow!("connection refused")));
     let c = Arc::new(client(&f, "http://n:1"));
-    let e = c.call(&CancellationToken::new(), "x", &no_values(), None, -1).await.err().unwrap();
+    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
     let ne = e.downcast_ref::<rest::NetworkError>().expect("a NetworkError");
     assert!(ne.unwrap().to_string().contains("connection refused"));
     assert!(c.is_online(), "without HealthCheckFn there is no offline state");
@@ -205,12 +205,12 @@ async fn a_network_failure_marks_the_client_offline_and_the_health_check_brings_
     let checks = Arc::new(AtomicUsize::new(0));
     let c = health_client(&f, checks.clone(), 3);
     let before = rest::get_rpc_stats().errs;
-    assert!(c.call(&CancellationToken::new(), "x", &no_values(), None, -1).await.is_err());
+    assert!(c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.is_err());
     assert!(!c.is_online());
     assert!(rest::get_rpc_stats().errs > before, "the failure is counted in the RPC stats");
 
     // while offline, calls fail fast with the recorded cause and never reach the transport
-    let e = c.call(&CancellationToken::new(), "x", &no_values(), None, -1).await.err().unwrap();
+    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
     let ne = e.downcast_ref::<rest::NetworkError>().expect("a NetworkError");
     assert!(ne.unwrap().to_string().contains("connection refused"), "{}", ne.unwrap());
     assert_eq!(f.seen.lock().len(), 1);
@@ -225,7 +225,7 @@ async fn a_precondition_failed_answer_marks_the_client_offline() {
     let f = fake(|_| Ok((412, b"drive id mismatch".to_vec())));
     let checks = Arc::new(AtomicUsize::new(0));
     let c = health_client(&f, checks, usize::MAX);
-    let e = c.call(&CancellationToken::new(), "x", &no_values(), None, -1).await.err().unwrap();
+    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
     assert_eq!(e.to_string(), "drive id mismatch");
     assert!(!c.is_online());
     c.close();
@@ -313,7 +313,7 @@ async fn the_reqwest_adapter_round_trips_through_a_real_server() {
     let auth: Arc<dyn Fn() -> String + Send + Sync> = Arc::new(|| "t".to_string());
     let tr: Arc<dyn RoundTripper> = Arc::new(reqwest::Client::new());
     let c = Arc::new(rest::new_client(&url::Url::parse(&format!("http://{address}")).unwrap(), tr, Some(auth)));
-    let out = c.call(&CancellationToken::new(), "v1/echo", &no_values(), Some(RequestBody::Buffer(bytes::Bytes::from_static(b"b"))), -1).await.unwrap();
+    let out = c.call(&CancellationToken::new(), RestCall::new("v1/echo", &no_values()).with_body(Some(RequestBody::Buffer(bytes::Bytes::from_static(b"b"))), -1)).await.unwrap();
     assert_eq!(read_all(out), "POST /v1/echo Bearer t");
 }
 
@@ -325,6 +325,6 @@ async fn the_reqwest_adapter_reports_a_dead_peer_as_a_network_error() {
     };
     let tr: Arc<dyn RoundTripper> = Arc::new(reqwest::Client::new());
     let c = Arc::new(rest::new_client(&url::Url::parse(&format!("http://{dead}")).unwrap(), tr, None));
-    let e = c.call(&CancellationToken::new(), "x", &no_values(), None, -1).await.err().unwrap();
+    let e = c.call(&CancellationToken::new(), RestCall::new("x", &no_values())).await.err().unwrap();
     assert!(e.downcast_ref::<rest::NetworkError>().is_some(), "{e:#}");
 }

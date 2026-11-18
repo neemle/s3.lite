@@ -3,7 +3,7 @@
 //! net/http-style request: the S3 front and the REST kit build it from the `http` types of their own request. The signature
 //! of a request is verified by `sigv4_verify` (admin, STS) and by s3s (S3).
 use super::super::*;
-use crate::internal::handlers;
+use crate::internal::handlers::{self, SourceTrust};
 use crate::internal::http as xhttp;
 use ::http::{HeaderMap, Method, Uri};
 use s3lite_urlkit as url;
@@ -27,6 +27,8 @@ pub struct ReqHead {
     pub url: url::URL,
     form: url::Values,
     query_ok: bool,
+    /// Which peers may tell the server where the request came from; the default trusts any peer.
+    source_trust: Option<std::sync::Arc<SourceTrust>>,
 }
 
 impl ReqHead {
@@ -41,12 +43,18 @@ impl ReqHead {
         let content_length = declared.and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0);
         let (form, error) = url::parse_query_partial(uri.query().unwrap_or_default());
         let url = url::parse_request_uri(&target).unwrap_or_default();
-        ReqHead { method: method.clone(), target, headers: headers.clone(), host, remote_addr: remote_addr.to_string(), secure, content_length, url, form, query_ok: error.is_none() }
+        ReqHead { method: method.clone(), target, headers: headers.clone(), host, remote_addr: remote_addr.to_string(), secure, content_length, url, form, query_ok: error.is_none(), source_trust: None }
     }
 
     /// The declared body length of the request (the REST kit knows it better than the header says).
     pub fn with_content_length(mut self, content_length: i64) -> ReqHead {
         self.content_length = content_length;
+        self
+    }
+
+    /// The trust policy for the source address of the request (the one of the server the request came through).
+    pub fn with_source_trust(mut self, trust: std::sync::Arc<SourceTrust>) -> ReqHead {
+        self.source_trust = Some(trust);
         self
     }
 
@@ -62,7 +70,13 @@ impl ReqHead {
 
     /// What the source-address helpers (`handlers::GetSourceIP` and the like) read of the request.
     pub fn source(&self) -> s3lite_http::internal::handlers::SourceReq<'_> {
-        s3lite_http::internal::handlers::SourceReq { headers: &self.headers, remote: &self.remote_addr, tls: self.secure, host: &self.host }
+        s3lite_http::internal::handlers::SourceReq {
+            headers: &self.headers,
+            remote: &self.remote_addr,
+            tls: self.secure,
+            host: &self.host,
+            trust: self.source_trust.as_deref().unwrap_or_else(|| SourceTrust::any_peer()),
+        }
     }
 
     /// The path of the request (the target without its query).

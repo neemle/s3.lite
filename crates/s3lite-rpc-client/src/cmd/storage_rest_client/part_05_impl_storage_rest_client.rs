@@ -141,7 +141,7 @@ fn storage_health_check(
         let hc = health_client.clone();
         Box::pin(async move {
             let _cancel = cancel; // cancelled (dropped) when the probe ends
-            let (resp_body, error) = match hc.call(&ctx.to_token(), STORAGE_REST_METHOD_HEALTH, &HashMap::new(), None, -1).await {
+            let (resp_body, error) = match hc.call(&ctx.to_token(), rest::RestCall::new(STORAGE_REST_METHOD_HEALTH, &HashMap::new())).await {
                 Ok(body) => (Some(body), None),
                 Err(error) => (None, Some(error)),
             };

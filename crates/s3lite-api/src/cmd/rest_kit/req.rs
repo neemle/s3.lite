@@ -21,6 +21,8 @@ pub struct RestReq {
     pub remote: String,
     /// TLS state of the connection (None on plain HTTP): the client certificates of the handshake.
     pub tls: Option<s3lite_tlskit::TlsConnInfo>,
+    /// Which peers may tell the server where the request came from.
+    source_trust: std::sync::Arc<s3lite_services::internal::handlers::SourceTrust>,
     query: Vec<(String, String)>,
     content_length: i64,
     body: std::sync::Mutex<Option<Body>>,
@@ -38,6 +40,7 @@ impl RestReq {
             headers: parts.headers,
             ctx: metadata.as_ref().map_or_else(Ctx::background, |m| m.req_ctx.clone()),
             remote: metadata.as_ref().map(|m| m.remote.clone()).unwrap_or_default(),
+            source_trust: metadata.as_ref().map(|m| m.source_trust.clone()).unwrap_or_default(),
             tls: metadata.and_then(|m| m.tls),
             query,
             content_length,
@@ -103,6 +106,8 @@ fn declared_length(headers: &::http::HeaderMap, body: &Body) -> i64 {
 impl RestReq {
     /// The head of the request as plain data, for the authentication and the policy condition values.
     pub fn head(&self) -> ReqHead {
-        ReqHead::new(&self.method, &self.uri, &self.headers, &self.remote, self.tls.is_some()).with_content_length(self.content_length)
+        ReqHead::new(&self.method, &self.uri, &self.headers, &self.remote, self.tls.is_some())
+            .with_content_length(self.content_length)
+            .with_source_trust(self.source_trust.clone())
     }
 }

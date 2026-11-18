@@ -52,7 +52,7 @@ impl PeerRESTClient {
     pub async fn call_with_context(&self, ctx: &grid::Ctx, method: &str, request: PeerRequest) -> Result<Box<dyn xioutil::IoReadCloser + Send>> {
         let values = request.values.unwrap_or_default();
 
-        let resp_body = self.rest_client.call(&ctx.to_token(), method, &values, request.body, request.length).await;
+        let resp_body = self.rest_client.call(&ctx.to_token(), rest::RestCall::new(method, &values).with_body(request.body, request.length)).await;
         match resp_body {
             Ok(value) => Ok(value),
             Err(err) => {

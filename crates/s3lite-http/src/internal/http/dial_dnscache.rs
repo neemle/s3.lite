@@ -51,42 +51,46 @@ pub struct NetDialer {
 
 impl NetDialer {
     pub async fn dial_context(&self, ctx: CancellationToken, network: &str, address: &str) -> Result<Conn> {
-        let fut = async {
-            let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host(address.to_string()).await?.collect();
-            let mut last: Option<Error> = None;
-            for socket_address in addrs {
-                let sock = if socket_address.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
-                if let Some(control) = &self.control {
-                    let _ = control(network, address, raw_conn_of(&sock));
-                }
-                match sock.connect(socket_address).await {
-                    Ok(stream) => {
-                        // Go dials with TCP_NODELAY on, and net.Dialer.KeepAlive > 0 selects the keep-alive period
-                        // (idle time and probe interval); zero means the default (15s).
-                        let _ = stream.set_nodelay(true);
-                        let ka = if self.keep_alive.is_zero() { Duration::from_secs(15) } else { self.keep_alive };
-                        let _ = socket2::SockRef::from(&stream).set_tcp_keepalive(&socket2::TcpKeepalive::new().with_time(ka).with_interval(ka));
-                        return Ok(Box::new(stream) as Conn);
-                    }
-                    Err(error) => last = Some(error.into()),
-                }
-            }
-            Err(last.unwrap_or_else(|| anyhow!("dial {}: no suitable address found", address)))
-        };
-        let fut = async {
-            if self.timeout > Duration::ZERO {
-                match tokio::time::timeout(self.timeout, fut).await {
-                    Ok(result) => result,
-                    Err(_) => Err(anyhow!("dial tcp {}: i/o timeout", address)),
-                }
-            } else {
-                fut.await
-            }
-        };
         tokio::select! {
-            result = fut => result,
+            result = self.dial_with_timeout(network, address) => result,
             _ = ctx.cancelled() => Err(anyhow!("operation was canceled")),
         }
+    }
+
+    async fn dial_with_timeout(&self, network: &str, address: &str) -> Result<Conn> {
+        if self.timeout.is_zero() {
+            return self.dial_addresses(network, address).await;
+        }
+        match tokio::time::timeout(self.timeout, self.dial_addresses(network, address)).await {
+            Ok(result) => result,
+            Err(_) => Err(anyhow!("dial tcp {}: i/o timeout", address)),
+        }
+    }
+
+    /// Resolves `address` and connects to the first of its addresses that answers.
+    async fn dial_addresses(&self, network: &str, address: &str) -> Result<Conn> {
+        let socket_addresses: Vec<std::net::SocketAddr> = tokio::net::lookup_host(address.to_string()).await?.collect();
+        let mut last: Option<Error> = None;
+        for socket_address in socket_addresses {
+            let socket = if socket_address.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
+            if let Some(control) = &self.control {
+                let _ = control(network, address, raw_conn_of(&socket));
+            }
+            match socket.connect(socket_address).await {
+                Ok(stream) => return Ok(self.keep_alive(stream)),
+                Err(error) => last = Some(error.into()),
+            }
+        }
+        Err(last.unwrap_or_else(|| anyhow!("dial {}: no suitable address found", address)))
+    }
+
+    /// Go dials with TCP_NODELAY on, and net.Dialer.KeepAlive > 0 selects the keep-alive period
+    /// (idle time and probe interval); zero means the default (15s).
+    fn keep_alive(&self, stream: tokio::net::TcpStream) -> Conn {
+        let _ = stream.set_nodelay(true);
+        let period = if self.keep_alive.is_zero() { Duration::from_secs(15) } else { self.keep_alive };
+        let _ = socket2::SockRef::from(&stream).set_tcp_keepalive(&socket2::TcpKeepalive::new().with_time(period).with_interval(period));
+        Box::new(stream)
     }
 }
 
@@ -116,59 +120,48 @@ pub(crate) fn net_default_resolver_lookup_host(_ctx: CancellationToken, host: St
 // In this function, it uses functions from `rand` package. To make it really random,
 // you MUST call `rand.Seed` and change the value from the default in your application
 pub fn dial_context_with_lookup_host(lookup_host: Option<LookupHost>, base_dial_ctx: Option<DialContext>) -> DialContext {
-    let lookup_host: LookupHost = match lookup_host {
-        Some(lookup) => lookup,
-        None => Arc::new(net_default_resolver_lookup_host),
-    };
-
-    let base_dial_ctx: DialContext = match base_dial_ctx {
-        Some(dial) => dial,
-        None => {
-            // This is same as which `http.DefaultTransport` uses.
-            let dialer = NetDialer {
-                timeout: Duration::from_secs(30),
-                keep_alive: Duration::from_secs(30),
-                control: None,
-            };
-            Arc::new(move |ctx: CancellationToken, network: String, address: String| {
-                let dialer = dialer.clone();
-                async move { dialer.dial_context(ctx, &network, &address).await }.boxed()
-            })
-        }
-    };
-
+    let dialer = Arc::new(LookupDialer {
+        lookup_host: lookup_host.unwrap_or_else(|| Arc::new(net_default_resolver_lookup_host)),
+        base_dial: base_dial_ctx.unwrap_or_else(default_dial_context),
+    });
     Arc::new(move |ctx: CancellationToken, _network: String, address: String| {
-        let lookup_host = lookup_host.clone();
-        let base_dial_ctx = base_dial_ctx.clone();
-        async move {
-            let (host, port) = net_split_host_port(&address)?;
+        let dialer = dialer.clone();
+        async move { dialer.dial(ctx, address).await }.boxed()
+    })
+}
 
-            if host.parse::<std::net::IpAddr>().is_ok() {
-                // For IP only setups there is no need for DNS lookups.
-                return base_dial_ctx(ctx, "tcp".to_string(), address).await;
-            }
+/// The dial function of `http.DefaultTransport`.
+fn default_dial_context() -> DialContext {
+    let dialer = NetDialer { timeout: Duration::from_secs(30), keep_alive: Duration::from_secs(30), control: None };
+    Arc::new(move |ctx: CancellationToken, network: String, address: String| {
+        let dialer = dialer.clone();
+        async move { dialer.dial_context(ctx, &network, &address).await }.boxed()
+    })
+}
 
-            let ips = lookup_host(ctx.clone(), host).await?;
+/// Dials the addresses a host name resolves to, one by one, through the base dial function.
+struct LookupDialer {
+    lookup_host: LookupHost,
+    base_dial: DialContext,
+}
 
-            let mut connection: Option<Conn> = None;
-            let mut err: Option<Error> = None;
-            for ip in ips {
-                match base_dial_ctx(ctx.clone(), "tcp".to_string(), net_join_host_port(&ip, &port)).await {
-                    Ok(dialed) => {
-                        connection = Some(dialed);
-                        err = None;
-                        break;
-                    }
-                    Err(error) => err = Some(error),
-                }
-            }
+impl LookupDialer {
+    async fn dial(&self, ctx: CancellationToken, address: String) -> Result<Conn> {
+        let (host, port) = net_split_host_port(&address)?;
 
-            match (connection, err) {
-                (Some(connection), _) => Ok(connection),
-                (None, Some(error)) => Err(error),
-                (None, None) => Err(anyhow!("no addresses to dial")),
+        if host.parse::<std::net::IpAddr>().is_ok() {
+            // For IP only setups there is no need for DNS lookups.
+            return (self.base_dial)(ctx, "tcp".to_string(), address).await;
+        }
+
+        let ips = (self.lookup_host)(ctx.clone(), host).await?;
+        let mut last_error: Option<Error> = None;
+        for ip in ips {
+            match (self.base_dial)(ctx.clone(), "tcp".to_string(), net_join_host_port(&ip, &port)).await {
+                Ok(connection) => return Ok(connection),
+                Err(error) => last_error = Some(error),
             }
         }
-        .boxed()
-    })
+        Err(last_error.unwrap_or_else(|| anyhow!("no addresses to dial")))
+    }
 }

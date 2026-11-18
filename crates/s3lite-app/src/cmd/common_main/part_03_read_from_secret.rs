@@ -151,7 +151,7 @@ pub(crate) async fn server_handle_env_vars(app: App) {
     // configured through S3LITE_CONFIG_ENV_FILE. Refuse to start on a malformed
     // allow-list rather than resolve aws:SourceIp and every audit client address
     // by a rule the operator did not write.
-    if let Err(error) = handlers::configure_source_ip_trust() {
+    if let (_, Some(error)) = handlers::SourceTrust::from_env() {
         logger::log_fatal(&error, "Invalid %s value in environment variable", &[&handlers::ENV_TRUSTED_PROXIES]);
     }
 

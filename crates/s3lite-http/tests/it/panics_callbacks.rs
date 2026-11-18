@@ -70,10 +70,10 @@ impl rest::RoundTripper for PanickingTransport {
 async fn a_panicking_transport_surfaces_to_the_caller_and_leaves_the_client_usable() {
     let c = Arc::new(rest::new_client(&url::Url::parse("http://n:1").unwrap(), Arc::new(PanickingTransport(AtomicUsize::new(0))), None));
     let c2 = c.clone();
-    let joined = tokio::spawn(async move { c2.call(&CancellationToken::new(), "x", &Default::default(), None, -1).await.map(|_| ()) }).await;
+    let joined = tokio::spawn(async move { c2.call(&CancellationToken::new(), rest::RestCall::new("x", &Default::default())).await.map(|_| ()) }).await;
     assert!(joined.unwrap_err().is_panic());
     assert!(c.is_online(), "a panic is not a network failure");
-    let mut out = c.call(&CancellationToken::new(), "x", &Default::default(), None, -1).await.unwrap();
+    let mut out = c.call(&CancellationToken::new(), rest::RestCall::new("x", &Default::default())).await.unwrap();
     let mut s = String::new();
     std::io::Read::read_to_string(&mut out, &mut s).unwrap();
     assert_eq!(s, "fine");

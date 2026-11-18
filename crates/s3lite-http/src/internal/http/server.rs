@@ -7,6 +7,7 @@ use futures::FutureExt;
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 use tokio_util::sync::CancellationToken;
 
+use crate::internal::handlers::SourceTrust;
 use s3lite_ctx::Ctx;
 use s3lite_tlskit::{ClientHelloInfo, ServerTlsConfig, TlsConnInfo};
 
@@ -69,6 +70,7 @@ pub struct HttpServer {
     pub surfaces: Vec<Surface>,
     pub surface_gate: Option<SurfaceGate>,
     pub front: Option<Arc<dyn FrontService>>,              // answers every request no surface claimed (the S3 listener)
+    pub source_trust: Arc<SourceTrust>,                    // which peers may tell the server where a request came from
 }
 
 // ---- Rust-only: the net/http server loop on top of hyper ----
@@ -102,6 +104,7 @@ struct ServeCfg {
     surfaces: Vec<Surface>,
     gate: Option<SurfaceGate>,
     front: Option<Arc<dyn FrontService>>,
+    source_trust: Arc<SourceTrust>,
 }
 
 impl ServeCfg {
@@ -135,6 +138,7 @@ impl HttpServer {
             surfaces: self.surfaces.clone(),
             gate: self.surface_gate.clone(),
             front: self.front.clone(),
+            source_trust: self.source_trust.clone(),
         });
         loop {
             let accepted = listener.accept_conn().await?;
@@ -148,102 +152,141 @@ async fn serve_conn(config: Arc<ServeCfg>, accepted: AcceptedConn) {
     let AcceptedConn { conn, remote, local, idle } = accepted;
     idle.set_timeouts(config.idle_timeout, config.read_timeout, config.write_timeout);
     config.state(&idle, StateNew);
-    let conn_ctx = config.base_ctx.child(); let cancel_conn = conn_ctx.clone();
-    // Go prints an IPv4-mapped peer address of a dual-stack listener as plain IPv4 (net.IP.String), not `[::ffff:a.b.c.d]`.
-    let remote_addr = remote
-        .map(|address| match address {
-            std::net::SocketAddr::V6(v6) => match v6.ip().to_ipv4_mapped() {
-                Some(v4) => std::net::SocketAddr::new(std::net::IpAddr::V4(v4), v6.port()).to_string(),
-                None => address.to_string(),
-            },
-            _ => address.to_string(),
-        })
-        .unwrap_or_default();
-
-    // set by a handler that switched protocols (ConnMeta::take_upgrade): receives the connection once hyper let go of it
-    let upgrade_slot: UpgradeSlot = Arc::new(parking_lot::Mutex::new(None));
-    let upgrade_slot_conn = upgrade_slot.clone();
-    let cancel_on_drop = cancel_conn.clone();
-    let result: Result<bool> = async {
-        let mut h2c = false;
-        let (io, tls_state): (Conn, Option<TlsConnInfo>) = match &config.tls {
-            None => {
-                let (io, prior) = sniff_h2c(conn).await?;
-                h2c = prior;
-                (io, None)
-            }
-            Some(tls_state) => {
-                let start = accept_tls(conn).await?;
-                let sni = start.client_hello().server_name().unwrap_or("").to_string();
-                let info = ClientHelloInfo { server_name: sni.clone(), local_addr: local.map(|address| address.ip().to_string()).unwrap_or_default() };
-                let stream = start.into_stream(tls_state.config_for(&info)?).await?;
-                let state = connection_state(stream.get_ref().1, &sni);
-                (Box::new(stream) as Conn, Some(state))
-            }
-        };
-        let h2 = h2c || tls_state.as_ref().map(|tls_state| tls_state.negotiated_protocol == "h2").unwrap_or(false);
-        if h2 {
-            // HTTP/2 owns its stream deadlines: do not pin the connection to the HTTP/1 absolute read deadline.
-            idle.set_read_deadline_strict(false);
-        }
-
-        let tracker = Arc::new(ActiveTracker { n: std::sync::atomic::AtomicUsize::new(0), cfg: config.clone(), idle: idle.clone(), h2, tls: tls_state.clone() });
-        let ci = Arc::new(ConnInfo { cfg: config.clone(), remote: remote_addr.clone(), tls: tls_state, ctx: conn_ctx.clone(), tracker, upgrade: upgrade_slot_conn, h2 });
-        let svc = hyper::service::service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
-            let ci = ci.clone();
-            async move { Ok::<_, std::convert::Infallible>(serve_one(ci, req).await) }
-        });
-        let io = hyper_util::rt::TokioIo::new(io);
-        if h2 {
-            hyper::server::conn::http2::Builder::new(hyper_util::rt::TokioExecutor::new()).timer(hyper_util::rt::TokioTimer::new()).serve_connection(io, svc).await?;
-        } else {
-            let mut builder = hyper::server::conn::http1::Builder::new();
-            builder.timer(hyper_util::rt::TokioTimer::new());
-            // net/http writes the canonical MIME header keys for the standard headers (Content-Type, X-Amz-Request-Id) but the
-            // user metadata keys as stored (lower case); hyper lower-cases all of them. Title-casing them all would make
-            // clients (botocore keeps the wire case in Metadata) return x-amz-meta-foo as 'Foo', so the lower-case form stays.
-            if !config.read_header_timeout.is_zero() {
-                builder.header_read_timeout(config.read_header_timeout);
-            }
-            if config.max_header_bytes >= 8192 {
-                builder.max_buf_size(config.max_header_bytes);
-            }
-            // net/http closeWriteAndWait: when the server ends a connection (error replies to uploads whose body was not
-            // read, Connection: close) it half-closes and keeps discarding what the client still sends, so the reply is
-            // not destroyed by a TCP reset. hyper would drop the transport right away.
-            let parts = builder.serve_connection(io, svc).without_shutdown().await?;
-            // A handler that answered 101 Switching Protocols takes the connection over (the grid websocket): no
-            // deadlines apply to it any more (the new protocol manages its own), and it is not ours to close.
-            let taken = upgrade_slot.lock().take();
-            if let Some(sender) = taken {
-                idle.clear_timeouts();
-                config.state(&idle, StateHijacked);
-                let inner: Conn = parts.io.into_inner();
-                let up = UpgradedConn { io: Box::new(UpgradedIoAdapter { inner, cancel: Some(cancel_on_drop) }), buffered: parts.read_buf.to_vec() };
-                if sender.send(up).is_err() {
-                    // the handler is gone: nobody will close the connection
-                    return Ok(false);
-                }
-                return Ok(true);
-            }
-            linger_close(parts.io.into_inner()).await;
-        }
-        Ok(false)
-    }
-    .await;
+    let served = ServedConn {
+        conn_ctx: config.base_ctx.child(),
+        remote_addr: peer_text(remote),
+        // set by a handler that switched protocols (ConnMeta::take_upgrade): receives the connection once hyper let go of it
+        upgrade_slot: Arc::new(parking_lot::Mutex::new(None)),
+        local,
+        idle,
+        config,
+    };
+    let result = served.run(conn).await;
 
     // the client connection is gone (or done): cancel everything still running on it. A connection that was taken
     // over lives on, its context ends with the connection (upgradedIo).
-    let upgraded = matches!(result, Ok(true));
-    if !upgraded {
-        cancel_conn.cancel();
+    if !matches!(result, Ok(true)) {
+        served.conn_ctx.cancel();
     }
-    let result = result.map(|_| ());
     if let Err(error) = result
-        && let Some(log) = &config.error_log {
-            log(&format!("http: serve error from {}: {}", remote_addr, error));
+        && let Some(log) = &served.config.error_log {
+            log(&format!("http: serve error from {}: {}", served.remote_addr, error));
         }
-    config.state(&idle, StateClosed);
+    served.config.state(&served.idle, StateClosed);
+}
+
+// Go prints an IPv4-mapped peer address of a dual-stack listener as plain IPv4 (net.IP.String), not `[::ffff:a.b.c.d]`.
+fn peer_text(remote: Option<std::net::SocketAddr>) -> String {
+    let Some(address) = remote else { return String::new() };
+    match address {
+        std::net::SocketAddr::V6(v6) => match v6.ip().to_ipv4_mapped() {
+            Some(v4) => std::net::SocketAddr::new(std::net::IpAddr::V4(v4), v6.port()).to_string(),
+            None => address.to_string(),
+        },
+        _ => address.to_string(),
+    }
+}
+
+// The hyper service of a connection: every request goes to `serve_one`.
+fn connection_service(info: Arc<ConnInfo>) -> impl hyper::service::Service<hyper::Request<hyper::body::Incoming>, Response = hyper::Response<GuardedBody>, Error = std::convert::Infallible, Future: Send> {
+    hyper::service::service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
+        let info = info.clone();
+        async move { Ok::<_, std::convert::Infallible>(serve_one(info, req).await) }
+    })
+}
+
+// ServedConn - one accepted connection with what serving it needs.
+struct ServedConn {
+    config: Arc<ServeCfg>,
+    idle: IdleHandle,
+    remote_addr: String,
+    local: Option<std::net::SocketAddr>,
+    conn_ctx: Ctx,
+    upgrade_slot: UpgradeSlot,
+}
+
+impl ServedConn {
+    // Serves the connection until it ends; `true` when a handler took it over (a protocol switch).
+    async fn run(&self, conn: Conn) -> Result<bool> {
+        let (io, tls_state, h2) = self.negotiate(conn).await?;
+        if h2 {
+            // HTTP/2 owns its stream deadlines: do not pin the connection to the HTTP/1 absolute read deadline.
+            self.idle.set_read_deadline_strict(false);
+        }
+
+        let tracker = Arc::new(ActiveTracker { n: std::sync::atomic::AtomicUsize::new(0), cfg: self.config.clone(), idle: self.idle.clone(), h2, tls: tls_state.clone() });
+        let info = Arc::new(ConnInfo {
+            cfg: self.config.clone(),
+            remote: self.remote_addr.clone(),
+            tls: tls_state,
+            ctx: self.conn_ctx.clone(),
+            tracker,
+            upgrade: self.upgrade_slot.clone(),
+            h2,
+        });
+        let io = hyper_util::rt::TokioIo::new(io);
+        if h2 {
+            hyper::server::conn::http2::Builder::new(hyper_util::rt::TokioExecutor::new()).timer(hyper_util::rt::TokioTimer::new()).serve_connection(io, connection_service(info)).await?;
+            return Ok(false);
+        }
+        self.serve_http1(io, info).await
+    }
+
+    // The TLS handshake, or on a plain connection the sniff for HTTP/2 with prior knowledge: the stream, its TLS state and
+    // whether HTTP/2 is spoken on it.
+    async fn negotiate(&self, conn: Conn) -> Result<(Conn, Option<TlsConnInfo>, bool)> {
+        let Some(tls) = &self.config.tls else {
+            let (io, h2c) = sniff_h2c(conn).await?;
+            return Ok((io, None, h2c));
+        };
+        let start = accept_tls(conn).await?;
+        let sni = start.client_hello().server_name().unwrap_or("").to_string();
+        let info = ClientHelloInfo { server_name: sni.clone(), local_addr: self.local.map(|address| address.ip().to_string()).unwrap_or_default() };
+        let stream = start.into_stream(tls.config_for(&info)?).await?;
+        let state = connection_state(stream.get_ref().1, &sni);
+        let h2 = state.negotiated_protocol == "h2";
+        Ok((Box::new(stream) as Conn, Some(state), h2))
+    }
+
+    async fn serve_http1(&self, io: hyper_util::rt::TokioIo<Conn>, info: Arc<ConnInfo>) -> Result<bool> {
+        let config = &self.config;
+        let mut builder = hyper::server::conn::http1::Builder::new();
+        builder.timer(hyper_util::rt::TokioTimer::new());
+        // net/http writes the canonical MIME header keys for the standard headers (Content-Type, X-Amz-Request-Id) but the
+        // user metadata keys as stored (lower case); hyper lower-cases all of them. Title-casing them all would make
+        // clients (botocore keeps the wire case in Metadata) return x-amz-meta-foo as 'Foo', so the lower-case form stays.
+        if !config.read_header_timeout.is_zero() {
+            builder.header_read_timeout(config.read_header_timeout);
+        }
+        if config.max_header_bytes >= 8192 {
+            builder.max_buf_size(config.max_header_bytes);
+        }
+        // net/http closeWriteAndWait: when the server ends a connection (error replies to uploads whose body was not
+        // read, Connection: close) it half-closes and keeps discarding what the client still sends, so the reply is
+        // not destroyed by a TCP reset. hyper would drop the transport right away.
+        let parts = builder.serve_connection(io, connection_service(info)).without_shutdown().await?;
+        // A handler that answered 101 Switching Protocols takes the connection over (the grid websocket): no
+        // deadlines apply to it any more (the new protocol manages its own), and it is not ours to close.
+        let taken = self.upgrade_slot.lock().take();
+        match taken {
+            Some(sender) => {
+                let buffered = parts.read_buf.to_vec();
+                Ok(self.hand_over(parts.io.into_inner(), buffered, sender))
+            }
+            None => {
+                linger_close(parts.io.into_inner()).await;
+                Ok(false)
+            }
+        }
+    }
+
+    // Hands the connection to the handler that switched protocols; `false` when the handler is gone (nobody will close the connection).
+    fn hand_over(&self, inner: Conn, buffered: Vec<u8>, sender: tokio::sync::oneshot::Sender<UpgradedConn>) -> bool {
+        self.idle.clear_timeouts();
+        self.config.state(&self.idle, StateHijacked);
+        let upgraded = UpgradedConn { io: Box::new(UpgradedIoAdapter { inner, cancel: Some(self.conn_ctx.clone()) }), buffered };
+        sender.send(upgraded).is_ok()
+    }
 }
 
 // The preface a client opens an HTTP/2 connection with (RFC 9113 3.4).
@@ -423,15 +466,10 @@ async fn drain_request_body(mut body: SharedIncoming) {
     let _ = tokio::time::timeout(MAX_DRAIN_TIME, async {
         let mut buffer = vec![0u8; 64 << 10];
         let mut total: u64 = 0;
-        loop {
+        while total < MAX_DRAIN_BYTES {
             match body.read(&mut buffer).await {
                 Ok(0) | Err(_) => return,
-                Ok(n) => {
-                    total += n as u64;
-                    if total >= MAX_DRAIN_BYTES {
-                        return;
-                    }
-                }
+                Ok(n) => total += n as u64,
             }
         }
     })
@@ -488,6 +526,21 @@ async fn serve_one(ci: Arc<ConnInfo>, req: hyper::Request<hyper::body::Incoming>
     serve_fallback(FallbackCall { ci, service, guard, gate }, req).await
 }
 
+// The connection-state hook of the server: the deadline handle of an HTTP/1 connection (plain or TLS) switches between the strict
+// read limit while it waits for a request and the rolling one while it serves it.
+// Go: a *tls.Conn that negotiated h2 owns its stream deadlines (raw = nil), otherwise the TLS layer's underlying conn is the
+// DeadlineConn. Serve hands HTTP/2 connections' callbacks the TLS state instead of the deadline handle.
+fn rearm_read_deadline(connection: &dyn std::any::Any, state: ConnState) {
+    let Some(handle) = connection.downcast_ref::<IdleHandle>() else { return };
+    match state {
+        StateNew | StateIdle => handle.set_read_deadline_strict(true),
+        // net/http has finished reading the headers, including buffered
+        // requests. Keep ReadTimeout as a rolling idle limit for uploads.
+        StateActive => handle.set_read_deadline_strict(false),
+        _ => {}
+    }
+}
+
 // ServeFn - the `serve func() error` returned by Server.Init
 pub(crate) type ServeFn = Box<dyn FnOnce() -> BoxFuture<'static, Result<()>> + Send>;
 
@@ -519,48 +572,12 @@ impl Server {
 
         // Create new HTTP listener.
         let (listener, listen_errs) = new_http_listener(listen_ctx, &self.addrs, self.tcp_options.clone()).await;
-
-        let mut interface_found = false;
-        for i in 0..listen_errs.len() {
-            if let Some(error) = &listen_errs[i] {
-                listen_err_callback(&self.addrs[i], error);
-            } else {
-                interface_found = true;
-            }
-        }
-        if !interface_found {
-            return Err(anyhow!("no available interface found"));
-        }
+        self.report_listen_errors(&listen_errs, listen_err_callback)?;
         let listener = listener.unwrap();
-
-        // The gate of the surfaces and the fallback: 503 (service unavailable) while the server is in shutdown, and the count
-        // of the requests in flight.
-        {
-            let _g = self.listener_mutex.lock();
-            let mut guard = self.http_server.lock();
-            guard.surface_gate = Some(SurfaceGate { in_shutdown: self.in_shutdown.clone(), request_count: self.request_count.clone() });
-            *self.listener.lock() = Some(listener.clone());
-        }
+        self.open_gate(&listener);
 
         self.http_server.lock().conn_state = Some(Arc::new(move |connection: &dyn std::any::Any, state: ConnState| {
-            // Go: a *tls.Conn that negotiated h2 owns its stream deadlines (raw = nil), otherwise the TLS layer's
-            // underlying conn is the DeadlineConn. Serve hands HTTP/2 connections' callbacks the TLS state instead of
-            // the deadline handle, so only HTTP/1 (plain or TLS) connections reach the downcast below.
-            let raw: Option<&dyn std::any::Any> = Some(connection);
-            if let Some(raw) = raw
-                && let Some(dc) = raw.downcast_ref::<IdleHandle>() {
-                    match state {
-                        StateNew | StateIdle => {
-                            dc.set_read_deadline_strict(true);
-                        }
-                        StateActive => {
-                            // net/http has finished reading the headers, including buffered
-                            // requests. Keep ReadTimeout as a rolling idle limit for uploads.
-                            dc.set_read_deadline_strict(false);
-                        }
-                        _ => {}
-                    }
-                }
+            rearm_read_deadline(connection, state);
             if let Some(conn_state) = &conn_state {
                 conn_state(connection, state);
             }
@@ -574,6 +591,27 @@ impl Server {
         let serve: ServeFn = Box::new(move || async move { http_server.serve(listener, tls_config).await }.boxed());
 
         Ok(serve)
+    }
+
+    // Reports every address that could not be bound; no address bound at all is an error.
+    fn report_listen_errors(&self, listen_errs: &[Option<Error>], listen_err_callback: impl Fn(&str, &Error)) -> Result<()> {
+        let mut interface_found = false;
+        for (address, listen_error) in self.addrs.iter().zip(listen_errs) {
+            match listen_error {
+                Some(error) => listen_err_callback(address, error),
+                None => interface_found = true,
+            }
+        }
+        if interface_found { Ok(()) } else { Err(anyhow!("no available interface found")) }
+    }
+
+    // The gate of the surfaces and the fallback: 503 (service unavailable) while the server is in shutdown, and the count
+    // of the requests in flight; the listener is the one `shutdown` closes.
+    fn open_gate(&self, listener: &Arc<HttpListener>) {
+        let _guard = self.listener_mutex.lock();
+        let mut http_server = self.http_server.lock();
+        http_server.surface_gate = Some(SurfaceGate { in_shutdown: self.in_shutdown.clone(), request_count: self.request_count.clone() });
+        *self.listener.lock() = Some(listener.clone());
     }
 
     // Shutdown - shuts down HTTP server.
@@ -647,6 +685,12 @@ impl Server {
     // UseFrontService installs the service that answers every request no surface claims (the fallback is not asked then)
     pub fn use_front_service(&mut self, f: Arc<dyn FrontService>) -> &mut Server {
         self.http_server.get_mut().front = Some(f);
+        self
+    }
+
+    // UseSourceTrust sets which peers may tell the server where a request came from (X-Forwarded-For and the like)
+    pub fn use_source_trust(&mut self, trust: Arc<SourceTrust>) -> &mut Server {
+        self.http_server.get_mut().source_trust = trust;
         self
     }
 

@@ -1,6 +1,6 @@
 //! The bucket encryption operations (Put, Get, Delete), step by step like the old handlers. A KMS key named by the
 //! configuration must exist (a test key generation proves it); the config is stored as the XML we marshal.
-use crate::cfg_common::{api_error, b64, from_stored_xml, require_bucket, site_hook, to_xml};
+use crate::cfg_common::{api_error, b64, from_stored_xml, to_xml};
 use crate::ctx::Cx;
 use s3lite_services::cmd::{EncryptionError, BUCKET_SSE_CONFIG, validate_bucket_sse_config};
 use s3lite_services::internal::bucket::encryption::BucketSSEConfig;
@@ -18,7 +18,7 @@ pub(crate) async fn put_bucket_encryption(
 ) -> S3Result<S3Response<PutBucketEncryptionOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("PutBucketEncryption", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     let config = parsed(&request.input.server_side_encryption_configuration)?;
     check_kms(&context, &config).await?;
     let data = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
@@ -35,7 +35,7 @@ pub(crate) async fn put_bucket_encryption(
         updated_at: updated_at,
         ..Default::default()
     };
-    site_hook(&context, metadata).await;
+    context.site_hook(metadata).await;
     Ok(S3Response::new(PutBucketEncryptionOutput::default()))
 }
 
@@ -77,7 +77,7 @@ pub(crate) async fn get_bucket_encryption(
 ) -> S3Result<S3Response<GetBucketEncryptionOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("GetBucketEncryption", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     let (config, _) = context
         .state
         .buckets
@@ -97,7 +97,7 @@ pub(crate) async fn delete_bucket_encryption(
 ) -> S3Result<S3Response<DeleteBucketEncryptionOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("DeleteBucketEncryption", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     let sys = &context.state.buckets.bucket_metadata_sys;
     let updated_at = sys
         .delete(&context.ctx, &bucket, BUCKET_SSE_CONFIG)
@@ -110,6 +110,6 @@ pub(crate) async fn delete_bucket_encryption(
         updated_at: updated_at,
         ..Default::default()
     };
-    site_hook(&context, metadata).await;
+    context.site_hook(metadata).await;
     Ok(S3Response::new(DeleteBucketEncryptionOutput::default()))
 }

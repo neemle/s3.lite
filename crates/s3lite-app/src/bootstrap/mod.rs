@@ -69,7 +69,6 @@ fn init_internal_packages() {
     let _ = &*internal::dsync::LOCK_RETRY_MIN_INTERVAL; // internal/dsync/drwmutex.go
     let _ = &*internal::dsync::DSYNC_LOG;
     internal::grid::init_handlers(); // internal/grid/handlers.go
-    internal::handlers::init(); // internal/handlers/proxy.go
     internal::config::identity::openid::ecdsa_sha3_contrib::init(); // ecdsa-sha3_contrib.go
     internal::config::identity::openid::rsa_sha3_contrib::init(); // rsa-sha3_contrib.go
     let _ = &*internal::s3select::PARQUET_SUPPORT; // internal/s3select/select.go

@@ -66,7 +66,7 @@ impl StorageRESTClient {
     async fn rest_call(&self, ctx: &Ctx, http_method: &str, rpc_method: &str, request: RestReq) -> Result<StorageRespBody> {
         let mut values = request.values;
         values.set(STORAGE_REST_DISK_ID, &self.disk_id.read().clone());
-        match self.rest_client.call_with_http_method(&ctx.to_token(), http_method, rpc_method, &values.0, request.body, request.length).await {
+        match self.rest_client.call_with_http_method(&ctx.to_token(), http_method, rest::RestCall::new(rpc_method, &values.0).with_body(request.body, request.length)).await {
             Err(error) => Err(to_storage_err(error)),
             Ok(resp_body) => Ok(StorageRespBody(resp_body)),
         }

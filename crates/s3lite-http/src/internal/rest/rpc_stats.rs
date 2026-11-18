@@ -73,54 +73,60 @@ pub(crate) struct ClientTrace {
     pub connect_done: Box<dyn Fn(&str, &str, Option<&anyhow::Error>) + Send + Sync>,
 }
 
+/// When the connection of one request was started and when it was established (nanoseconds since the epoch, 0 = not yet).
+#[derive(Default)]
+struct DialTimes {
+    start: AtomicI64,
+    end: AtomicI64,
+}
+
+impl DialTimes {
+    fn now_nanos() -> i64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|elapsed| elapsed.as_nanos() as i64).unwrap_or(0)
+    }
+
+    fn started(&self) {
+        self.start.store(Self::now_nanos(), Ordering::SeqCst);
+    }
+
+    fn finished(&self, error: Option<&anyhow::Error>) {
+        if error.is_none() {
+            self.end.store(Self::now_nanos(), Ordering::SeqCst);
+        }
+    }
+
+    /// Counts the dial into the process statistics: a failed one, or a successful one with its duration.
+    fn record(&self) {
+        let start = self.start.load(Ordering::SeqCst);
+        if start <= 0 {
+            return;
+        }
+        let end = self.end.load(Ordering::SeqCst);
+        if end == 0 {
+            GLOBAL_STATS.tcp_dial_errs.fetch_add(1, Ordering::SeqCst);
+        } else if end >= start {
+            GLOBAL_STATS.tcp_dial_count.fetch_add(1, Ordering::SeqCst);
+            GLOBAL_STATS.tcp_dial_total_dur.fetch_add((end - start) as u64, Ordering::SeqCst);
+        }
+    }
+}
+
 /// Return a function which update the global stats related to tcp connections
 pub(crate) fn setup_req_stats_update(request: HttpRequest) -> (HttpRequest, Box<dyn FnOnce() + Send>) {
-    let dial_start = Arc::new(AtomicI64::new(0));
-    let dial_end = Arc::new(AtomicI64::new(0));
+    let dial = Arc::new(DialTimes::default());
     let start = Instant::now();
-    let now_nanos = || -> i64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_nanos() as i64)
-            .unwrap_or(0)
-    };
-    let ds_c = dial_start.clone();
-    let de_c = dial_end.clone();
+    let (on_start, on_done) = (dial.clone(), dial.clone());
     let trace = ClientTrace {
         got_first_response_byte: Box::new(move || {
-            GLOBAL_STATS
-                .tcp_time_for_first_byte_total_dur
-                .fetch_add(start.elapsed().as_nanos() as u64, Ordering::SeqCst);
+            GLOBAL_STATS.tcp_time_for_first_byte_total_dur.fetch_add(start.elapsed().as_nanos() as u64, Ordering::SeqCst);
         }),
-        connect_start: Box::new(move |_network, _addr| {
-            ds_c.store(now_nanos(), Ordering::SeqCst);
-        }),
-        connect_done: Box::new(move |_network, _addr, error| {
-            if error.is_none() {
-                de_c.store(now_nanos(), Ordering::SeqCst);
-            }
-        }),
+        connect_start: Box::new(move |_network, _address| on_start.started()),
+        connect_done: Box::new(move |_network, _address, error| on_done.finished(error)),
     };
 
     // TODO(port): httptrace.WithClientTrace(req.Context(), trace) - attach trace to the request
     let mut request = request;
     request.trace = Some(Arc::new(trace));
 
-    (
-        request,
-        Box::new(move || {
-            let ds = dial_start.load(Ordering::SeqCst);
-            if ds > 0 {
-                let de = dial_end.load(Ordering::SeqCst);
-                if de == 0 {
-                    GLOBAL_STATS.tcp_dial_errs.fetch_add(1, Ordering::SeqCst);
-                } else if de >= ds {
-                    GLOBAL_STATS.tcp_dial_count.fetch_add(1, Ordering::SeqCst);
-                    GLOBAL_STATS
-                        .tcp_dial_total_dur
-                        .fetch_add((de - ds) as u64, Ordering::SeqCst);
-                }
-            }
-        }),
-    )
+    (request, Box::new(move || dial.record()))
 }

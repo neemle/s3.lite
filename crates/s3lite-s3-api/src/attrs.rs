@@ -13,7 +13,7 @@ use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{
     authorize_bucket_request_with, authorize_request_with, authorize_request_with_existing_tags_with,
     authorize_request_with_unread_tags, filter_storage_class, get_opts, is_replica_trusted, send_event_to, to_api_error,
-    AuthCtx, decrypt_object_info, ObjectInfoMetaCrypt,
+    decrypt_object_info, ObjectInfoMetaCrypt,
 };
 use s3lite_services::internal::crypto::Type;
 use s3lite_types::reloc::api_shapes::MAX_PARTS_LIST;
@@ -42,44 +42,182 @@ const KNOWN: [&str; 5] = [
 pub(crate) async fn get_object_attributes(
     request: S3Request<GetObjectAttributesInput>,
 ) -> S3Result<S3Response<GetObjectAttributesOutput>> {
-    let i = &request.input;
-    let mut context = Cx::of("GetObjectAttributes", &request, &i.bucket, &i.key)?;
-    let (mut options, wanted) = attribute_options(&context, i).await?;
-    let actions = actions_for(&options.version_id);
-    let auth = AuthCtx::of(context.state);
-    authenticate(&context, &auth, actions[0].clone()).await?;
-    options.replication_request = trust_replication_of(&mut context, &i.bucket, &i.key).await;
-    let (mut object_info, error) = stat(&context, i, &options).await;
-    authorize_all(&context, &auth, &actions, (&object_info, error.as_ref())).await?;
-    if let Some(failure) = error {
-        return Err(refuse(&context, &auth, &failure).await);
-    }
-    check_object(&context, i, &mut object_info, &options).await?;
-    describe(&context, i, (object_info, options, wanted)).await
+    let input = &request.input;
+    let context = Cx::of("GetObjectAttributes", &request, &input.bucket, &input.key)?;
+    AttributesRead { context, input }.run().await
 }
 
-/// The options of the object layer plus the validated paging and attribute list of the request.
-async fn attribute_options(context: &Cx, i: &GetObjectAttributesInput) -> S3Result<(ObjectOptions, HashSet<String>)> {
-    let mut options = get_opts(&context.state.buckets, &context.ctx, &context.head, &i.bucket, &i.key).await.map_err(|error| context.fail(&error))?;
-    options.max_parts = i.max_parts.unwrap_or(0);
-    if options.max_parts < 0 {
-        return Err(context.deny(ERR_INVALID_MAX_PARTS));
+/// One GetObjectAttributes call: the context of the request and the input it reads.
+struct AttributesRead<'a> {
+    context: Cx,
+    input: &'a GetObjectAttributesInput,
+}
+
+impl AttributesRead<'_> {
+    async fn run(mut self) -> S3Result<S3Response<GetObjectAttributesOutput>> {
+        let (mut options, wanted) = self.options().await?;
+        let actions = actions_for(&options.version_id);
+        self.authenticate(actions[0].clone()).await?;
+        options.replication_request = trust_replication_of(&mut self.context, &self.input.bucket, &self.input.key).await;
+        let (mut object_info, error) = self.stat(&options).await;
+        self.authorize_all(&actions, (&object_info, error.as_ref())).await?;
+        if let Some(failure) = error {
+            return Err(self.refuse(&failure).await);
+        }
+        self.check_object(&mut object_info, &options).await?;
+        self.describe((object_info, options, wanted)).await
     }
-    if options.max_parts == 0 {
-        options.max_parts = MAX_PARTS_LIST as i32;
+
+    /// The options of the object layer plus the validated paging and attribute list of the request.
+    async fn options(&self) -> S3Result<(ObjectOptions, HashSet<String>)> {
+        let (context, input) = (&self.context, self.input);
+        let mut options = get_opts(&context.state.buckets, &context.ctx, &context.head, &input.bucket, &input.key).await.map_err(|error| context.fail(&error))?;
+        options.max_parts = input.max_parts.unwrap_or(0);
+        if options.max_parts < 0 {
+            return Err(context.deny(ERR_INVALID_MAX_PARTS));
+        }
+        if options.max_parts == 0 {
+            options.max_parts = MAX_PARTS_LIST as i32;
+        }
+        options.part_number_marker = input.part_number_marker.unwrap_or(0);
+        if options.part_number_marker < 0 {
+            return Err(context.deny(ERR_INVALID_PART_NUMBER_MARKER));
+        }
+        // SDKs send the list as one comma-joined header; s3s keeps one element per header line.
+        let wanted: HashSet<String> =
+            input.object_attributes.iter().flat_map(|attribute| attribute.as_str().split(',')).map(|attribute| attribute.trim().to_string()).filter(|attribute| !attribute.is_empty()).collect();
+        if wanted.is_empty() || wanted.iter().any(|attribute| !KNOWN.contains(&attribute.as_str())) {
+            return Err(context.deny(ERR_INVALID_ATTRIBUTE_NAME));
+        }
+        options.object_attributes = wanted.clone();
+        Ok((options, wanted))
     }
-    options.part_number_marker = i.part_number_marker.unwrap_or(0);
-    if options.part_number_marker < 0 {
-        return Err(context.deny(ERR_INVALID_PART_NUMBER_MARKER));
+
+    async fn authenticate(&self, action: policy::Action) -> S3Result<()> {
+        match authorize_request_with(&self.context.auth(), &self.context.ctx, &self.context.head, action).await {
+            ERR_NONE => Ok(()),
+            code => Err(self.context.deny(code)),
+        }
     }
-    // SDKs send the list as one comma-joined header; s3s keeps one element per header line.
-    let wanted: HashSet<String> =
-        i.object_attributes.iter().flat_map(|attribute| attribute.as_str().split(',')).map(|attribute| attribute.trim().to_string()).filter(|attribute| !attribute.is_empty()).collect();
-    if wanted.is_empty() || wanted.iter().any(|attribute| !KNOWN.contains(&attribute.as_str())) {
-        return Err(context.deny(ERR_INVALID_ATTRIBUTE_NAME));
+
+    async fn stat(&self, options: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
+        let (context, input) = (&self.context, self.input);
+        match context.objects.get_object_info(&context.ctx, &input.bucket, &input.key, options.clone()).await {
+            Ok(object_info) => (object_info, None),
+            Err(error) => (s3lite_types::cmd::object_info_of_err(&error).unwrap_or_default(), Some(error)),
+        }
     }
-    options.object_attributes = wanted.clone();
-    Ok((options, wanted))
+
+    /// Both actions are authorized with the stored tags: authorizing first with empty tags would reject conditional Allows
+    /// and miss conditional Denies.
+    async fn authorize_all(&self, actions: &[policy::Action; 2], read: (&ObjectInfo, Option<&Error>)) -> S3Result<()> {
+        let (context, auth) = (&self.context, self.context.auth());
+        for action in actions {
+            let code = match read.1 {
+                Some(err) => authorize_request_with_unread_tags(&auth, &context.ctx, &context.head, action.clone(), err).await,
+                None => authorize_request_with_existing_tags_with(&auth, &context.ctx, &context.head, action.clone(), &read.0.user_tags).await,
+            };
+            if code != ERR_NONE {
+                return Err(context.deny(code));
+            }
+        }
+        Ok(())
+    }
+
+    /// A caller without s3:ListBucket gets AccessDenied in place of NoSuchKey; a server error tells nothing about the object
+    /// and reaches the caller, who may read the object, as it is.
+    async fn refuse(&self, err: &Error) -> S3Error {
+        let context = &self.context;
+        let api = to_api_error(&context.ctx, err);
+        let listing = authorize_bucket_request_with(&context.auth(), &context.ctx, &context.head, policy::LIST_BUCKET_ACTION).await;
+        if api.http_status_code < 500 && listing != ERR_NONE {
+            return from_code(ERR_ACCESS_DENIED);
+        }
+        from_api(api)
+    }
+
+    /// Decryption of the info, the conditional headers, and the SSE-C key check (only a caller authorized to replicate the
+    /// object may read SSE-C attributes without presenting the customer key).
+    async fn check_object(&self, object_info: &mut ObjectInfo, options: &ObjectOptions) -> S3Result<()> {
+        let (context, input) = (&self.context, self.input);
+        if let (_, Some(error)) = decrypt_object_info((&context.state.cfg, &context.ctx), object_info, Some(&context.head)).await {
+            return Err(context.fail(&error));
+        }
+        if let Some(verdict) = precond::verdict(context, object_info, options) {
+            return Err(verdict);
+        }
+        if crypto::SSEC.is_encrypted(&object_info.user_defined) && !is_replica_trusted(&context.ctx) {
+            crypto::SSEC.unseal_object_key(&context.head.headers, &object_info.user_defined, &input.bucket, &input.key).map_err(|error| context.fail(&error))?;
+        }
+        Ok(())
+    }
+
+    /// The requested attributes of the object.
+    async fn describe(&self, read: (ObjectInfo, ObjectOptions, HashSet<String>)) -> S3Result<S3Response<GetObjectAttributesOutput>> {
+        let context = &self.context;
+        let (mut object_info, options, wanted) = read;
+        let has = |attribute: &str| wanted.contains(attribute);
+        let mut out = GetObjectAttributesOutput { last_modified: Some(ts(&object_info.mod_time)), ..Default::default() };
+        out.version_id = (options.versioned && !object_info.version_id.is_empty()).then(|| object_info.version_id.clone());
+        out.checksum = if has(ObjectAttributes::CHECKSUM) { self.checksum_attr(&object_info).await } else { None };
+        out.e_tag = if has(ObjectAttributes::ETAG) { etag(&object_info.e_tag) } else { None };
+        out.object_size = has(ObjectAttributes::OBJECT_SIZE).then(|| object_info.get_actual_size().unwrap_or_default());
+        out.storage_class = has(ObjectAttributes::STORAGE_CLASS).then(|| StorageClass::from(filter_storage_class(&context.state.life, &context.ctx, &object_info.storage_class)));
+        object_info.decrypt_parts_checksums(&context.state.cfg, &context.head.headers).await;
+        if has(ObjectAttributes::OBJECT_PARTS) {
+            out.object_parts = Some(self.parts_attr(&object_info, &options)?);
+        }
+        self.notify(&object_info).await;
+        Ok(S3Response::new(out))
+    }
+
+    /// AWS reports the checksum without the "-<parts>" suffix of multipart objects.
+    async fn checksum_attr(&self, object_info: &ObjectInfo) -> Option<Checksum> {
+        let context = &self.context;
+        let sums = object_info.decrypt_checksums(&context.state.cfg, 0, &context.head.headers).await.0.unwrap_or_default();
+        if sums.is_empty() {
+            return None;
+        }
+        let value = |name: &str| sums.get(name).and_then(|value| value.split('-').next()).filter(|value| !value.is_empty()).map(str::to_string);
+        Some(Checksum {
+            checksum_crc32: value("CRC32"),
+            checksum_crc32c: value("CRC32C"),
+            checksum_sha1: value("SHA1"),
+            checksum_sha256: value("SHA256"),
+            checksum_crc64nvme: value("CRC64NVME"),
+            checksum_type: sums.get(xhttp::AMZ_CHECKSUM_TYPE).filter(|text| !text.is_empty()).map(|text| ChecksumType::from(text.clone())),
+            ..Default::default()
+        })
+    }
+
+    /// The page of parts after the marker; part numbers may be sparse, so the continuation marker only exists for a
+    /// truncated listing.
+    fn parts_attr(&self, object_info: &ObjectInfo, options: &ObjectOptions) -> S3Result<GetObjectAttributesParts> {
+        let sizes = PartSizes::of(object_info);
+        let mut listed = Vec::new();
+        let mut truncated = false;
+        for part in object_info.parts.iter().filter(|part| part.number as i32 > options.part_number_marker) {
+            if listed.len() as i32 == options.max_parts {
+                truncated = true;
+                break;
+            }
+            listed.push(part_entry(part, sizes.size_of(&self.context, part)?));
+        }
+        Ok(GetObjectAttributesParts {
+            is_truncated: Some(truncated),
+            max_parts: Some(options.max_parts),
+            next_part_number_marker: truncated.then(|| listed.last().and_then(|part| part.part_number)).flatten(),
+            part_number_marker: Some(options.part_number_marker),
+            total_parts_count: Some(object_info.parts.len() as i32),
+            parts: (!listed.is_empty()).then_some(listed),
+        })
+    }
+
+    /// The ObjectAccessed:Attributes event.
+    async fn notify(&self, object_info: &ObjectInfo) {
+        let mut sink = Sink::default();
+        send_event_to(self.context.state, access_event(&self.context, &self.input.bucket, event::OBJECT_ACCESSED_ATTRIBUTES, (object_info, &mut sink.headers)).await);
+    }
 }
 
 /// The attribute action and the read action, for the version when the request names one.
@@ -89,101 +227,6 @@ fn actions_for(version_id: &str) -> [policy::Action; 2] {
     } else {
         [policy::GET_OBJECT_VERSION_ATTRIBUTES_ACTION, policy::GET_OBJECT_VERSION_ACTION]
     }
-}
-
-async fn authenticate(context: &Cx, auth: &AuthCtx<'_>, action: policy::Action) -> S3Result<()> {
-    match authorize_request_with(auth, &context.ctx, &context.head, action).await {
-        ERR_NONE => Ok(()),
-        code => Err(context.deny(code)),
-    }
-}
-
-async fn stat(context: &Cx, i: &GetObjectAttributesInput, options: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
-    match context.objects.get_object_info(&context.ctx, &i.bucket, &i.key, options.clone()).await {
-        Ok(oi) => (oi, None),
-        Err(error) => (s3lite_types::cmd::object_info_of_err(&error).unwrap_or_default(), Some(error)),
-    }
-}
-
-/// Both actions are authorized with the stored tags: authorizing first with empty tags would reject conditional Allows
-/// and miss conditional Denies.
-async fn authorize_all(context: &Cx, auth: &AuthCtx<'_>, actions: &[policy::Action; 2], read: (&ObjectInfo, Option<&Error>)) -> S3Result<()> {
-    for action in actions {
-        let code = match read.1 {
-            Some(err) => authorize_request_with_unread_tags(auth, &context.ctx, &context.head, action.clone(), err).await,
-            None => authorize_request_with_existing_tags_with(auth, &context.ctx, &context.head, action.clone(), &read.0.user_tags).await,
-        };
-        if code != ERR_NONE {
-            return Err(context.deny(code));
-        }
-    }
-    Ok(())
-}
-
-/// A caller without s3:ListBucket gets AccessDenied in place of NoSuchKey; a server error tells nothing about the object
-/// and reaches the caller, who may read the object, as it is.
-async fn refuse(context: &Cx, auth: &AuthCtx<'_>, err: &Error) -> S3Error {
-    let api = to_api_error(&context.ctx, err);
-    let listing = authorize_bucket_request_with(auth, &context.ctx, &context.head, policy::LIST_BUCKET_ACTION).await;
-    if api.http_status_code < 500 && listing != ERR_NONE {
-        return from_code(ERR_ACCESS_DENIED);
-    }
-    from_api(api)
-}
-
-/// Decryption of the info, the conditional headers, and the SSE-C key check (only a caller authorized to replicate the
-/// object may read SSE-C attributes without presenting the customer key).
-async fn check_object(context: &Cx, i: &GetObjectAttributesInput, oi: &mut ObjectInfo, options: &ObjectOptions) -> S3Result<()> {
-    if let (_, Some(error)) = decrypt_object_info((&context.state.cfg, &context.ctx), oi, Some(&context.head)).await {
-        return Err(context.fail(&error));
-    }
-    if let Some(verdict) = precond::verdict(context, oi, options) {
-        return Err(verdict);
-    }
-    if crypto::SSEC.is_encrypted(&oi.user_defined) && !is_replica_trusted(&context.ctx) {
-        crypto::SSEC.unseal_object_key(&context.head.headers, &oi.user_defined, &i.bucket, &i.key).map_err(|error| context.fail(&error))?;
-    }
-    Ok(())
-}
-
-/// The requested attributes of the object.
-async fn describe(
-    context: &Cx,
-    i: &GetObjectAttributesInput,
-    read: (ObjectInfo, ObjectOptions, HashSet<String>),
-) -> S3Result<S3Response<GetObjectAttributesOutput>> {
-    let (mut oi, options, wanted) = read;
-    let has = |attribute: &str| wanted.contains(attribute);
-    let mut out = GetObjectAttributesOutput { last_modified: Some(ts(&oi.mod_time)), ..Default::default() };
-    out.version_id = (options.versioned && !oi.version_id.is_empty()).then(|| oi.version_id.clone());
-    out.checksum = if has(ObjectAttributes::CHECKSUM) { checksum_attr(context, &oi).await } else { None };
-    out.e_tag = if has(ObjectAttributes::ETAG) { etag(&oi.e_tag) } else { None };
-    out.object_size = has(ObjectAttributes::OBJECT_SIZE).then(|| oi.get_actual_size().unwrap_or_default());
-    out.storage_class = has(ObjectAttributes::STORAGE_CLASS).then(|| StorageClass::from(filter_storage_class(&context.state.life, &context.ctx, &oi.storage_class)));
-    oi.decrypt_parts_checksums(&context.state.cfg, &context.head.headers).await;
-    if has(ObjectAttributes::OBJECT_PARTS) {
-        out.object_parts = Some(parts_attr(context, &oi, &options)?);
-    }
-    notify(context, &i.bucket, &oi).await;
-    Ok(S3Response::new(out))
-}
-
-/// AWS reports the checksum without the "-<parts>" suffix of multipart objects.
-async fn checksum_attr(context: &Cx, oi: &ObjectInfo) -> Option<Checksum> {
-    let sums = oi.decrypt_checksums(&context.state.cfg, 0, &context.head.headers).await.0.unwrap_or_default();
-    if sums.is_empty() {
-        return None;
-    }
-    let value = |name: &str| sums.get(name).and_then(|value| value.split('-').next()).filter(|value| !value.is_empty()).map(str::to_string);
-    Some(Checksum {
-        checksum_crc32: value("CRC32"),
-        checksum_crc32c: value("CRC32C"),
-        checksum_sha1: value("SHA1"),
-        checksum_sha256: value("SHA256"),
-        checksum_crc64nvme: value("CRC64NVME"),
-        checksum_type: sums.get(xhttp::AMZ_CHECKSUM_TYPE).filter(|text| !text.is_empty()).map(|text| ChecksumType::from(text.clone())),
-        ..Default::default()
-    })
 }
 
 /// How the stored size of a part relates to the bytes the client uploaded.
@@ -214,29 +257,6 @@ impl PartSizes {
     }
 }
 
-/// The page of parts after the marker; part numbers may be sparse, so the continuation marker only exists for a
-/// truncated listing.
-fn parts_attr(context: &Cx, oi: &ObjectInfo, options: &ObjectOptions) -> S3Result<GetObjectAttributesParts> {
-    let sizes = PartSizes::of(oi);
-    let mut listed = Vec::new();
-    let mut truncated = false;
-    for part in oi.parts.iter().filter(|part| part.number as i32 > options.part_number_marker) {
-        if listed.len() as i32 == options.max_parts {
-            truncated = true;
-            break;
-        }
-        listed.push(part_entry(part, sizes.size_of(context, part)?));
-    }
-    Ok(GetObjectAttributesParts {
-        is_truncated: Some(truncated),
-        max_parts: Some(options.max_parts),
-        next_part_number_marker: truncated.then(|| listed.last().and_then(|part| part.part_number)).flatten(),
-        part_number_marker: Some(options.part_number_marker),
-        total_parts_count: Some(oi.parts.len() as i32),
-        parts: (!listed.is_empty()).then_some(listed),
-    })
-}
-
 fn part_entry(part: &ObjectPartInfo, size: i64) -> ObjectPart {
     let sum = |name: &str| part.checksums.as_ref().and_then(|checksums: &HashMap<String, String>| checksums.get(name)).filter(|value| !value.is_empty()).cloned();
     ObjectPart {
@@ -249,10 +269,4 @@ fn part_entry(part: &ObjectPartInfo, size: i64) -> ObjectPart {
         size: Some(size),
         ..Default::default()
     }
-}
-
-/// The ObjectAccessed:Attributes event.
-async fn notify(context: &Cx, bucket: &str, oi: &ObjectInfo) {
-    let mut sink = Sink::default();
-    send_event_to(context.state, access_event(context, bucket, event::OBJECT_ACCESSED_ATTRIBUTES, (oi, &mut sink.headers)).await);
 }

@@ -17,24 +17,27 @@ pub struct Forwarder {
     pub logger: Option<Arc<dyn Fn(&Error) + Send + Sync>>,
     pub error_handler: Option<ForwarderErrorHandler>,
 
+    // which peers may tell the forwarder where a request came from (what it relays and what it overwrites)
+    pub source_trust: Arc<SourceTrust>,
+
     // internal variables
     pub rewriter: Option<HeaderRewriter>,
 }
 
 impl Default for Forwarder {
     fn default() -> Self {
-        Forwarder { round_tripper: None, pass_host: false, logger: None, error_handler: None, rewriter: None }
+        Forwarder { round_tripper: None, pass_host: false, logger: None, error_handler: None, source_trust: Arc::default(), rewriter: None }
     }
 }
 
 // NewForwarder creates an instance of Forwarder based on the provided list of configuration options
-pub fn new_forwarder(mut f: Forwarder) -> Forwarder {
-    f.rewriter = Some(HeaderRewriter {});
-    if f.round_tripper.is_none() {
-        f.round_tripper = Some(reqwest::Client::new()); // http.DefaultTransport
+pub fn new_forwarder(mut forwarder: Forwarder) -> Forwarder {
+    forwarder.rewriter = Some(HeaderRewriter { trust: forwarder.source_trust.clone() });
+    if forwarder.round_tripper.is_none() {
+        forwarder.round_tripper = Some(reqwest::Client::new()); // http.DefaultTransport
     }
 
-    f
+    forwarder
 }
 
 // httputil.BufferPool
@@ -95,6 +98,28 @@ pub fn new_buf_pool(size: usize) -> Arc<dyn BufferPool> {
 impl Forwarder {
     // ServeHTTP forwards HTTP traffic using the configured transport
     pub async fn serve_http(&self, in_req: http::Request<Bytes>) -> http::Response<Bytes> {
+        let out_req = self.outgoing_request(&in_req);
+        let transport = self.round_tripper.as_ref().unwrap();
+        let result = transport
+            .request(out_req.method().clone(), out_req.uri().to_string())
+            .headers(out_req.headers().clone())
+            .body(out_req.body().clone())
+            .send()
+            .await;
+        match result {
+            Ok(response) => relayed(response).await,
+            Err(error) => {
+                let error = Error::from(error);
+                match &self.error_handler {
+                    Some(handler) => handler(&in_req, error),
+                    None => self.custom_err_handler(&in_req, error),
+                }
+            }
+        }
+    }
+
+    // The request sent upstream: a copy of the incoming one aimed at the incoming target, with the forwarding headers rewritten.
+    fn outgoing_request(&self, in_req: &http::Request<Bytes>) -> http::Request<Bytes> {
         // outReq := new(http.Request); *outReq = *inReq
         let mut out_req = http::Request::new(in_req.body().clone());
         *out_req.method_mut() = in_req.method().clone();
@@ -105,38 +130,9 @@ impl Forwarder {
 
         // TODO(port): httputil.ReverseProxy{Director, BufferPool: newBufPool(128 << 10), Transport: f.RoundTripper,
         //   FlushInterval: defaultFlushInterval, ErrorHandler: f.customErrHandler}. Streaming/flush not ported; body buffered.
-        let _buffer_pool = new_buf_pool(128 << 10);
-        let in_url = in_req.uri().clone();
         // Director: f.modifyRequest(req, inReq.URL)
-        self.modify_request(&mut out_req, &in_url);
-
-        let transport = self.round_tripper.as_ref().unwrap();
-        let method = out_req.method().clone();
-        let url = out_req.uri().to_string();
-        let res = transport
-            .request(method, url)
-            .headers(out_req.headers().clone())
-            .body(out_req.body().clone())
-            .send()
-            .await;
-        match res {
-            Ok(resp) => {
-                let mut builder = http::Response::builder().status(resp.status());
-                for (k, header_value) in resp.headers().iter() {
-                    builder = builder.header(k, header_value);
-                }
-                let body = resp.bytes().await.unwrap_or_default();
-                builder.body(body).unwrap()
-            }
-            Err(err) => {
-                let err = Error::from(err);
-                if let Some(eh) = &self.error_handler {
-                    eh(&in_req, err)
-                } else {
-                    self.custom_err_handler(&in_req, err)
-                }
-            }
-        }
+        self.modify_request(&mut out_req, in_req.uri());
+        out_req
     }
 
     // customErrHandler is originally implemented to avoid having the following error
@@ -199,14 +195,26 @@ impl Forwarder {
     }
 }
 
+// The upstream answer as the response of the forwarder (buffered).
+async fn relayed(response: reqwest::Response) -> http::Response<Bytes> {
+    let mut builder = http::Response::builder().status(response.status());
+    for (name, header_value) in response.headers().iter() {
+        builder = builder.header(name, header_value);
+    }
+    let body = response.bytes().await.unwrap_or_default();
+    builder.body(body).unwrap()
+}
+
 // copyURL provides update safe copy by avoiding shallow copying User field
 pub(crate) fn copy_url(i: &http::Uri) -> http::Uri {
     i.clone()
 }
 
 // headerRewriter is responsible for removing hop-by-hop headers and setting forwarding headers
-#[derive(Clone, Copy, Default)]
-pub struct HeaderRewriter {}
+#[derive(Clone)]
+pub struct HeaderRewriter {
+    trust: Arc<SourceTrust>,
+}
 
 // Clean up IP in case if it is ipv6 address and it has {zone} information in it, like
 // "[fe80::d806:a55d:eb1b:49cc%vEthernet (vmxnet3 Ethernet Adapter - Virtual Switch)]:64692"
@@ -222,8 +230,8 @@ fn peer_of(req: &http::Request<Bytes>) -> (String, bool, String) {
     (remote, req.extensions().get::<TlsInfo>().is_some(), host)
 }
 
-fn view_of<'a>(req: &'a http::Request<Bytes>, peer: &'a (String, bool, String)) -> SourceReq<'a> {
-    SourceReq { headers: req.headers(), remote: &peer.0, tls: peer.1, host: &peer.2 }
+fn view_of<'a>(req: &'a http::Request<Bytes>, peer: &'a (String, bool, String), trust: &'a SourceTrust) -> SourceReq<'a> {
+    SourceReq { headers: req.headers(), remote: &peer.0, tls: peer.1, host: &peer.2, trust }
 }
 
 // setIfEmpty sets a forwarding header the request does not carry yet (or carries empty).
@@ -244,7 +252,7 @@ impl HeaderRewriter {
         // receiving node reaches that entry before any the client injected to its
         // left. X-Real-IP and RFC 7239 Forwarded carry no chain, so a client's copy
         // would otherwise arrive at the next node vouched for by this one.
-        if !trusts_forwarded_headers(&view_of(req, &peer)) {
+        if !trusts_forwarded_headers(&view_of(req, &peer, &self.trust)) {
             req.headers_mut().remove(X_REAL_IP);
             req.headers_mut().remove(FORWARDED);
         }
@@ -253,9 +261,9 @@ impl HeaderRewriter {
             set_if_empty(req.headers_mut(), X_REAL_IP, &ipv6fix(&client_ip));
         }
         set_if_empty(req.headers_mut(), X_FORWARDED_PROTO, if peer.1 { "https" } else { "http" });
-        let port = forwarded_port_of(&view_of(req, &peer));
+        let port = forwarded_port_of(&view_of(req, &peer, &self.trust));
         set_if_empty(req.headers_mut(), X_FORWARDED_PORT, &port);
-        let host = req_host(&view_of(req, &peer));
+        let host = req_host(&view_of(req, &peer, &self.trust));
         if host != "" {
             set_if_empty(req.headers_mut(), X_FORWARDED_HOST, &host);
         }

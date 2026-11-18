@@ -228,40 +228,46 @@ pub struct HttpListener {
     pub ctx_canceler: CancellationToken,
 }
 
+impl AcceptResult {
+    /// The outcome of one `accept` of a TCP listener.
+    fn of(accepted: std::io::Result<(tokio::net::TcpStream, std::net::SocketAddr)>) -> AcceptResult {
+        match accepted {
+            Ok((stream, remote)) => {
+                // Go's listener accepts with TCP_NODELAY and 15s keep-alives (net.ListenConfig default).
+                let _ = stream.set_nodelay(true);
+                let period = Duration::from_secs(15);
+                let _ = socket2::SockRef::from(&stream).set_tcp_keepalive(&socket2::TcpKeepalive::new().with_time(period).with_interval(period));
+                let local = stream.local_addr().ok();
+                AcceptResult { conn: Some(Box::new(stream) as Conn), remote: Some(remote), local, err: None }
+            }
+            Err(error) => AcceptResult { conn: None, remote: None, local: None, err: Some(error.into()) },
+        }
+    }
+}
+
 impl HttpListener {
     // start - starts separate goroutine for each TCP listener.  A valid new connection is passed to httpListener.acceptCh.
     pub fn start(&self) {
-        // Closure to handle listener until httpListener.ctxDoneCh channel is closed.
-        let handle_listener = |ln: Arc<tokio::net::TcpListener>, accept_ch: mpsc::Sender<AcceptResult>, ctx_done_ch: CancellationToken| async move {
-            loop {
-                // conn, err := ln.Accept()
-                // NOTE: Go unblocks Accept() by closing the listener; here we also select on ctx done.
-                let accepted = tokio::select! {
-                    result = ln.accept() => result,
-                    _ = ctx_done_ch.cancelled() => return,
-                };
-                let result = match accepted {
-                    Ok((stream, remote)) => {
-                        // Go's listener accepts with TCP_NODELAY and 15s keep-alives (net.ListenConfig default).
-                        let _ = stream.set_nodelay(true);
-                        let ka = Duration::from_secs(15);
-                        let _ = socket2::SockRef::from(&stream).set_tcp_keepalive(&socket2::TcpKeepalive::new().with_time(ka).with_interval(ka));
-                        let local = stream.local_addr().ok();
-                        AcceptResult { conn: Some(Box::new(stream) as Conn), remote: Some(remote), local, err: None }
-                    }
-                    Err(error) => AcceptResult { conn: None, remote: None, local: None, err: Some(error.into()) },
-                };
-                tokio::select! {
-                    _ = accept_ch.send(result) => {}
-                    _ = ctx_done_ch.cancelled() => return,
-                }
-            }
-        };
-
         // Start separate goroutine for each listener to handle connection.
         let listeners: Vec<Arc<tokio::net::TcpListener>> = self.listeners.lock().clone();
-        for ln in listeners {
-            tokio::spawn(handle_listener(ln, self.accept_ch_tx.clone(), self.ctx_done_ch.clone()));
+        for listener in listeners {
+            tokio::spawn(Self::accept_loop(listener, self.accept_ch_tx.clone(), self.ctx_done_ch.clone()));
+        }
+    }
+
+    // Handles one listener until httpListener.ctxDoneCh channel is closed.
+    async fn accept_loop(listener: Arc<tokio::net::TcpListener>, accept_ch: mpsc::Sender<AcceptResult>, ctx_done_ch: CancellationToken) {
+        loop {
+            // conn, err := ln.Accept()
+            // NOTE: Go unblocks Accept() by closing the listener; here we also select on ctx done.
+            let accepted = tokio::select! {
+                result = listener.accept() => result,
+                _ = ctx_done_ch.cancelled() => return,
+            };
+            tokio::select! {
+                _ = accept_ch.send(AcceptResult::of(accepted)) => {}
+                _ = ctx_done_ch.cancelled() => return,
+            }
         }
     }
 
@@ -354,18 +360,10 @@ impl TCPOptions {
     }
 }
 
-// newHTTPListener - creates new httpListener object which is interface compatible to net.Listener.
-// httpListener is capable to
-// * listen to multiple addresses
-// * controls incoming connections only doing HTTP protocol
-pub async fn new_http_listener(ctx: CancellationToken, server_addrs: &[String], mut options: TCPOptions) -> (Option<Arc<HttpListener>>, Vec<Option<Error>>) {
+// Binds every address with the special TCP options; the error of an address that could not be bound is kept at its position.
+async fn bind_listeners(server_addrs: &[String], options: &TCPOptions, trace: &(dyn Fn(&str) + Send + Sync)) -> (Vec<Arc<tokio::net::TcpListener>>, Vec<Option<Error>>) {
     let mut listeners: Vec<Arc<tokio::net::TcpListener>> = Vec::with_capacity(server_addrs.len());
     let mut listen_errs: Vec<Option<Error>> = (0..server_addrs.len()).map(|_| None).collect();
-
-    if options.trace.is_none() {
-        options.trace = Some(Arc::new(|_msg: &str| {})); // Noop if not defined.
-    }
-    let trace = options.trace.clone().unwrap();
 
     // Unix listener with special TCP options.
     let listen_cfg_control = set_tcp_parameters_fn(options.clone());
@@ -384,6 +382,20 @@ pub async fn new_http_listener(ctx: CancellationToken, server_addrs: &[String], 
 
         listeners.push(Arc::new(listener));
     }
+    (listeners, listen_errs)
+}
+
+// newHTTPListener - creates new httpListener object which is interface compatible to net.Listener.
+// httpListener is capable to
+// * listen to multiple addresses
+// * controls incoming connections only doing HTTP protocol
+pub async fn new_http_listener(ctx: CancellationToken, server_addrs: &[String], mut options: TCPOptions) -> (Option<Arc<HttpListener>>, Vec<Option<Error>>) {
+    if options.trace.is_none() {
+        options.trace = Some(Arc::new(|_msg: &str| {})); // Noop if not defined.
+    }
+    let trace = options.trace.clone().unwrap();
+
+    let (mut listeners, listen_errs) = bind_listeners(server_addrs, &options, trace.as_ref()).await;
 
     if listeners.len() == 0 {
         // No listeners initialized, no need to continue

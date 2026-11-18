@@ -6,7 +6,7 @@ use crate::certs_tls::{ok_handler, start_https};
 use crate::common::{app, header_of, reply, serve};
 use bytes::Bytes;
 use s3lite_http::internal::http::{self as x, ConnSettings, RoundTripper, Transport};
-use s3lite_http::internal::rest;
+use s3lite_http::internal::rest::{self, RestCall};
 use std::io::{Read, Write};
 use std::sync::Arc;
 use std::time::Duration;
@@ -197,7 +197,7 @@ async fn the_rest_adapter_carries_an_rpc_through_a_real_transport() {
     let tr: Arc<dyn RoundTripper> = Arc::new(settings().get_default_transport(0));
     let client = Arc::new(rest::new_client(&url::Url::parse(&format!("http://{address}")).unwrap(), Arc::new(x::RestAdapter(tr)), None));
     let body = rest::RequestBody::Buffer(Bytes::from_static(b"abc"));
-    let mut out = client.call(&CancellationToken::new(), "v1/rpc", &Default::default(), Some(body), -1).await.unwrap();
+    let mut out = client.call(&CancellationToken::new(), RestCall::new("v1/rpc", &Default::default()).with_body(Some(body), -1)).await.unwrap();
     let mut s = String::new();
     out.read_to_string(&mut s).unwrap();
     assert_eq!(s, "POST /v1/rpc body=abc");

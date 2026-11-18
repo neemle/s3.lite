@@ -49,7 +49,7 @@ fn peer_health_check(
         Box::pin(async move {
             let ctx = Ctx::background().with_timeout(timeout);
             let _defer = scopeguard::guard((), |_| ctx.cancel());
-            let (resp_body, error) = match hc.call(&ctx.to_token(), PEER_REST_METHOD_HEALTH, &HashMap::new(), None, -1).await {
+            let (resp_body, error) = match hc.call(&ctx.to_token(), rest::RestCall::new(PEER_REST_METHOD_HEALTH, &HashMap::new())).await {
                 Ok(body) => (Some(body), None),
                 Err(error) => (None, Some(error)),
             };

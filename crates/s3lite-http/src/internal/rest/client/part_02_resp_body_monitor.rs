@@ -95,10 +95,8 @@ fn dump_headers(out: &mut Vec<u8>, headers: &http::HeaderMap) {
     }
 }
 
-/// httputil.DumpRequestOut - the request as it goes on the wire (HTTP/1.1 request line, Host, headers, body).
-/// The body is read through `GetBody` so the request itself stays usable; without `GetBody` it is not dumped.
-pub(super) fn dump_request_out(request: &HttpRequest, body: bool) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
+/// The request target of the request line: the path (`/` when empty) and the query.
+fn request_target(request: &HttpRequest) -> String {
     let mut target = request.url.path().to_string();
     if target.is_empty() {
         target = "/".to_string();
@@ -107,19 +105,16 @@ pub(super) fn dump_request_out(request: &HttpRequest, body: bool) -> Result<Vec<
         target.push('?');
         target.push_str(query);
     }
+    target
+}
+
+/// httputil.DumpRequestOut - the request as it goes on the wire (HTTP/1.1 request line, Host, headers, body).
+/// The body is read through `GetBody` so the request itself stays usable; without `GetBody` it is not dumped.
+pub(super) fn dump_request_out(request: &HttpRequest, body: bool) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
     let method = if request.method.is_empty() { "GET" } else { request.method.as_str() };
-    out.extend_from_slice(format!("{} {} HTTP/1.1\r\n", method, target).as_bytes());
-    let host = if !request.host.is_empty() {
-        request.host.clone()
-    } else {
-        request.url
-            .host_str()
-            .map(|host| match request.url.port() {
-                Some(port) => format!("{}:{}", host, port),
-                None => host.to_string(),
-            })
-            .unwrap_or_default()
-    };
+    out.extend_from_slice(format!("{} {} HTTP/1.1\r\n", method, request_target(request)).as_bytes());
+    let host = if request.host.is_empty() { host_with_port(&request.url) } else { request.host.clone() };
     out.extend_from_slice(format!("Host: {}\r\n", host).as_bytes());
     if !request.header.contains_key("user-agent") {
         out.extend_from_slice(b"User-Agent: Go-http-client/1.1\r\n");
@@ -207,96 +202,65 @@ mod dump_tests {
 impl Client {
     /// dumpHTTP - dump HTTP request and response.
     pub fn dump_http(&self, request: &mut HttpRequest, response: &mut HttpResponse) {
-        let trace_output = match &self.trace_output {
-            Some(value) => value,
-            None => return,
-        };
-        let mut w = trace_output.lock();
-        // Starts http dump.
-        if writeln!(w, "---------START-HTTP---------").is_err() {
-            return;
-        }
-
-        // Filter out Signature field from Authorization header.
-        let orig_auth = request.header.get("Authorization").and_then(|header_value| header_value.to_str().ok()).unwrap_or("").to_string();
-        if orig_auth != "" {
-            request.header.insert("Authorization", "**REDACTED**".parse().unwrap());
-        }
-
-        // Only display request header.
-        let req_trace = match dump_request_out(request, false) {
-            Ok(value) => value,
-            Err(_) => return,
-        };
-
-        // Write request to trace output.
-        if write!(w, "{}", String::from_utf8_lossy(&req_trace)).is_err() {
-            return;
-        }
-
-        // Only display response header.
-        let resp_trace: Vec<u8>;
-
-        // For errors we make sure to dump response body as well.
-        if response.status_code != STATUS_OK && response.status_code != STATUS_PARTIAL_CONTENT && response.status_code != STATUS_NO_CONTENT {
-            resp_trace = match dump_response(response, true) {
-                Ok(value) => value,
-                Err(_) => return,
-            };
-        } else {
-            resp_trace = match dump_response(response, false) {
-                Ok(value) => value,
-                Err(_) => return,
-            };
-        }
-
-        // Write response to trace output.
-        let text = String::from_utf8_lossy(&resp_trace).to_string();
-        if write!(w, "{}", text.strip_suffix("\r\n").unwrap_or(&text)).is_err() {
-            return;
-        }
-
-        // Ends the http dump.
-        if writeln!(w, "---------END-HTTP---------").is_err() {
-        }
-
-        // Returns success.
+        let Some(trace_output) = &self.trace_output else { return };
+        let mut writer = trace_output.lock();
+        // A failed write or dump ends the trace silently, like the Go original.
+        let _ = write_dump(&mut **writer, request, response);
     }
+}
+
+/// The trace of one request and its response: the request head with the signature redacted, the response head and, for
+/// errors, the response body. `None` when something could not be dumped or written.
+fn write_dump(out: &mut dyn Write, request: &mut HttpRequest, response: &mut HttpResponse) -> Option<()> {
+    writeln!(out, "---------START-HTTP---------").ok()?;
+
+    // Filter out Signature field from Authorization header.
+    if request.header.get("Authorization").and_then(|value| value.to_str().ok()).is_some_and(|value| !value.is_empty()) {
+        request.header.insert("Authorization", "**REDACTED**".parse().unwrap());
+    }
+    let request_trace = dump_request_out(request, false).ok()?;
+    write!(out, "{}", String::from_utf8_lossy(&request_trace)).ok()?;
+
+    // For errors we make sure to dump response body as well.
+    let is_error = response.status_code != STATUS_OK && response.status_code != STATUS_PARTIAL_CONTENT && response.status_code != STATUS_NO_CONTENT;
+    let response_trace = dump_response(response, is_error).ok()?;
+    let text = String::from_utf8_lossy(&response_trace).to_string();
+    write!(out, "{}", text.strip_suffix("\r\n").unwrap_or(&text)).ok()?;
+
+    writeln!(out, "---------END-HTTP---------").ok()
 }
 
 /// ErrClientClosed returned when *Client is closed.
 pub const ERR_CLIENT_CLOSED: &str = "rest client is closed";
 
+/// One REST call: the remote method with its query values and, optionally, a body (`length` is its size, -1 when unknown).
+pub struct RestCall<'a> {
+    rpc_method: &'a str,
+    values: &'a HashMap<String, Vec<String>>,
+    body: Option<RequestBody>,
+    length: i64,
+}
+
+impl<'a> RestCall<'a> {
+    /// A call of `rpc_method` with the query `values`, without a body.
+    pub fn new(rpc_method: &'a str, values: &'a HashMap<String, Vec<String>>) -> RestCall<'a> {
+        RestCall { rpc_method, values, body: None, length: -1 }
+    }
+
+    /// The call carries `body` of `length` bytes (-1 when the length is unknown).
+    pub fn with_body(mut self, body: Option<RequestBody>, length: i64) -> RestCall<'a> {
+        self.body = body;
+        self.length = length;
+        self
+    }
+}
+
 impl Client {
     /// CallWithHTTPMethod - make a REST call with context, using a custom HTTP method.
-    pub async fn call_with_http_method(self: &Arc<Self>, ctx: &CancellationToken, http_method: &str, rpc_method: &str, values: &HashMap<String, Vec<String>>, body: Option<RequestBody>, length: i64) -> Result<Box<dyn IoReadCloser + Send>> {
-        let client = self;
-        let state = client.connected.load(Ordering::SeqCst);
-        if state == CLOSED {
-            // client closed, this is usually a manual process
-            // so return a local error as client is closed
-            return Err(NetworkError { err: anyhow!(ERR_CLIENT_CLOSED) }.into());
-        } else if state == OFFLINE {
-            // client offline, return last error captured.
-            return Err(NetworkError { err: client.last_error() }.into());
-        }
-
+    pub async fn call_with_http_method(self: &Arc<Self>, ctx: &CancellationToken, http_method: &str, call: RestCall<'_>) -> Result<Box<dyn IoReadCloser + Send>> {
+        self.ensure_usable()?;
         // client is still connected, attempt the request.
-
-        // Shallow copy. We don't modify the *UserInfo, if set.
-        // All other fields are copied.
-        let mut url = client.url.clone();
-        url.set_path(&path_join(&[url.path(), rpc_method]));
-        let query = url_values_encode(values);
-        url.set_query(if query.is_empty() { None } else { Some(&query) });
-
-        let mut request = match client.new_request(ctx, http_method, url, body) {
-            Ok(request) => request,
-            Err(err) => return Err(NetworkError { err: err }.into()),
-        };
-        if length > 0 {
-            request.content_length = length;
-        }
+        let request = self.call_request(ctx, http_method, call)?;
 
         // TODO(port): _, expectTimeouts := ctx.Deadline() - CancellationToken has no deadline
         let expect_timeouts = request.deadline.is_some();
@@ -304,69 +268,19 @@ impl Client {
         let (request, update) = setup_req_stats_update(request);
         let _update_guard = scopeguard_defer(update);
 
-        let host = client.url.host_str().unwrap_or("").to_string();
-        let response = client.http_client.execute(request).await;
-        let mut response = match response {
+        let host = self.url.host_str().unwrap_or("").to_string();
+        let mut response = match self.http_client.execute(request).await {
             Ok(response) => response,
-            Err(err) => {
-                if xnet::is_network_or_host_down(&err, expect_timeouts) {
-                    if !client.no_metrics {
-                        GLOBAL_STATS.errs.fetch_add(1, Ordering::SeqCst);
-                    }
-                    if client.mark_offline(&err) {
-                        rest_log_once_if(&Ctx::from(ctx), LOG_SUBSYS, &anyhow!("Marking {} offline temporarily; caused by {}", host, err), &host);
-                    }
-                }
-                return Err(NetworkError { err: err }.into());
+            Err(error) => {
+                self.note_network_failure(ctx, &error, expect_timeouts, &host);
+                return Err(NetworkError { err: error }.into());
             }
         };
 
-        // If trace is enabled, dump http request and response,
-        // except when the traceErrorsOnly enabled and the response's status code is ok
-        if client.trace_output.is_some() && response.status_code != STATUS_OK {
-            // TODO(port): req was moved into Do(); dumpHTTP needs the sent request back
-            // c.dumpHTTP(&mut req, &mut resp);
-        }
-
         if response.status_code != STATUS_OK {
-            // If server returns 412 pre-condition failed, it would
-            // mean that authentication succeeded, but another
-            // side-channel check has failed, we shall take
-            // the client offline in such situations.
-            // generally all implementations should simply return
-            // 403, but in situations where there is a dependency
-            // with the caller to take the client offline purpose
-            // fully it should make sure to respond with '412'
-            // instead, see cmd/storage-rest-server.go for ideas.
-            if client.health_check_fn.is_some() && response.status_code == STATUS_PRECONDITION_FAILED {
-                let err = anyhow!("Marking {} offline temporarily; caused by PreconditionFailed with drive ID mismatch", host);
-                rest_log_once_if(&Ctx::from(ctx), LOG_SUBSYS, &err, &host);
-                client.mark_offline(&err);
-            }
-            // Limit the ReadAll(), just in case, because of a bug, the server responds with large data.
-            let mut bytes: Vec<u8> = Vec::new();
-            let rerr = (&mut response.body).take(client.max_err_response_size as u64).read_to_end(&mut bytes);
-            let status = response.status.clone();
-            // defer xhttp.DrainBody(resp.Body)
-            xhttp::drain_body(Some(response.body));
-            if let Err(err) = rerr {
-                let err: Error = err.into();
-                if xnet::is_network_or_host_down(&err, expect_timeouts) {
-                    if !client.no_metrics {
-                        GLOBAL_STATS.errs.fetch_add(1, Ordering::SeqCst);
-                    }
-                    if client.mark_offline(&err) {
-                        rest_log_once_if(&Ctx::from(ctx), LOG_SUBSYS, &anyhow!("Marking {} offline temporarily; caused by {}", host, err), &host);
-                    }
-                }
-                return Err(err);
-            }
-            if bytes.len() > 0 {
-                return Err(anyhow!(String::from_utf8_lossy(&bytes).to_string()));
-            }
-            return Err(anyhow!(status));
+            return Err(self.status_error(ctx, response, expect_timeouts, &host));
         }
-        if !client.no_metrics {
+        if !self.no_metrics {
             response.body = Box::new(RespBodyMonitor {
                 read_closer: response.body,
                 expect_timeouts,
@@ -376,9 +290,83 @@ impl Client {
         Ok(response.body)
     }
 
+    /// A closed client fails with a local error, an offline one with the last error captured.
+    fn ensure_usable(&self) -> Result<()> {
+        match self.connected.load(Ordering::SeqCst) {
+            // client closed, this is usually a manual process
+            // so return a local error as client is closed
+            CLOSED => Err(NetworkError { err: anyhow!(ERR_CLIENT_CLOSED) }.into()),
+            // client offline, return last error captured.
+            OFFLINE => Err(NetworkError { err: self.last_error() }.into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// The request of a call: the URL of the remote method with its query, and the body.
+    fn call_request(&self, ctx: &CancellationToken, http_method: &str, call: RestCall<'_>) -> Result<HttpRequest> {
+        // Shallow copy. We don't modify the *UserInfo, if set.
+        // All other fields are copied.
+        let mut url = self.url.clone();
+        url.set_path(&path_join(&[url.path(), call.rpc_method]));
+        let query = url_values_encode(call.values);
+        url.set_query(if query.is_empty() { None } else { Some(&query) });
+
+        let mut request = self.new_request(ctx, http_method, url, call.body).map_err(|error| NetworkError { err: error })?;
+        if call.length > 0 {
+            request.content_length = call.length;
+        }
+        Ok(request)
+    }
+
+    /// A network failure takes the client offline (and is logged once per outage).
+    fn note_network_failure(self: &Arc<Self>, ctx: &CancellationToken, error: &Error, expect_timeouts: bool, host: &str) {
+        if !xnet::is_network_or_host_down(error, expect_timeouts) {
+            return;
+        }
+        if !self.no_metrics {
+            GLOBAL_STATS.errs.fetch_add(1, Ordering::SeqCst);
+        }
+        if self.mark_offline(error) {
+            rest_log_once_if(&Ctx::from(ctx), LOG_SUBSYS, &anyhow!("Marking {} offline temporarily; caused by {}", host, error), host);
+        }
+    }
+
+    /// The error of an answer that is not 200: the body of the answer (at most `max_err_response_size` bytes) or its status.
+    fn status_error(self: &Arc<Self>, ctx: &CancellationToken, mut response: HttpResponse, expect_timeouts: bool, host: &str) -> Error {
+        // If server returns 412 pre-condition failed, it would
+        // mean that authentication succeeded, but another
+        // side-channel check has failed, we shall take
+        // the client offline in such situations.
+        // generally all implementations should simply return
+        // 403, but in situations where there is a dependency
+        // with the caller to take the client offline purpose
+        // fully it should make sure to respond with '412'
+        // instead, see cmd/storage-rest-server.go for ideas.
+        if self.health_check_fn.is_some() && response.status_code == STATUS_PRECONDITION_FAILED {
+            let error = anyhow!("Marking {} offline temporarily; caused by PreconditionFailed with drive ID mismatch", host);
+            rest_log_once_if(&Ctx::from(ctx), LOG_SUBSYS, &error, host);
+            self.mark_offline(&error);
+        }
+        // Limit the ReadAll(), just in case, because of a bug, the server responds with large data.
+        let mut bytes: Vec<u8> = Vec::new();
+        let read_result = (&mut response.body).take(self.max_err_response_size as u64).read_to_end(&mut bytes);
+        let status = response.status.clone();
+        // defer xhttp.DrainBody(resp.Body)
+        xhttp::drain_body(Some(response.body));
+        if let Err(error) = read_result {
+            let error: Error = error.into();
+            self.note_network_failure(ctx, &error, expect_timeouts, host);
+            return error;
+        }
+        if bytes.is_empty() {
+            return anyhow!(status);
+        }
+        anyhow!(String::from_utf8_lossy(&bytes).to_string())
+    }
+
     /// Call - make a REST call with context.
-    pub async fn call(self: &Arc<Self>, ctx: &CancellationToken, rpc_method: &str, values: &HashMap<String, Vec<String>>, body: Option<RequestBody>, length: i64) -> Result<Box<dyn IoReadCloser + Send>> {
-        self.call_with_http_method(ctx, "POST", rpc_method, values, body, length).await
+    pub async fn call(self: &Arc<Self>, ctx: &CancellationToken, call: RestCall<'_>) -> Result<Box<dyn IoReadCloser + Send>> {
+        self.call_with_http_method(ctx, "POST", call).await
     }
 
     /// Close closes all idle connections of the underlying http client
@@ -404,27 +392,18 @@ pub(super) fn scopeguard_defer(f: Box<dyn FnOnce() + Send>) -> DeferGuard {
 
 /// NewClient - returns new REST client.
 /// (Go returns *Client; callers wrap the result in Arc once HealthCheckFn etc. are configured.)
-pub fn new_client(uu: &url::Url, tr: Arc<dyn RoundTripper>, auth: Option<Arc<dyn Fn() -> String + Send + Sync>>) -> Client {
-    let mut connected = ONLINE;
-    let url_str = uu.to_string();
-    let mut err: Option<Error> = None;
-    let parsed_url = match url::Url::parse(&url_str) {
-        Ok(url) => url,
-        Err(error) => {
-            // Mark offline, with no reconnection attempts.
-            connected = OFFLINE;
-            err = Some(anyhow!("parse {:?}: {}", url_str, error));
-            uu.clone()
-        }
+pub fn new_client(target: &url::Url, round_tripper: Arc<dyn RoundTripper>, auth: Option<Arc<dyn Fn() -> String + Send + Sync>>) -> Client {
+    let target_text = target.to_string();
+    let (parsed_url, connected, parse_error) = match url::Url::parse(&target_text) {
+        Ok(parsed) => (parsed, ONLINE, None),
+        // Mark offline, with no reconnection attempts.
+        Err(error) => (target.clone(), OFFLINE, Some(anyhow!("parse {:?}: {}", target_text, error))),
     };
-    // The host's colon:port should be normalized. See Issue 14836.
-    // TODO(port): u.Host = removeEmptyPort(u.Host) - url::Url already normalizes an empty port
-    let _ = remove_empty_port(parsed_url.host_str().unwrap_or(""));
 
     // Transport is exactly same as Go default in https://golang.org/pkg/net/http/#RoundTripper
     // except custom DialContext and TLSClientConfig.
-    let clnt = Client {
-        http_client: HttpClient { transport: tr },
+    let client = Client {
+        http_client: HttpClient { transport: round_tripper },
         url: parsed_url,
         auth,
         connected: AtomicI32::new(connected),
@@ -439,18 +418,11 @@ pub fn new_client(uu: &url::Url, tr: Arc<dyn RoundTripper>, auth: Option<Arc<dyn
         last_err: parking_lot::Mutex::new(None),
         last_err_time: parking_lot::Mutex::new(SystemTime::UNIX_EPOCH),
     };
-    if let Some(err) = err {
-        *clnt.last_err.lock() = Some(err.to_string());
-        *clnt.last_err_time.lock() = SystemTime::now();
+    if let Some(error) = parse_error {
+        *client.last_err.lock() = Some(error.to_string());
+        *client.last_err_time.lock() = SystemTime::now();
     }
-
-    if let Some(f) = clnt.health_check_fn.clone() {
-        // make connection pre-emptively.
-        tokio::spawn(async move {
-            f().await;
-        });
-    }
-    clnt
+    client
 }
 
 impl Client {

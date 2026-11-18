@@ -54,13 +54,14 @@
 //! (orphan rule: the trait is this crate's).
 //!
 //! ## `internal::handlers`
-//! Source-address trust and reverse proxying: `ConfigureSourceIPTrust()` reads `S3LITE_API_TRUSTED_PROXIES` (unset:
+//! Source-address trust and reverse proxying: `SourceTrust::from_env()` reads `S3LITE_API_TRUSTED_PROXIES` (unset:
 //! forwarded headers from any peer are believed; `none`/`off`: from nobody; a list of addresses and CIDR blocks: only
 //! from listed peers and loopback, read right to left; a malformed list fails closed with an error). `GetSourceIP`,
 //! `GetSourceIPRaw`, `GetSourceIPFromHeaders`, `GetSourceScheme`, `TrustsForwardedHeaders` (all take a `SourceReq`:
-//! the headers, the peer address, the TLS flag and the host); `Forwarder`
+//! the headers, the peer address, the TLS flag, the host and the `SourceTrust` of the server the request came through; the
+//! server hands it to every request in `ConnMeta`, see `Server::use_source_trust`); `Forwarder`
 //! (`NewForwarder`, `ServeHTTP`) relays a request upstream with the `X-Real-IP` / `X-Forwarded-*` headers rewritten
-//! under the same policy. Call `ConfigureSourceIPTrust` after the environment files are loaded and never while serving.
+//! under the policy of its `source_trust`. Read the environment after the environment files are loaded, before serving.
 //!
 //! ## `internal::mcontext`, `internal::deadlineconn`, `pkg::certs`
 //! `TraceCtxt` (per-request trace data shared with the recorders); `DeadlineConn` (a conn wrapper that renews a rolling
@@ -82,9 +83,8 @@
 //! never poisoned.
 //!
 //! # Global state
-//! the trust policy of `internal::handlers`
-//! (`sourceIPPolicy`, `trustedProxies`; replaced by `ConfigureSourceIPTrust`), the RPC counters behind `GetRPCStats`,
-//! the two log sinks, and the flag behind `certs::sighupReloadsCerts`. No other process-wide state.
+//! The RPC counters behind `GetRPCStats`, the two log sinks, and the flag behind `certs::sighupReloadsCerts` are the
+//! process-wide state of the crate; there is no other.
 //!
 //! # Panics
 //! A handler that panics is isolated per request and per connection (see the server above); panics in callbacks the

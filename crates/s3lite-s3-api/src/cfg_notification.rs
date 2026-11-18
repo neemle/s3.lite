@@ -1,6 +1,6 @@
 //! The bucket notification configuration operations (Put, Get), step by step like the old handlers. Every queue ARN
 //! of a stored configuration must name a configured target; a stale one is dropped from the answer.
-use crate::cfg_common::{from_stored_xml, malformed, require_bucket, to_xml};
+use crate::cfg_common::{from_stored_xml, malformed, to_xml};
 use crate::ctx::Cx;
 use s3lite_services::cmd::BUCKET_NOTIFICATION_CONFIG;
 use s3lite_services::internal::event::{self, Config};
@@ -15,7 +15,7 @@ pub(crate) async fn put_bucket_notification_configuration(
 ) -> S3Result<S3Response<PutBucketNotificationConfigurationOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("PutBucketNotification", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     let config = parsed(&context, &request.input.notification_configuration)?;
     let data = s3lite_xmlio::marshal(&config).map_err(|error| context.fail(&error))?;
     context.state
@@ -48,7 +48,7 @@ pub(crate) async fn get_bucket_notification_configuration(
 ) -> S3Result<S3Response<GetBucketNotificationConfigurationOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("GetBucketNotification", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     let stored = context
         .state
         .buckets

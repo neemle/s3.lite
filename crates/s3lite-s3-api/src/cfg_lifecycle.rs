@@ -1,7 +1,7 @@
 //! The bucket lifecycle operations (Put, Get, Delete), step by step like the old handlers. The rules of the request are
 //! validated against the object lock of the bucket and the transition tiers; a rule that loses its expiry stamps the
 //! configuration so the scanner re-evaluates it.
-use crate::cfg_common::{from_stored_xml, require_bucket, to_xml};
+use crate::cfg_common::{from_stored_xml, to_xml};
 use crate::cfg_digest;
 use crate::ctx::Cx;
 use s3lite_services::cmd::{BUCKET_LIFECYCLE_CONFIG, validate_transition_tier};
@@ -94,7 +94,7 @@ pub(crate) async fn get_bucket_lifecycle_configuration(
 ) -> S3Result<S3Response<GetBucketLifecycleConfigurationOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("GetBucketLifecycle", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     let (config, _) = context
         .state
         .buckets
@@ -117,7 +117,7 @@ pub(crate) async fn delete_bucket_lifecycle(
 ) -> S3Result<S3Response<DeleteBucketLifecycleOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("DeleteBucketLifecycle", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     context.state
         .buckets
         .bucket_metadata_sys

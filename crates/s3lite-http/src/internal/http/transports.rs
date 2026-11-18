@@ -137,13 +137,9 @@ impl ConnSettings {
             max_idle_conns_per_host = 1024;
         }
 
-        let mut dial_context = self.dial_context.clone();
-        if dial_context.is_none() {
-            dial_context = Some(dial_context_with_lookup_host(
-                self.lookup_host.clone(),
-                Some(new_internode_dial_context(self.dial_timeout, self.tcp_options.clone())),
-            ));
-        }
+        let dial_context = self.dial_context.clone().unwrap_or_else(|| {
+            dial_context_with_lookup_host(self.lookup_host.clone(), Some(new_internode_dial_context(self.dial_timeout, self.tcp_options.clone())))
+        });
 
         let tls_client_config = TlsConfig {
             root_c_as: self.root_c_as.clone(),
@@ -157,8 +153,8 @@ impl ConnSettings {
         // https://golang.org/pkg/net/http/#Transport documentation
         let tr = Transport {
             proxy_from_environment: true,
-            dial_context: dial_context,
-            max_idle_conns_per_host: max_idle_conns_per_host,
+            dial_context: Some(dial_context),
+            max_idle_conns_per_host,
             write_buffer_size: WRITE_BUFFER_SIZE,
             read_buffer_size: READ_BUFFER_SIZE,
             idle_conn_timeout: Duration::from_secs(15),
@@ -468,48 +464,55 @@ impl TransportConnSettings {
             Some("http") => false,
             other => bail!("net/http: unsupported protocol scheme {:?}", other.unwrap_or("")),
         };
-        let host = uri.host().ok_or_else(|| anyhow!("net/http: no Host in request URL"))?.trim_start_matches('[').trim_end_matches(']').to_string();
+        let host = bare_host(uri.host().ok_or_else(|| anyhow!("net/http: no Host in request URL"))?);
         let port = uri.port_u16().unwrap_or(if https { 443 } else { 80 });
         let target = net_join_host_port(&host, &port.to_string());
         let proxy = if is_loopback_host(&host) { None } else { self.proxy.as_ref().and_then(|proxy_matcher| proxy_matcher.intercept(&uri)) };
-        let ctx = CancellationToken::new();
-        let mut via_proxy = false;
-        let mut negotiated_h2 = false;
+        let (connection, via_proxy) = self.dial_target(&target, https, proxy.as_ref()).await?;
 
-        let mut connection: Conn = match &proxy {
-            None => (self.dial)(ctx, "tcp".to_string(), target.clone()).await.map_err(|error| go_dial_error(&target, error))?,
-            Some(px) => {
-                let pu = px.uri();
-                if pu.scheme_str().map(|scheme| scheme != "http").unwrap_or(false) {
-                    bail!("net/http: proxy scheme {:?} is not supported", pu.scheme_str().unwrap_or(""));
-                }
-                let phost = pu.host().ok_or_else(|| anyhow!("net/http: proxy URL has no host"))?.trim_start_matches('[').trim_end_matches(']').to_string();
-                let pport = pu.port_u16().unwrap_or(80);
-                let mut connection = (self.dial)(ctx, "tcp".to_string(), net_join_host_port(&phost, &pport.to_string())).await?;
-                if https {
-                    proxy_tunnel(&mut connection, &target, px.basic_auth()).await?;
-                } else {
-                    via_proxy = true;
-                }
-                connection
-            }
-        };
-
-        if https {
-            let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|error| anyhow!("tls: invalid server name {:?}: {}", host, error))?;
-            let hs = tokio_rustls::TlsConnector::from(self.tls.clone()).connect(name, connection);
-            let stream = if self.tls_handshake_timeout.is_zero() {
-                hs.await.map_err(go_tls_connect_error)?
-            } else {
-                tokio::time::timeout(self.tls_handshake_timeout, hs).await.map_err(|_| anyhow!("net/http: TLS handshake timeout"))?.map_err(go_tls_connect_error)?
-            };
-            if stream.get_ref().1.alpn_protocol() == Some(b"h2".as_slice()) {
-                negotiated_h2 = true;
-            }
-            connection = Box::new(stream);
+        if !https {
+            return Ok(TransportConn { io: hyper_util::rt::TokioIo::new(connection), via_proxy, negotiated_h2: false });
         }
-        Ok(TransportConn { io: hyper_util::rt::TokioIo::new(connection), via_proxy, negotiated_h2 })
+        let stream = self.handshake(&host, connection).await?;
+        let negotiated_h2 = stream.get_ref().1.alpn_protocol() == Some(b"h2".as_slice());
+        Ok(TransportConn { io: hyper_util::rt::TokioIo::new(Box::new(stream) as Conn), via_proxy, negotiated_h2 })
     }
+
+    // Dials the target, directly or through the forward proxy (a CONNECT tunnel for https); `true` when a plain http
+    // request goes through the proxy (absolute-form request line).
+    async fn dial_target(&self, target: &str, https: bool, proxy: Option<&hyper_util::client::proxy::matcher::Intercept>) -> Result<(Conn, bool)> {
+        let ctx = CancellationToken::new();
+        let Some(proxy) = proxy else {
+            let connection = (self.dial)(ctx, "tcp".to_string(), target.to_string()).await.map_err(|error| go_dial_error(target, error))?;
+            return Ok((connection, false));
+        };
+        let proxy_uri = proxy.uri();
+        if proxy_uri.scheme_str().is_some_and(|scheme| scheme != "http") {
+            bail!("net/http: proxy scheme {:?} is not supported", proxy_uri.scheme_str().unwrap_or(""));
+        }
+        let proxy_host = bare_host(proxy_uri.host().ok_or_else(|| anyhow!("net/http: proxy URL has no host"))?);
+        let proxy_port = proxy_uri.port_u16().unwrap_or(80);
+        let mut connection = (self.dial)(ctx, "tcp".to_string(), net_join_host_port(&proxy_host, &proxy_port.to_string())).await?;
+        if https {
+            proxy_tunnel(&mut connection, target, proxy.basic_auth()).await?;
+        }
+        Ok((connection, !https))
+    }
+
+    // The TLS handshake with the host name, bounded by the handshake timeout.
+    async fn handshake(&self, host: &str, connection: Conn) -> Result<tokio_rustls::client::TlsStream<Conn>> {
+        let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|error| anyhow!("tls: invalid server name {:?}: {}", host, error))?;
+        let handshake = tokio_rustls::TlsConnector::from(self.tls.clone()).connect(name, connection);
+        if self.tls_handshake_timeout.is_zero() {
+            return handshake.await.map_err(go_tls_connect_error);
+        }
+        tokio::time::timeout(self.tls_handshake_timeout, handshake).await.map_err(|_| anyhow!("net/http: TLS handshake timeout"))?.map_err(go_tls_connect_error)
+    }
+}
+
+// The host of a URL without the brackets of an IPv6 literal.
+fn bare_host(host: &str) -> String {
+    host.trim_start_matches('[').trim_end_matches(']').to_string()
 }
 
 // transportError - a failed round trip with the whole cause chain in its message (like Go's
@@ -517,24 +520,21 @@ impl TransportConnSettings {
 fn transport_error(error: hyper_util::client::legacy::Error, method: &http::Method, uri: &str) -> Error {
     // net/http: *url.Error{Op: "Get", URL: ..., Err: ...} reads `Get "https://host/path?query": cause`; a connect error
     // has no text of its own (the dial or TLS error is the cause).
-    let mut message = if error.is_connect() { String::new() } else { error.to_string() };
-    let mut kind: Option<std::io::ErrorKind> = None;
-    let mut current: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(&error);
-    while let Some(cause) = current {
+    let own_text = if error.is_connect() { String::new() } else { error.to_string() };
+    let causes: Vec<&(dyn std::error::Error + 'static)> = std::iter::successors(std::error::Error::source(&error), |cause| cause.source()).collect();
+    let message = causes.iter().fold(own_text, |mut message, cause| {
         if !message.is_empty() {
             message.push_str(": ");
         }
         message.push_str(&cause.to_string());
-        if kind.is_none() {
-            kind = cause.downcast_ref::<std::io::Error>().map(std::io::Error::kind);
-        }
-        current = cause.source();
-    }
+        message
+    });
+    let kind = causes.iter().find_map(|cause| cause.downcast_ref::<std::io::Error>()).map(std::io::Error::kind);
     let method_name = method.as_str();
     let op = format!("{}{}", &method_name[..1], method_name[1..].to_ascii_lowercase());
     let message = format!("{} {:?}: {}", op, uri, message);
     match kind {
-        Some(k) => Error::new(std::io::Error::new(k, message)),
+        Some(kind) => Error::new(std::io::Error::new(kind, message)),
         None => anyhow!(message),
     }
 }

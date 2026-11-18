@@ -128,6 +128,17 @@ pub(super) const STATUS_NO_CONTENT: u16 = 204;
 pub(super) const STATUS_PARTIAL_CONTENT: u16 = 206;
 pub(super) const STATUS_PRECONDITION_FAILED: u16 = 412;
 
+/// The host of a URL with its port (`host:port`, or just `host` when the URL names no port).
+pub(super) fn host_with_port(target: &url::Url) -> String {
+    target
+        .host_str()
+        .map(|host| match target.port() {
+            Some(port) => format!("{}:{}", host, port),
+            None => host.to_string(),
+        })
+        .unwrap_or_default()
+}
+
 /// NetworkError - error type in case of errors related to http/transport
 /// for ex. connection refused, connection reset, dns resolution failure etc.
 /// All errors returned by storage-rest-server (ex StorageError::FileNotFound, StorageError::DiskNotFound) are not considered to be network errors.
@@ -241,33 +252,34 @@ pub(super) fn path_join(element: &[&str]) -> String {
     if joined.is_empty() {
         return String::new();
     }
-    let path = joined.join("/");
+    clean_path(&joined.join("/"))
+}
+
+/// path.Clean: resolves `.`, `..` and repeated slashes; an empty result is `.`.
+fn clean_path(path: &str) -> String {
     let rooted = path.starts_with('/');
     let mut out: Vec<&str> = Vec::new();
-    for seg in path.split('/') {
-        match seg {
+    for segment in path.split('/') {
+        match segment {
             "" | "." => {}
-            ".." => {
-                if let Some(last) = out.last()
-                    && *last != ".." {
-                        out.pop();
-                        continue;
-                    }
-                if !rooted {
-                    out.push("..");
+            ".." => match out.last() {
+                Some(&last) if last != ".." => {
+                    out.pop();
                 }
-            }
+                _ if !rooted => out.push(".."),
+                _ => {}
+            },
             part => out.push(part),
         }
     }
-    let mut res = out.join("/");
+    let mut cleaned = out.join("/");
     if rooted {
-        res = format!("/{}", res);
+        cleaned = format!("/{}", cleaned);
     }
-    if res.is_empty() {
+    if cleaned.is_empty() {
         return ".".to_string();
     }
-    res
+    cleaned
 }
 
 /// url.Values.Encode()
@@ -304,10 +316,7 @@ impl Client {
 
     /// Copied from http.NewRequest but implemented to ensure we reuse `url.URL` instance.
     pub fn new_request(&self, ctx: &CancellationToken, method: &str, target_url: url::Url, body: Option<RequestBody>) -> Result<HttpRequest> {
-        let host = target_url.host_str().map(|host| match target_url.port() {
-            Some(port) => format!("{}:{}", host, port),
-            None => host.to_string(),
-        }).unwrap_or_default();
+        let host = host_with_port(&target_url);
         let mut request = HttpRequest {
             method: method.to_string(),
             url: target_url,
@@ -318,60 +327,13 @@ impl Client {
             body: None,
             get_body: None,
             content_length: 0,
-            host: host,
+            host,
             ctx: ctx.clone(),
             deadline: None,
             trace: None,
         };
-        let has_body = body.is_some();
-        match body {
-            None => {}
-            Some(RequestBody::Buffer(buffer)) => {
-                request.body = Some(Box::new(NopCloser(std::io::Cursor::new(buffer.clone()))));
-                request.content_length = buffer.len() as i64;
-                request.get_body = Some(Arc::new(move || {
-                    let cursor = std::io::Cursor::new(buffer.clone());
-                    Ok(Box::new(NopCloser(cursor)) as Box<dyn IoReadCloser + Send>)
-                }));
-            }
-            Some(RequestBody::BytesReader(snapshot)) => {
-                request.body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
-                request.content_length = snapshot.len() as i64;
-                request.get_body = Some(Arc::new(move || {
-                    let cursor = std::io::Cursor::new(snapshot.clone());
-                    Ok(Box::new(NopCloser(cursor)) as Box<dyn IoReadCloser + Send>)
-                }));
-            }
-            Some(RequestBody::StringsReader(snapshot)) => {
-                request.body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
-                request.content_length = snapshot.len() as i64;
-                request.get_body = Some(Arc::new(move || {
-                    let cursor = std::io::Cursor::new(snapshot.clone());
-                    Ok(Box::new(NopCloser(cursor)) as Box<dyn IoReadCloser + Send>)
-                }));
-            }
-            Some(RequestBody::Reader(rc)) => {
-                request.body = Some(rc);
-                // This is where we'd set it to -1 (at least
-                // if body != NoBody) to mean unknown, but
-                // that broke people during the Go 1.8 testing
-                // period. People depend on it being 0 I
-                // guess. Maybe retry later. See Issue 18117.
-            }
-        }
-        if has_body {
-            // For client requests, Request.ContentLength of 0
-            // means either actually 0, or unknown. The only way
-            // to explicitly say that the ContentLength is zero is
-            // to set the Body to nil. But turns out too much code
-            // depends on NewRequest returning a non-nil Body,
-            // so we use a well-known ReadCloser variable instead
-            // and have the http package also treat that sentinel
-            // variable to mean explicitly zero.
-            if request.get_body.is_some() && request.content_length == 0 {
-                request.body = Some(Box::new(NoBody));
-                request.get_body = Some(Arc::new(|| Ok(Box::new(NoBody) as Box<dyn IoReadCloser + Send>)));
-            }
+        if let Some(body) = body {
+            attach_body(&mut request, body);
         }
 
         if let Some(auth) = &self.auth {
@@ -382,5 +344,39 @@ impl Client {
         // TODO(port): ctx.Value(mcontext.ContextTraceKey).(*mcontext.TraceCtxt) -> req.Header.Set(xhttp.AmzRequestID, tc.AmzReqID)
 
         Ok(request)
+    }
+}
+
+/// Gives the request its body: the in-memory ones can be read again (`get_body`), a reader only once.
+fn attach_body(request: &mut HttpRequest, body: RequestBody) {
+    match body {
+        RequestBody::Buffer(snapshot) | RequestBody::BytesReader(snapshot) | RequestBody::StringsReader(snapshot) => {
+            request.body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
+            request.content_length = snapshot.len() as i64;
+            request.get_body = Some(Arc::new(move || {
+                let cursor = std::io::Cursor::new(snapshot.clone());
+                Ok(Box::new(NopCloser(cursor)) as Box<dyn IoReadCloser + Send>)
+            }));
+        }
+        RequestBody::Reader(reader) => {
+            request.body = Some(reader);
+            // This is where we'd set it to -1 (at least
+            // if body != NoBody) to mean unknown, but
+            // that broke people during the Go 1.8 testing
+            // period. People depend on it being 0 I
+            // guess. Maybe retry later. See Issue 18117.
+        }
+    }
+    // For client requests, Request.ContentLength of 0
+    // means either actually 0, or unknown. The only way
+    // to explicitly say that the ContentLength is zero is
+    // to set the Body to nil. But turns out too much code
+    // depends on NewRequest returning a non-nil Body,
+    // so we use a well-known ReadCloser variable instead
+    // and have the http package also treat that sentinel
+    // variable to mean explicitly zero.
+    if request.get_body.is_some() && request.content_length == 0 {
+        request.body = Some(Box::new(NoBody));
+        request.get_body = Some(Arc::new(|| Ok(Box::new(NoBody) as Box<dyn IoReadCloser + Send>)));
     }
 }

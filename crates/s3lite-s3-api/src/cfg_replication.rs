@@ -2,7 +2,7 @@
 //! versioned bucket and reachable destinations; with site replication on, only the root credential edits it. The
 //! Legacy-only sub-resources (metrics, reset, check) are not part of the S3 surface.
 use crate::access::Caller;
-use crate::cfg_common::{api_error, from_stored_xml, require_bucket, to_xml};
+use crate::cfg_common::{api_error, from_stored_xml, to_xml};
 use crate::ctx::Cx;
 use crate::errors::from_api;
 use s3lite_services::cmd::{
@@ -28,7 +28,7 @@ pub(crate) async fn put_bucket_replication(
 ) -> S3Result<S3Response<PutBucketReplicationOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("PutBucketReplicationConfig", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     check_editable(&context, &request)?;
     if !context.state.buckets.bucket_versioning_sys.enabled(&bucket).await {
         return Err(context.deny(ERR_REPLICATION_NEEDS_VERSIONING_ERROR));
@@ -81,7 +81,7 @@ pub(crate) async fn get_bucket_replication(
 ) -> S3Result<S3Response<GetBucketReplicationOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("GetBucketReplicationConfig", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     let (config, _) = context
         .state
         .buckets
@@ -102,7 +102,7 @@ pub(crate) async fn delete_bucket_replication(
 ) -> S3Result<S3Response<DeleteBucketReplicationOutput>> {
     let bucket = request.input.bucket.clone();
     let context = Cx::of("DeleteBucketReplicationConfig", &request, &bucket, "")?;
-    require_bucket(&context, &bucket).await?;
+    context.require_bucket(&bucket).await?;
     if context.state.repl.site_replication_sys.is_enabled() {
         return Err(context.deny(ERR_REPLICATION_DENY_EDIT_ERROR));
     }

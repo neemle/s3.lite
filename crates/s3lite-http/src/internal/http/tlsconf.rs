@@ -125,27 +125,36 @@ pub struct ServerTls {
     keys: CertKeyCache,
 }
 
+// The verification of the client certificates the config asks for.
+fn with_client_auth(
+    config: &ServerTlsConfig,
+    crypto_provider: &Arc<CryptoProvider>,
+    builder: rustls::ConfigBuilder<rustls::ServerConfig, rustls::WantsVerifier>,
+) -> Result<rustls::ConfigBuilder<rustls::ServerConfig, rustls::server::WantsServerCert>> {
+    Ok(match config.client_auth {
+        ClientAuth::None => builder.with_no_client_auth(),
+        ClientAuth::Request | ClientAuth::RequireAny => builder.with_client_cert_verifier(Arc::new(AcceptAnyClientCert {
+            mandatory: config.client_auth == ClientAuth::RequireAny,
+            algs: crypto_provider.signature_verification_algorithms,
+        })),
+        ClientAuth::VerifyIfGiven | ClientAuth::RequireAndVerify => {
+            let roots = config.client_cas.clone().unwrap_or_else(rustls::RootCertStore::empty);
+            let mut verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(Arc::new(roots), crypto_provider.clone());
+            if config.client_auth == ClientAuth::VerifyIfGiven {
+                verifier = verifier.allow_unauthenticated();
+            }
+            builder.with_client_cert_verifier(verifier.build().map_err(|error| anyhow!("tls: {}", error))?)
+        }
+    })
+}
+
 impl ServerTls {
     pub fn new(config: &ServerTlsConfig) -> Result<ServerTls> {
         let crypto_provider = provider(&config.cipher_suites);
         let builder = rustls::ServerConfig::builder_with_provider(crypto_provider.clone())
             .with_protocol_versions(&protocol_versions(config.min_version))
             .map_err(|error| anyhow!("tls: {}", error))?;
-        let builder = match config.client_auth {
-            ClientAuth::None => builder.with_no_client_auth(),
-            ClientAuth::Request | ClientAuth::RequireAny => builder.with_client_cert_verifier(Arc::new(AcceptAnyClientCert {
-                mandatory: config.client_auth == ClientAuth::RequireAny,
-                algs: crypto_provider.signature_verification_algorithms,
-            })),
-            ClientAuth::VerifyIfGiven | ClientAuth::RequireAndVerify => {
-                let roots = config.client_cas.clone().unwrap_or_else(rustls::RootCertStore::empty);
-                let mut vb = rustls::server::WebPkiClientVerifier::builder_with_provider(Arc::new(roots), crypto_provider.clone());
-                if config.client_auth == ClientAuth::VerifyIfGiven {
-                    vb = vb.allow_unauthenticated();
-                }
-                builder.with_client_cert_verifier(vb.build().map_err(|error| anyhow!("tls: {}", error))?)
-            }
-        };
+        let builder = with_client_auth(config, &crypto_provider, builder)?;
         let keys = CertKeyCache::default();
         let static_ = match (&config.certificate, &config.get_certificate) {
             (Some(certificate), None) => Some(keys.get(&crypto_provider, certificate)?),
