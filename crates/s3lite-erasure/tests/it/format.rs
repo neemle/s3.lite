@@ -552,3 +552,92 @@ fn an_unknown_erasure_version_or_a_broken_file_is_named_with_the_drive() {
     assert!(error.starts_with("Drive "), "{error}");
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn the_single_drive_backend_is_an_erasure_backend_too() {
+    let single = br#"{"version":"1","format":"xl-single","xl":{"version":"3"}}"#;
+    assert_eq!(format_get_backend_erasure_version(single).unwrap(), "3");
+}
+
+#[test]
+fn drives_without_a_format_are_skipped_wherever_they_are() {
+    let mut f = new_format_erasure_v3(1, 4);
+    f.erasure.this = f.erasure.sets[0][1].clone();
+    check_format_erasure_values(&[None, Some(f), None, None], &[None, None, None, None], 4).unwrap();
+}
+
+#[test]
+fn a_drive_that_loaded_without_info_keeps_the_info_it_had() {
+    let reference = new_format_erasure_v3(1, 2);
+    let formats = vec![Some(reference.duplicate()), None];
+    let (_, infos) = new_heal_format_sets(&reference, 1, 2, &formats, &[None, some(SE::DiskNotFound)]);
+    assert!(infos[0][0].endpoint.is_empty());
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_format_file_the_drive_cannot_read_is_an_error_of_the_drive_not_an_unformatted_one() {
+    let d = open_drive("fmt-loop", 0);
+    std::os::unix::fs::symlink("format.json", d.path(".minio.sys/format.json")).unwrap(); // a link to itself
+    let r = load_format_erasure(&d.api(), false, &sys()).await;
+    assert!(r.is_err() && !is_err(&r, &SE::UnformattedDisk), "{r:?}");
+}
+
+/// A host that hands the same drive out for every endpoint.
+struct OneDrive(std::sync::Arc<dyn s3lite_ports::ports::storage::StorageAPI>);
+
+impl s3lite_erasure::env::EngineHost for OneDrive {
+    fn new_storage_api(
+        &self,
+        _endpoint: s3lite_types::cmd::Endpoint,
+        _options: s3lite_erasure::env::StorageOpts,
+    ) -> anyhow::Result<std::sync::Arc<dyn s3lite_ports::ports::storage::StorageAPI>> {
+        Ok(self.0.clone())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_drives_the_host_opens_are_returned_with_no_error() {
+    let d = open_drive("fmt-opened", 0);
+    let endpoints = s3lite_types::cmd::Endpoints(vec![d.api().endpoint(), d.api().endpoint()]);
+    let (disks, errs) = s3lite_erasure::cmd::init_storage_disks_with_errors(&endpoints, Default::default(), &OneDrive(d.api())).await;
+    assert!(disks.iter().all(Option::is_some) && errs.iter().all(Option::is_none));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_drive_without_the_system_volume_is_unformatted() {
+    let d = open_drive("fmt-no-sys", 0);
+    std::fs::remove_dir_all(d.path(".minio.sys")).unwrap();
+    let r = load_format_erasure(&d.api(), false, &sys()).await;
+    assert!(is_err(&r, &SE::UnformattedDisk), "{r:?}");
+}
+
+#[test]
+fn a_format_whose_erasure_section_is_not_a_section_has_no_backend_version() {
+    assert!(format_get_backend_erasure_version(br#"{"version":"1","format":"xl","xl":"x"}"#).is_err());
+}
+
+#[test]
+fn a_version_two_file_with_broken_sets_is_not_migrated() {
+    let directory = tmpdir("v2-broken");
+    write_format(&directory, r#"{"version":"1","format":"xl","xl":{"version":"2","sets":"x"}}"#);
+    let error = format_erasure_migrate(directory.to_str().unwrap(), &LegacyHost).unwrap_err().to_string();
+    assert!(error.starts_with("Drive "), "{error}");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_drive_format_of_another_version_is_refused_whatever_the_other_drives_say() {
+    let mut f = new_format_erasure_v3(1, 4);
+    f.erasure.version = "2".to_string();
+    assert!(check_format_erasure_values(&[Some(f), None, None, None], &[None, None, None, None], 4).is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_format_that_cannot_replace_the_old_one_fails_the_save() {
+    let d = open_drive("fmt-rename", 0);
+    std::fs::create_dir_all(d.path(".minio.sys/format.json/occupied")).unwrap();
+    let mut f = new_format_erasure_v3(1, 1);
+    f.erasure.this = f.erasure.sets[0][0].clone();
+    assert!(save_format_erasure(&d.api(), &f, "", &LegacyHost).await.is_err());
+}

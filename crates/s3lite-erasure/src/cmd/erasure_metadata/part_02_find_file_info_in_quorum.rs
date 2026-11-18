@@ -191,7 +191,7 @@ pub async fn write_unique_file_info(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAP
     MetaWriter { ctx, disks, target }.write(files, false).await
 }
 
-pub fn common_parity(parities: &[i64], default_parity_count: i64) -> i64 {
+pub fn common_parity(parities: &[i64]) -> i64 {
     let modulus = parities.len() as i64;
 
     let mut occ_map: std::collections::BTreeMap<i64, i64> = std::collections::BTreeMap::new();
@@ -208,12 +208,8 @@ pub fn common_parity(parities: &[i64], default_parity_count: i64) -> i64 {
             continue;
         }
 
-        let mut read_quorum = modulus - parity;
-        if default_parity_count > 0 && parity == 0 {
-            // In this case, parity == 0 implies that this object version is a
-            // delete marker
-            read_quorum = modulus / 2 + 1;
-        }
+        // parity == 0 implies that this object version is a delete marker
+        let read_quorum = if parity == 0 { modulus / 2 + 1 } else { modulus - parity };
         if occ < read_quorum {
             // Ignore this parity since we don't have enough shards for read quorum
             continue;
@@ -282,7 +278,7 @@ pub fn object_quorum_from_meta(ctx: &Ctx, parts_meta_data: &[FileInfo], errs: &m
     }
 
     let parities = list_object_parities(parts_meta_data, errs);
-    let parity_blocks = common_parity(&parities, default_parity_count);
+    let parity_blocks = common_parity(&parities);
     if parity_blocks < 0 {
         return Err(InsufficientReadQuorum { err: Some(anyhow::Error::new(ErasureError::ReadQuorum).into()), type_: RQ_INSUFFICIENT_ONLINE_DRIVES, ..Default::default() }.into());
     }
@@ -297,13 +293,4 @@ pub fn object_quorum_from_meta(ctx: &Ctx, parts_meta_data: &[FileInfo], errs: &m
     // Since all the valid erasure code meta updated at the same time are equivalent, pass dataBlocks
     // from latestFileInfo to get the quorum
     Ok((data_blocks, write_quorum))
-}
-
-// GetInternalReplicationState is a wrapper method to fetch internal replication state from the map m
-pub fn get_internal_replication_state(map: &HashMap<String, Vec<u8>>) -> ReplicationState {
-    let mut m1: HashMap<String, String> = HashMap::with_capacity(map.len());
-    for (k, value) in map.iter() {
-        m1.insert(k.clone(), String::from_utf8_lossy(value).to_string());
-    }
-    parse_internal_replication_state(&m1)
 }

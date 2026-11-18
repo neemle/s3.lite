@@ -13,52 +13,39 @@ fn version_signature(versions: &[u8]) -> Option<u64> {
 // the 'writeQuorum' this function returns "" if quorum cannot
 // be achieved and disks have too many inconsistent versions.
 pub fn reduce_common_versions(disk_versions: &[Vec<u8>], write_quorum: i64) -> Vec<u8> {
-    let mut disk_versions_count: HashMap<u64, i64> = HashMap::new();
-    for signature in disk_versions.iter().filter_map(|versions| version_signature(versions)) {
-        *disk_versions_count.entry(signature).or_insert(0) += 1;
-    }
-
-    let mut common_versions: u64 = 0;
-    let mut max_cnt: i64 = 0;
-    for (versions, count) in disk_versions_count.iter() {
-        if max_cnt < *count {
-            max_cnt = *count;
-            common_versions = *versions;
+    // How many drives report each signature, and the versions of the first of them.
+    let mut disk_versions_count: HashMap<u64, (i64, &Vec<u8>)> = HashMap::new();
+    for versions in disk_versions {
+        if let Some(signature) = version_signature(versions) {
+            disk_versions_count.entry(signature).or_insert((0, versions)).0 += 1;
         }
     }
 
-    if max_cnt >= write_quorum
-        && let Some(versions) = disk_versions.iter().find(|versions| version_signature(versions) == Some(common_versions))
-    {
-        return versions.clone();
-    }
-
-    Vec::new()
+    // The most common signature (the greater one wins a tie) if it has the quorum.
+    disk_versions_count
+        .into_iter()
+        .max_by_key(|(signature, (count, _))| (*count, *signature))
+        .filter(|(_, (count, _))| *count >= write_quorum)
+        .map(|(_, (_, versions))| versions.clone())
+        .unwrap_or_default()
 }
 
 // figure out the most commonVersions across disk that satisfies
 // the 'writeQuorum' this function returns '0' if quorum cannot
 // be achieved and disks have too many inconsistent versions.
 pub fn reduce_common_data_dir(data_dirs: &[String], write_quorum: i64) -> String {
-    let mut data_dir = String::new();
-    let mut data_dirs_count: HashMap<String, i64> = HashMap::new();
-    for ddir in data_dirs {
-        *data_dirs_count.entry(ddir.clone()).or_insert(0) += 1;
+    let mut data_dirs_count: HashMap<&str, i64> = HashMap::new();
+    for data_dir in data_dirs {
+        *data_dirs_count.entry(data_dir).or_insert(0) += 1;
     }
 
-    let mut max_cnt: i64 = 0;
-    for (ddir, count) in data_dirs_count.iter() {
-        if max_cnt < *count {
-            max_cnt = *count;
-            data_dir = ddir.clone();
-        }
-    }
-
-    if max_cnt >= write_quorum {
-        return data_dir;
-    }
-
-    String::new()
+    // The most common data dir (the greater one wins a tie) if it has the quorum.
+    data_dirs_count
+        .into_iter()
+        .max_by_key(|(data_dir, count)| (*count, *data_dir))
+        .filter(|(_, count)| *count >= write_quorum)
+        .map(|(data_dir, _)| data_dir.to_string())
+        .unwrap_or_default()
 }
 
 // Returns number of errors that occurred the most (incl. nil) and the

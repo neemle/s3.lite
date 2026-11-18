@@ -9,7 +9,7 @@ use s3lite_types::cmd::*;
 use s3lite_types::domain::types::*;
 use s3lite_types::reloc::{
     erasure::*, misc::*,
-    replication::*, reserved::*, xl_consts::*,
+    reserved::*, xl_consts::*,
 };
 use s3lite_ports::cmd::*;
 use s3lite_kernel::domain::kernel::miscutil::*;

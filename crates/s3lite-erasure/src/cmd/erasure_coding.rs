@@ -80,9 +80,7 @@ impl Erasure {
             return Ok(vec![Vec::new(); self.data_blocks + self.parity_blocks]);
         }
         let coder = self.encoder()?;
-        let mut encoded = coder.split(data)?;
-        coder.encode(&mut encoded)?;
-        Ok(encoded)
+        coder.split(data).and_then(|mut shards| coder.encode(&mut shards).map(|()| shards)).map_err(Error::from)
     }
 
     // DecodeDataBlocks decodes the given erasure-coded data.
@@ -120,7 +118,7 @@ impl Erasure {
         // the values reach it from FileInfo.Erasure - i.e. from xl.meta, which a
         // peer can write. Mirrors the guard on ErasureInfo.ShardFileSize; without
         // it a zero block size is an integer divide-by-zero here instead.
-        if self.block_size <= 0 || self.data_blocks == 0 {
+        if self.block_size <= 0 {
             return 0;
         }
         let num_shards = total_length / self.block_size;
@@ -159,9 +157,10 @@ fn check_erasure_digests(want: &[([u8; 2], u64)]) -> Result<()> {
 fn check_erasure_config(config: [u8; 2], want: u64, test_data: &[u8]) -> Result<()> {
     let [data, parity] = config;
     let erasure = new_erasure(&Ctx::background(), data as usize, parity as usize, BLOCK_SIZE_V2)?;
-    let mut shards = erasure.encode_data(&GLOBAL_CONTEXT, test_data)?;
-    shards[0] = Vec::new();
-    erasure.decode_data_blocks(&mut shards)?;
+    let shards = erasure.encode_data(&GLOBAL_CONTEXT, test_data).and_then(|mut shards| {
+        shards[0] = Vec::new();
+        erasure.decode_data_blocks(&mut shards).map(|()| shards)
+    })?;
     let mut hash = Xxh64::new(0);
     for (index, shard) in shards.iter().enumerate() {
         // Write index to keep track of sizes of each.

@@ -93,3 +93,8 @@ fn a_rename_that_fails_for_another_reason_keeps_the_os_error() {
     assert_eq!(std::fs::read(directory.join("a")).unwrap(), b"x", "the source stays");
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn the_default_system_directory_is_the_standard_one() {
+    assert_eq!(DefaultEngineHost.sys_dirs().meta(), s3lite_kernel::domain::kernel::sysdirs::SysDirs::standard().meta());
+}

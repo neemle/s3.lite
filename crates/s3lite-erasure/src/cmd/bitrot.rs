@@ -17,7 +17,6 @@ pub trait ReadAt: Send {
 
 // ShardIo is what a streaming shard writer needs from the engine: the per-call drive operation timeout
 // (`globalDriveConfig.GetMaxTimeout()`) and the pool its ring buffer is taken from and returned to (`globalBytePoolCap`).
-#[derive(Clone)]
 pub struct ShardIo {
     pub drive_timeout: Duration,
     pub pool: Arc<crate::internal::bpool::BytePoolCap>,
@@ -94,7 +93,9 @@ pub fn bitrot_self_test() -> Result<()> {
 // Every `(algorithm, hex checksum)` of the table must match what the algorithm computes.
 fn check_bitrot_sums(expected: &[(BitrotAlgorithm, &str)]) -> Result<()> {
     for (algorithm, checksum) in expected {
-        let want = hex::decode(checksum).map_err(|error| anyhow!("bitrot: failed to decode {algorithm} checksum {checksum} for selftest: {error}"))?;
+        let Ok(want) = hex::decode(checksum) else {
+            bail!("bitrot: failed to decode {algorithm} checksum {checksum} for selftest");
+        };
         let got = bitrot_self_test_sum(*algorithm);
         if got != want {
             bail!("bitrot: {algorithm} selftest checksum mismatch: got {} - want {}", hex::encode(&got), hex::encode(&want));

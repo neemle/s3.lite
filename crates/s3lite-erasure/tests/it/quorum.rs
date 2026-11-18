@@ -104,11 +104,15 @@ fn common_etag_needs_quorum_ignores_empty_and_keeps_the_first_of_a_tie() {
 #[test]
 fn common_parity_requires_enough_shards_for_read_quorum() {
     // 6 drives, 4 of them say parity 2 (read quorum 4): accepted
-    assert_eq!(common_parity(&[2, 2, 2, 2, -1, 3], 2), 2);
+    assert_eq!(common_parity(&[2, 2, 2, 2, -1, 3]), 2);
     // only 3 say parity 2 (needs 4): nothing usable
-    assert_eq!(common_parity(&[2, 2, 2, -1, -1, 3], 2), -1);
-    // parity 0 with a configured default marks delete markers: a simple majority is enough
-    assert_eq!(common_parity(&[0, 0, 0, 0], 2), 0);
+    assert_eq!(common_parity(&[2, 2, 2, -1, -1, 3]), -1);
+    // parity 0 marks delete markers: a simple majority is enough
+    assert_eq!(common_parity(&[0, 0, 0, 0]), 0);
+    assert_eq!(common_parity(&[0, 0, 0, 1, 2, 3]), -1, "three of six is no majority of delete markers");
+    // two parities with a quorum each: the one with more copies wins
+    assert_eq!(common_parity(&[3, 3, 3, 4, 4, -1]), 3);
+    assert_eq!(common_parity(&[]), -1);
 }
 
 fn metas(n: usize, data: isize, parity: isize) -> Vec<FileInfo> {
@@ -233,4 +237,20 @@ fn the_object_quorum_follows_the_common_parity_of_delete_markers_too() {
     }
     let mut errs: Vec<Option<anyhow::Error>> = (0..4).map(|_| None).collect();
     assert_eq!(object_quorum_from_meta(&ctx(), &markers, &mut errs, 2).unwrap(), (2, 3), "markers vote N/2, which equals the data blocks");
+}
+
+#[test]
+fn an_error_that_ties_with_success_loses_wherever_it_comes_first() {
+    let (count, error) = reduce_errs(&mut [some(SE::DiskNotFound), None], &[]);
+    assert_eq!(count, 1);
+    assert!(error.is_none(), "{error:?}");
+}
+
+#[test]
+fn cancellations_vote_together_however_they_are_wrapped() {
+    let canceled = || anyhow::Error::from(s3lite_ctx::CtxError::Canceled);
+    let mut errs = vec![Some(canceled()), Some(canceled().context("while reading")), None];
+    let (count, error) = reduce_errs(&mut errs, &[]);
+    assert_eq!(count, 2);
+    assert!(s3lite_ctx::is_canceled(&error.unwrap()));
 }

@@ -51,8 +51,11 @@ impl ShardCoder {
         if data + parity > 256 {
             return Err(ShardError::MaxShardNum);
         }
-        let rs = if parity > 0 { Some(ReedSolomon::new(data, parity)?) } else { None };
-        Ok(ShardCoder { data, total: data + parity, rs })
+        let total = data + parity;
+        if parity == 0 {
+            return Ok(ShardCoder { data, total, rs: None });
+        }
+        ReedSolomon::new(data, parity).map(|rs| ShardCoder { data, total, rs: Some(rs) }).map_err(ShardError::from)
     }
 
     /// Cuts `data` into the data shards (the last one zero padded) and appends zeroed parity shards.
@@ -76,7 +79,7 @@ impl ShardCoder {
         }
         check_shards(shards, false)?;
         match &self.rs {
-            Some(rs) => Ok(rs.encode(shards)?),
+            Some(rs) => rs.encode(shards).map_err(ShardError::from),
             None => Ok(()),
         }
     }
@@ -109,7 +112,7 @@ impl ShardCoder {
         for (slot, shard) in shards.iter_mut().zip(opt) {
             *slot = shard.unwrap_or_default();
         }
-        Ok(result?)
+        result.map_err(ShardError::from)
     }
 }
 

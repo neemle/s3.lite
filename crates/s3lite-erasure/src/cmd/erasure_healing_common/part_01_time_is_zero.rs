@@ -138,7 +138,7 @@ pub fn list_online_disks(disks: &[Option<Arc<dyn StorageAPI>>], parts_metadata: 
     // Reduce list of UUIDs to a single common value.
     let mod_time = common_time(&mod_times, quorum);
 
-    if mod_time.is_zero() || mod_time == *TIME_SENTINEL {
+    if mod_time == *TIME_SENTINEL {
         let etags = list_object_e_tags(parts_metadata, errs, quorum);
 
         let etag = common_e_tag(&etags, quorum);

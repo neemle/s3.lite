@@ -39,13 +39,13 @@ pub(crate) fn fmt_gen_main(app: App, ctxt: &StartArgs, deployment_id: &str) {
     for pool in pools.iter() { // for each pool
         let (set_count, set_drive_count) = (pool.set_count, pool.drives_per_set);
         let mut format = new_format_erasure_v3(set_count, set_drive_count);
-        format.id = deployment_id.clone();
+        format.format_meta_v1.id = deployment_id.clone();
         for i in 0..set_count { // for each erasure set
             for j in 0..set_drive_count {
                 let mut new_format = format.duplicate();
                 new_format.erasure.this = format.erasure.sets[i][j].clone();
                 if deployment_id != "" {
-                    new_format.id = deployment_id.clone();
+                    new_format.format_meta_v1.id = deployment_id.clone();
                 }
                 let drive = &pool.endpoints[i * set_drive_count + j];
                 let fmt_bytes = match gojson::to_vec(&new_format).map_err(anyhow::Error::from) {

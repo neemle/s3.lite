@@ -1,6 +1,6 @@
 //! Reed-Solomon coding: construction guards, encode / reconstruct round trips, shard arithmetic and the block writer.
 use crate::common::*;
-use s3lite_erasure::cmd::{new_erasure, Erasure};
+use s3lite_erasure::cmd::{new_erasure, Erasure, ShardCoder, ShardError};
 use s3lite_testkit::catch_panic;
 
 fn payload(n: usize) -> Vec<u8> {
@@ -151,4 +151,60 @@ fn hostile_geometry_never_panics() {
         });
         assert!(r.is_ok(), "({d},{p},{bs}): {r:?}");
     }
+}
+
+#[test]
+fn the_shard_io_of_a_coder_carries_its_pool_and_the_drive_timeout() {
+    let e = new_erasure(&ctx(), 2, 2, 1 << 20).unwrap();
+    let io = e.shard_io(std::time::Duration::from_secs(9));
+    assert_eq!(io.drive_timeout, std::time::Duration::from_secs(9));
+    assert!(std::sync::Arc::ptr_eq(&io.pool, &e.pool));
+}
+
+#[test]
+fn the_shard_coder_refuses_what_it_cannot_split_encode_or_reconstruct() {
+    assert_eq!(ShardCoder::new(0, 2).err(), Some(ShardError::InvShardNum));
+    assert_eq!(ShardCoder::new(200, 100).err(), Some(ShardError::MaxShardNum));
+    let coder = ShardCoder::new(3, 2).unwrap();
+    assert_eq!(coder.split(&[]).unwrap_err(), ShardError::ShortData);
+    let mut shards = coder.split(&payload(30)).unwrap();
+    assert_eq!(shards.len(), 5);
+    assert_eq!(coder.encode(&mut shards[..4]).unwrap_err(), ShardError::TooFewShards, "one shard per slot");
+    assert_eq!(coder.reconstruct(&mut shards[..4]).unwrap_err(), ShardError::TooFewShards);
+    let mut with_hole = shards.clone();
+    with_hole[1] = Vec::new();
+    assert_eq!(coder.encode(&mut with_hole).unwrap_err(), ShardError::ShardNoData, "encoding needs every shard");
+    let mut nothing = vec![Vec::new(); 5];
+    assert_eq!(coder.reconstruct(&mut nothing).unwrap_err(), ShardError::ShardNoData, "no shard at all");
+    coder.encode(&mut shards).unwrap();
+    shards[4] = Vec::new();
+    coder.reconstruct(&mut shards).unwrap();
+    assert!(shards.iter().all(|shard| shard.len() == 10), "the lost parity shard is back");
+}
+
+#[test]
+fn codec_failures_map_to_the_errors_of_the_engine() {
+    use reed_solomon_erasure::Error as Codec;
+    assert_eq!(ShardError::from(Codec::IncorrectShardSize), ShardError::ShardSize);
+    assert_eq!(ShardError::from(Codec::EmptyShard), ShardError::ShardNoData);
+    assert_eq!(ShardError::from(Codec::TooFewShards), ShardError::TooFewShards);
+    assert_eq!(ShardError::from(Codec::TooFewShardsPresent), ShardError::TooFewShards);
+    assert_eq!(ShardError::from(Codec::TooManyShards), ShardError::Codec(Codec::TooManyShards));
+}
+
+#[test]
+fn a_shard_set_of_the_wrong_length_cannot_be_reconstructed() {
+    let e = new_erasure(&ctx(), 4, 2, 1 << 20).unwrap();
+    let mut shards = e.encode_data(&ctx(), &payload(400)).unwrap();
+    shards.pop();
+    shards[0] = Vec::new();
+    assert!(e.decode_data_blocks(&mut shards).is_err());
+}
+
+#[test]
+fn the_empty_coder_cannot_rebuild_anything() {
+    let e = Erasure::default();
+    let mut missing = vec![vec![1u8, 2], Vec::new()];
+    assert!(e.decode_data_blocks(&mut missing).is_err());
+    assert!(e.decode_data_and_parity_blocks(&ctx(), &mut missing).is_err());
 }

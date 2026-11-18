@@ -17,7 +17,7 @@ pub async fn load_format_erasure(disk: &Arc<dyn StorageAPI>, heal: bool, sys_dir
         Err(error) => {
             // 'file not found' and 'volume not found' as
             // same. 'volume not found' usually means its a fresh disk.
-            if s3lite_errkit::has(&error, &StorageError::FileNotFound) || s3lite_errkit::has(&error, &StorageError::VolumeNotFound) {
+            if is_err(&error, &[&StorageError::FileNotFound, &StorageError::VolumeNotFound]) {
                 return Err(StorageError::UnformattedDisk.into());
             }
             return Err(error);
@@ -25,10 +25,10 @@ pub async fn load_format_erasure(disk: &Arc<dyn StorageAPI>, heal: bool, sys_dir
     };
 
     // Try to decode format json into formatConfigV1 struct.
-    let mut format: FormatErasureV3 = gojson::from_slice(&data)?;
+    let format: FormatErasureV3 = gojson::from_slice(&data)?;
 
     if heal {
-        format.info = disk.disk_info(&Ctx::background(), DiskInfoOptions { no_op: heal, ..Default::default() }).await?;
+        return disk.disk_info(&Ctx::background(), DiskInfoOptions { no_op: heal, ..Default::default() }).await.map(|info| FormatErasureV3 { info, ..format });
     }
 
     // Success.

@@ -93,12 +93,12 @@ impl PoolsBuilder<'_> {
         let (storage_disks, format) = self.wait_for_format(index, endpoints).await?;
         if self.deployment_id.is_empty() {
             // all pools should have same deployment ID
-            self.deployment_id = format.id.clone();
+            self.deployment_id = format.format_meta_v1.id.clone();
         }
 
         // Validate if users brought different DeploymentID pools.
-        if self.deployment_id != format.id {
-            return Err(anyhow!("all pools must have same deployment ID - expected {}, got {} for pool({})", self.deployment_id, format.id, units::ordinal(index + 1)));
+        if self.deployment_id != format.format_meta_v1.id {
+            return Err(anyhow!("all pools must have same deployment ID - expected {}, got {} for pool({})", self.deployment_id, format.format_meta_v1.id, units::ordinal(index + 1)));
         }
 
         let deps = self.deps;

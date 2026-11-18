@@ -15,3 +15,8 @@ fn a_configuration_without_data_shards_cannot_be_tested() {
 fn the_digests_of_the_table_are_the_ones_the_coder_produces() {
     check_erasure_digests(SELF_TEST_WANT).unwrap();
 }
+
+#[test]
+fn a_configuration_that_cannot_rebuild_its_lost_shard_fails_the_self_test() {
+    assert!(check_erasure_digests(&[([3, 0], 0)]).is_err(), "without parity there is nothing to rebuild the first shard from");
+}

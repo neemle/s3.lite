@@ -281,8 +281,10 @@ async fn a_copy_that_disagrees_with_the_layout_is_corrupt_only_when_the_layouts_
     input.metas[3].erasure.data_blocks = 2;
     input.metas[3].erasure.parity_blocks = 2;
     input.metas[3].erasure.distribution = vec![1, 2, 3, 4];
+    input.metas[1].erasure.index = 0; // and one that is not valid at all
     let audited = audit(input, HEAL_NORMAL_SCAN).await;
     let mut want = all(CHECK_PART_SUCCESS);
+    want[1] = CHECK_PART_FILE_CORRUPT;
     want[3] = CHECK_PART_FILE_CORRUPT;
     assert_eq!(statuses(&audited), want);
 
@@ -349,4 +351,28 @@ async fn inline_data_is_verified_in_the_metadata_itself() {
     input.latest = input.metas[0].clone();
     let audited = audit(input, HEAL_NORMAL_SCAN).await;
     assert_eq!(statuses(&audited), all(CHECK_PART_SUCCESS));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_drive_that_refuses_to_check_the_parts_fails_all_of_them() {
+    let stored = stored("audit-refused", SIZE).await;
+    let mut input = inputs(&stored).await;
+    input.metas[3].parts[0].size = -1; // the drive refuses a negative part size
+    let audited = audit(input, HEAL_NORMAL_SCAN).await;
+    let mut want = all(CHECK_PART_SUCCESS);
+    want[3] = CHECK_PART_FILE_CORRUPT;
+    assert_eq!(statuses(&audited), want);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_object_of_zero_bytes_without_parts_has_nothing_to_check() {
+    let stored = stored("audit-empty", SIZE).await;
+    let mut input = inputs(&stored).await;
+    for meta in &mut input.metas {
+        meta.size = 0;
+        meta.parts = Vec::new();
+    }
+    input.latest = input.metas[0].clone();
+    let audited = audit(input, HEAL_NORMAL_SCAN).await;
+    assert!(audited.by_disk.values().all(Vec::is_empty) && audited.by_part.is_empty());
 }

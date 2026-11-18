@@ -237,7 +237,7 @@ pub(crate) async fn connect_load_init_formats(deps: &ObjectLayerDeps, verbose_lo
     }
 
     let format = get_format_erasure_in_quorum(&format_configs).map_err(|quorum_error| offline_drives_error(quorum_error, &format_configs))?;
-    if format.id.is_empty() {
+    if format.format_meta_v1.id.is_empty() {
         return Err(anyhow!("deployment ID missing from disk format, unable to start the server"));
     }
     Ok(format)
@@ -312,7 +312,7 @@ pub(crate) async fn wait_for_format_erasure(deps: &ObjectLayerDeps, pool: &Forma
     let format = load_formats_when_ready(deps, pool, &storage_disks, started).await?;
     // Assign globalDeploymentID() on first run for the
     // s3.lite server managing the first disk
-    deps.rt.deployment_id_ptr.store(Some(Arc::new(format.id.clone())));
+    deps.rt.deployment_id_ptr.store(Some(Arc::new(format.format_meta_v1.id.clone())));
     Ok((storage_disks, format))
 }
 

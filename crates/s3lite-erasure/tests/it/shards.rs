@@ -457,3 +457,23 @@ async fn heal_without_enough_readers_or_without_writers_fails() {
     assert!(s3lite_errkit::has(&error, &ErasureError::WriteQuorum), "nothing to write to: {error:?}");
     assert!(error.to_string().contains("offline-disks=6/6"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn heal_cannot_rebuild_from_shards_of_different_lengths() {
+    let mut behaviours = serving();
+    behaviours[0] = Some(Behaviour::ServeAtMost(8));
+    let shelf = Shelf::new(&shards_of(&payload(300)), &behaviours);
+    let (_, mut writers) = memory_writers(&[5]);
+    let plan = ReadPlan { total_length: 300, prefer: &[] };
+    let error = erasure().heal(&ctx(), &mut writers, shelf.readers.clone(), &plan).await.unwrap_err();
+    assert!(error.to_string().contains("shard sizes do not match"), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_empty_coder_cannot_encode_what_it_reads() {
+    let mut writers: Vec<Option<ShardWriter>> = Vec::new();
+    let mut source = std::io::Cursor::new(payload(10));
+    let mut buffer = vec![0u8; BLOCK as usize];
+    let error = Erasure::default().encode_value(&ctx(), &mut source, EncodeSink { writers: &mut writers, quorum: 0 }, &mut buffer).await.unwrap_err();
+    assert!(error.to_string().contains("less than one data shard"), "{error}");
+}

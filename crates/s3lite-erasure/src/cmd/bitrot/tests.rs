@@ -13,3 +13,8 @@ fn a_checksum_that_is_not_hex_is_reported() {
     let error = check_bitrot_sums(&[(SHA256, "zz")]).unwrap_err().to_string();
     assert!(error.contains("failed to decode") && error.contains("zz"), "{error}");
 }
+
+#[test]
+fn the_checksums_of_the_table_are_the_ones_the_algorithms_compute() {
+    check_bitrot_sums(&BITROT_SELF_TEST_SUMS).unwrap();
+}
