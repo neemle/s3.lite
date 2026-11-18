@@ -47,7 +47,7 @@ pub type GetObjectInfoFn = Arc<dyn Fn(Ctx, String, String, ObjectOptions) -> Box
 
 // WalkVersionsSortOrder represents the sort order in which versions of an
 // object should be returned by ObjectLayer.Walk method
-pub type WalkVersionsSortOrder = u8;
+pub(crate) type WalkVersionsSortOrder = u8;
 
 // WalkVersionsSortAsc - Sort in ascending order of ModTime
 pub const WalkVersionsSortAsc: WalkVersionsSortOrder = 0;

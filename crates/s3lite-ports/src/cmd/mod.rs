@@ -15,14 +15,14 @@ use s3lite_msgp as msgp;
 use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
 
-pub mod background_newdisks_heal_ops_gen;
+pub(crate) mod background_newdisks_heal_ops_gen;
 pub mod engine_vocab;
 pub mod healing_tracker;
 pub mod iam_cache;
 pub mod local_drives;
 pub mod object_api_interface;
 pub mod object_api_interface_gen;
-pub mod object_options_impls;
+pub(crate) mod object_options_impls;
 pub mod storage_interface;
 pub mod warm_backend;
 
