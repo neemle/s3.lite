@@ -484,7 +484,7 @@ zone = "inbound"
 cargo = "s3lite-api"
 description = "STS handlers"
 modules = [
-  "cmd::sts_datatypes", "cmd::sts_errors", "cmd::sts_handlers", "cmd::stserrorcode_string",
+  "cmd::sts_datatypes", "cmd::sts_errors", "cmd::sts_handlers",
 ]
 
 [crates.s3lite-internode-api]
@@ -852,7 +852,7 @@ crates = [
   "s3lite-sts-api",
 ]
 presentation = [
-  "cmd::sts_handlers", "cmd::sts_errors", "cmd::stserrorcode_string",
+  "cmd::sts_handlers", "cmd::sts_errors",
 ]
 validation = [
   "cmd::sts_datatypes",
@@ -1402,7 +1402,7 @@ s3lite-api = [
   "cmd::peer_rest_server", "cmd::peer_s3_server",
   "cmd::rebalance_admin", "cmd::routers", "cmd::storage_rest_server",
   "cmd::storage_rest_server_guard", "cmd::sts_datatypes", "cmd::sts_errors", "cmd::sts_handlers",
-  "cmd::stserrorcode_string", "cmd::tier_handlers",
+  "cmd::tier_handlers",
 ]
 s3lite-auth = [
   "domain::auth::auth", "domain::auth::jwt", "domain::auth::jwt_v4", "internal::auth", "internal::jwt",

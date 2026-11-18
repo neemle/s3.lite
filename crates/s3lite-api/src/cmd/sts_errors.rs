@@ -5,7 +5,7 @@ use super::*;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use s3lite_xmlio as xml;
 
@@ -40,7 +40,7 @@ pub(crate) struct STSError {
 }
 
 // Error (anonymous struct in STSErrorResponse)
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub struct STSErrorResponseError {
     #[serde(rename = "Type")]
     pub type_: String,
@@ -52,7 +52,7 @@ pub struct STSErrorResponseError {
 
 // STSErrorResponse - error response format
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ ErrorResponse
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 #[serde(rename = "ErrorResponse")]
 pub struct STSErrorResponse {
     #[serde(skip)]

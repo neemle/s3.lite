@@ -157,3 +157,15 @@ async fn a_token_that_does_not_validate_is_answered_with_its_reason() {
     let expired_grant = server.send_unsigned_sts(&format!("Action=AssumeRoleWithClientGrants&Version=2011-06-15&Token={expired}")).await;
     assert!(expired_grant.text().contains("Token is expired"), "{}", expired_grant.text());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_logins_with_the_parameters_in_the_query_are_answered_like_the_form_posts() {
+    let (server, idp) = start("openid-query").await;
+    let token = idp.token(claims(&idp, CLIENT_ID, json!({"policy": "readwrite"})));
+    let web = server.send_unsigned_sts_query(&format!("Action=AssumeRoleWithWebIdentity&Version=2011-06-15&WebIdentityToken={token}"), None).await;
+    assert_eq!(web.status, 200, "{}", web.text());
+    assert_eq!(element(&web.text(), "SubjectFromWebIdentityToken"), "user-1");
+    let grants = server.send_unsigned_sts_query(&format!("Action=AssumeRoleWithClientGrants&Version=2011-06-15&Token={token}"), None).await;
+    assert_eq!(grants.status, 200, "{}", grants.text());
+    assert_eq!(element(&grants.text(), "SubjectFromToken"), "user-1");
+}

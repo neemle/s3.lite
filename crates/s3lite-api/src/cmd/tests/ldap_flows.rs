@@ -183,3 +183,11 @@ async fn the_bulk_listing_of_access_keys_covers_all_users_or_the_named_ones() {
     let other = server.send(server.call("GET", &format!("/api/v1/ldap/access-keys?listType=all&userDNs={BOB}")).with_session_token(&login.access_key, &login.secret_key, &login.session_token)).await;
     assert_eq!(other.status, 403, "{}", other.text());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_with_the_parameters_in_the_query_is_answered_like_the_form_post() {
+    let (server, _directory) = start("ldap-query").await;
+    assert_eq!(attach(&server, "readwrite", &format!(r#""user":"{ALICE}""#)).await.status, 200);
+    let reply = server.send_unsigned_sts_query("Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15&LDAPUsername=alice&LDAPPassword=alicepw", None).await;
+    assert_eq!(login_of(&reply).access_key.len(), 20);
+}

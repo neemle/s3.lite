@@ -3,6 +3,7 @@ use rustls::pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer};
 use std::sync::Arc;
 
 const DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/tls/");
+const CLIENT_DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/tls-client/");
 
 pub fn server_config() -> Arc<rustls::ServerConfig> {
     build(rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).with_safe_default_protocol_versions().unwrap())
@@ -39,4 +40,17 @@ pub fn client_config() -> Arc<rustls::ClientConfig> {
         .with_root_certificates(roots())
         .with_no_client_auth();
     Arc::new(config)
+}
+
+/// The DER of a certificate of `fixtures/tls-client`: `ca` (the CA that issued the others), `client` (CN client-user, O Engineering, usage
+/// client authentication) and `nocn` (the same without a common name).
+pub fn client_certificate(name: &str) -> Vec<u8> {
+    let pem = std::fs::read(format!("{CLIENT_DIRECTORY}{name}.crt")).unwrap();
+    CertificateDer::pem_slice_iter(&pem).next().unwrap().unwrap().as_ref().to_vec()
+}
+
+/// The DER of the server leaf certificate of the test PKI (usage server authentication only).
+pub fn server_certificate() -> Vec<u8> {
+    let pem = std::fs::read(format!("{DIRECTORY}leaf.crt")).unwrap();
+    CertificateDer::pem_slice_iter(&pem).next().unwrap().unwrap().as_ref().to_vec()
 }

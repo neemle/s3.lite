@@ -84,8 +84,6 @@ pub(crate) mod sts_errors;
 pub use sts_errors::*;
 pub mod sts_handlers;
 pub use sts_handlers::*;
-pub(crate) mod stserrorcode_string;
-pub use stserrorcode_string::*;
 pub(crate) mod tier_handlers;
 pub mod batch_admin_handlers;
 pub use batch_admin_handlers::*;

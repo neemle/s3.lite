@@ -48,8 +48,7 @@ fn json_reply<T: serde::Serialize>(call: &AdminCall, value: &T) -> AdminResult {
     }
 }
 
-/// The date before which the objects are sent again: `older-than` (a duration; as in the original its nanoseconds are
-/// divided by 24 to give the days).
+/// The date before which the objects are sent again: that long before now, for `older-than` (a duration), else now.
 fn reset_before_date(call: &AdminCall, bucket: &str) -> Step<Timestamp> {
     let duration_str = call.form("older-than");
     if duration_str.is_empty() {
@@ -63,10 +62,8 @@ fn reset_before_date(call: &AdminCall, bucket: &str) -> Step<Timestamp> {
         };
         call.fail_api(to_api_error(&call.ctx, anyhow::Error::from(err)))
     })?;
-    // Like the original (which wraps around) a count of days that no date has is the earliest date.
-    let days_ago = i64::try_from(duration.as_nanos() / 24).ok().and_then(chrono::Duration::try_days);
-    let date = days_ago.and_then(|ago| utc_now().0.checked_sub_signed(ago)).unwrap_or(chrono::DateTime::<chrono::Utc>::MIN_UTC);
-    Ok(Timestamp(date))
+    // A duration is at most 292 years, so the date is always one a timestamp holds.
+    Ok(Timestamp(utc_now().0 - chrono::Duration::nanoseconds(duration.as_nanos())))
 }
 
 /// The ARN of the one remote target the reset applies to.

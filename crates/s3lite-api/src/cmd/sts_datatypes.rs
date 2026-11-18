@@ -1,7 +1,7 @@
 //! PORT OF go-src/cmd/sts-datatypes.go (218 lines)
 #![warn(unused_must_use)]
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::internal::auth;
 // TODO(port): encoding/xml.Name placeholder (root element name/namespace is applied at encode time)
@@ -10,36 +10,27 @@ use s3lite_xmlio as xml;
 
 // auth.Credentials carries `xml:"AccessKeyId"`, `xml:"SecretAccessKey"`, `xml:"SessionToken"`, `xml:"Expiration"`
 // and `xml:"-"` for the rest in Go, while its serde names are the JSON ones (config store), so the STS
-// responses (de)serialise it through this view.
+// responses serialise it through this view.
 pub(crate) mod xmlcreds {
     use s3lite_time::Timestamp;
     use super::auth;
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde::{Serialize, Serializer};
 
-    #[derive(Serialize, Deserialize)]
+    #[derive(Serialize)]
     struct View {
-        #[serde(rename = "AccessKeyId", default)]
+        #[serde(rename = "AccessKeyId")]
         access_key_id: String,
-        #[serde(rename = "SecretAccessKey", default)]
+        #[serde(rename = "SecretAccessKey")]
         secret_access_key: String,
-        #[serde(rename = "SessionToken", default)]
+        #[serde(rename = "SessionToken")]
         session_token: String,
         // Go time.Time marshals as RFC3339Nano (fraction without trailing zeros), the zero time as year 1
-        #[serde(rename = "Expiration", default = "now", with = "s3lite_time::go_json")]
+        #[serde(rename = "Expiration", with = "s3lite_time::go_json")]
         expiration: Timestamp,
-    }
-
-    fn now() -> Timestamp {
-        Timestamp::default()
     }
 
     pub fn serialize<S: Serializer>(credentials: &auth::Credentials, serializer: S) -> Result<S::Ok, S::Error> {
         View { access_key_id: credentials.access_key.clone(), secret_access_key: credentials.secret_key.clone(), session_token: credentials.session_token.clone(), expiration: credentials.expiration }.serialize(serializer)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<auth::Credentials, D::Error> {
-        let view = View::deserialize(deserializer)?;
-        Ok(auth::Credentials { access_key: view.access_key_id, secret_key: view.secret_access_key, session_token: view.session_token, expiration: view.expiration, ..Default::default() })
     }
 }
 
@@ -49,7 +40,7 @@ fn sts_is_zero_int(value: &isize) -> bool {
 
 // AssumedRoleUser - The identifiers for the temporary security credentials that
 // the operation returns. Please also see https://docs.aws.amazon.com/goto/WebAPI/sts-2011-06-15/AssumedRoleUser
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub struct AssumedRoleUser {
     // The ARN of the temporary security credentials that are returned from the
     // AssumeRole action. For more information about ARNs and how to use them in
@@ -71,7 +62,7 @@ pub struct AssumedRoleUser {
 }
 
 // ResponseMetadata (anonymous struct in Go)
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub struct STSResponseMetadata {
     #[serde(rename = "RequestId", default, skip_serializing_if = "String::is_empty")]
     pub request_id: String,
@@ -79,7 +70,7 @@ pub struct STSResponseMetadata {
 
 // AssumeRoleResponse contains the result of successful AssumeRole request.
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ AssumeRoleResponse
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub struct AssumeRoleResponse {
     #[serde(skip)] // `xml:"https://sts.amazonaws.com/doc/2011-06-15/ AssumeRoleResponse" json:"-"`
     pub xml_name: xml::Name,
@@ -93,7 +84,7 @@ pub struct AssumeRoleResponse {
 // AssumeRoleResult - Contains the response to a successful AssumeRole
 // request, including temporary credentials that can be used to make
 // s3.lite API requests.
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub struct AssumeRoleResult {
     // The identifiers for the temporary security credentials that the operation
     // returns.
@@ -121,7 +112,7 @@ pub struct AssumeRoleResult {
 
 // AssumeRoleWithWebIdentityResponse contains the result of successful AssumeRoleWithWebIdentity request.
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ AssumeRoleWithWebIdentityResponse
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub struct AssumeRoleWithWebIdentityResponse {
     #[serde(skip)]
     pub xml_name: xml::Name,
@@ -133,7 +124,7 @@ pub struct AssumeRoleWithWebIdentityResponse {
 
 // WebIdentityResult - Contains the response to a successful AssumeRoleWithWebIdentity
 // request, including temporary credentials that can be used to make s3.lite API requests.
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub(crate) struct WebIdentityResult {
     // The identifiers for the temporary security credentials that the operation
     // returns.
@@ -186,7 +177,7 @@ pub(crate) struct WebIdentityResult {
 
 // AssumeRoleWithClientGrantsResponse contains the result of successful AssumeRoleWithClientGrants request.
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ AssumeRoleWithClientGrantsResponse
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub struct AssumeRoleWithClientGrantsResponse {
     #[serde(skip)]
     pub xml_name: xml::Name,
@@ -198,7 +189,7 @@ pub struct AssumeRoleWithClientGrantsResponse {
 
 // ClientGrantsResult - Contains the response to a successful AssumeRoleWithClientGrants
 // request, including temporary credentials that can be used to make s3.lite API requests.
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub(crate) struct ClientGrantsResult {
     // The identifiers for the temporary security credentials that the operation
     // returns.
@@ -252,7 +243,7 @@ pub(crate) struct ClientGrantsResult {
 // AssumeRoleWithLDAPResponse contains the result of successful
 // AssumeRoleWithLDAPIdentity request
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ AssumeRoleWithLDAPIdentityResponse
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 #[serde(rename = "AssumeRoleWithLDAPIdentityResponse")]
 pub(crate) struct AssumeRoleWithLDAPResponse {
     #[serde(rename = "AssumeRoleWithLDAPIdentityResult")]
@@ -263,7 +254,7 @@ pub(crate) struct AssumeRoleWithLDAPResponse {
 
 // LDAPIdentityResult - contains credentials for a successful
 // AssumeRoleWithLDAPIdentity request.
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub(crate) struct LDAPIdentityResult {
     #[serde(rename = "Credentials")]
     #[serde(with = "xmlcreds")]
@@ -271,7 +262,7 @@ pub(crate) struct LDAPIdentityResult {
 }
 
 // Result (anonymous struct in AssumeRoleWithCertificateResponse)
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub(crate) struct AssumeRoleWithCertificateResult {
     #[serde(rename = "Credentials")]
     #[serde(with = "xmlcreds")]
@@ -281,7 +272,7 @@ pub(crate) struct AssumeRoleWithCertificateResult {
 // AssumeRoleWithCertificateResponse contains the result of
 // a successful AssumeRoleWithCertificate request.
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ AssumeRoleWithCertificateResponse
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub struct AssumeRoleWithCertificateResponse {
     #[serde(skip)]
     pub xml_name: xml::Name,
@@ -292,7 +283,7 @@ pub struct AssumeRoleWithCertificateResponse {
 }
 
 // Result (anonymous struct in AssumeRoleWithCustomTokenResponse)
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub(crate) struct AssumeRoleWithCustomTokenResult {
     #[serde(rename = "Credentials")]
     #[serde(with = "xmlcreds")]
@@ -304,7 +295,7 @@ pub(crate) struct AssumeRoleWithCustomTokenResult {
 // AssumeRoleWithCustomTokenResponse contains the result of a successful
 // AssumeRoleWithCustomToken request.
 // xml namespace: https://sts.amazonaws.com/doc/2011-06-15/ AssumeRoleWithCustomTokenResponse
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, Serialize)]
 pub struct AssumeRoleWithCustomTokenResponse {
     #[serde(skip)]
     pub xml_name: xml::Name,

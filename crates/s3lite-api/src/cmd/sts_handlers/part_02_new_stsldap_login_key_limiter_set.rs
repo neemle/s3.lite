@@ -106,35 +106,22 @@ impl StsLDAPLoginKeyLimiterSet {
     }
 
     pub(crate) fn refill_locked(&self, now: Timestamp, entry: &mut StsLDAPLoginKeyLimiter) {
-        if entry.last_refill.is_zero() {
-            entry.last_refill = now;
-        }
-
-        let mut last_refill = entry.last_refill;
-        if now < last_refill {
-            last_refill = now;
-        }
-        if self.refill_every.is_zero() {
-            entry.last_refill = now;
-            entry.tokens = self.max_tokens_locked(entry);
-            return;
-        }
-
-        let elapsed_nanos = (now - last_refill).num_nanoseconds().unwrap_or(i64::MAX) as f64;
-        entry.tokens += elapsed_nanos / (self.refill_every.as_nanos() as f64);
+        // A clock that went backwards refills nothing.
+        let last_refill = if now < entry.last_refill { now } else { entry.last_refill };
         let max_tokens = self.max_tokens_locked(entry);
-        if entry.tokens > max_tokens {
+        if self.refill_every.is_zero() {
             entry.tokens = max_tokens;
+        } else {
+            let elapsed_nanos = (now - last_refill).num_nanoseconds().unwrap_or(i64::MAX) as f64;
+            entry.tokens = (entry.tokens + elapsed_nanos / (self.refill_every.as_nanos() as f64)).min(max_tokens);
         }
         entry.last_refill = now;
     }
 
+    /// The most tokens an entry holds: the burst less the reservations in flight (a reservation is only given while a token is left,
+    /// so the reservations never outnumber the burst).
     pub(crate) fn max_tokens_locked(&self, entry: &StsLDAPLoginKeyLimiter) -> f64 {
-        let max_tokens = self.burst - entry.in_flight;
-        if max_tokens < 0 {
-            return 0.0;
-        }
-        max_tokens as f64
+        f64::from(self.burst - entry.in_flight)
     }
 }
 
@@ -156,23 +143,14 @@ impl StsLDAPLoginKeyReservation {
             return;
         }
 
-        let mut entry = match inner.entries.get(&self.entry) {
-            Some(entry) => entry.clone(),
-            None => return,
-        };
-        self.set.refill_locked(now, &mut entry);
+        // The cleanup keeps every entry with a reservation in flight.
+        let entry = inner.entries.get_mut(&self.entry).expect("an entry with a reservation in flight is never cleaned up");
+        self.set.refill_locked(now, entry);
         entry.last_seen = now;
-        if entry.in_flight > 0 {
-            entry.in_flight -= 1;
-        }
+        entry.in_flight -= 1;
         if refund {
-            entry.tokens += 1.0;
-            let max_tokens = self.set.max_tokens_locked(&entry);
-            if entry.tokens > max_tokens {
-                entry.tokens = max_tokens;
-            }
+            entry.tokens = (entry.tokens + 1.0).min(self.set.max_tokens_locked(entry));
         }
-        inner.entries.insert(self.entry.clone(), entry);
 
         self.finalized = true;
     }
