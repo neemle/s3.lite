@@ -320,7 +320,7 @@ impl ErasureServerPools {
         let parent_ctx = ctx.clone();
         // context.WithCancelCause(ctx)
         let cancel = Arc::new(WalkCancel { ctx: ctx.child(), cause: parking_lot::Mutex::new(None) });
-        let entries = match self.spawn_set_listings(&cancel, scope, &options).await {
+        let entries = match self.start_walk_listings(&cancel, scope, &options).await {
             Ok(entries) => entries,
             Err(err) => {
                 drop(results); // xioutil.SafeClose(results)
@@ -358,7 +358,7 @@ impl ErasureServerPools {
     }
 
     // Starts the listing of every set of every pool, and returns the channels of their entries.
-    async fn spawn_set_listings(&self, cancel: &Arc<WalkCancel>, scope: BucketPrefix<'_>, options: &WalkOptions) -> Result<Vec<tokio::sync::mpsc::Receiver<MetaCacheEntry>>> {
+    async fn start_walk_listings(&self, cancel: &Arc<WalkCancel>, scope: BucketPrefix<'_>, options: &WalkOptions) -> Result<Vec<tokio::sync::mpsc::Receiver<MetaCacheEntry>>> {
         let mut entries: Vec<tokio::sync::mpsc::Receiver<MetaCacheEntry>> = Vec::new();
         for (pool_idx, set_idx, set) in self.all_sets() {
             let (list_out, list_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(1);
