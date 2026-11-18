@@ -57,7 +57,7 @@ impl ErasureServerPools {
             }
         }
 
-        Err(invalid_upload_id(upload))
+        Err(invalid_upload_id(part.upload))
     }
 
     pub async fn get_multipart_info(&self, ctx: &Ctx, upload: UploadRef<'_>, options: ObjectOptions) -> Result<MultipartInfo> {
