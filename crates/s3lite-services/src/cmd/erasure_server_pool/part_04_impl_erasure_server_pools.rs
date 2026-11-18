@@ -54,7 +54,7 @@ impl ErasureServerPools {
                         };
                         // Start scanner. Blocks until done.
                         let scanner = async {
-                            let err = er_obj.ns_scanner(&ctx, all_buckets.clone(), want_cycle, utx, heal_scan_mode).await;
+                            let err = er_obj.ns_scanner(&ctx, all_buckets.clone(), utx, ScanCycle { want_cycle, heal_scan_mode }).await;
                             if let Err(err) = err {
                                 scanner_log_if(&ctx, Some(&err), &[]);
                                 let mut fe = first_err.lock();

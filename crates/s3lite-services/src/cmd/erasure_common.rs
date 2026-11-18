@@ -7,42 +7,20 @@ use rand::seq::SliceRandom;
 
 impl ErasureObjects {
     pub(crate) async fn get_online_disks(&self) -> Vec<Arc<dyn StorageAPI>> {
-        let mut new_disks: Vec<Arc<dyn StorageAPI>> = Vec::new();
         let disks = (self.get_disks)();
-        let mu: parking_lot::Mutex<Vec<Arc<dyn StorageAPI>>> = parking_lot::Mutex::new(Vec::new());
-        let mut perm: Vec<usize> = (0..disks.len()).collect();
-        perm.shuffle(&mut rand::rng()); // r.Perm(len(disks))
-        let mut futs = Vec::new();
-        for i in perm {
-            let disks = &disks;
-            let mu = &mu;
-            // go func() { defer wg.Done() ... }()
-            futs.push(async move {
-                if disks[i].is_none() {
-                    return;
-                }
-                let di = disks[i].as_ref().unwrap().disk_info(&Ctx::background(), DiskInfoOptions::default()).await;
-                let di = match di {
-                    Err(_) => return,
-                    Ok(di) => di,
-                };
-                if di.healing {
-                    // - Do not consume disks which are not reachable
-                    //   unformatted or simply not accessible for some reason.
-                    //
-                    // - Do not consume disks which are being healed
-                    //
-                    // - Future: skip busy disks
-                    return;
-                }
+        let mut shuffled: Vec<usize> = (0..disks.len()).collect();
+        shuffled.shuffle(&mut rand::rng());
+        let probes = shuffled.into_iter().map(|index| Self::online_disk(disks[index].clone()));
+        futures::future::join_all(probes).await.into_iter().flatten().collect()
+    }
 
-                let mut g = mu.lock();
-                g.push(disks[i].clone().unwrap());
-            });
-        }
-        futures::future::join_all(futs).await; // wg.Wait()
-        new_disks.extend(mu.into_inner());
-        new_disks
+    /// Returns the disk when it is reachable and not being healed.
+    ///
+    /// Disks that are unformatted, not accessible or being healed are not consumed.
+    async fn online_disk(disk: Option<Arc<dyn StorageAPI>>) -> Option<Arc<dyn StorageAPI>> {
+        let disk = disk?;
+        let info = disk.disk_info(&Ctx::background(), DiskInfoOptions::default()).await.ok()?;
+        (!info.healing).then_some(disk)
     }
 
     pub(crate) async fn get_online_local_disks(&self) -> Vec<Arc<dyn StorageAPI>> {
@@ -69,7 +47,7 @@ impl ErasureObjects {
         let mut perm: Vec<usize> = (0..disks.len()).collect();
         perm.shuffle(&mut rand::rng());
         for i in perm {
-            if disks[i].as_ref().is_some_and(|d| d.is_local()) {
+            if disks[i].as_ref().is_some_and(|disk| disk.is_local()) {
                 new_disks.push(disks[i].clone().unwrap());
             }
         }
