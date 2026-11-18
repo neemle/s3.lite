@@ -65,7 +65,7 @@ fn readers_accept_both_int_families_like_tinylib() {
     assert_eq!(msgp::read_uint64_bytes(&[0xd1, 0x01, 0x00]).unwrap().0, 256);
     assert!(msgp::read_uint64_bytes(&[0xff]).is_err(), "negative into unsigned");
     assert!(msgp::read_int64_bytes(&[0xcf, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]).is_err(), "u64 overflow into i64");
-    assert!(msgp::read_int8_bytes(&[0xd1, 0x01, 0x00]).is_err(), "int8 overflow");
+    assert!(msgp::read_int32_bytes(&[0xd3, 0, 0, 0, 1, 0, 0, 0, 0]).is_err(), "int32 overflow");
 }
 
 #[test]
@@ -104,10 +104,11 @@ fn bin_is_not_a_string_and_keys_accept_both() {
 }
 
 #[test]
-fn non_utf8_strings_survive_the_raw_reader() {
+fn non_utf8_strings_keep_every_byte() {
     let raw = [0xa3, 0xff, 0xfe, 0x41];
-    let (v, rest) = msgp::read_string_bytes_raw(&raw).unwrap();
-    assert_eq!((v, rest.len()), (vec![0xff, 0xfe, 0x41], 0));
+    let (text, rest) = msgp::read_string_bytes(&raw).unwrap();
+    assert!(rest.is_empty());
+    assert_eq!(msgp::append_string(Vec::new(), &text), raw);
     assert_eq!(msgp::append_string_from_bytes(Vec::new(), &[0xff, 0xfe, 0x41]), raw);
 }
 
@@ -115,7 +116,7 @@ fn non_utf8_strings_survive_the_raw_reader() {
 fn time_is_extension_5_with_go_zero_semantics() {
     // Go zero time: seconds -62135596800 = 0xFFFFFFF1886E0900, nanoseconds 0 (see the inventory / go-src fixtures).
     let zero = "c70c05fffffff1886e090000000000";
-    assert_eq!(hex(&msgp::append_time(Vec::new(), msgp::go_zero_time())), zero);
+    assert_eq!(hex(&msgp::append_time(Vec::new(), Timestamp::default())), zero);
     let epoch: Timestamp = Utc.timestamp_opt(0, 0).unwrap().into();
     assert_eq!(hex(&msgp::append_time(Vec::new(), epoch)), format!("c70c05{}", "00".repeat(12)));
     // The default Time is Go's zero time: it is written as the zero time and the unix epoch stays a real time.
@@ -124,7 +125,7 @@ fn time_is_extension_5_with_go_zero_semantics() {
     let zero_bytes = hex_to_bytes(zero);
     let (t, rest) = msgp::read_go_time_bytes(&zero_bytes).unwrap();
     assert_eq!((t, rest.len()), (Timestamp::default(), 0));
-    assert_eq!(msgp::read_time_bytes(&hex_to_bytes(zero)).unwrap().0, msgp::go_zero_time());
+    assert_eq!(msgp::read_time_bytes(&hex_to_bytes(zero)).unwrap().0, Timestamp::default());
     // a real timestamp keeps seconds and nanoseconds: 1_700_000_000 = 0x6553F100, 123_456_789 = 0x075BCD15
     let ts: Timestamp = Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap().into();
     let b = msgp::append_go_time(Vec::new(), ts);
@@ -144,6 +145,7 @@ fn floats_and_bools_and_nil() {
     assert_eq!(hex(&msgp::append_float32(Vec::new(), 1.5)), "ca3fc00000");
     assert_eq!(msgp::read_float64_bytes(&hex_to_bytes("ca3fc00000")).unwrap().0, 1.5, "float32 widens");
     assert_eq!(hex(&msgp::append_bool(Vec::new(), true)), "c3");
+    assert_eq!(hex(&msgp::append_bool(Vec::new(), false)), "c2");
     assert_eq!(hex(&msgp::append_nil(Vec::new())), "c0");
     assert!(msgp::is_nil(&[0xc0]) && !msgp::is_nil(&[0x00]) && !msgp::is_nil(&[]));
 }
@@ -156,7 +158,7 @@ fn skip_handles_every_family() {
     b = msgp::append_array_header(b, 3);
     b = msgp::append_int64(b, -5);
     b = msgp::append_bytes(b, b"xyz");
-    b = msgp::append_time(b, msgp::go_zero_time());
+    b = msgp::append_time(b, Timestamp::default());
     b = msgp::append_string(b, "f");
     b = msgp::append_float64(b, 2.0);
     let n = b.len();
@@ -172,9 +174,22 @@ fn nilable_tracks_go_nil_semantics() {
     assert!(v.is_nil() && v.is_empty());
     v.push(1);
     assert!(!v.is_nil(), "append makes it non-nil");
-    let mut e = msgp::Nilable::<Vec<u8>>::make();
+    let e = msgp::Nilable::<Vec<u8>>::make();
     assert!(!e.is_nil() && e.is_empty());
-    e.set_nil();
-    assert!(e.is_nil());
+    assert!(msgp::Nilable::<Vec<u8>>::nil().is_nil());
     assert_eq!(msgp::Nilable::<Vec<u8>>::nil(), msgp::Nilable::<Vec<u8>>::make(), "equality ignores nil-ness");
+}
+
+#[test]
+fn the_typed_append_helpers_share_the_widths_of_the_64_bit_ones() {
+    assert_eq!(msgp::append_int(Vec::new(), -129), msgp::append_int64(Vec::new(), -129));
+    assert_eq!(msgp::append_int32(Vec::new(), -129), msgp::append_int64(Vec::new(), -129));
+    assert_eq!(msgp::append_duration(Vec::new(), 1_000_000_000), msgp::append_int64(Vec::new(), 1_000_000_000));
+    assert_eq!(hex(&msgp::append_uint(Vec::new(), 300)), "cd012c");
+    assert_eq!(hex(&msgp::append_uint32(Vec::new(), 70000)), "ce00011170");
+    assert_eq!(hex(&msgp::append_uint8(Vec::new(), 200)), "ccc8");
+    let long = vec![b'z'; 70000];
+    let encoded = msgp::append_string_from_bytes(Vec::new(), &long);
+    assert_eq!(&encoded[..5], &[0xdb, 0, 1, 0x11, 0x70]);
+    assert_eq!(msgp::read_string_bytes(&encoded).unwrap().0.len(), 70000);
 }

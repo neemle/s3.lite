@@ -435,7 +435,6 @@ fn unset_time_reads_like_go_zero_time() {
     assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"2023-11-14T22:13:20Z"}"#);
     // only year 1 is zero: the unix epoch (Go's timeSentinel) and the 1970 sentinel of xl.meta v0 are real times
     assert!(msgp::time_is_go_zero(&Timestamp::default()));
-    assert!(msgp::time_is_go_zero(&msgp::go_zero_time()));
     assert!(!msgp::time_is_go_zero(&Timestamp::epoch()));
     assert!(!msgp::time_is_go_zero(&chrono::Utc.timestamp_opt(0, 1).unwrap().into()));
 }

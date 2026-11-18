@@ -1,5 +1,5 @@
 //! An S2 block announces its decoded length in a varint (up to 2 GiB): the length never sizes the output buffer.
-use s3lite_s2 as s2;
+use crate as s2;
 
 #[test]
 fn an_s2_block_cannot_reserve_its_announced_decoded_size() {

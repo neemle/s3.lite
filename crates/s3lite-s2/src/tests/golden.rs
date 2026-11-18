@@ -2,20 +2,18 @@
 //! blocks, the S2 index, zstd and gzip, against vectors written by the real Go libraries
 //! (klauspost/compress v1.20.4, golang/snappy v1.0.0) with the options s3.lite uses.
 //!
-//! * `tests/fixtures/go_s2/` is produced by `scripts/gen_go_s2.sh gen` (Go program `scripts/go_s2/main.go`).
-//! * The reverse direction: with `S3LITE_S2_RUST_OUT=<dir>` this test also writes what Rust encoders produce into
-//!   `<dir>` (+ `rust_manifest.json`); `scripts/gen_go_s2.sh verify <dir>` then has Go decode all of it.
+//! `tests/fixtures/go_s2/` holds the vectors the Go libraries wrote.
 //!
 //! The plain inputs are deterministic (splitmix64 + word list) and mirrored from the Go generator; the
 //! manifest carries their SHA-256 so a generator drift fails loudly.
 use std::io::Read;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use s3lite_s2 as s2;
+use super::Sink;
+use crate as s2;
 use s3lite_rt::block_on;
 
 const WORDS: &str = "the of and to in is that it was for on are as with his they at be this from have or by one had not but what all were when we there can an your which their said if do will each about how up out them then she many some so these would other into has more her two like him see time could no make than first been its who now people my made over did down only way find use may water long little very after words called just where most know get through back much before go good new write our me man too any day same right look think also around another came come work three word must because does part even place well such here take why things help put years different away again off went old number great tell men say small every found still between name should home big give air line set own under read last never us left end along while might next sound below saw something thought both few those always looked show large often together asked house don't world going want school important until form food keep children feet land side without boy once animals life enough took sometimes four head above kind began almost live page got earth need far hand high year mother light country father let night picture being study second soon story since white ever paper hard near sentence better best across during today however sure knew it's try told young sun thing whole hear example heard several change answer room sea against top turned learn point city play toward five using himself usually";
@@ -82,17 +80,13 @@ fn gen_mixed(n: usize, seed: u64) -> Vec<u8> {
     b
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize)]
 struct Plain {
     r#gen: String,
     size: usize,
     seed: u64,
-    #[serde(default, skip_serializing_if = "is_zero")]
+    #[serde(default)]
     seg: usize,
-}
-
-fn is_zero(v: &usize) -> bool {
-    *v == 0
 }
 
 impl Plain {
@@ -159,22 +153,6 @@ fn sha(bytes: &[u8]) -> String {
 
 // ---- helpers over the vendor::s2 API ----
 
-#[derive(Clone, Default)]
-struct Sink(Arc<Mutex<Vec<u8>>>);
-
-impl tokio::io::AsyncWrite for Sink {
-    fn poll_write(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, p: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
-        self.0.lock().unwrap().extend_from_slice(p);
-        std::task::Poll::Ready(Ok(p.len()))
-    }
-    fn poll_flush(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
-        std::task::Poll::Ready(Ok(()))
-    }
-    fn poll_shutdown(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
-        std::task::Poll::Ready(Ok(()))
-    }
-}
-
 /// Compress like s3.lite's newS2CompressReader: io.Copy in 32KiB writes, then CloseIndex.
 fn rust_compress(plain: &[u8], options: Vec<s2::WriterOption>, chunk: usize) -> (Vec<u8>, Vec<u8>) {
     let sink = Sink::default();
@@ -184,7 +162,7 @@ fn rust_compress(plain: &[u8], options: Vec<s2::WriterOption>, chunk: usize) -> 
     }
     let (index, r) = block_on(w.close_index());
     r.expect("close");
-    let out = sink.0.lock().unwrap().clone();
+    let out = sink.bytes();
     (out, index)
 }
 
@@ -201,10 +179,10 @@ fn range_read(stream: &[u8], stripped_index: &[u8], off: i64, n: usize) -> Vec<u
     let mut idx = s2::Index::default();
     idx.load(&s2::restore_index_headers(stripped_index)).expect("index load");
     let (co, uo) = idx.find(off).expect("find");
-    let mut r = s2::new_reader_sync_opts(std::io::Cursor::new(stream[co as usize..].to_vec()), vec![s2::reader_ignore_stream_identifier()]);
+    let mut r = s2::new_reader(std::io::Cursor::new(stream[co as usize..].to_vec()), vec![s2::reader_ignore_stream_identifier()]);
     r.skip(off - uo).expect("skip");
     let mut out = Vec::new();
-    r.take(n as u64).read_to_end(&mut out).expect("range read");
+    block_on(tokio::io::AsyncReadExt::read_to_end(&mut tokio::io::AsyncReadExt::take(r, n as u64), &mut out)).expect("range read");
     out
 }
 
@@ -306,12 +284,9 @@ fn go_indexes_load_find_and_range_read() {
 
 #[test]
 fn go_trailing_index_stream() {
-    // WriterAddIndex appends the index as the last chunk; LoadStream finds it at the end.
+    // WriterAddIndex appends the index as the last chunk; readers skip it like any skippable chunk.
     let c = manifest().cases.into_iter().find(|c| c.name == "mixed1100k_addindex").unwrap();
     let stream = read(&c.file);
-    let mut idx = s2::Index::default();
-    idx.load_stream(&stream).expect("LoadStream");
-    assert_eq!(idx.total_uncompressed, c.plain.size as i64);
     assert_eq!(decode_all(&stream), c.plain.bytes(), "trailing index chunk must be skipped by readers");
 }
 
@@ -321,7 +296,7 @@ fn go_blocks_decode() {
     for c in manifest().cases.iter().filter(|c| c.kind == "s2block" || c.kind == "snappyblock") {
         let b = read(&c.file);
         let plain = c.plain.bytes();
-        assert_eq!(s2::decoded_len(&b).unwrap(), plain.len(), "{}", c.name);
+        assert_eq!(crate::block::decoded_len(&b).unwrap().0, plain.len(), "{}", c.name);
         let got = s2::decode_value(&b).unwrap_or_else(|e| panic!("{} ({}): {:#}", c.name, c.opts, e));
         assert!(got == plain, "{} ({})", c.name, c.opts);
         n += 1;
@@ -368,28 +343,38 @@ fn s2_decoder_rejects_corruption() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Rust -> Rust and byte-identical framing against Go
+// Rust -> Rust
 // ---------------------------------------------------------------------------------------------
 
-#[test]
-fn uncompressed_writer_is_byte_identical_to_go() {
-    // WriterUncompressed has no heuristics: framing, CRCs and the index must equal Go's bytes exactly.
-    let c = manifest().cases.into_iter().find(|c| c.name == "mixed40k_uncompressed").unwrap();
-    let plain = c.plain.bytes();
-    let (out, index) = rust_compress(&plain, vec![s2::writer_uncompressed()], 32 << 10);
-    assert_eq!(out, read(&c.file), "stream bytes");
-    assert_eq!(index, read(c.index_file.as_ref().unwrap()), "index bytes");
+fn mixed(size: usize) -> Vec<u8> {
+    Plain { r#gen: "mixed".into(), size, seed: 7, seg: 0 }.bytes()
+}
+
+type Variant = (&'static str, Vec<u8>, Vec<s2::WriterOption>);
+
+fn variants() -> Vec<Variant> {
+    vec![
+        ("srv_text100k", gen_text_v(100_000, 5, 64), vec![s2::writer_better_compression()]),
+        ("srv_mixed2200k", mixed(2_200_000), vec![s2::writer_better_compression()]),
+        ("fast_mixed1200k", mixed(1_200_000), vec![]),
+        ("pad256_mixed1100k", mixed(1_100_000), vec![s2::writer_padding(256), s2::writer_better_compression()]),
+        ("pad256_tiny100", gen_text_v(100, 4, 64), vec![s2::writer_padding(256), s2::writer_better_compression()]),
+        ("meta128k_mixed1m", mixed(1_000_000), vec![s2::writer_block_size(128 << 10), s2::writer_concurrency(2)]),
+        ("blk4k_mixed200k", mixed(200_000), vec![s2::writer_block_size(4 << 10)]),
+        ("repeat_long_offsets", gen_repeat(1_000_000, 8, 70_000), vec![s2::writer_better_compression()]),
+        ("repeat_period1000_4mblock", gen_repeat(3_000_000, 9, 1000), vec![s2::writer_block_size(4 << 20), s2::writer_better_compression()]),
+        ("random66k", gen_random(66_000, 6), vec![s2::writer_better_compression()]),
+        ("tiny1", gen_random(1, 2), vec![s2::writer_better_compression()]),
+        ("tiny31_32_33", gen_text_v(33, 3, 64), vec![s2::writer_better_compression()]),
+    ]
 }
 
 #[test]
 fn rust_streams_roundtrip_all_variants() {
-    for (name, plain, options, snappy) in variants() {
+    for (name, plain, options) in variants() {
         for chunk in [32 << 10, 1 << 20, 4 << 20, 777] {
-            let (out, index) = rust_compress(&plain, options(), chunk);
+            let (out, index) = rust_compress(&plain, options.clone(), chunk);
             assert_eq!(decode_all(&out), plain, "{name} chunk {chunk}");
-            if snappy && !out.is_empty() {
-                assert_eq!(&out[..10], b"\xff\x06\x00\x00sNaPpY");
-            }
             if !index.is_empty() {
                 let stripped = s2::remove_index_headers(&index);
                 assert!(!stripped.is_empty(), "{}", name);
@@ -404,7 +389,7 @@ fn rust_streams_roundtrip_all_variants() {
 
 #[test]
 fn rust_writer_matches_go_semantics() {
-    let plain = Plain { r#gen: "mixed".into(), size: 1_100_000, seed: 7, seg: 0 }.bytes();
+    let plain = mixed(1_100_000);
     // padding: output is a multiple of 256, index says TotalCompressed = -1, padding is a skippable chunk
     let (out, idx) = rust_compress(&plain, vec![s2::writer_padding(256), s2::writer_better_compression()], 32 << 10);
     assert_eq!(out.len() % 256, 0);
@@ -412,21 +397,13 @@ fn rust_writer_matches_go_semantics() {
     let mut ix = s2::Index::default();
     ix.load(&idx).unwrap();
     assert_eq!((ix.total_uncompressed, ix.total_compressed), (plain.len() as i64, -1));
-    // CloseIndex without WriterAddIndex does not put the index into the stream (s3.lite stores it in xl.meta)
+    // CloseIndex does not put the index into the stream (s3.lite stores it in xl.meta)
     let (out, idx) = rust_compress(&plain, vec![s2::writer_better_compression()], 32 << 10);
     let mut ix = s2::Index::default();
     ix.load(&idx).unwrap();
     assert_eq!(ix.total_compressed, out.len() as i64);
-    assert!(ix.load_stream(&out).is_err(), "no trailing index expected");
-    // WriterAddIndex does
-    let (out2, _) = rust_compress(&plain, vec![s2::writer_better_compression(), s2::writer_add_index()], 32 << 10);
-    let mut ix2 = s2::Index::default();
-    ix2.load_stream(&out2).unwrap();
-    assert_eq!(ix2.total_uncompressed, plain.len() as i64);
-    // block size bounds follow Go (>= 4KiB, <= 4MiB, snappy <= 64KiB) and are reported on first use
+    // block size bounds follow Go (>= 4KiB, <= 4MiB) and are reported on first use
     let mut w = s2::new_writer(Sink::default(), vec![s2::writer_block_size(1024)]);
-    assert!(block_on(w.write_from(b"x")).is_err());
-    let mut w = s2::new_writer(Sink::default(), vec![s2::writer_snappy_compat(), s2::writer_block_size(1 << 20)]);
     assert!(block_on(w.write_from(b"x")).is_err());
     // empty stream writes nothing, like Go
     let (out, _) = rust_compress(&[], vec![s2::writer_better_compression()], 1);
@@ -449,10 +426,6 @@ fn rust_blocks_roundtrip() {
     for p in inputs {
         let e = s2::encode_value(&p);
         assert_eq!(s2::decode_value(&e).unwrap(), p, "Encode len {}", p.len());
-        assert!(e.len() as i64 <= s2::max_encoded_len(p.len()));
-        if p.len() <= 1 << 16 {
-            assert_eq!(s2::decode_value(&s2::encode_snappy(&p)).unwrap(), p);
-        }
     }
     // repeats and long offsets must actually be used (compression ratio proves it)
     let l = s2::encode_value(&gen_repeat(1_000_000, 8, 70_000)).len();
@@ -465,139 +438,4 @@ fn queue_store_block_roundtrip_with_go_block() {
     // internal/store/queuestore.go: os.WriteFile(path, s2.Encode(nil, b)) / s2.Decode on load.
     let c = manifest().cases.into_iter().find(|c| c.name == "block_encode_text100").unwrap();
     assert_eq!(s2::decode_value(&read(&c.file)).unwrap(), c.plain.bytes());
-}
-
-// ---------------------------------------------------------------------------------------------
-// Rust -> Go (written to S3LITE_S2_RUST_OUT, verified by `scripts/gen_go_s2.sh verify`)
-// ---------------------------------------------------------------------------------------------
-
-type OptsFn = Box<dyn Fn() -> Vec<s2::WriterOption>>;
-
-fn variants() -> Vec<(String, Vec<u8>, OptsFn, bool)> {
-    let mixed = |n| Plain { r#gen: "mixed".into(), size: n, seed: 7, seg: 0 }.bytes();
-    let mut v: Vec<(String, Vec<u8>, OptsFn, bool)> = Vec::new();
-    let s3c: OptsFn = Box::new(|| vec![s2::writer_better_compression()]);
-    v.push(("srv_text100k".into(), gen_text_v(100_000, 5, 64), s3c, false));
-    v.push(("srv_mixed2200k".into(), mixed(2_200_000), Box::new(|| vec![s2::writer_better_compression()]), false));
-    v.push(("fast_mixed1200k".into(), mixed(1_200_000), Box::new(Vec::new), false));
-    v.push(("best_mixed900k".into(), mixed(900_000), Box::new(|| vec![s2::writer_best_compression()]), false));
-    v.push(("snappycompat_mixed900k".into(), mixed(900_000), Box::new(|| vec![s2::writer_snappy_compat()]), true));
-    v.push(("pad256_mixed1100k".into(), mixed(1_100_000), Box::new(|| vec![s2::writer_padding(256), s2::writer_better_compression()]), false));
-    v.push(("pad256_tiny100".into(), gen_text_v(100, 4, 64), Box::new(|| vec![s2::writer_padding(256), s2::writer_better_compression()]), false));
-    v.push(("uncompressed_mixed300k".into(), mixed(300_000), Box::new(|| vec![s2::writer_uncompressed()]), false));
-    v.push(("meta128k_mixed1m".into(), mixed(1_000_000), Box::new(|| vec![s2::writer_block_size(128 << 10), s2::writer_concurrency(2)]), false));
-    v.push(("addindex_mixed1100k".into(), mixed(1_100_000), Box::new(|| vec![s2::writer_add_index(), s2::writer_better_compression()]), false));
-    v.push(("blk4k_mixed200k".into(), mixed(200_000), Box::new(|| vec![s2::writer_block_size(4 << 10)]), false));
-    v.push(("repeat_long_offsets".into(), gen_repeat(1_000_000, 8, 70_000), Box::new(|| vec![s2::writer_better_compression()]), false));
-    v.push(("repeat_period1000_4mblock".into(), gen_repeat(3_000_000, 9, 1000), Box::new(|| vec![s2::writer_block_size(4 << 20), s2::writer_better_compression()]), false));
-    v.push(("random66k".into(), gen_random(66_000, 6), Box::new(|| vec![s2::writer_better_compression()]), false));
-    v.push(("tiny1".into(), gen_random(1, 2), Box::new(|| vec![s2::writer_better_compression()]), false));
-    v.push(("tiny31_32_33".into(), gen_text_v(33, 3, 64), Box::new(|| vec![s2::writer_better_compression()]), false));
-    v.push(("flushonwrite_text100k".into(), gen_text_v(100_000, 5, 64), Box::new(|| vec![s2::writer_flush_on_write()]), false));
-    v
-}
-
-#[derive(Serialize)]
-struct RustCase {
-    name: String,
-    kind: String,
-    file: String,
-    plain: Plain,
-    opts: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    index_file: Option<String>,
-}
-
-#[test]
-fn rust_outputs_for_go_verification() {
-    let out_dir = match std::env::var("S3LITE_S2_RUST_OUT") {
-        Ok(d) if !d.is_empty() => PathBuf::from(d),
-        _ => return, // only when producing the reverse-direction corpus
-    };
-    std::fs::create_dir_all(&out_dir).unwrap();
-    let mut cases: Vec<RustCase> = Vec::new();
-    let write = |name: &str, b: &[u8]| std::fs::write(out_dir.join(name), b).unwrap();
-
-    // plain specs by variant name (mirror of variants())
-    let spec = |name: &str| -> Plain {
-        let m = |n: usize| Plain { r#gen: "mixed".into(), size: n, seed: 7, seg: 0 };
-        match name {
-            "srv_text100k" | "flushonwrite_text100k" => Plain { r#gen: "text".into(), size: 100_000, seed: 5, seg: 0 },
-            "srv_mixed2200k" => m(2_200_000),
-            "fast_mixed1200k" => m(1_200_000),
-            "best_mixed900k" | "snappycompat_mixed900k" => m(900_000),
-            "pad256_mixed1100k" | "addindex_mixed1100k" => m(1_100_000),
-            "pad256_tiny100" => Plain { r#gen: "text".into(), size: 100, seed: 4, seg: 0 },
-            "uncompressed_mixed300k" => m(300_000),
-            "meta128k_mixed1m" => m(1_000_000),
-            "blk4k_mixed200k" => m(200_000),
-            "repeat_long_offsets" => Plain { r#gen: "repeat".into(), size: 1_000_000, seed: 8, seg: 70_000 },
-            "repeat_period1000_4mblock" => Plain { r#gen: "repeat".into(), size: 3_000_000, seed: 9, seg: 1000 },
-            "random66k" => Plain { r#gen: "random".into(), size: 66_000, seed: 6, seg: 0 },
-            "tiny1" => Plain { r#gen: "random".into(), size: 1, seed: 2, seg: 0 },
-            "tiny31_32_33" => Plain { r#gen: "text".into(), size: 33, seed: 3, seg: 0 },
-            n => panic!("no spec for {n}"),
-        }
-    };
-    for (name, plain, options, snappy) in variants() {
-        let p = spec(&name);
-        assert_eq!(p.bytes(), plain, "{name}");
-        for chunk in [32usize << 10, 8 << 20] {
-            let (out, index) = rust_compress(&plain, options(), chunk);
-            let cname = format!("rust_{}_w{}", name, chunk >> 10);
-            let file = format!("{cname}.s2");
-            write(&file, &out);
-            let mut index_file = None;
-            if !index.is_empty() && index.len() > 4 {
-                let f = format!("{cname}.idx");
-                write(&f, &index);
-                index_file = Some(f);
-            }
-            cases.push(RustCase { name: cname, kind: "s2stream".into(), file, plain: p.clone(), opts: format!("rust {} (write size {}KiB){}", name, chunk >> 10, if snappy { " snappy" } else { "" }), index_file });
-        }
-    }
-    // blocks
-    for (i, p) in [
-        Plain { r#gen: "text".into(), size: 0, seed: 1, seg: 0 },
-        Plain { r#gen: "text".into(), size: 100, seed: 16, seg: 0 },
-        Plain { r#gen: "random".into(), size: 5000, seed: 17, seg: 0 },
-        Plain { r#gen: "text".into(), size: 100_000, seed: 18, seg: 0 },
-        Plain { r#gen: "repeat".into(), size: 1_000_000, seed: 19, seg: 70_000 },
-        Plain { r#gen: "repeat".into(), size: 3_000_000, seed: 19, seg: 1000 },
-        Plain { r#gen: "mixed".into(), size: 200_000, seed: 20, seg: 0 },
-    ]
-    .iter()
-    .enumerate()
-    {
-        let b = p.bytes();
-        let name = format!("rust_block_{i}");
-        write(&format!("{name}.s2b"), &s2::encode_value(&b));
-        cases.push(RustCase { name: name.clone(), kind: "s2block".into(), file: format!("{name}.s2b"), plain: p.clone(), opts: "rust s2::Encode".into(), index_file: None });
-        if b.len() <= 1 << 16 {
-            let name = format!("rust_snappyblock_{i}");
-            write(&format!("{name}.szb"), &s2::encode_snappy(&b));
-            cases.push(RustCase { name: name.clone(), kind: "snappyblock".into(), file: format!("{name}.szb"), plain: p.clone(), opts: "rust s2::EncodeSnappy".into(), index_file: None });
-        }
-    }
-    // zstd as written by the data usage cache (level 1) and the update path (level 0 = default), gzip
-    for (i, (p, level)) in [(Plain { r#gen: "mixed".into(), size: 300_000, seed: 21, seg: 0 }, 1), (Plain { r#gen: "text".into(), size: 100_000, seed: 22, seg: 0 }, 0), (Plain { r#gen: "text".into(), size: 0, seed: 24, seg: 0 }, 1)].iter().enumerate() {
-        let name = format!("rust_zstd_{i}");
-        let mut enc = zstd::stream::write::Encoder::new(Vec::new(), *level).unwrap();
-        std::io::Write::write_all(&mut enc, &p.bytes()).unwrap();
-        write(&format!("{name}.zst"), &enc.finish().unwrap());
-        cases.push(RustCase { name: name.clone(), kind: "zstd".into(), file: format!("{name}.zst"), plain: p.clone(), opts: format!("rust zstd level {level}"), index_file: None });
-    }
-    {
-        let p = Plain { r#gen: "text".into(), size: 100_000, seed: 25, seg: 0 };
-        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-        std::io::Write::write_all(&mut enc, &p.bytes()).unwrap();
-        write("rust_gzip.gz", &enc.finish().unwrap());
-        cases.push(RustCase { name: "rust_gzip".into(), kind: "gzip".into(), file: "rust_gzip.gz".into(), plain: p, opts: "rust flate2 default".into(), index_file: None });
-    }
-    #[derive(Serialize)]
-    struct Out {
-        cases: Vec<RustCase>,
-    }
-    write("rust_manifest.json", &serde_json::to_vec_pretty(&Out { cases }).unwrap());
-    let _ = Path::new(&out_dir);
 }

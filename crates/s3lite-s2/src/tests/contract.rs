@@ -1,27 +1,10 @@
 //! Contract of `s3lite-s2` through its public API only: block and stream round trips, the stream index, and rejection
 //! of corrupt input. Byte-level expectations against the Go library live in `golden_s2.rs`.
 use std::io::Read;
-use std::sync::{Arc, Mutex};
 
+use super::Sink;
+use crate as s2;
 use s3lite_rt::block_on;
-use s3lite_s2 as s2;
-
-/// A shared in-memory sink for the async writer.
-#[derive(Clone, Default)]
-struct Sink(Arc<Mutex<Vec<u8>>>);
-
-impl tokio::io::AsyncWrite for Sink {
-    fn poll_write(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>, p: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
-        self.0.lock().unwrap().extend_from_slice(p);
-        std::task::Poll::Ready(Ok(p.len()))
-    }
-    fn poll_flush(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
-        std::task::Poll::Ready(Ok(()))
-    }
-    fn poll_shutdown(self: std::pin::Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
-        std::task::Poll::Ready(Ok(()))
-    }
-}
 
 fn sample(n: usize) -> Vec<u8> {
     (0..n).map(|i| ((i * 7) % 251) as u8 ^ (i / 1000) as u8).collect()
@@ -36,7 +19,7 @@ fn compress_stream(plain: &[u8], options: Vec<s2::WriterOption>) -> (Vec<u8>, Ve
         res.unwrap();
         index
     });
-    let out = sink.0.lock().unwrap().clone();
+    let out = sink.bytes();
     (out, index)
 }
 
@@ -45,7 +28,7 @@ fn a_block_round_trips_and_reports_its_decoded_length() {
     for n in [0usize, 1, 31, 32, 4096, 100_000] {
         let plain = sample(n);
         let enc = s2::encode_value(&plain);
-        assert_eq!(s2::decoded_len(&enc).unwrap(), n);
+        assert_eq!(crate::block::decoded_len(&enc).unwrap().0, n);
         assert_eq!(s2::decode_value(&enc).unwrap(), plain, "n={n}");
     }
 }
@@ -68,7 +51,7 @@ fn a_stream_round_trips_through_the_sync_reader() {
 #[test]
 fn the_stream_index_finds_the_block_that_holds_an_offset() {
     let plain = sample(400_000);
-    let (_, index) = compress_stream(&plain, vec![s2::writer_block_size(64 << 10), s2::writer_add_index()]);
+    let (_, index) = compress_stream(&plain, vec![s2::writer_block_size(64 << 10)]);
     let mut idx = s2::Index::default();
     idx.load(&index).unwrap();
     assert_eq!(idx.total_uncompressed, plain.len() as i64);
