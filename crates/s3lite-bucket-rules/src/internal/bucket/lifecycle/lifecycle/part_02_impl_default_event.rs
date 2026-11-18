@@ -275,21 +275,4 @@ impl Lifecycle {
         }
     }
 
-    /// NoncurrentVersionsExpirationLimit returns the number of noncurrent versions
-    /// to be retained from the first applicable rule per S3 behavior.
-    pub fn NoncurrentVersionsExpirationLimit(&self, obj: &ObjectOpts) -> Event {
-        for rule in self.FilterRules(obj) {
-            if rule.NoncurrentVersionExpiration.NewerNoncurrentVersions == 0 {
-                continue;
-            }
-            return Event {
-                Action: DeleteVersionAction,
-                RuleID: rule.ID.clone(),
-                NoncurrentDays: rule.NoncurrentVersionExpiration.NoncurrentDays.0,
-                NewerNoncurrentVersions: rule.NoncurrentVersionExpiration.NewerNoncurrentVersions,
-                ..Default::default()
-            };
-        }
-        Event::default()
-    }
 }

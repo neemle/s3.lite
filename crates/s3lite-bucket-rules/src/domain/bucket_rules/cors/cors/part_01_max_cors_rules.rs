@@ -76,7 +76,7 @@ pub(crate) struct corsXMLValue {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct configXML {
+pub(crate) struct configXML {
     pub XMLName: xml_Name,            // `xml:"CORSConfiguration"`
     pub(crate) CORSRules: Vec<ruleXML>,      // `xml:"CORSRule"`
     pub Text: String,                 // `xml:",chardata"`

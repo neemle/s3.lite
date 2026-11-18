@@ -102,8 +102,6 @@ impl Config {
     }
 }
 
-// Types of replication
-pub const UnsetReplicationType: Type = Type(0);
 pub const ObjectReplicationType: Type = Type(1);
 pub const DeleteReplicationType: Type = Type(2);
 pub const MetadataReplicationType: Type = Type(3);
@@ -198,14 +196,6 @@ impl Config {
         // Filter.TestTags has a pointer receiver (caches tags): work on a copy
         let mut filter = rule.Filter.clone();
         filter.TestTags(&obj.UserTags)
-    }
-
-    /// GetDestination returns destination bucket and storage class.
-    pub fn GetDestination(&self) -> Destination {
-        if self.Rules.len() > 0 {
-            return self.Rules[0].Destination.clone();
-        }
-        Destination::default()
     }
 
     /// Replicate returns true if the object should be replicated.

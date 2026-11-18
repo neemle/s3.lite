@@ -119,16 +119,6 @@ impl Lifecycle {
         ParseLifecycleConfig(data)
     }
 
-    /// HasTransition returns 'true' if lifecycle document has Transition enabled.
-    pub fn HasTransition(&self) -> bool {
-        for rule in &self.Rules {
-            if rule.Transition.IsEnabled() {
-                return true;
-            }
-        }
-        false
-    }
-
     /// HasExpiry returns 'true' if lifecycle document has Expiry enabled.
     pub fn HasExpiry(&self) -> bool {
         for rule in &self.Rules {

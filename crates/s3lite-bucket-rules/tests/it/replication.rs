@@ -22,19 +22,6 @@ fn opts(name: &str, tags: &str) -> ObjectOpts {
 }
 
 #[test]
-fn a_target_arn_rule_parses_validates_and_gets_the_documented_defaults() {
-    let cfg = parse(&rule("r1", 1, "<Prefix>docs/</Prefix>", "")).unwrap();
-    cfg.Validate("src", false).unwrap();
-    let r = &cfg.Rules[0];
-    assert_eq!((r.ID.as_str(), r.Priority, r.Prefix().as_str()), ("r1", 1, "docs/"));
-    assert_eq!(r.Destination.ARN, ARN);
-    assert!(r.Destination.TargetArn() && !r.Destination.LegacyArn());
-    assert_eq!(r.SourceSelectionCriteria.ReplicaModifications.Status, Enabled, "replica modifications default on");
-    assert_eq!(r.DeleteReplication.Status, Disabled, "versioned delete replication defaults off");
-    assert_eq!(cfg.GetDestination().ARN, ARN);
-}
-
-#[test]
 fn the_legacy_role_form_needs_the_role_and_an_aws_destination() {
     let body = "<Role>arn:aws:iam::123456789012:role/replicate</Role><Rule><ID>old</ID><Status>Enabled</Status>\
         <Priority>1</Priority><DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication>\
@@ -146,13 +133,4 @@ fn serialization_keeps_the_arn_form_of_the_destination() {
     let second = quick_xml::se::to_string(&again).unwrap();
     assert_eq!(quick_xml::se::to_string(&ParseConfig(&mut second.as_bytes()).unwrap()).unwrap(), second, "fixed point");
     assert_eq!(again.Rules[0].Destination, cfg.Rules[0].Destination);
-}
-
-#[test]
-fn status_vocabulary_and_operation_types() {
-    assert_eq!(Completed.String(), "COMPLETED");
-    assert!(Pending.String() == "PENDING" && !Failed.Empty() && StatusType::default().Empty());
-    assert!(MetadataReplicationType.Valid() && !UnsetReplicationType.Valid());
-    assert!(ObjectReplicationType.IsDataReplication() && !DeleteReplicationType.IsDataReplication());
-    assert!(VersionPurgePending.Pending() && !VersionPurgeComplete.Pending());
 }

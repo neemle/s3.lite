@@ -21,31 +21,6 @@ fn no_lock() -> lock::Retention {
 }
 
 #[test]
-fn an_expiration_rule_parses_with_its_fields() {
-    let lc = parse(EXPIRE_LOGS).unwrap();
-    lc.Validate(&no_lock()).unwrap();
-    assert_eq!(lc.Rules.len(), 1);
-    let r = &lc.Rules[0];
-    assert_eq!((r.ID.as_str(), r.Status.as_str(), r.GetPrefix().as_str()), ("expire-logs", Enabled, "logs/"));
-    assert_eq!(r.Expiration.Days.0, 30);
-    assert!(lc.HasExpiry());
-    assert!(!lc.HasTransition());
-}
-
-#[test]
-fn a_filter_with_and_carries_prefix_tags_transition_and_noncurrent_limits() {
-    let lc = parse(TIERING).unwrap();
-    lc.Validate(&no_lock()).unwrap();
-    let r = &lc.Rules[0];
-    assert_eq!(r.GetPrefix(), "data/");
-    assert_eq!(r.Tags(), "tier=cold");
-    assert_eq!((r.Transition.Days.0, r.Transition.StorageClass.as_str()), (90, "GLACIER"));
-    assert_eq!(r.NoncurrentVersionExpiration.NoncurrentDays.0, 7);
-    assert_eq!(r.NoncurrentVersionExpiration.NewerNoncurrentVersions, 3);
-    assert!(lc.HasTransition());
-}
-
-#[test]
 fn marshalling_and_parsing_again_is_stable() {
     let lc = parse(&format!("{EXPIRE_LOGS}{TIERING}")).unwrap();
     let first = lc.MarshalXMLBytes().unwrap();

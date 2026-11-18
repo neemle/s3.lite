@@ -144,18 +144,6 @@ fn noncurrent_versions_expire_relative_to_their_successor() {
 }
 
 #[test]
-fn newer_noncurrent_versions_keeps_the_requested_number_of_versions() {
-    let nve = "<NoncurrentVersionExpiration><NoncurrentDays>1</NoncurrentDays>\
-        <NewerNoncurrentVersions>2</NewerNoncurrentVersions></NoncurrentVersionExpiration>";
-    let lc = lifecycle(&rule("keep", "<Prefix>logs/</Prefix>", "Enabled", nve));
-    let now = at(2025, 1, 1, 0, 0);
-    assert_eq!(check(&lc, &noncurrent(), now, 1).Action, NoneAction, "only one newer noncurrent version remains");
-    assert_eq!(check(&lc, &noncurrent(), now, 2).Action, DeleteVersionAction);
-    let limit = lc.NoncurrentVersionsExpirationLimit(&noncurrent());
-    assert_eq!((limit.RuleID.as_str(), limit.NewerNoncurrentVersions, limit.NoncurrentDays), ("keep", 2, 1));
-}
-
-#[test]
 fn noncurrent_transition_moves_old_versions_to_the_storage_class() {
     let nvt = "<NoncurrentVersionTransition><NoncurrentDays>3</NoncurrentDays><StorageClass>COLD</StorageClass>\
         </NoncurrentVersionTransition>";

@@ -118,12 +118,6 @@ pub struct Transition {
     pub set: bool,
 }
 
-impl Transition {
-    /// IsEnabled returns if transition is enabled.
-    pub(crate) fn IsEnabled(&self) -> bool {
-        self.set
-    }
-}
 
 impl xml_Marshaler for Transition {
     /// MarshalXML encodes transition field into an XML form.
