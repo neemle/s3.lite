@@ -311,7 +311,7 @@ async fn an_untrusted_client_cannot_inject_a_real_ip() {
     let (_p, v) = Policy::set("none");
     v.unwrap();
     let (_srv, address) = serve(upstream()).await;
-    let f = h::new_forwarder(h::Forwarder::default());
+    let f = h::new_forwarder(h::Forwarder { source_trust: Arc::new(h::SourceTrust::from_env().0), ..Default::default() });
     let response = f.serve_http(proxied(address, "203.0.113.5:4444", &[("X-Real-IP", "6.6.6.6")])).await;
     assert_eq!(lines(&response)[2], "X-Real-IP=203.0.113.5", "the claim is replaced by the TCP peer");
 }
