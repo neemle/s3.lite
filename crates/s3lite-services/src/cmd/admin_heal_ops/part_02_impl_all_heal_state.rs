@@ -102,45 +102,78 @@ impl AllHealState {
         (h, exists)
     }
 
+    // The client token a client of a heal sequence presents: in a distributed setup it names the node that runs the sequence.
+    fn client_token_for(runtime: &RuntimeState, sequence: &HealSequence) -> String {
+        if runtime.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+            return format!("{}{}{}", sequence.client_token, get_key_separator(), get_proxy_endpoint_local_index(&runtime.proxy_endpoints.read()));
+        }
+        sequence.client_token.clone()
+    }
+
     pub async fn stop_heal_sequence(&self, runtime: &RuntimeState, path: &str) -> (Vec<u8>, APIError) {
-        let hsp: admin_types::HealStopSuccess;
-        let (he, exists) = self.get_heal_sequence(path);
-        if !exists {
-            hsp = admin_types::HealStopSuccess {
+        let stopped = match self.get_heal_sequence(path).0 {
+            None => admin_types::HealStopSuccess {
                 client_token: "unknown".to_string(),
                 start_time: utc_now(),
                 ..Default::default()
-            };
-        } else {
-            let he = he.unwrap();
-            let mut client_token = he.client_token.clone();
-            if runtime.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                client_token = format!("{}{}{}", he.client_token, get_key_separator(), get_proxy_endpoint_local_index(&runtime.proxy_endpoints.read()));
-            }
+            },
+            Some(sequence) => {
+                let stopped = admin_types::HealStopSuccess {
+                    client_token: Self::client_token_for(runtime, &sequence),
+                    client_address: sequence.client_address.clone(),
+                    start_time: sequence.start_time,
+                    ..Default::default()
+                };
 
-            hsp = admin_types::HealStopSuccess {
-                client_token: client_token,
-                client_address: he.client_address.clone(),
-                start_time: he.start_time,
-                ..Default::default()
-            };
-
-            he.stop();
-            while !he.has_ended() {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-            }
-            // defer ahs.Unlock(): the (non-Send) guard is scoped so it is never held across an await point.
-            {
-                let mut ahs = self.rw_mutex.write();
+                sequence.stop();
+                while !sequence.has_ended() {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
                 // Heal sequence explicitly stopped, remove it.
-                ahs.heal_seq_map.remove(path);
+                self.rw_mutex.write().heal_seq_map.remove(path);
+                stopped
             }
-        }
+        };
 
-        match serde_json::to_vec(&hsp) {
-            Ok(b) => (b, NO_ERROR.clone()),
+        match serde_json::to_vec(&stopped) {
+            Ok(bytes) => (bytes, NO_ERROR.clone()),
             Err(err) => (Vec::new(), to_admin_api_err(&GLOBAL_CONTEXT, anyhow::Error::from(err))),
         }
+    }
+
+    // Stops the sequence that a force-start replaces; the answer to give when that failed.
+    async fn stop_for_force_start(&self, runtime: &RuntimeState, sequence: &HealSequence) -> Option<HealLaunchResponse> {
+        let (_, api_err) = self.stop_heal_sequence(runtime, &path_join(&[&sequence.bucket, &sequence.object])).await;
+        (!api_err.code.is_empty()).then(|| (Vec::new(), api_err, String::new()))
+    }
+
+    // The answer to give when a sequence is already running on the path of the new one.
+    fn refusal_if_running(&self, sequence: &HealSequence) -> Option<HealLaunchResponse> {
+        let (running, _) = self.get_heal_sequence(&path_join(&[&sequence.bucket, &sequence.object]));
+        running.filter(|running| !running.has_ended())?;
+        let message = "Heal is already running on the given path ".to_string() +
+            "(use force-start option to stop and start afresh). " +
+            &format!("The heal was started by IP {} at {}, token is {}",
+                sequence.client_address, sequence.start_time.to_http_date(), sequence.client_token);
+        Some((Vec::new(), ERROR_CODES.to_api_err(ERR_HEAL_ALREADY_RUNNING), message))
+    }
+
+    // Adds the sequence to the state; the answer to give when its path overlaps with a running sequence.
+    fn register(&self, sequence: &Arc<HealSequence>) -> Option<HealLaunchResponse> {
+        let mut state = self.rw_mutex.write();
+
+        // Check if new heal sequence to be started overlaps with any
+        // existing, running sequence
+        let new_path = path_join(&[&sequence.bucket, &sequence.object]);
+        let overlapping = state.heal_seq_map.iter().find(|(path, existing)| !existing.has_ended() && (has_prefix(path, &new_path) || has_prefix(&new_path, path)));
+        if let Some((path, _)) = overlapping {
+            let message = "The provided heal sequence path overlaps with an existing ".to_string() + &format!("heal path: {path}");
+            return Some((Vec::new(), ERROR_CODES.to_api_err(ERR_HEAL_OVERLAPPING_PATHS), message));
+        }
+
+        // Add heal state and start sequence
+        state.heal_seq_map.insert(new_path, sequence.clone());
+        None
     }
 
     // LaunchNewHealSequence - launches a background routine that performs
@@ -153,69 +186,36 @@ impl AllHealState {
     // `keepHealSeqStateDuration`. This function also launches a
     // background routine to clean up heal results after the
     // aforementioned duration.
-    pub async fn launch_new_heal_sequence(&self, runtime: &RuntimeState, h: Arc<HealSequence>, obj_api: Arc<dyn ObjectLayer>) -> (
-        Vec<u8>, APIError, String,
-    ) {
-        let resp_bytes: Vec<u8> = Vec::new();
-        let api_err: APIError;
-        let err_msg: String;
-        if h.force_started {
-            let (_, e) = self.stop_heal_sequence(runtime, &path_join(&[&h.bucket, &h.object])).await;
-            api_err = e;
-            if !api_err.code.is_empty() {
-                return (resp_bytes, api_err, "".to_string());
-            }
+    pub async fn launch_new_heal_sequence(&self, runtime: &RuntimeState, sequence: Arc<HealSequence>, obj_api: Arc<dyn ObjectLayer>) -> HealLaunchResponse {
+        let refusal = if sequence.force_started {
+            self.stop_for_force_start(runtime, &sequence).await
         } else {
-            let (oh, exists) = self.get_heal_sequence(&path_join(&[&h.bucket, &h.object]));
-            if exists && !oh.as_ref().unwrap().has_ended() {
-                err_msg = "Heal is already running on the given path ".to_string() +
-                    "(use force-start option to stop and start afresh). " +
-                    &format!("The heal was started by IP {} at {}, token is {}",
-                        h.client_address, h.start_time.to_http_date(), h.client_token);
-                return (Vec::new(), ERROR_CODES.to_api_err(ERR_HEAL_ALREADY_RUNNING), err_msg);
-            }
+            self.refusal_if_running(&sequence)
+        };
+        if let Some(refusal) = refusal.or_else(|| self.register(&sequence)) {
+            return refusal;
         }
 
-        let mut ahs = self.rw_mutex.write();
+        let client_token = Self::client_token_for(runtime, &sequence);
 
-        // Check if new heal sequence to be started overlaps with any
-        // existing, running sequence
-        let hpath = path_join(&[&h.bucket, &h.object]);
-        for (k, h_seq) in ahs.heal_seq_map.iter() {
-            if !h_seq.has_ended() && (has_prefix(k, &hpath) || has_prefix(&hpath, k)) {
-                err_msg = "The provided heal sequence path overlaps with an existing ".to_string() +
-                    &format!("heal path: {k}");
-                return (Vec::new(), ERROR_CODES.to_api_err(ERR_HEAL_OVERLAPPING_PATHS), err_msg);
-            }
-        }
-
-        // Add heal state and start sequence
-        ahs.heal_seq_map.insert(hpath, h.clone());
-
-        let mut client_token = h.client_token.clone();
-        if runtime.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            client_token = format!("{}{}{}", h.client_token, get_key_separator(), get_proxy_endpoint_local_index(&runtime.proxy_endpoints.read()));
-        }
-
-        if h.client_token == BG_HEALING_UUID {
-            // For background heal do nothing, do not spawn an unnecessary goroutine.
-        } else {
+        // For background heal do nothing, do not spawn an unnecessary goroutine.
+        if sequence.client_token != BG_HEALING_UUID {
             // Launch top-level background heal go-routine
-            let h2 = h.clone();
-            tokio::spawn(async move { h2.heal_sequence_start(obj_api).await });
+            let sequence = sequence.clone();
+            tokio::spawn(async move { sequence.heal_sequence_start(obj_api).await });
         }
 
         match serde_json::to_vec(&admin_types::HealStartSuccess {
-            client_token: client_token,
-            client_address: h.client_address.clone(),
-            start_time: h.start_time,
+            client_token,
+            client_address: sequence.client_address.clone(),
+            start_time: sequence.start_time,
             ..Default::default()
         }) {
-            Ok(b) => (b, NO_ERROR.clone(), "".to_string()),
+            Ok(bytes) => (bytes, NO_ERROR.clone(), String::new()),
             Err(err) => {
                 let err: Error = err.into();
-                bug_log_if(&h.ctx, &err, &[]);
-                (Vec::new(), to_admin_api_err(&h.ctx, err), "".to_string())
+                bug_log_if(&sequence.ctx, &err, &[]);
+                (Vec::new(), to_admin_api_err(&sequence.ctx, err), String::new())
             }
         }
     }
@@ -224,57 +224,48 @@ impl AllHealState {
     // status results from global state and returns its JSON
     // representation. The clientToken helps ensure there aren't
     // conflicting clients fetching status.
-    pub fn pop_heal_status_json(&self, hpath: &str,
-        client_token: &str) -> (Vec<u8>, APIErrorCode,
-    ) {
+    pub fn pop_heal_status_json(&self, hpath: &str, client_token: &str) -> (Vec<u8>, APIErrorCode) {
         // fetch heal state for given path
-        let (h, exists) = self.get_heal_sequence(hpath);
-        if !exists {
+        let Some(sequence) = self.get_heal_sequence(hpath).0 else {
             // heal sequence doesn't exist, must have finished.
             return match serde_json::to_vec(&HealSequenceStatus {
                 summary: HEAL_FINISHED_STATUS.to_string(),
                 ..Default::default()
             }) {
-                Ok(jbytes) => (jbytes, ERR_NONE),
+                Ok(bytes) => (bytes, ERR_NONE),
                 Err(err) => (Vec::new(), to_admin_api_err_code(&GLOBAL_CONTEXT, &err.into())),
             };
-        }
-        let h = h.unwrap();
+        };
 
         // Check if client-token is valid
-        if client_token != h.client_token {
+        if client_token != sequence.client_token {
             return (Vec::new(), ERR_HEAL_INVALID_CLIENT_TOKEN);
         }
 
         // Take lock to access and update the heal-sequence
-        let mut hm = h.mutex.write();
+        let mut state = sequence.mutex.write();
 
-        let num_items = hm.current_status.items.len();
-
-        // calculate index of most recently available heal result
-        // record.
-        let mut last_result_index = hm.last_sent_result_index;
-        if num_items > 0 {
-            last_result_index = hm.current_status.items[num_items - 1].result_index;
+        // the index of the most recently available heal result record.
+        let latest_result_index = state.current_status.items.last().map(|item| item.result_index);
+        if let Some(result_index) = latest_result_index {
+            state.last_sent_result_index = result_index;
         }
 
-        hm.last_sent_result_index = last_result_index;
+        let status_json = serde_json::to_vec(&state.current_status);
+        state.current_status.items = Vec::new();
 
-        let jbytes = match serde_json::to_vec(&hm.current_status) {
-            Ok(jbytes) => jbytes,
+        match status_json {
+            Ok(bytes) => (bytes, ERR_NONE),
             Err(err) => {
-                hm.current_status.items = Vec::new();
-
-                bug_log_if(&h.ctx, anyhow::Error::from(err), &[]);
-                return (Vec::new(), ERR_INTERNAL_ERROR);
+                bug_log_if(&sequence.ctx, anyhow::Error::from(err), &[]);
+                (Vec::new(), ERR_INTERNAL_ERROR)
             }
-        };
-
-        hm.current_status.items = Vec::new();
-
-        (jbytes, ERR_NONE)
+        }
     }
 }
+
+// What launching a heal sequence answers: the response body, the API error and the error message.
+pub type HealLaunchResponse = (Vec<u8>, APIError, String);
 
 // healSource denotes single entity and heal option.
 #[derive(Debug, Clone, Default)]

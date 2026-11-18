@@ -9,34 +9,33 @@ impl HealSequence {
     // healSrvSysMeta - heals all files under a given meta prefix, returns a function
     // which in-turn heals the respective meta directory path and any files in int.
     pub(crate) fn heal_srv_sys_meta(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>, meta_prefix: &str) -> Box<dyn Fn() -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync> {
-        let h = self.clone();
+        let sequence = self.clone();
         let meta_prefix = meta_prefix.to_string();
         Box::new(move || {
-            let h = h.clone();
+            let sequence = sequence.clone();
             let obj_api = obj_api.clone();
             let meta_prefix = meta_prefix.clone();
             Box::pin(async move {
                 // NOTE: Healing on meta is run regardless
                 // of any bucket being selected, this is to ensure that
                 // meta are always upto date and correct.
-                h.mutex.write().settings.recursive = true;
-                let h2 = h.clone();
-                obj_api.heal_objects(&h.ctx, BucketPrefix::new(obj_api.sys_dirs().meta(), &meta_prefix), h.settings(), Arc::new(move |bucket: String, object: String, version_id: String, _scan_mode: admin_types::HealScanMode| {
-                    let h = h2.clone();
-                    Box::pin(async move {
-                        if h.is_quitting() {
-                            return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
-                        }
+                sequence.mutex.write().settings.recursive = true;
+                obj_api.heal_objects(&sequence.ctx, BucketPrefix::new(obj_api.sys_dirs().meta(), &meta_prefix), sequence.settings(), sequence.queue_meta_heal_callback()).await
+            })
+        })
+    }
 
-                        
-                        h.queue_heal_task(HealSource {
-                            bucket: bucket,
-                            object: object,
-                            version_id: version_id,
-                            ..Default::default()
-                        }, admin_types::HEAL_ITEM_BUCKET_METADATA).await
-                    })
-                })).await
+    // The callback that queues a heal task for every meta entry the traversal finds.
+    fn queue_meta_heal_callback(self: &Arc<Self>) -> HealObjectFn {
+        let sequence = self.clone();
+        Arc::new(move |bucket: String, object: String, version_id: String, _scan_mode: admin_types::HealScanMode| {
+            let sequence = sequence.clone();
+            Box::pin(async move {
+                if sequence.is_quitting() {
+                    return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
+                }
+
+                sequence.queue_heal_task(HealSource { bucket, object, version_id, ..Default::default() }, admin_types::HEAL_ITEM_BUCKET_METADATA).await
             })
         })
     }
@@ -53,12 +52,12 @@ impl HealSequence {
         }
 
         let mut buckets = match obj_api.list_buckets(&self.ctx, BucketOptions::default()).await {
-            Ok(b) => b,
+            Ok(listed) => listed,
             Err(err) => return Err(err_fn_heal_from_api_err(&self.ctx, err)),
         };
 
         // Heal latest buckets first.
-        buckets.sort_by(|a, b| b.created.cmp(&a.created));
+        buckets.sort_by(|left, right| right.created.cmp(&left.created));
 
         for bucket in buckets.iter() {
             self.heal_bucket(obj_api.clone(), &bucket.name, false).await?;
@@ -75,11 +74,12 @@ impl HealSequence {
             return Ok(());
         }
 
-        let h = self.clone();
-        if let Err(error) = obj_api.heal_objects(&self.ctx, BucketPrefix::new(bucket, &self.object), self.settings(), Arc::new(move |bucket: String, object: String, version_id: String, scan_mode: admin_types::HealScanMode| {
-            let h = h.clone();
-            Box::pin(async move { h.perform_heal_object(&bucket, &object, &version_id, scan_mode).await })
-        })).await {
+        let sequence = self.clone();
+        let heal_object: HealObjectFn = Arc::new(move |bucket: String, object: String, version_id: String, scan_mode: admin_types::HealScanMode| {
+            let sequence = sequence.clone();
+            Box::pin(async move { sequence.perform_heal_object(&bucket, &object, &version_id, scan_mode).await })
+        });
+        if let Err(error) = obj_api.heal_objects(&self.ctx, BucketPrefix::new(bucket, &self.object), self.settings(), heal_object).await {
             return Err(err_fn_heal_from_api_err(&self.ctx, error));
         }
         Ok(())

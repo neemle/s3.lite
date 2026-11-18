@@ -15,32 +15,29 @@ pub struct BootstrapTracer {
 
 impl BootstrapTracer {
     pub fn record(&self, info: admin_types::TraceInfo) {
-        let _g = self.mu.write();
-        let mut bs_info = self.info.write();
+        let _guard = self.mu.write();
+        let mut recorded = self.info.write();
 
-        if bs_info.len() > BOOTSTRAP_TRACE_LIMIT {
+        if recorded.len() > BOOTSTRAP_TRACE_LIMIT {
             return;
         }
-        bs_info.push(info);
+        recorded.push(info);
     }
 
     pub fn events(&self) -> Vec<admin_types::TraceInfo> {
         let mut trace_info: Vec<admin_types::TraceInfo> = Vec::with_capacity(BOOTSTRAP_TRACE_LIMIT);
 
-        let _g = self.mu.read();
+        let _guard = self.mu.read();
         trace_info.extend(self.info.read().iter().cloned());
 
         trace_info
     }
 
     pub fn publish(&self, ctx: &Ctx, trace: &pubsub::PubSub<admin_types::TraceInfo, admin_types::TraceType>) {
-        for bs_event in self.events() {
-            if !bs_event.message.is_empty() {
-                // select { case <-ctx.Done(): default: trace.Publish(bsEvent) }
-                if ctx.err().is_some() {
-                } else {
-                    trace.publish(bs_event);
-                }
+        for event in self.events().into_iter().filter(|event| !event.message.is_empty()) {
+            // select { case <-ctx.Done(): default: trace.Publish(bsEvent) }
+            if ctx.err().is_none() {
+                trace.publish(event);
             }
         }
     }

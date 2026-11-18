@@ -11,8 +11,79 @@ use crate::pkg::net as xnet;
 // residentSetBytes is the resident set size of the process (0 where /proc is unavailable).
 fn resident_set_bytes() -> u64 {
     let statm = std::fs::read_to_string("/proc/self/statm").unwrap_or_default();
-    let pages = statm.split_whitespace().nth(1).and_then(|p| p.parse::<u64>().ok());
-    pages.map_or(0, |p| p * 4096)
+    let pages = statm.split_whitespace().nth(1).and_then(|pages| pages.parse::<u64>().ok());
+    pages.map_or(0, |pages| pages * 4096)
+}
+
+// The state of the nodes behind the local endpoints, by node name, and the pools those endpoints belong to.
+struct LocalNodeStates<'a> {
+    app: &'a AppState,
+    local_address: String,
+    network: HashMap<String, String>,
+    pool_numbers: HashSet<i64>,
+}
+
+impl<'a> LocalNodeStates<'a> {
+    async fn collect(app: &'a AppState, endpoint_server_pools: &EndpointServerPools, local_address: String) -> Self {
+        let mut states = Self { app, local_address, network: HashMap::new(), pool_numbers: HashSet::new() };
+        for pool in endpoint_server_pools.iter() {
+            for endpoint in pool.endpoints.iter() {
+                states.visit(endpoint).await;
+            }
+        }
+        states
+    }
+
+    async fn visit(&mut self, endpoint: &Endpoint) {
+        if endpoint.is_local {
+            self.pool_numbers.insert(endpoint.pool_idx as i64 + 1);
+        }
+        let node_name = if endpoint.host.is_empty() { self.local_address.clone() } else { endpoint.host.clone() };
+        if endpoint.is_local {
+            // Only proceed for local endpoints
+            self.network.insert(node_name, admin_types::ITEM_ONLINE.to_string());
+            return;
+        }
+        if self.network.contains_key(&node_name) {
+            return;
+        }
+        if let Some(state) = self.remote_state(endpoint).await {
+            self.network.insert(node_name, state);
+        }
+    }
+
+    // The state of a remote node; none when the probe failed for a reason that says nothing about the node.
+    async fn remote_state(&self, endpoint: &Endpoint) -> Option<String> {
+        match is_server_resolvable(&self.app.infra, endpoint, Duration::from_secs(5)).await {
+            Ok(()) => Some(admin_types::ITEM_ONLINE.to_string()),
+            Err(error) if xnet::is_network_or_host_down(&error, false) => Some(admin_types::ITEM_OFFLINE.to_string()),
+            Err(error) if xnet::is_network_or_host_down(&error, true) => Some("connection attempt timedout".to_string()),
+            Err(_) => None,
+        }
+    }
+}
+
+// The environment of the server (the S3LITE_ variables) with the secrets redacted.
+fn server_env_vars() -> HashMap<String, String> {
+    let sensitive: HashSet<&str> = [
+        config::ENV_ACCESS_KEY,
+        config::ENV_SECRET_KEY,
+        config::ENV_ROOT_USER,
+        config::ENV_ROOT_PASSWORD,
+        kms::ENV_KMS_SECRET_KEY,
+    ].into_iter().collect();
+    let mut env_vars = HashMap::with_capacity(10);
+    for (key, value) in std::env::vars() {
+        // The variables of the server, under their primary or a legacy spelling.
+        if !envname::canonical(&key).trim_start_matches('_').starts_with("S3LITE_") {
+            continue;
+        }
+        // Do not send sensitive creds.
+        let lowercase_key = key.to_lowercase();
+        let redact = sensitive.contains(envname::canonical(&key).as_ref()) || lowercase_key.contains("password") || lowercase_key.ends_with("key");
+        env_vars.insert(key, if redact { "*** EXISTS, REDACTED ***".to_string() } else { value });
+    }
+    env_vars
 }
 
 // getLocalServerProperty - returns admin_types.ServerProperties for only the
@@ -25,50 +96,22 @@ pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: En
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         address = app.rt.local_node_name.read().clone();
     }
-    let mut pool_numbers: HashSet<i64> = HashSet::new();
-    let mut network: HashMap<String, String> = HashMap::new();
-    for ep in endpoint_server_pools.iter() {
-        for endpoint in ep.endpoints.iter() {
-            if endpoint.is_local {
-                pool_numbers.insert(endpoint.pool_idx as i64 + 1);
-            }
-            let mut node_name = endpoint.host.clone();
-            if node_name.is_empty() {
-                node_name = address.clone();
-            }
-            if endpoint.is_local {
-                // Only proceed for local endpoints
-                network.insert(node_name.clone(), admin_types::ITEM_ONLINE.to_string());
-                continue;
-            }
-            let present = network.contains_key(&node_name);
-            if !present {
-                match is_server_resolvable(&app.infra, endpoint, Duration::from_secs(5)).await {
-                    Ok(()) => {
-                        network.insert(node_name.clone(), admin_types::ITEM_ONLINE.to_string());
-                    }
-                    Err(error) => {
-                        if xnet::is_network_or_host_down(&error, false) {
-                            network.insert(node_name.clone(), admin_types::ITEM_OFFLINE.to_string());
-                        } else if xnet::is_network_or_host_down(&error, true) {
-                            network.insert(node_name.clone(), "connection attempt timedout".to_string());
-                        }
-                    }
-                }
-            }
-        }
-    }
+    let node_states = LocalNodeStates::collect(app, &endpoint_server_pools, address.clone()).await;
 
     // Rust has no allocator statistics like Go's MemStats: report the resident set size.
     let resident = resident_set_bytes();
-    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get() as isize);
+    let cpus = std::thread::available_parallelism().map_or(1, |parallelism| parallelism.get() as isize);
 
+    let mut pool_numbers: Vec<i64> = node_states.pool_numbers.into_iter().collect();
+    pool_numbers.sort();
+    // i64::MAX indicates that the pool number is unset.
+    let pool_number = if pool_numbers.len() == 1 { pool_numbers[0] } else { i64::MAX };
     let mut props = admin_types::ServerProperties {
-        endpoint: address.clone(),
+        endpoint: address,
         uptime: utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app.life.boot_time).timestamp(),
         version: VERSION.to_string(),
         commit_id: COMMIT_ID.to_string(),
-        network: network,
+        network: node_states.network,
         mem_stats: admin_types::MemStats {
             alloc: resident,
             total_alloc: 0,
@@ -81,51 +124,13 @@ pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: En
         runtime_version: format!("rustc/{}", option_env!("CARGO_PKG_RUST_VERSION").unwrap_or("unknown")),
         // Rust has no garbage collector: report an empty GC history.
         gc_stats: Some(admin_types::GCStats::default()),
-        srv_env_vars: HashMap::with_capacity(10),
+        srv_env_vars: server_env_vars(),
+        pool_numbers,
+        pool_number,
         ..Default::default()
     };
 
-    for pool_number in pool_numbers.iter() {
-        props.pool_numbers.push(*pool_number);
-    }
-    props.pool_numbers.sort();
-    props.pool_number = (|| {
-        if props.pool_numbers.len() == 1 {
-            return props.pool_numbers[0];
-        }
-        i64::MAX // this indicates that its unset.
-    })();
-
-    let sensitive: HashSet<&str> = [
-        config::ENV_ACCESS_KEY,
-        config::ENV_SECRET_KEY,
-        config::ENV_ROOT_USER,
-        config::ENV_ROOT_PASSWORD,
-        kms::ENV_KMS_SECRET_KEY,
-    ].into_iter().collect();
-    for (key, value) in std::env::vars() {
-        let v = format!("{key}={value}");
-        // The variables of the server, under their primary or a legacy spelling.
-        if !envname::canonical(&key).trim_start_matches('_').starts_with("S3LITE_") {
-            continue;
-        }
-        let split: Vec<&str> = v.splitn(2, "=").collect();
-        let key = split[0];
-        let mut value = "";
-        if split.len() > 1 {
-            value = split[1];
-        }
-
-        // Do not send sensitive creds.
-        if sensitive.contains(envname::canonical(key).as_ref()) || key.to_lowercase().contains("password") || key.to_lowercase().ends_with("key") {
-            props.srv_env_vars.insert(key.to_string(), "*** EXISTS, REDACTED ***".to_string());
-            continue;
-        }
-        props.srv_env_vars.insert(key.to_string(), value.to_string());
-    }
-
-    let obj_layer = app.infra.object_layer();
-    if let Some(obj_layer) = obj_layer {
+    if let Some(obj_layer) = app.infra.object_layer() {
         let storage_info = obj_layer.local_storage_info(&GLOBAL_CONTEXT, metrics).await;
         props.state = admin_types::ITEM_ONLINE.to_string();
         props.disks = storage_info.disks;

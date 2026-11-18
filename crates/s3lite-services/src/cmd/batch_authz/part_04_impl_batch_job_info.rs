@@ -19,8 +19,15 @@ impl BatchJobInfo {
     }
 
     pub fn refused(&self) -> bool {
-        let _g = self.mu.read();
+        let _guard = self.mu.read();
         !self.failure_reason.is_empty()
+    }
+
+    // Why the job must not start: the submitter is refused, or the job does not define exactly one job type.
+    async fn submitter_error(app: &'static AppState, ctx: &Ctx, job: &BatchJobRequest) -> Option<Error> {
+        let reqs = job.start_authz_requests();
+        let refusal = job.submitter.authorize(AuthCtx::of(app), ctx, &reqs).await.err();
+        refusal.or_else(|| (job.job_sections() != 1).then(|| (*ERR_BATCH_JOB_SECTIONS).clone().into()))
     }
 
     // startAuthorized checks the submitter of a job that is about to run. It
@@ -29,14 +36,9 @@ impl BatchJobInfo {
     // An error that is not a decision leaves the job to a later start.
     pub(crate) async fn start_authorized(&mut self, app: &'static AppState, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
         if !self.refused() {
-            let reqs = job.start_authz_requests();
-            let mut err: Option<Error> = job.submitter.authorize(AuthCtx::of(app), ctx, &reqs).await.err();
-            if err.is_none() && job.job_sections() != 1 {
-                err = Some((*ERR_BATCH_JOB_SECTIONS).clone().into());
-            }
-            if err.is_none() {
+            let Some(err) = Self::submitter_error(app, ctx, job).await else {
                 {
-                    let _g = self.mu.write();
+                    let _guard = self.mu.write();
                     self.paused_reason = String::new();
                 }
                 // Persist the report version before acting. Older binaries must not
@@ -45,8 +47,7 @@ impl BatchJobInfo {
                     return (true, batch_unavailable("saving job progress", Some(err)));
                 }
                 return (false, None);
-            }
-            let err = err.unwrap();
+            };
             if is_batch_job_unavailable(&err) {
                 return (true, self.save_paused(app, BatchRun { ctx, api, job }, err).await.err());
             }

@@ -72,162 +72,166 @@ pub(crate) fn object_version_action(base: policy::Action, version_id: &str) -> (
 }
 
 impl IAMSys {
-    pub(crate) async fn policy_sets_for_explicit_deny(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
-        let derived = cred.is_temp() || cred.is_service_account();
-        let mut name = cred.access_key.clone();
-        if derived {
-            name = cred.parent_user.clone();
-        }
+    // The names of the policies that apply to the credential; none when they cannot be determined.
+    async fn explicit_deny_policy_names(&self, cred: &auth::Credentials, derived: bool) -> Option<Vec<String>> {
+        let name = if derived { &cred.parent_user } else { &cred.access_key };
         let store = self.store();
         let cache = store.rlock();
-        let mut names: Vec<String> = Vec::new();
         let role_arn = (policy::Args { claims: cred.claims.clone(), ..Default::default() }).get_role_arn();
-        if name == self.auth.iam.active_cred.read().access_key {
-        } else if derived && !role_arn.is_empty() {
-            let parsed = match arn::parse_text(&role_arn) {
-                Ok(p) => p,
-                Err(_err) => {
-                    return Vec::new();
-                }
-            };
-            names = new_mapped_policy(&self.roles_map.read().get(&parsed).cloned().unwrap_or_default()).to_slice();
-        } else {
-            match cache.policy_db_get(&*store, &name, false, false).await {
-                Ok((n, _)) => names = n,
-                Err(error) => {
-                    if error.to_string() != IamError::NoSuchPolicy.to_string() {
-                        return Vec::new();
-                    }
-                }
-            }
-            let groups = match cache.policy_db_get_groups(&*store, !names.is_empty(), &cred.groups).await {
-                Ok(g) => g,
-                Err(gerr) => {
-                    if gerr.to_string() != IamError::NoSuchPolicy.to_string() {
-                        return Vec::new();
-                    }
-                    Vec::new()
-                }
-            };
-            names.extend(groups);
-            if derived && names.is_empty() {
-                let (claims, _) = policy::get_policies_from_claims(&cred.claims, &self.iam_policy_claim_name_open_id());
-                names = claims.to_slice();
-            }
+        if *name == self.auth.iam.active_cred.read().access_key {
+            return Some(Vec::new());
         }
-        drop(cache);
+        if derived && !role_arn.is_empty() {
+            let parsed = arn::parse_text(&role_arn).ok()?;
+            return Some(new_mapped_policy(&self.roles_map.read().get(&parsed).cloned().unwrap_or_default()).to_slice());
+        }
+        let no_such_policy = IamError::NoSuchPolicy.to_string();
+        let mut names = match cache.policy_db_get(&*store, name, false, false).await {
+            Ok((names, _)) => names,
+            Err(error) if error.to_string() == no_such_policy => Vec::new(),
+            Err(_) => return None,
+        };
+        let groups = match cache.policy_db_get_groups(&*store, !names.is_empty(), &cred.groups).await {
+            Ok(groups) => groups,
+            Err(error) if error.to_string() == no_such_policy => Vec::new(),
+            Err(_) => return None,
+        };
+        names.extend(groups);
+        if derived && names.is_empty() {
+            let (claims, _) = policy::get_policies_from_claims(&cred.claims, &self.iam_policy_claim_name_open_id());
+            names = claims.to_slice();
+        }
+        Some(names)
+    }
+
+    pub(crate) async fn policy_sets_for_explicit_deny(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
+        let derived = cred.is_temp() || cred.is_service_account();
+        let Some(mut names) = self.explicit_deny_policy_names(cred, derived).await else {
+            return Vec::new();
+        };
 
         let mut sets: Vec<Vec<policy::Policy>> = vec![Vec::new()];
         names.sort();
         names.dedup();
-        let compact_names = names;
-        if !compact_names.is_empty()
-            && let Ok((avail, merged)) = store.merge_all_policies(&compact_names.join(",")).await
-                && !avail.is_empty() {
+        if !names.is_empty()
+            && let Ok((available, merged)) = self.store().merge_all_policies(&names.join(",")).await
+                && !available.is_empty() {
                     sets[0].push(merged);
                 }
-        if derived && (cred.is_temp() || cred.claims.get(&iam_policy_claim_name_sa()).and_then(|v| v.as_str()) != Some(INHERITED_POLICY_TYPE))
-            && let Some(sp) = cred.claims.get(SESSION_POLICY_NAME_EXTRACTED.as_str()).and_then(|v| v.as_str())
-                && let Ok(p) = policy::parse_config(&mut std::io::Cursor::new(sp.as_bytes())) {
-                    sets.push(vec![p]);
-                }
+        if let Some(session_policy) = session_policy_of(cred, derived) {
+            sets.push(vec![session_policy]);
+        }
         sets
     }
 }
 
-pub(crate) async fn is_action_explicitly_denied_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> bool {
-    let TagCtx { existing: _existing_tags, request: _request_tags } = tags;
-    let req_info = logger::get_req_info(ctx);
-    if req_info.is_none() {
-        return true;
+// The session policy that a temporary or service account credential carries in its claims.
+pub(crate) fn session_policy_of(cred: &auth::Credentials, derived: bool) -> Option<policy::Policy> {
+    let inherits_parent_policy = !cred.is_temp() && cred.claims.get(&iam_policy_claim_name_sa()).and_then(|claim| claim.as_str()) == Some(INHERITED_POLICY_TYPE);
+    if !derived || inherits_parent_policy {
+        return None;
     }
-    let req_info = req_info.unwrap();
-    if req_info.owner.get() {
-        return false;
-    }
-    let cred = req_info.cred.get();
-    let bucket = req_info.bucket_name.get();
-    let object = req_info.object_name.get();
-    let version_id = req_info.version_id.get();
-    let head = request_head;
-    let build_values = |loc: &str, c: &auth::Credentials| -> HashMap<String, Vec<String>> {
-        let mut values = get_condition_values_with_tags(auth.iam, &head, loc, c, tags);
-        if action_uses_object_version(action) {
-            if version_id.is_empty() {
+    let encoded = cred.claims.get(SESSION_POLICY_NAME_EXTRACTED.as_str()).and_then(|claim| claim.as_str())?;
+    policy::parse_config(&mut std::io::Cursor::new(encoded.as_bytes())).ok()
+}
+
+// What is needed to decide whether the request's action is explicitly denied to the caller.
+struct ExplicitDenyCheck<'a, 'auth> {
+    auth: &'a AuthCtx<'auth>,
+    request_head: &'a ReqHead,
+    action: policy::Action,
+    tags: TagCtx<'a>,
+    bucket: String,
+    object: String,
+    version_id: String,
+    region: String,
+}
+
+impl ExplicitDenyCheck<'_, '_> {
+    fn condition_values(&self, location: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
+        let mut values = get_condition_values_with_tags(self.auth.iam, self.request_head, location, cred, self.tags);
+        if action_uses_object_version(self.action) {
+            if self.version_id.is_empty() {
                 values.remove("versionid");
             } else {
-                values.insert("versionid".to_string(), vec![version_id.clone()]);
+                values.insert("versionid".to_string(), vec![self.version_id.clone()]);
             }
         }
         values
-    };
+    }
 
-    if cred.access_key.is_empty() {
-        let p = match auth.buckets.policy_sys.get_value(&bucket).await {
-            Ok(p) => p,
-            Err(_err) => return false,
+    // Does a Deny statement of the bucket policy match the anonymous request?
+    async fn denied_for_anonymous(&self) -> bool {
+        let Ok(bucket_policy) = self.auth.buckets.policy_sys.get_value(&self.bucket).await else {
+            return false;
         };
-        let b_args = policy::BucketPolicyArgs {
-            action: action,
-            bucket_name: bucket.clone(),
-            object_name: object.clone(),
-            condition_values: build_values(&req_info.region.get(), &auth::anonymous_credentials()),
+        let args = policy::BucketPolicyArgs {
+            action: self.action,
+            bucket_name: self.bucket.clone(),
+            object_name: self.object.clone(),
+            condition_values: self.condition_values(&self.region, &auth::anonymous_credentials()),
             is_owner: false,
             ..Default::default()
         };
-        for state in p.statements.iter() {
-            if state.effect != policy::DENY {
-                continue;
-            }
-            let mut probe = state.clone();
+        bucket_policy.statements.iter().filter(|statement| statement.effect == policy::DENY).any(|statement| {
+            let mut probe = statement.clone();
             probe.effect = policy::ALLOW;
-            if probe.is_allowed(&b_args) {
-                return true;
-            }
-        }
-        return false;
+            probe.is_allowed(&args)
+        })
     }
 
-    let values = build_values("", &cred);
-    if auth.iam.authz_plugin().is_some() {
-        return !auth.iam.iam_sys.is_allowed(policy::Args {
+    // Does a policy of the credential deny the action?
+    async fn denied_for_credentials(&self, cred: &auth::Credentials) -> bool {
+        let args = policy::Args {
             account_name: cred.access_key.clone(),
             groups: cred.groups.clone(),
-            action: action,
-            bucket_name: bucket.clone(),
-            object_name: object.clone(),
-            condition_values: values,
+            action: self.action,
+            bucket_name: self.bucket.clone(),
+            object_name: self.object.clone(),
+            condition_values: self.condition_values("", cred),
             is_owner: false,
             claims: cred.claims.clone(),
             deny_only: true,
             ..Default::default()
-        }).await;
+        };
+        let iam_sys = &self.auth.iam.iam_sys;
+        if self.auth.iam.authz_plugin().is_some() {
+            return !iam_sys.is_allowed(args).await;
+        }
+        if !iam_sys.initialized() {
+            return false;
+        }
+        for policies in iam_sys.policy_sets_for_explicit_deny(cred).await {
+            if !policies.is_empty() && !policy::merge_all_policies(&policies).is_allowed(&args) {
+                return true;
+            }
+        }
+        false
     }
-    if !auth.iam.iam_sys.initialized() {
+}
+
+pub(crate) async fn is_action_explicitly_denied_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> bool {
+    let Some(req_info) = logger::get_req_info(ctx) else {
+        return true;
+    };
+    if req_info.owner.get() {
         return false;
     }
-    let args = policy::Args {
-        account_name: cred.access_key.clone(),
-        groups: cred.groups.clone(),
-        action: action,
-        bucket_name: bucket.clone(),
-        object_name: object.clone(),
-        condition_values: values,
-        is_owner: false,
-        claims: cred.claims.clone(),
-        deny_only: true,
-        ..Default::default()
+    let cred = req_info.cred.get();
+    let check = ExplicitDenyCheck {
+        auth,
+        request_head,
+        action,
+        tags,
+        bucket: req_info.bucket_name.get(),
+        object: req_info.object_name.get(),
+        version_id: req_info.version_id.get(),
+        region: req_info.region.get(),
     };
-    for policies in auth.iam.iam_sys.policy_sets_for_explicit_deny(&cred).await {
-        if policies.is_empty() {
-            continue;
-        }
-        let merged = policy::merge_all_policies(&policies);
-        if !merged.is_allowed(&args) {
-            return true;
-        }
+    if cred.access_key.is_empty() {
+        return check.denied_for_anonymous().await;
     }
-    false
+    check.denied_for_credentials(&cred).await
 }
 
 pub(crate) async fn authorize_versioned_request_with_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
@@ -298,91 +302,91 @@ pub(crate) async fn authorize_versioned_request_with_tag_candidates(auth: &AuthC
     s3_err
 }
 
-// canPotentiallyAllowAction reports whether the authenticated caller has any
-// grant capable of allowing action on bucket/object once condition values
-// (such as copied source tags on CopyObject) are resolved.
-pub async fn can_potentially_allow_action_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, target: ObjRef<'_>) -> bool {
+// Authorizes the action on the object with the request's names temporarily replaced by the target's.
+// TODO(port): withScopedReqObject takes a sync closure; the async authorizeRequestWithTags is inlined here
+async fn authorize_on_target(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, target: ObjRef<'_>) -> APIErrorCode {
     let ObjRef { bucket, object } = target;
-    let req_info = logger::get_req_info(ctx);
-    if req_info.is_none() {
-        return false;
-    }
-    let req_info = req_info.unwrap();
-    let empty_tags = String::new();
-    // TODO(port): withScopedReqObject takes a sync closure; the async authorizeRequestWithTags is inlined here
-    let scoped = {
-        let previous = (req_info.bucket_name.get(), req_info.object_name.get(), req_info.version_id.get());
-        req_info.set_bucket_name(bucket.to_string());
-        req_info.set_object_name(object.to_string());
-        req_info.set_version_id(String::new());
-        let res = authorize_request_with_tags_with(auth, ctx, request_head, action, TagCtx { existing: "", request: Some(&empty_tags) }).await;
-        req_info.set_bucket_name(previous.0);
-        req_info.set_object_name(previous.1);
-        req_info.set_version_id(previous.2);
-        res
+    let Some(req_info) = logger::get_req_info(ctx) else {
+        return ERR_ACCESS_DENIED;
     };
-    if scoped == ERR_NONE {
-        return true;
-    }
-    if req_info.owner.get() {
-        return true;
-    }
-    let credentials = req_info.cred.get();
-    if credentials.access_key.is_empty() {
-        let p = match auth.buckets.policy_sys.get_value(bucket).await {
-            Ok(p) => p,
-            Err(_err) => return false,
-        };
-        let values = get_condition_values(auth.iam, request_head, &req_info.region.get(), &auth::anonymous_credentials());
-        for state in p.statements.iter() {
-            if state.effect != policy::ALLOW {
-                continue;
-            }
-            let mut probe = state.clone();
-            probe.conditions = Default::default();
-            if probe.is_allowed(&policy::BucketPolicyArgs { action: action, bucket_name: bucket.to_string(), object_name: object.to_string(), condition_values: values.clone(), ..Default::default() }) {
-                return true;
-            }
-        }
+    let empty_tags = String::new();
+    let previous = (req_info.bucket_name.get(), req_info.object_name.get(), req_info.version_id.get());
+    req_info.set_bucket_name(bucket.to_string());
+    req_info.set_object_name(object.to_string());
+    req_info.set_version_id(String::new());
+    let result = authorize_request_with_tags_with(auth, ctx, request_head, action, TagCtx { existing: "", request: Some(&empty_tags) }).await;
+    req_info.set_bucket_name(previous.0);
+    req_info.set_object_name(previous.1);
+    req_info.set_version_id(previous.2);
+    result
+}
+
+// Would the statement allow the action if its conditions were ignored?
+fn statement_could_allow(statement: &policy::BPStatement, args: &policy::BucketPolicyArgs) -> bool {
+    let mut probe = statement.clone();
+    probe.conditions = Default::default();
+    probe.is_allowed(args)
+}
+
+// Does any Allow statement of the bucket policy match the anonymous request, ignoring conditions?
+async fn anonymous_could_allow(auth: &AuthCtx<'_>, request_head: &ReqHead, req_info: &logger::ReqInfo, action: policy::Action, target: ObjRef<'_>) -> bool {
+    let ObjRef { bucket, object } = target;
+    let Ok(bucket_policy) = auth.buckets.policy_sys.get_value(bucket).await else {
         return false;
-    }
-    if auth.iam.authz_plugin().is_some() || !auth.iam.iam_sys.initialized() {
-        return true;
-    }
-    let values = get_condition_values(auth.iam, request_head, "", &credentials);
-    for policies in auth.iam.iam_sys.policy_sets_for_explicit_deny(&credentials).await {
-        let mut set_allows = false;
-        for p in policies.iter() {
-            for state in p.statements.iter() {
-                if state.effect != policy::ALLOW {
-                    continue;
-                }
-                let mut probe = state.clone();
-                probe.conditions = Default::default();
-                if probe.is_allowed(&policy::Args {
-                    account_name: credentials.access_key.clone(),
-                    groups: credentials.groups.clone(),
-                    action: action,
-                    bucket_name: bucket.to_string(),
-                    object_name: object.to_string(),
-                    condition_values: values.clone(),
-                    claims: credentials.claims.clone(),
-                    ..Default::default()
-                }) {
-                    set_allows = true;
-                    break;
-                }
-            }
-            if set_allows {
-                break;
-            }
-        }
+    };
+    let values = get_condition_values(auth.iam, request_head, &req_info.region.get(), &auth::anonymous_credentials());
+    let args = policy::BucketPolicyArgs { action, bucket_name: bucket.to_string(), object_name: object.to_string(), condition_values: values, ..Default::default() };
+    bucket_policy.statements.iter().filter(|statement| statement.effect == policy::ALLOW).any(|statement| statement_could_allow(statement, &args))
+}
+
+// Does any policy set of the credential hold a grant for the action, ignoring conditions? A set with no policies counts
+// only for the root credential and its children.
+async fn credentials_could_allow(auth: &AuthCtx<'_>, request_head: &ReqHead, credentials: &auth::Credentials, action: policy::Action, target: ObjRef<'_>) -> bool {
+    let ObjRef { bucket, object } = target;
+    let values = get_condition_values(auth.iam, request_head, "", credentials);
+    let args = policy::Args {
+        account_name: credentials.access_key.clone(),
+        groups: credentials.groups.clone(),
+        action,
+        bucket_name: bucket.to_string(),
+        object_name: object.to_string(),
+        condition_values: values,
+        claims: credentials.claims.clone(),
+        ..Default::default()
+    };
+    for policies in auth.iam.iam_sys.policy_sets_for_explicit_deny(credentials).await {
+        let set_allows = policies.iter().flat_map(|policy| policy.statements.iter()).filter(|statement| statement.effect == policy::ALLOW).any(|statement| {
+            let mut probe = statement.clone();
+            probe.conditions = Default::default();
+            probe.is_allowed(&args)
+        });
         if !policies.is_empty() && !set_allows {
             return false;
         }
-        if policies.is_empty() && credentials.parent_user != auth.iam.active_cred.read().access_key && credentials.access_key != auth.iam.active_cred.read().access_key {
+        let root_access_key = auth.iam.active_cred.read().access_key.clone();
+        if policies.is_empty() && credentials.parent_user != root_access_key && credentials.access_key != root_access_key {
             return false;
         }
     }
     true
+}
+
+// canPotentiallyAllowAction reports whether the authenticated caller has any
+// grant capable of allowing action on bucket/object once condition values
+// (such as copied source tags on CopyObject) are resolved.
+pub async fn can_potentially_allow_action_with(auth: &AuthCtx<'_>, ctx: &Ctx, request_head: &ReqHead, action: policy::Action, target: ObjRef<'_>) -> bool {
+    let Some(req_info) = logger::get_req_info(ctx) else {
+        return false;
+    };
+    if authorize_on_target(auth, ctx, request_head, action, target).await == ERR_NONE || req_info.owner.get() {
+        return true;
+    }
+    let credentials = req_info.cred.get();
+    if credentials.access_key.is_empty() {
+        return anonymous_could_allow(auth, request_head, &req_info, action, target).await;
+    }
+    if auth.iam.authz_plugin().is_some() || !auth.iam.iam_sys.initialized() {
+        return true;
+    }
+    credentials_could_allow(auth, request_head, &credentials, action, target).await
 }

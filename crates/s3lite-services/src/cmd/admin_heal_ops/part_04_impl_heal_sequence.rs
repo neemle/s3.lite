@@ -94,6 +94,19 @@ impl HealSequence {
         (self.cancel_ctx).cancel();
     }
 
+    // Appends the item to the results with the next result index; hands the item back when the results are full.
+    fn try_push_heal_result_item(&self, mut item: admin_types::HealResultItem) -> std::result::Result<(), admin_types::HealResultItem> {
+        let mut state = self.mutex.write();
+        if state.current_status.items.len() == MAX_UNCONSUMED_HEAL_RESULT_ITEMS {
+            return Err(item);
+        }
+        // Set the correct result index for the new result item
+        let previous_index = state.current_status.items.last().map_or(state.last_sent_result_index, |last| last.result_index);
+        item.result_index = 1 + previous_index;
+        state.current_status.items.push(item);
+        Ok(())
+    }
+
     // pushHealResultItem - pushes a heal result item for consumption in
     // the heal-status API. It blocks if there are
     // maxUnconsumedHealResultItems. When it blocks, the heal sequence
@@ -102,7 +115,7 @@ impl HealSequence {
     // sequence. When the client consumes further records, the heal
     // sequence automatically resumes. The return value indicates if the
     // operation succeeded.
-    pub(crate) async fn push_heal_result_item(&self, mut r: admin_types::HealResultItem) -> Result<()> {
+    pub(crate) async fn push_heal_result_item(&self, item: admin_types::HealResultItem) -> Result<()> {
         // start a timer to keep an upper time limit to find an empty
         // slot to add the given heal result - if no slot is found it
         // means that the server is holding the maximum amount of
@@ -111,25 +124,11 @@ impl HealSequence {
         let unconsumed_timer = tokio::time::sleep(HEAL_UNCONSUMED_TIMEOUT);
         tokio::pin!(unconsumed_timer);
 
+        let mut pending = item;
         loop {
-            // The lock guard is scoped so that it is never held across an await point.
-            {
-                let mut h = self.mutex.write();
-                let items_len = h.current_status.items.len();
-                if items_len != MAX_UNCONSUMED_HEAL_RESULT_ITEMS {
-                    // Set the correct result index for the new result item
-                    if items_len > 0 {
-                        r.result_index = 1 + h.current_status.items[items_len - 1].result_index;
-                    } else {
-                        r.result_index = 1 + h.last_sent_result_index;
-                    }
-
-                    // append to results
-                    h.current_status.items.push(r);
-
-                    // release lock (guard dropped at the end of the scope)
-                    return Ok(());
-                }
+            match self.try_push_heal_result_item(pending) {
+                Ok(()) => return Ok(()),
+                Err(returned) => pending = returned,
             }
 
             // wait for a second, or quit if an external
@@ -154,6 +153,43 @@ impl HealSequence {
         }
     }
 
+    // The traversal ended: record how it ended.
+    fn record_traversal_end(&self, traversal_error: Option<Error>) {
+        let mut state = self.mutex.write();
+        state.end_time = Some(utc_now());
+        // Heal traversal is complete.
+        match traversal_error {
+            None => {
+                // heal traversal succeeded.
+                state.current_status.summary = HEAL_FINISHED_STATUS.to_string();
+            }
+            Some(error) => {
+                // heal traversal had an error.
+                state.current_status.summary = HEAL_STOPPED_STATUS.to_string();
+                state.current_status.failure_detail = error.to_string();
+            }
+        }
+    }
+
+    // The sequence was stopped from outside: it finishes, and the traversal's end signal is drained so the traversal
+    // go-routine does not leak.
+    fn finish_stopped(self: &Arc<Self>) {
+        {
+            let mut state = self.mutex.write();
+            state.end_time = Some(utc_now());
+            state.current_status.summary = HEAL_FINISHED_STATUS.to_string();
+        }
+
+        let sequence = self.clone();
+        tokio::spawn(async move {
+            // Eventually the traversal go-routine closes
+            // the channel and returns, so this go-routine
+            // itself will not leak.
+            let mut receiver = sequence.traverse_and_heal_done_ch.rx.lock().await;
+            let _ = receiver.recv().await;
+        });
+    }
+
     // healSequenceStart - this is the top-level background heal
     // routine. It launches another go-routine that actually traverses
     // on-disk data, checks and heals according to the selected
@@ -164,59 +200,29 @@ impl HealSequence {
     pub(crate) async fn heal_sequence_start(self: Arc<Self>, obj_api: Arc<dyn ObjectLayer>) {
         // Set status as running
         {
-            let mut h = self.mutex.write();
-            h.current_status.summary = HEAL_RUNNING_STATUS.to_string();
-            h.current_status.start_time = utc_now();
+            let mut state = self.mutex.write();
+            state.current_status.summary = HEAL_RUNNING_STATUS.to_string();
+            state.current_status.start_time = utc_now();
         }
 
         {
-            let h2 = self.clone();
-            tokio::spawn(async move { h2.traverse_and_heal(obj_api).await });
+            let sequence = self.clone();
+            tokio::spawn(async move { sequence.traverse_and_heal(obj_api).await });
         }
 
         let mut receiver = self.traverse_and_heal_done_ch.rx.lock().await;
         tokio::select! {
-            v = receiver.recv() => {
+            outcome = receiver.recv() => {
                 // err, ok := <-h.traverseAndHealDoneCh
-                let Some(err) = v else { return }; // !ok
-                let mut h = self.mutex.write();
-                h.end_time = Some(utc_now());
-                // Heal traversal is complete.
-                match err {
-                    None => {
-                        // heal traversal succeeded.
-                        h.current_status.summary = HEAL_FINISHED_STATUS.to_string();
-                    }
-                    Some(err) => {
-                        // heal traversal had an error.
-                        h.current_status.summary = HEAL_STOPPED_STATUS.to_string();
-                        h.current_status.failure_detail = err.to_string();
-                    }
-                }
+                let Some(traversal_error) = outcome else { return }; // !ok
+                self.record_traversal_end(traversal_error);
             }
-            _ = self.ctx.cancelled() => {
-                {
-                    let mut h = self.mutex.write();
-                    h.end_time = Some(utc_now());
-                    h.current_status.summary = HEAL_FINISHED_STATUS.to_string();
-                }
-
-                // drain traverse channel so the traversal
-                // go-routine does not leak.
-                let h2 = self.clone();
-                tokio::spawn(async move {
-                    // Eventually the traversal go-routine closes
-                    // the channel and returns, so this go-routine
-                    // itself will not leak.
-                    let mut receiver = h2.traverse_and_heal_done_ch.rx.lock().await;
-                    let _ = receiver.recv().await;
-                });
-            }
+            _ = self.ctx.cancelled() => self.finish_stopped(),
         }
     }
 
-    pub(crate) async fn queue_heal_task(&self, source: HealSource, heal_type: admin_types::HealItemType) -> Result<()> {
-        // Send heal request
+    // The task that heals the source; a source without options heals with the default settings and a normal scan.
+    fn heal_task_for(&self, source: &HealSource) -> HealTask {
         let mut task = HealTask {
             bucket: source.bucket.clone(),
             object: source.object.clone(),
@@ -229,21 +235,68 @@ impl HealSequence {
         } else {
             task.opts.scan_mode = admin_types::HEAL_NORMAL_SCAN;
         }
+        task
+    }
+
+    // Puts the task in the queue without waiting for room or for the result.
+    fn try_queue_heal_task(&self, task: HealTask) {
+        // Err: task queue is full, no more workers, we shall move on and heal later.
+        if self.heal.background_heal_routine.tasks.try_send(task.clone()).is_ok() && *SERVER_DEBUG_LOG {
+            println!("Task in the queue: {task:?}");
+        }
+    }
+
+    // The heal result of a task becomes a result item for the client: failures and quorum loss are described in its detail.
+    fn heal_result_item(result: HealResult, heal_type: admin_types::HealItemType) -> admin_types::HealResultItem {
+        let mut item = result.result;
+        item.type_ = heal_type;
+        if let Some(error) = &result.err {
+            item.detail = error.to_string();
+        }
+        if item.parity_blocks > 0 && item.data_blocks > 0 && item.data_blocks > item.parity_blocks {
+            let drives_ok = count_ok_drives(&item.after.drives);
+            if drives_ok < item.parity_blocks as i64 {
+                item.detail = format!("quorum loss - expected {} minimum, got drive states in OK {}", item.parity_blocks, drives_ok);
+            }
+        }
+        item
+    }
+
+    // The task was queued: wait for its response and report it.
+    async fn report_heal_result(&self, heal_type: admin_types::HealItemType, mut response_receiver: mpsc::Receiver<HealResult>) -> Result<()> {
+        tokio::select! {
+            response = response_receiver.recv() => {
+                let result = response.unwrap();
+                if result.err.is_none() {
+                    self.count_healed(heal_type.clone());
+                } else {
+                    self.count_failed(heal_type.clone());
+                }
+                if !self.report_progress {
+                    if let Some(error) = &result.err
+                        && errors_is_(error, &anyhow::Error::from(StorageError::SkipFile)) { // this is only sent usually by nopHeal
+                            return Ok(());
+                        }
+
+                    // Report caller of any failure
+                    return result.err.map_or(Ok(()), Err);
+                }
+                self.push_heal_result_item(Self::heal_result_item(result, heal_type)).await
+            }
+            _ = self.ctx.cancelled() => {
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) async fn queue_heal_task(&self, source: HealSource, heal_type: admin_types::HealItemType) -> Result<()> {
+        // Send heal request
+        let mut task = self.heal_task_for(&source);
 
         self.count_scanned(heal_type.clone());
 
         if source.no_wait {
-            match self.heal.background_heal_routine.tasks.try_send(task.clone()) {
-                Ok(()) => {
-                    if *SERVER_DEBUG_LOG {
-                        println!("Task in the queue: {task:?}");
-                    }
-                }
-                Err(_) => {
-                    // task queue is full, no more workers, we shall move on and heal later.
-                    return Ok(());
-                }
-            }
+            self.try_queue_heal_task(task);
             // Don't wait for result
             return Ok(());
         }
@@ -251,10 +304,10 @@ impl HealSequence {
         // respCh must be set to wait for result.
         // We make it size 1, so a result can always be written
         // even if we aren't listening.
-        let (resp_tx, mut resp_rx) = mpsc::channel::<HealResult>(1);
-        task.resp_ch = Some(resp_tx);
+        let (response_sender, response_receiver) = mpsc::channel::<HealResult>(1);
+        task.resp_ch = Some(response_sender);
         tokio::select! {
-            _r = self.heal.background_heal_routine.tasks.send(task.clone()) => {
+            _queued = self.heal.background_heal_routine.tasks.send(task.clone()) => {
                 if *SERVER_DEBUG_LOG {
                     println!("Task in the queue: {task:?}");
                 }
@@ -264,50 +317,8 @@ impl HealSequence {
             }
         }
 
-        let count_ok_drives = |drives: &Vec<admin_types::HealDriveInfo>| -> i64 {
-            let mut count = 0;
-            for drive in drives {
-                if drive.state == admin_types::DRIVE_STATE_OK {
-                    count += 1;
-                }
-            }
-            count
-        };
-
         // task queued, now wait for the response.
-        tokio::select! {
-            res = resp_rx.recv() => {
-                let mut res = res.unwrap();
-                if res.err.is_none() {
-                    self.count_healed(heal_type.clone());
-                } else {
-                    self.count_failed(heal_type.clone());
-                }
-                if !self.report_progress {
-                    if let Some(e) = &res.err
-                        && errors_is_(e, &anyhow::Error::from(StorageError::SkipFile)) { // this is only sent usually by nopHeal
-                            return Ok(());
-                        }
-
-                    // Report caller of any failure
-                    return res.err.map_or(Ok(()), Err);
-                }
-                res.result.type_ = heal_type;
-                if let Some(e) = &res.err {
-                    res.result.detail = e.to_string();
-                }
-                if res.result.parity_blocks > 0 && res.result.data_blocks > 0 && res.result.data_blocks > res.result.parity_blocks {
-                    let got = count_ok_drives(&res.result.after.drives);
-                    if got < res.result.parity_blocks as i64 {
-                        res.result.detail = format!("quorum loss - expected {} minimum, got drive states in OK {}", res.result.parity_blocks, got);
-                    }
-                }
-                self.push_heal_result_item(res.result).await
-            }
-            _ = self.ctx.cancelled() => {
-                Ok(())
-            }
-        }
+        self.report_heal_result(heal_type, response_receiver).await
     }
 
     pub(crate) async fn heal_disk_meta(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
@@ -345,4 +356,9 @@ impl HealSequence {
         // xioutil.SafeClose(h.traverseAndHealDoneCh)
         self.traverse_and_heal_done_ch.tx.lock().take();
     }
+}
+
+// The number of drives that are in the OK state.
+fn count_ok_drives(drives: &[admin_types::HealDriveInfo]) -> i64 {
+    drives.iter().filter(|drive| drive.state == admin_types::DRIVE_STATE_OK).count() as i64
 }

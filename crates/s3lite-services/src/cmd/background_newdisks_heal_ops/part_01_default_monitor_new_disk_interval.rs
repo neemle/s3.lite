@@ -163,23 +163,16 @@ impl HealingTrackerPersist for HealingTracker {
     // first (synchronous) half of save: updates the location/LastUpdate and marshals the tracker. Returns the
     // marshalled bytes and a snapshot of the tracker, so that no lock has to be held across the disk write.
     fn save_prepare(&mut self, app: &AppState) -> Result<(Vec<u8>, HealingTracker)> {
-        let htracker_bytes;
-        {
-            let mu = self.mu.clone();
-            let _g = mu.write();
+        let tracker_bytes = {
+            let lock = self.mu.clone();
+            let _guard = lock.write();
             if self.pool_index < 0 || self.set_index < 0 || self.disk_index < 0 {
-                // Attempt to get location.
-                if let Some(api) = app.infra.objects.clone()
-                    && let Some(endpoint) = api.as_any().downcast_ref::<ErasureServerPools>() {
-                        let (pool_idx, set_idx, disk_idx) = endpoint.get_pool_and_set(&self.id).unwrap_or((-1, -1, -1));
-                        (self.pool_index, self.set_index, self.disk_index) = (pool_idx as i64, set_idx as i64, disk_idx as i64);
-                    }
+                locate_in_pools(self, app);
             }
             self.last_update = Timestamp::now();
-            htracker_bytes = self.marshal_msg(Vec::new());
-        }
-        let htracker_bytes = htracker_bytes?;
-        Ok((htracker_bytes, self.clone()))
+            self.marshal_msg(Vec::new())
+        };
+        Ok((tracker_bytes?, self.clone()))
     }
 
     // second (asynchronous) half of save: publishes the status and writes the marshalled tracker to the disk.
@@ -189,4 +182,16 @@ impl HealingTrackerPersist for HealingTracker {
             path_join(&[BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME]),
             htracker_bytes).await
     }
+}
+
+// Attempt to get the location of the tracker's drive in the pools.
+fn locate_in_pools(tracker: &mut HealingTracker, app: &AppState) {
+    let Some(api) = app.infra.objects.clone() else {
+        return;
+    };
+    let Some(pools) = api.as_any().downcast_ref::<ErasureServerPools>() else {
+        return;
+    };
+    let (pool_idx, set_idx, disk_idx) = pools.get_pool_and_set(&tracker.id).unwrap_or((-1, -1, -1));
+    (tracker.pool_index, tracker.set_index, tracker.disk_index) = (pool_idx as i64, set_idx as i64, disk_idx as i64);
 }

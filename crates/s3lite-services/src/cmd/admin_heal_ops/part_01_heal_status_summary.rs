@@ -103,32 +103,23 @@ pub(crate) fn new_heal_state(ctx: Ctx, cleanup: bool) -> Arc<AllHealState> {
 
 impl AllHealState {
     pub(crate) fn pop_heal_local_disks(&self, heal_local_disks: &[Endpoint]) {
-        let mut ahs = self.rw_mutex.write();
+        let mut state = self.rw_mutex.write();
 
-        for ep in heal_local_disks {
-            ahs.heal_local_disks.remove(ep);
+        for endpoint in heal_local_disks {
+            state.heal_local_disks.remove(endpoint);
         }
-        let ids: Vec<String> = ahs.heal_status.keys().cloned().collect();
-        for id in ids {
-            let disk = &ahs.heal_status[&id];
-            for ep in heal_local_disks {
-                if disk.endpoint == ep.string() {
-                    ahs.heal_status.remove(&id);
-                    break;
-                }
-            }
-        }
+        state.heal_status.retain(|_, disk| !heal_local_disks.iter().any(|endpoint| disk.endpoint == endpoint.string()));
     }
 
     // updateHealStatus will update the heal status.
     pub(crate) fn update_heal_status(&self, tracker: &HealingTracker) {
-        let mut ahs = self.rw_mutex.write();
+        let mut state = self.rw_mutex.write();
 
-        let _rg = tracker.mu.read();
-        let mut t = tracker.clone();
-        t.queued_buckets = tracker.queued_buckets.clone();
-        t.healed_buckets = tracker.healed_buckets.clone();
-        ahs.heal_status.insert(tracker.id.clone(), t);
+        let _read_guard = tracker.mu.read();
+        let mut snapshot = tracker.clone();
+        snapshot.queued_buckets = tracker.queued_buckets.clone();
+        snapshot.healed_buckets = tracker.healed_buckets.clone();
+        state.heal_status.insert(tracker.id.clone(), snapshot);
     }
 }
 

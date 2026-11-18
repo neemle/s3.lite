@@ -4,72 +4,73 @@ use crate::s3_client::pkg::tags;
 use crate::pkg::policy::condition;
 use super::*;
 
+// The values that conditions compare tags against: the operands with their policy variables resolved, with wildcards
+// filled, plus the empty value and a filler. None when the functions cannot be read.
+fn tag_values_to_try(tests: &condition::Functions, values: &HashMap<String, Vec<String>>) -> Option<Vec<String>> {
+    // The functions keep their values unexported; JSON exposes them.
+    let buffer = serde_json::to_vec(tests).ok()?;
+    let by_name: HashMap<String, HashMap<String, condition::ValueSet>> = serde_json::from_slice(&buffer).ok()?;
+    let mut tried: Vec<String> = Vec::new();
+    // Null is skipped: its operand says whether the tag is there, not a value
+    for by_key in by_name.iter().filter(|(name, _)| *name != "Null").map(|(_, by_key)| by_key) {
+        for operand in by_key.values().flat_map(|value_set| value_set.to_slice()) {
+            let resolved = substitute_condition_variables(&operand.string(), values);
+            tried.push(resolved.replace("*", "").replace("?", "_"));
+            tried.push(resolved);
+        }
+    }
+    tried.sort();
+    tried.dedup();
+    tried.push(String::new());
+    tried.push("_".to_string());
+    Some(tried)
+}
+
+// The tag `tag_key` = `value`, when it is a valid tag and the tests evaluate to `want` with it.
+fn passing_tag(key: &str, tag_key: &str, value: &str, tests: &condition::Functions, values: &mut HashMap<String, Vec<String>>, want: bool) -> Option<HashMap<String, String>> {
+    let tag = HashMap::from([(tag_key.to_string(), value.to_string())]);
+    tags::map_to_object_tags(&tag).ok()?;
+    values.insert(key.to_string(), vec![value.to_string()]);
+    (tests.evaluate(values) == want).then_some(tag)
+}
+
 // existingObjectTagValues looks for values of tag tagKey, or its absence,
 // under which the functions that test the condition key key evaluate to want.
 pub(crate) fn existing_object_tag_values(key: &str, tag_key: &str, tests: &condition::Functions, values: &mut HashMap<String, Vec<String>>, want: bool) -> Vec<HashMap<String, String>> {
-    scopeguard::defer! { /* delete(values, key) */ }
     values.remove(key);
     let mut candidates: Vec<HashMap<String, String>> = Vec::new();
-    let result = (|| -> Vec<HashMap<String, String>> {
-        if tests.evaluate(values) == want {
-            candidates.push(HashMap::new());
-        }
-        // The functions keep their values unexported; JSON exposes them.
-        let buffer = match serde_json::to_vec(tests) {
-            Ok(b) => b,
-            Err(_err) => return candidates.clone(),
-        };
-        let by_name: HashMap<String, HashMap<String, condition::ValueSet>> = match serde_json::from_slice(&buffer) {
-            Ok(b) => b,
-            Err(_err) => return candidates.clone(),
-        };
-        let mut tried: Vec<String> = Vec::new();
-        for (name, by_key) in by_name.iter() {
-            if name == "Null" {
-                continue; // its operand says whether the tag is there, not a value
-            }
-            for (_, value_set) in by_key.iter() {
-                for v in value_set.to_slice().iter() {
-                    let s = substitute_condition_variables(&v.string(), values);
-                    tried.push(s.clone());
-                    tried.push(s.replace("*", "").replace("?", "_"));
-                }
-            }
-        }
-        tried.sort();
-        tried.dedup();
-        tried.push(String::new());
-        tried.push("_".to_string());
-        for v in tried.iter() {
-            let mut m = HashMap::new();
-            m.insert(tag_key.to_string(), v.clone());
-            if let Err(_err) = tags::map_to_object_tags(&m) {
-                continue;
-            }
-            values.insert(key.to_string(), vec![v.clone()]);
-            if tests.evaluate(values) == want {
-                candidates.push(m);
+    if tests.evaluate(values) == want {
+        candidates.push(HashMap::new());
+    }
+    let result = match tag_values_to_try(tests, values) {
+        None => candidates,
+        Some(tried) => {
+            for value in tried.iter() {
+                let Some(tag) = passing_tag(key, tag_key, value, tests, values, want) else {
+                    continue;
+                };
+                candidates.push(tag);
                 if candidates.len() == MAX_EXISTING_TAG_CANDIDATES {
                     break;
                 }
             }
+            unique_existing_object_tag_maps(candidates)
         }
-        unique_existing_object_tag_maps(candidates.clone())
-    })();
+    };
     values.remove(key);
     result
 }
 
-// substituteConditionVariables resolves the policy variables in v from the
+// substituteConditionVariables resolves the policy variables in text from the
 // condition values as the policy engine does for the values of a condition;
 // pkg keeps its own function for this unexported.
-pub(crate) fn substitute_condition_variables(v: &str, values: &HashMap<String, Vec<String>>) -> String {
-    let mut v = v.to_string();
+pub(crate) fn substitute_condition_variables(text: &str, values: &HashMap<String, Vec<String>>) -> String {
+    let mut resolved = text.to_string();
     for key in condition::COMMON_KEYS.iter() {
-        if let Some(rvalues) = values.get(&key.name())
-            && !rvalues.is_empty() && !rvalues[0].is_empty() {
-                v = v.replace(&key.var_name(), &rvalues[0]);
+        if let Some(replacements) = values.get(&key.name())
+            && !replacements.is_empty() && !replacements[0].is_empty() {
+                resolved = resolved.replace(&key.var_name(), &replacements[0]);
             }
     }
-    v
+    resolved
 }

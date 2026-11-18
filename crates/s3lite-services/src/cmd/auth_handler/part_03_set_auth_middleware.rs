@@ -18,8 +18,38 @@ pub struct PutCaller<'a> {
 }
 
 
-pub async fn is_put_action_allowed_caller_with(auth: &AuthCtx<'_>, request_head: &ReqHead, action: policy::Action, who: PutCaller<'_>) -> APIErrorCode {
-    let PutCaller { bucket_name, object_name, request_tags, cred, owner } = who;
+impl PutCaller<'_> {
+    // Is the action allowed by the bucket policy for an anonymous caller?
+    async fn anonymous_allowed(&self, auth: &AuthCtx<'_>, request_head: &ReqHead, action: policy::Action) -> bool {
+        auth.buckets.policy_sys.is_allowed(policy::BucketPolicyArgs {
+            account_name: self.cred.access_key.clone(),
+            groups: self.cred.groups.clone(),
+            action,
+            bucket_name: self.bucket_name.to_string(),
+            condition_values: get_condition_values_with_tags(auth.iam, request_head, "", &auth::anonymous_credentials(), TagCtx { existing: "", request: self.request_tags }),
+            is_owner: false,
+            object_name: self.object_name.to_string(),
+            ..Default::default()
+        }).await
+    }
+
+    // Is the action allowed by the policies of the credential?
+    async fn credentials_allowed(&self, auth: &AuthCtx<'_>, request_head: &ReqHead, action: policy::Action) -> bool {
+        auth.iam.iam_sys.is_allowed(policy::Args {
+            account_name: self.cred.access_key.clone(),
+            groups: self.cred.groups.clone(),
+            action,
+            bucket_name: self.bucket_name.to_string(),
+            condition_values: get_condition_values_with_tags(auth.iam, request_head, "", self.cred, TagCtx { existing: "", request: self.request_tags }),
+            object_name: self.object_name.to_string(),
+            is_owner: self.owner,
+            claims: self.cred.claims.clone(),
+            ..Default::default()
+        }).await
+    }
+}
+
+pub async fn is_put_action_allowed_caller_with(auth: &AuthCtx<'_>, request_head: &ReqHead, action: policy::Action, caller: PutCaller<'_>) -> APIErrorCode {
     // Do not check for PutObjectRetentionAction permission,
     // if neither retention values nor a replica retention revision are set.
     // Can happen when bucket has default lock config set
@@ -30,34 +60,10 @@ pub async fn is_put_action_allowed_caller_with(auth: &AuthCtx<'_>, request_head:
         return ERR_NONE;
     }
 
-    if cred.access_key.is_empty() {
-        if auth.buckets.policy_sys.is_allowed(policy::BucketPolicyArgs {
-            account_name: cred.access_key.clone(),
-            groups: cred.groups.clone(),
-            action: action,
-            bucket_name: bucket_name.to_string(),
-            condition_values: get_condition_values_with_tags(auth.iam, request_head, "", &auth::anonymous_credentials(), TagCtx { existing: "", request: request_tags }),
-            is_owner: false,
-            object_name: object_name.to_string(),
-            ..Default::default()
-        }).await {
-            return ERR_NONE;
-        }
-        return ERR_ACCESS_DENIED;
-    }
-
-    if auth.iam.iam_sys.is_allowed(policy::Args {
-        account_name: cred.access_key.clone(),
-        groups: cred.groups.clone(),
-        action: action,
-        bucket_name: bucket_name.to_string(),
-        condition_values: get_condition_values_with_tags(auth.iam, request_head, "", cred, TagCtx { existing: "", request: request_tags }),
-        object_name: object_name.to_string(),
-        is_owner: owner,
-        claims: cred.claims.clone(),
-        ..Default::default()
-    }).await {
-        return ERR_NONE;
-    }
-    ERR_ACCESS_DENIED
+    let allowed = if caller.cred.access_key.is_empty() {
+        caller.anonymous_allowed(auth, request_head, action).await
+    } else {
+        caller.credentials_allowed(auth, request_head, action).await
+    };
+    if allowed { ERR_NONE } else { ERR_ACCESS_DENIED }
 }

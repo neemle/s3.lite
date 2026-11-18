@@ -16,29 +16,138 @@ use s3lite_xmlio as xml;
 use s3lite_urlkit as url;
 use super::*;
 
-// toAPIError - Converts embedded errors. Convenience
-// function written to handle all cases where we have known types of
-// errors returned by underlying layers.
 // isRangeError reports whether err carries an integer that does not fit its type (Go strconv.ErrRange).
 fn is_range_error(err: &Error) -> bool {
     use std::num::IntErrorKind::{NegOverflow, PosOverflow};
     err.chain()
-        .filter_map(|e| e.downcast_ref::<std::num::ParseIntError>())
-        .any(|e| matches!(e.kind(), PosOverflow | NegOverflow))
+        .filter_map(|cause| cause.downcast_ref::<std::num::ParseIntError>())
+        .any(|parse_error| matches!(parse_error.kind(), PosOverflow | NegOverflow))
 }
 
+// A 400 answer with the given S3 error code.
+fn bad_request(code: impl Into<String>, description: String) -> APIError {
+    APIError { code: code.into(), description, http_status_code: http_status(::http::StatusCode::BAD_REQUEST), ..Default::default() }
+}
+
+// The answer for a malformed XML document: the table's MalformedXML entry plus the parser's message.
+fn malformed_xml(cause: &dyn std::fmt::Display) -> APIError {
+    APIError {
+        code: "MalformedXML".to_string(),
+        description: format!("{} ({})", ERROR_CODES[&ERR_MALFORMED_XML].description, cause),
+        http_status_code: ERROR_CODES[&ERR_MALFORMED_XML].http_status_code,
+        ..Default::default()
+    }
+}
+
+// The answer for an error that reached the client as a remote server's error response.
+fn remote_error_response(response: &s3c::ErrorResponse) -> APIError {
+    if response.message.contains("KMS is not configured") {
+        return APIError {
+            code: "NotImplemented".to_string(),
+            description: response.message.clone(),
+            http_status_code: http_status(::http::StatusCode::NOT_IMPLEMENTED),
+            ..Default::default()
+        };
+    }
+    APIError { code: response.code.clone(), description: response.message.clone(), http_status_code: response.status_code, ..Default::default() }
+}
+
+// Translates an error that the code table maps to InternalError: the first interpreter that recognises the error's type
+// decides the answer.
+const INTERNAL_ERROR_INTERPRETERS: &[fn(&Error) -> Option<APIError>] = &[
+    |err| {
+        s3lite_errkit::find::<_, kms::Error>(err).map(|kms_error| APIError {
+            code: kms_error.api_code.to_string(),
+            description: kms_error.err.to_string(),
+            http_status_code: kms_error.code,
+            ..Default::default()
+        })
+    },
+    |err| {
+        s3lite_errkit::find::<_, BatchReplicationJobError>(err).map(|job_error| APIError {
+            description: job_error.description.clone(),
+            code: job_error.code.clone(),
+            http_status_code: job_error.http_status_code as i32,
+            ..Default::default()
+        })
+    },
+    |err| {
+        s3lite_errkit::find::<_, InvalidRange>(err).map(|range_error| APIError {
+            code: "InvalidRange".to_string(),
+            description: range_error.to_string(),
+            http_status_code: ERROR_CODES[&ERR_INVALID_RANGE].http_status_code,
+            object_size: range_error.resource_size.to_string(),
+            range_requested: format!("{}-{}", range_error.offset_begin, range_error.offset_end),
+        })
+    },
+    |err| {
+        s3lite_errkit::find::<_, InvalidArgument>(err).map(|argument_error| APIError {
+            code: "InvalidArgument".to_string(),
+            description: argument_error.to_string(),
+            http_status_code: ERROR_CODES[&ERR_INVALID_REQUEST].http_status_code,
+            ..Default::default()
+        })
+    },
+    |err| s3lite_errkit::find::<_, xml::SyntaxError>(err).map(|syntax_error| malformed_xml(syntax_error)),
+    // documents parsed straight through the serde layer (quick-xml) carry no xml::SyntaxError; they are what
+    // Go reports as *xml.SyntaxError / unmarshal errors: MalformedXML (400), not InternalError.
+    |err| s3lite_errkit::find::<_, quick_xml::DeError>(err).map(|decode_error| malformed_xml(decode_error)),
+    |err| {
+        s3lite_errkit::find::<_, url::EscapeError>(err).map(|escape_error| {
+            let description = format!("{} ({})", ERROR_CODES[&ERR_INVALID_OBJECT_NAME].description, escape_error);
+            bad_request("XMinioInvalidObjectName", description)
+        })
+    },
+    |err| {
+        s3lite_errkit::find::<_, versioning::Error>(err).map(|versioning_error| {
+            bad_request("IllegalVersioningConfigurationException", format!("Versioning configuration specified in the request is invalid. ({})", versioning_error))
+        })
+    },
+    |err| s3lite_errkit::find::<_, lifecycle::Error>(err).map(|lifecycle_error| bad_request("InvalidArgument", lifecycle_error.to_string())),
+    |err| s3lite_errkit::find::<_, replication::Error>(err).map(|replication_error| bad_request("MalformedXML", replication_error.to_string())),
+    |err| s3lite_errkit::find::<_, tags::Error>(err).map(|tags_error| bad_request(tags_error.code(), tags_error.to_string())),
+    |err| s3lite_errkit::find::<_, policy::Error>(err).map(|policy_error| bad_request("MalformedPolicy", policy_error.to_string())),
+    |err| s3lite_errkit::find::<_, crypto::Error>(err).map(|crypto_error| bad_request("XMinioEncryptionError", crypto_error.to_string())),
+    |err| s3lite_errkit::find::<_, s3c::ErrorResponse>(err).map(remote_error_response),
+    |err| is_range_error(err).then(|| bad_request("BadRequest", err.to_string())),
+];
+
+// The description of a multipart checksum failure is the error text without the sentinel's own prefix.
+fn multipart_checksum_description(err: &Error) -> Option<String> {
+    [
+        MultipartChecksumError::CompleteMultipartChecksumMismatch,
+        MultipartChecksumError::CompleteMultipartChecksumTypeMismatch,
+        MultipartChecksumError::MissingPartChecksum,
+    ]
+    .into_iter()
+    .find(|sentinel| s3lite_errkit::has(err, sentinel))
+    .map(|sentinel| err.to_string().trim_start_matches(&format!("{}: ", sentinel)).to_string())
+}
+
+// The answer for an InternalError code: some underlying errors have a meaningful S3 answer of their own.
+fn interpret_internal_error(api_err: &APIError, err: &Error) -> APIError {
+    if let Some(interpreted) = INTERNAL_ERROR_INTERPRETERS.iter().find_map(|interpreter| interpreter(err)) {
+        return interpreted;
+    }
+    APIError {
+        code: api_err.code.clone(),
+        description: format!("{}: cause({})", api_err.description, err),
+        http_status_code: api_err.http_status_code,
+        ..Default::default()
+    }
+}
+
+// toAPIError - Converts embedded errors. Convenience
+// function written to handle all cases where we have known types of
+// errors returned by underlying layers.
 pub fn to_api_error(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
     let err: &Error = std::borrow::Borrow::borrow(&err);
     // TODO(port): `if err == nil { return noError }` -- err is never nil in Rust
 
     let region = logger::get_req_info(ctx).map(|info| info.site_region.clone()).unwrap_or_default();
     let mut api_err = ERROR_CODES.to_api_err_with_region(to_api_error_code(ctx, err), None, &region);
-    if s3lite_errkit::has(err, &MultipartChecksumError::CompleteMultipartChecksumMismatch) {
-        api_err.description = err.to_string().trim_start_matches(&format!("{}: ", MultipartChecksumError::CompleteMultipartChecksumMismatch.to_string())).to_string();
-    } else if s3lite_errkit::has(err, &MultipartChecksumError::CompleteMultipartChecksumTypeMismatch) {
-        api_err.description = err.to_string().trim_start_matches(&format!("{}: ", MultipartChecksumError::CompleteMultipartChecksumTypeMismatch.to_string())).to_string();
-    } else if s3lite_errkit::has(err, &MultipartChecksumError::MissingPartChecksum) {
-        api_err.description = err.to_string().trim_start_matches(&format!("{}: ", MultipartChecksumError::MissingPartChecksum.to_string())).to_string();
+    if let Some(description) = multipart_checksum_description(err) {
+        api_err.description = description;
     }
     // PutObject/UploadPart checksum mismatches name the algorithm in the
     // message, matching S3 (e.g. "The CRC32 you specified did not match the
@@ -60,138 +169,7 @@ pub fn to_api_error(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError
         "XMinioBackendDown" => {
             api_err.description = format!("{} ({})", api_err.description, err);
         }
-        "InternalError" => {
-            // If we see an internal error try to interpret
-            // any underlying errors if possible depending on
-            // their internal error types.
-            if let Some(e) = s3lite_errkit::find::<_, kms::Error>(&err) {
-                api_err = APIError {
-                    code: e.api_code.to_string(),
-                    description: e.err.to_string(),
-                    http_status_code: e.code,
-                    ..Default::default()
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, BatchReplicationJobError>(&err) {
-                api_err = APIError {
-                    description: e.description.clone(),
-                    code: e.code.clone(),
-                    http_status_code: e.http_status_code as i32,
-                    ..Default::default()
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, InvalidRange>(&err) {
-                api_err = APIError {
-                    code: "InvalidRange".to_string(),
-                    description: e.to_string(),
-                    http_status_code: ERROR_CODES[&ERR_INVALID_RANGE].http_status_code,
-                    object_size: e.resource_size.to_string(),
-                    range_requested: format!("{}-{}", e.offset_begin, e.offset_end),
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, InvalidArgument>(&err) {
-                api_err = APIError {
-                    code: "InvalidArgument".to_string(),
-                    description: e.to_string(),
-                    http_status_code: ERROR_CODES[&ERR_INVALID_REQUEST].http_status_code,
-                    ..Default::default()
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, xml::SyntaxError>(&err) {
-                api_err = APIError {
-                    code: "MalformedXML".to_string(),
-                    description: format!("{} ({})", ERROR_CODES[&ERR_MALFORMED_XML].description, e),
-                    http_status_code: ERROR_CODES[&ERR_MALFORMED_XML].http_status_code,
-                    ..Default::default()
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, quick_xml::DeError>(&err) {
-                // documents parsed straight through the serde layer (quick-xml) carry no xml::SyntaxError; they are what
-                // Go reports as *xml.SyntaxError / unmarshal errors: MalformedXML (400), not InternalError.
-                api_err = APIError {
-                    code: "MalformedXML".to_string(),
-                    description: format!("{} ({})", ERROR_CODES[&ERR_MALFORMED_XML].description, e),
-                    http_status_code: ERROR_CODES[&ERR_MALFORMED_XML].http_status_code,
-                    ..Default::default()
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, url::EscapeError>(&err) {
-                api_err = APIError {
-                    code: "XMinioInvalidObjectName".to_string(),
-                    description: format!("{} ({})", ERROR_CODES[&ERR_INVALID_OBJECT_NAME].description, e),
-                    http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
-                    ..Default::default()
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, versioning::Error>(&err) {
-                api_err = APIError {
-                    code: "IllegalVersioningConfigurationException".to_string(),
-                    description: format!("Versioning configuration specified in the request is invalid. ({})", e),
-                    http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
-                    ..Default::default()
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, lifecycle::Error>(&err) {
-                api_err = APIError {
-                    code: "InvalidArgument".to_string(),
-                    description: e.to_string(),
-                    http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
-                    ..Default::default()
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, replication::Error>(&err) {
-                api_err = APIError {
-                    code: "MalformedXML".to_string(),
-                    description: e.to_string(),
-                    http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
-                    ..Default::default()
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, tags::Error>(&err) {
-                api_err = APIError {
-                    code: e.code(),
-                    description: e.to_string(),
-                    http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
-                    ..Default::default()
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, policy::Error>(&err) {
-                api_err = APIError {
-                    code: "MalformedPolicy".to_string(),
-                    description: e.to_string(),
-                    http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
-                    ..Default::default()
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, crypto::Error>(&err) {
-                api_err = APIError {
-                    code: "XMinioEncryptionError".to_string(),
-                    description: e.to_string(),
-                    http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
-                    ..Default::default()
-                };
-            } else if let Some(e) = s3lite_errkit::find::<_, s3c::ErrorResponse>(&err) {
-                api_err = APIError {
-                    code: e.code.clone(),
-                    description: e.message.clone(),
-                    http_status_code: e.status_code,
-                    ..Default::default()
-                };
-                if e.message.contains("KMS is not configured") {
-                    api_err = APIError {
-                        code: "NotImplemented".to_string(),
-                        description: e.message.clone(),
-                        http_status_code: http_status(::http::StatusCode::NOT_IMPLEMENTED),
-                        ..Default::default()
-                    };
-                }
-            } else {
-                //nolint:gocritic
-                if is_range_error(err) {
-                    api_err = APIError {
-                        code: "BadRequest".to_string(),
-                        description: err.to_string(),
-                        http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
-                        ..Default::default()
-                    };
-                } else {
-                    api_err = APIError {
-                        code: api_err.code.clone(),
-                        description: format!("{}: cause({})", api_err.description, err),
-                        http_status_code: api_err.http_status_code,
-                        ..Default::default()
-                    };
-                }
-            }
-        }
+        "InternalError" => api_err = interpret_internal_error(&api_err, err),
         _ => {}
     }
 

@@ -47,23 +47,7 @@ impl BucketQuotaSys {
         // The cachevalue update fn is ctx-less in this port; the async load is awaited by GetAsync.
         self.usage.init_once_async(Duration::from_secs(10),
             cachevalue::Opts { return_last_good: true, no_wait: true },
-            Arc::new(move || -> futures::future::BoxFuture<'static, Result<DataUsageInfo>> {
-                let obj_api = obj_api.clone();
-                Box::pin(async move {
-                    if obj_api.is_none() {
-                        return Err(PeerError::ServerNotInitialized.into());
-                    }
-                    let obj_api = obj_api.unwrap();
-                    let ctx = Ctx::background();
-                    // ctx with 2s timeout
-                    tokio::time::timeout(
-                        Duration::from_secs(2),
-                        load_data_usage_from_backend(&ctx.to_token(), obj_api),
-                    )
-                    .await
-                    .unwrap_or_else(|_| Err(anyhow::Error::from(s3lite_ctx::CtxError::DeadlineExceeded)))
-                })
-            }),
+            Arc::new(move || -> futures::future::BoxFuture<'static, Result<DataUsageInfo>> { Box::pin(load_usage_within_deadline(obj_api.clone())) }),
         );
     }
 
@@ -136,4 +120,15 @@ pub async fn enforce_bucket_quota_hard(buckets: &BucketsState, ctx: &Ctx, bucket
         return Ok(());
     }
     buckets.bucket_quota_sys.as_ref().unwrap().enforce_quota_hard(ctx, bucket, size).await
+}
+
+// Loads the cluster usage from the backend, giving up after 2 seconds.
+async fn load_usage_within_deadline(obj_api: Option<Arc<dyn ObjectLayer>>) -> Result<DataUsageInfo> {
+    let Some(obj_api) = obj_api else {
+        return Err(PeerError::ServerNotInitialized.into());
+    };
+    let ctx = Ctx::background();
+    tokio::time::timeout(Duration::from_secs(2), load_data_usage_from_backend(&ctx.to_token(), obj_api))
+        .await
+        .unwrap_or_else(|_| Err(anyhow::Error::from(s3lite_ctx::CtxError::DeadlineExceeded)))
 }

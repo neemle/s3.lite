@@ -158,7 +158,7 @@ impl AdminAPIHandlers {
             });
         } else if hip.client_token.is_empty() {
             let source = call.head.source_ip();
-            let nh = new_heal_sequence(app, GLOBAL_CONTEXT.clone(), &hip.bucket, &hip.obj_prefix, &source, hip.hs.clone(), hip.force_start);
+            let nh = new_heal_sequence(app, GLOBAL_CONTEXT.clone(), HealSequenceRequest { bucket: &hip.bucket, obj_prefix: &hip.obj_prefix, client_addr: &source, heal_options: hip.hs.clone(), force_start: hip.force_start });
             tokio::spawn(async move {
                 let (resp_bytes, api_err, err_body) = app.heal.all_heal_state.launch_new_heal_sequence(&app.rt, nh, object_api).await;
                 let _ = resp_tx.send(HealResp { resp_bytes, api_err, err_body }).await;

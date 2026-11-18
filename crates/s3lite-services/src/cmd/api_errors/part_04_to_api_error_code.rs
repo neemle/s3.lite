@@ -11,15 +11,198 @@ use crate::internal::hash;
 use crate::internal::ioutil;
 use s3lite_ctx::Ctx;
 
+// A row of an error classification table: the first row whose `matches` accepts the probe decides the code.
+struct Rule {
+    matches: fn(&ErrorProbe) -> bool,
+    code: APIErrorCode,
+}
+
+// The error being classified: the whole chain (`err`) and its deepest cause (`leaf`, Go's unwrapAll). Every check reads
+// these two borrows and never a copy: `&Error -> Error` copies keep only registered types, so a typed error that was not
+// registered (IamError, RequestError, a Shared reader failure, ...) turned into InternalError.
+struct ErrorProbe<'a> {
+    err: &'a Error,
+    leaf: &'a (dyn std::error::Error + 'static),
+}
+
+impl<'a> ErrorProbe<'a> {
+    fn new(err: &'a Error) -> Self {
+        Self { err, leaf: err.root_cause() }
+    }
+
+    // Is the leaf the sentinel `expected`?
+    fn has<Sentinel: std::error::Error + PartialEq + 'static>(&self, expected: &Sentinel) -> bool {
+        s3lite_errkit::has(self.leaf, expected)
+    }
+
+    // Is the leaf, or an error it carries (the payload of an `io::Error`, a `Shared` failure), of type `Typed`?
+    fn is_typed<Typed: std::error::Error + 'static>(&self) -> bool {
+        s3lite_errkit::find::<_, Typed>(self.leaf).is_some()
+    }
+
+    fn first_code(&self, rules: &[Rule]) -> Option<APIErrorCode> {
+        rules.iter().find(|rule| (rule.matches)(self)).map(|rule| rule.code)
+    }
+}
+
+// A row that matches a sentinel error value.
+macro_rules! by_value {
+    ($sentinel:expr => $code:expr) => {
+        Rule { matches: |probe| probe.has(&$sentinel), code: $code }
+    };
+}
+
+// A row that matches an error type.
+macro_rules! by_type {
+    ($typed:ty => $code:expr) => {
+        Rule { matches: |probe| probe.is_typed::<$typed>(), code: $code }
+    };
+}
+
+// Sentinel errors (Go: switch err { ... }), checked in order.
+const SENTINEL_RULES: &[Rule] = &[
+    by_value!(MultipartListingError::MultipartListingIdentity => ERR_MULTIPART_LISTING_IDENTITY),
+    by_value!(MultipartChecksumError::CompleteMultipartChecksumMismatch => ERR_BAD_DIGEST),
+    by_value!(MultipartChecksumError::CompleteMultipartChecksumTypeMismatch => ERR_BAD_DIGEST),
+    by_value!(MultipartChecksumError::MissingPartChecksum => ERR_INVALID_REQUEST),
+    by_value!(RequestError::InvalidArgument => ERR_ADMIN_INVALID_ARGUMENT),
+    by_value!(IamError::NoSuchPolicy => ERR_ADMIN_NO_SUCH_POLICY),
+    by_value!(IamError::NoSuchUser => ERR_ADMIN_NO_SUCH_USER),
+    by_value!(IamError::NoSuchUserLDAPWarn => ERR_ADMIN_NO_SUCH_USER_LDAP_WARN),
+    by_value!(IamError::NoSuchServiceAccount => ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND),
+    by_value!(IamError::NoSuchAccessKey => ERR_ADMIN_NO_SUCH_ACCESS_KEY),
+    by_value!(IamError::NoSuchGroup => ERR_ADMIN_NO_SUCH_GROUP),
+    by_value!(IamError::GroupNotEmpty => ERR_ADMIN_GROUP_NOT_EMPTY),
+    by_value!(IamError::GroupNameContainsReservedChars => ERR_ADMIN_INVALID_GROUP_NAME),
+    by_value!(BatchError::NoSuchJob => ERR_ADMIN_NO_SUCH_JOB),
+    by_value!(IamError::NoPolicyToAttachOrDetach => ERR_ADMIN_POLICY_CHANGE_ALREADY_APPLIED),
+    by_value!(RequestError::SignatureMismatch => ERR_SIGNATURE_DOES_NOT_MATCH),
+    by_value!(RequestError::InvalidRange => ERR_INVALID_RANGE),
+    by_value!(RequestError::DataTooLarge => ERR_ENTITY_TOO_LARGE),
+    by_value!(RequestError::DataTooSmall => ERR_ENTITY_TOO_SMALL),
+    by_value!(AuthTokenError::Authentication => ERR_ACCESS_DENIED),
+    by_value!(auth::CredentialError::ContainsReservedChars => ERR_ADMIN_INVALID_ACCESS_KEY),
+    by_value!(auth::CredentialError::InvalidAccessKeyLength => ERR_ADMIN_INVALID_ACCESS_KEY),
+    by_value!(auth::CredentialError::InvalidSecretKeyLength => ERR_ADMIN_INVALID_SECRET_KEY),
+    by_value!(auth::CredentialError::NoAccessKeyWithSecretKey => ERR_ADMIN_NO_ACCESS_KEY),
+    by_value!(auth::CredentialError::NoSecretKeyWithAccessKey => ERR_ADMIN_NO_SECRET_KEY),
+    by_value!(LifecycleError::InvalidStorageClass => ERR_INVALID_STORAGE_CLASS),
+    by_value!(ErasureError::ReadQuorum => ERR_SLOW_DOWN_READ),
+    by_value!(ErasureError::WriteQuorum => ERR_SLOW_DOWN_WRITE),
+    by_value!(StorageError::MaxVersionsExceeded => ERR_MAX_VERSIONS_EXCEEDED),
+    by_value!(EncryptionError::InvalidEncryptionParameters => ERR_INVALID_ENCRYPTION_PARAMETERS),
+    by_value!(EncryptionError::InvalidEncryptionParametersSSEC => ERR_INVALID_ENCRYPTION_PARAMETERS_SSEC),
+    by_value!(crypto::SseError::InvalidEncryptionMethod => ERR_INVALID_ENCRYPTION_METHOD),
+    by_value!(crypto::SseError::InvalidEncryptionKeyID => ERR_INVALID_ENCRYPTION_KEY_ID),
+    by_value!(crypto::SseError::InvalidCustomerAlgorithm => ERR_INVALID_SSE_CUSTOMER_ALGORITHM),
+    by_value!(crypto::SseError::MissingCustomerKey => ERR_MISSING_SSE_CUSTOMER_KEY),
+    by_value!(crypto::SseError::MissingCustomerKeyMD5 => ERR_MISSING_SSE_CUSTOMER_KEY_MD5),
+    by_value!(crypto::SseError::CustomerKeyMD5Mismatch => ERR_SSE_CUSTOMER_KEY_MD5_MISMATCH),
+    by_value!(TamperError::ObjectTampered => ERR_OBJECT_TAMPERED),
+    by_value!(EncryptionError::EncryptedObject => ERR_SSE_ENCRYPTED_OBJECT),
+    by_value!(EncryptionError::InvalidSSEParameters => ERR_INVALID_SSE_CUSTOMER_PARAMETERS),
+    by_value!(crypto::SseError::InvalidCustomerKey => ERR_ACCESS_DENIED),
+    by_value!(crypto::SseError::SecretKeyMismatch => ERR_ACCESS_DENIED),
+    by_value!(crypto::SseError::IncompatibleEncryptionMethod => ERR_INCOMPATIBLE_ENCRYPTION_METHOD),
+    by_value!(EncryptionError::KMSNotConfigured => ERR_KMS_NOT_CONFIGURED),
+    by_value!(EncryptionError::KMSKeyNotFound => ERR_KMS_KEY_NOT_FOUND_EXCEPTION),
+    by_value!(EncryptionError::KMSDefaultKeyAlreadyConfigured => ERR_KMS_DEFAULT_KEY_ALREADY_CONFIGURED),
+    Rule { matches: |probe| s3lite_ctx::is_canceled(probe.err), code: ERR_CLIENT_DISCONNECTED },
+    Rule { matches: |probe| s3lite_ctx::is_deadline_exceeded(probe.err), code: ERR_REQUEST_TIMEDOUT },
+    by_value!(objectlock::ObjectLockError::InvalidRetentionDate => ERR_INVALID_RETENTION_DATE),
+    by_value!(objectlock::ObjectLockError::PastObjectLockRetainDate => ERR_PAST_OBJECT_LOCK_RETAIN_DATE),
+    by_value!(objectlock::ObjectLockError::UnknownWORMModeDirective => ERR_UNKNOWN_WORM_MODE_DIRECTIVE),
+    by_value!(objectlock::ObjectLockError::ObjectLockInvalidHeaders => ERR_OBJECT_LOCK_INVALID_HEADERS),
+    by_value!(objectlock::ObjectLockError::MalformedXML => ERR_MALFORMED_XML),
+    by_value!(RequestError::InvalidMaxParts => ERR_INVALID_MAX_PARTS),
+    by_value!(ioutil::HardLimitError::Overread => ERR_EXCESS_DATA),
+    by_value!(PeerError::ServerNotInitialized => ERR_SERVER_NOT_INITIALIZED),
+    by_value!(BucketMetadataError::BucketMetadataNotInitialized => ERR_BUCKET_METADATA_NOT_INITIALIZED),
+    by_value!(hash::ERR_INVALID_CHECKSUM => ERR_INVALID_CHECKSUM),
+];
+
+// Typed errors (Go: switch err.(type) { ... }), checked in order.
+const TYPED_RULES: &[Rule] = &[
+    by_type!(SlowDown => ERR_SLOW_DOWN),
+    by_type!(StorageFull => ERR_STORAGE_FULL),
+    by_type!(hash::BadDigest => ERR_BAD_DIGEST),
+    by_type!(AllAccessDisabled => ERR_ALL_ACCESS_DISABLED),
+    by_type!(IncompleteBody => ERR_INCOMPLETE_BODY),
+    by_type!(ObjectExistsAsDirectory => ERR_OBJECT_EXISTS_AS_DIRECTORY),
+    by_type!(PrefixAccessDenied => ERR_ACCESS_DENIED),
+    by_type!(BucketNameInvalid => ERR_INVALID_BUCKET_NAME),
+    by_type!(BucketNotFound => ERR_NO_SUCH_BUCKET),
+    by_type!(BucketAlreadyOwnedByYou => ERR_BUCKET_ALREADY_OWNED_BY_YOU),
+    by_type!(BucketNotEmpty => ERR_BUCKET_NOT_EMPTY),
+    by_type!(BucketAlreadyExists => ERR_BUCKET_ALREADY_EXISTS),
+    by_type!(BucketExists => ERR_BUCKET_ALREADY_OWNED_BY_YOU),
+    by_type!(ObjectNotFound => ERR_NO_SUCH_KEY),
+    by_type!(MethodNotAllowed => ERR_METHOD_NOT_ALLOWED),
+    by_type!(ObjectLocked => ERR_OBJECT_LOCKED),
+    by_type!(InvalidVersionID => ERR_INVALID_VERSION_ID),
+    by_type!(VersionNotFound => ERR_NO_SUCH_VERSION),
+    by_type!(ObjectAlreadyExists => ERR_METHOD_NOT_ALLOWED),
+    by_type!(ObjectNameInvalid => ERR_INVALID_OBJECT_NAME),
+    by_type!(ObjectNamePrefixAsSlash => ERR_INVALID_OBJECT_NAME_PREFIX_SLASH),
+    by_type!(InvalidUploadID => ERR_NO_SUCH_UPLOAD),
+    by_type!(InvalidPart => ERR_INVALID_PART),
+    by_type!(InsufficientWriteQuorum => ERR_SLOW_DOWN_WRITE),
+    by_type!(InsufficientReadQuorum => ERR_SLOW_DOWN_READ),
+    by_type!(InvalidUploadIDKeyCombination => ERR_NOT_IMPLEMENTED),
+    by_type!(MalformedUploadID => ERR_NO_SUCH_UPLOAD),
+    by_type!(PartTooSmall => ERR_ENTITY_TOO_SMALL),
+    by_type!(SignatureDoesNotMatch => ERR_SIGNATURE_DOES_NOT_MATCH),
+    by_type!(hash::SHA256Mismatch => ERR_CONTENT_SHA256_MISMATCH),
+    by_type!(hash::ChecksumMismatch => ERR_CONTENT_CHECKSUM_MISMATCH),
+    by_type!(hash::SizeTooSmall => ERR_ENTITY_TOO_SMALL),
+    by_type!(hash::SizeTooLarge => ERR_ENTITY_TOO_LARGE),
+    by_type!(NotImplemented => ERR_NOT_IMPLEMENTED),
+    by_type!(PartTooBig => ERR_ENTITY_TOO_LARGE),
+    by_type!(UnsupportedMetadata => ERR_UNSUPPORTED_METADATA),
+    by_type!(BucketPolicyNotFound => ERR_NO_SUCH_BUCKET_POLICY),
+    by_type!(BucketLifecycleNotFound => ERR_NO_SUCH_LIFECYCLE_CONFIGURATION),
+    by_type!(BucketSSEConfigNotFound => ERR_NO_SUCH_BUCKET_SSE_CONFIG),
+    by_type!(BucketTaggingNotFound => ERR_BUCKET_TAGGING_NOT_FOUND),
+    by_type!(BucketObjectLockConfigNotFound => ERR_OBJECT_LOCK_CONFIGURATION_NOT_FOUND),
+    by_type!(BucketQuotaConfigNotFound => ERR_ADMIN_NO_SUCH_QUOTA_CONFIGURATION),
+    by_type!(BucketReplicationConfigNotFound => ERR_REPLICATION_CONFIGURATION_NOT_FOUND_ERROR),
+    by_type!(BucketRemoteDestinationNotFound => ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR),
+    by_type!(BucketRemoteTargetNotFound => ERR_REMOTE_TARGET_NOT_FOUND_ERROR),
+    by_type!(RemoteTargetConnectionErr => ERR_REPLICATION_REMOTE_CONNECTION_ERROR),
+    by_type!(BucketRemoteAlreadyExists => ERR_BUCKET_REMOTE_ALREADY_EXISTS),
+    by_type!(BucketRemoteLabelInUse => ERR_BUCKET_REMOTE_LABEL_IN_USE),
+    by_type!(BucketRemoteArnTypeInvalid => ERR_BUCKET_REMOTE_ARN_TYPE_INVALID),
+    by_type!(BucketRemoteArnInvalid => ERR_BUCKET_REMOTE_ARN_INVALID),
+    by_type!(BucketRemoteRemoveDisallowed => ERR_BUCKET_REMOTE_REMOVE_DISALLOWED),
+    by_type!(BucketRemoteTargetNotVersioned => ERR_REMOTE_TARGET_NOT_VERSIONED_ERROR),
+    by_type!(BucketReplicationSourceNotVersioned => ERR_REPLICATION_SOURCE_NOT_VERSIONED_ERROR),
+    by_type!(TransitionStorageClassNotFound => ERR_TRANSITION_STORAGE_CLASS_NOT_FOUND_ERROR),
+    by_type!(InvalidObjectState => ERR_INVALID_OBJECT_STATE),
+    by_type!(PreConditionFailed => ERR_PRECONDITION_FAILED),
+    by_type!(BucketQuotaExceeded => ERR_ADMIN_BUCKET_QUOTA_EXCEEDED),
+    by_type!(event::ErrInvalidEventName => ERR_EVENT_NOTIFICATION),
+    by_type!(event::ErrInvalidARN => ERR_ARN_NOTIFICATION),
+    by_type!(event::ErrARNNotFound => ERR_ARN_NOTIFICATION),
+    by_type!(event::ErrUnknownRegion => ERR_REGION_NOTIFICATION),
+    by_type!(event::ErrInvalidFilterName => ERR_FILTER_NAME_INVALID),
+    by_type!(event::ErrFilterNamePrefix => ERR_FILTER_NAME_PREFIX),
+    by_type!(event::ErrFilterNameSuffix => ERR_FILTER_NAME_SUFFIX),
+    by_type!(event::ErrInvalidFilterValue => ERR_FILTER_VALUE_INVALID),
+    by_type!(event::ErrDuplicateEventName => ERR_OVERLAPPING_CONFIGS),
+    by_type!(event::ErrDuplicateQueueConfiguration => ERR_OVERLAPPING_FILTER_NOTIFICATION),
+    by_type!(event::ErrUnsupportedConfiguration => ERR_UNSUPPORTED_NOTIFICATION),
+    by_type!(OperationTimedOut => ERR_REQUEST_TIMEDOUT),
+    by_type!(BackendDown => ERR_BACKEND_DOWN),
+    by_type!(ObjectNameTooLong => ERR_KEY_TOO_LONG_ERROR),
+    by_type!(dns::ErrInvalidBucketName => ERR_INVALID_BUCKET_NAME),
+    by_type!(dns::ErrBucketConflict => ERR_BUCKET_ALREADY_EXISTS),
+];
+
 // toAPIErrorCode - Converts embedded errors. Convenience
 // function written to handle all cases where we have known types of
 // errors returned by underlying layers.
 pub fn to_api_error_code(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErrorCode {
     let err: &Error = std::borrow::Borrow::borrow(&err);
-    // Every check below reads the borrowed error itself (`leaf`, the deepest cause: Go's unwrapAll) and never a copy:
-    // `&Error -> Error` copies keep only registered types, so a typed error that was not registered (IamError,
-    // RequestError, a Shared reader failure, ...) turned into InternalError.
-    let mut api_err: APIErrorCode = ERR_NONE;
     // TODO(port): `if err == nil { return ErrNone }` -- err is never nil in Rust
 
     // Errors that are generated by net.Conn and any context errors must be handled here.
@@ -33,300 +216,28 @@ pub fn to_api_error_code(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> API
         return ERR_CLIENT_DISCONNECTED;
     }
 
-    // Unwrap the error first
-    let leaf: &(dyn std::error::Error + 'static) = err.root_cause();
-
-    // switch err { ... }
-        if s3lite_errkit::has(leaf, &MultipartListingError::MultipartListingIdentity) {
-            api_err = ERR_MULTIPART_LISTING_IDENTITY;
-        } else if s3lite_errkit::has(leaf, &MultipartChecksumError::CompleteMultipartChecksumMismatch) || s3lite_errkit::has(leaf, &MultipartChecksumError::CompleteMultipartChecksumTypeMismatch) {
-            api_err = ERR_BAD_DIGEST;
-        } else if s3lite_errkit::has(leaf, &MultipartChecksumError::MissingPartChecksum) {
-            api_err = ERR_INVALID_REQUEST;
-        } else if s3lite_errkit::has(leaf, &RequestError::InvalidArgument) {
-            api_err = ERR_ADMIN_INVALID_ARGUMENT;
-        } else if s3lite_errkit::has(leaf, &IamError::NoSuchPolicy) {
-            api_err = ERR_ADMIN_NO_SUCH_POLICY;
-        } else if s3lite_errkit::has(leaf, &IamError::NoSuchUser) {
-            api_err = ERR_ADMIN_NO_SUCH_USER;
-        } else if s3lite_errkit::has(leaf, &IamError::NoSuchUserLDAPWarn) {
-            api_err = ERR_ADMIN_NO_SUCH_USER_LDAP_WARN;
-        } else if s3lite_errkit::has(leaf, &IamError::NoSuchServiceAccount) {
-            api_err = ERR_ADMIN_SERVICE_ACCOUNT_NOT_FOUND;
-        } else if s3lite_errkit::has(leaf, &IamError::NoSuchAccessKey) {
-            api_err = ERR_ADMIN_NO_SUCH_ACCESS_KEY;
-        } else if s3lite_errkit::has(leaf, &IamError::NoSuchGroup) {
-            api_err = ERR_ADMIN_NO_SUCH_GROUP;
-        } else if s3lite_errkit::has(leaf, &IamError::GroupNotEmpty) {
-            api_err = ERR_ADMIN_GROUP_NOT_EMPTY;
-        } else if s3lite_errkit::has(leaf, &IamError::GroupNameContainsReservedChars) {
-            api_err = ERR_ADMIN_INVALID_GROUP_NAME;
-        } else if s3lite_errkit::has(leaf, &BatchError::NoSuchJob) {
-            api_err = ERR_ADMIN_NO_SUCH_JOB;
-        } else if s3lite_errkit::has(leaf, &IamError::NoPolicyToAttachOrDetach) {
-            api_err = ERR_ADMIN_POLICY_CHANGE_ALREADY_APPLIED;
-        } else if s3lite_errkit::has(leaf, &RequestError::SignatureMismatch) {
-            api_err = ERR_SIGNATURE_DOES_NOT_MATCH;
-        } else if s3lite_errkit::has(leaf, &RequestError::InvalidRange) {
-            api_err = ERR_INVALID_RANGE;
-        } else if s3lite_errkit::has(leaf, &RequestError::DataTooLarge) {
-            api_err = ERR_ENTITY_TOO_LARGE;
-        } else if s3lite_errkit::has(leaf, &RequestError::DataTooSmall) {
-            api_err = ERR_ENTITY_TOO_SMALL;
-        } else if s3lite_errkit::has(leaf, &AuthTokenError::Authentication) {
-            api_err = ERR_ACCESS_DENIED;
-        } else if s3lite_errkit::has(leaf, &auth::CredentialError::ContainsReservedChars) {
-            api_err = ERR_ADMIN_INVALID_ACCESS_KEY;
-        } else if s3lite_errkit::has(leaf, &auth::CredentialError::InvalidAccessKeyLength) {
-            api_err = ERR_ADMIN_INVALID_ACCESS_KEY;
-        } else if s3lite_errkit::has(leaf, &auth::CredentialError::InvalidSecretKeyLength) {
-            api_err = ERR_ADMIN_INVALID_SECRET_KEY;
-        } else if s3lite_errkit::has(leaf, &auth::CredentialError::NoAccessKeyWithSecretKey) {
-            api_err = ERR_ADMIN_NO_ACCESS_KEY;
-        } else if s3lite_errkit::has(leaf, &auth::CredentialError::NoSecretKeyWithAccessKey) {
-            api_err = ERR_ADMIN_NO_SECRET_KEY;
-        } else if s3lite_errkit::has(leaf, &LifecycleError::InvalidStorageClass) {
-            api_err = ERR_INVALID_STORAGE_CLASS;
-        } else if s3lite_errkit::has(leaf, &ErasureError::ReadQuorum) {
-            api_err = ERR_SLOW_DOWN_READ;
-        } else if s3lite_errkit::has(leaf, &ErasureError::WriteQuorum) {
-            api_err = ERR_SLOW_DOWN_WRITE;
-        } else if s3lite_errkit::has(leaf, &StorageError::MaxVersionsExceeded) {
-            api_err = ERR_MAX_VERSIONS_EXCEEDED;
-        // SSE errors
-        } else if s3lite_errkit::has(leaf, &EncryptionError::InvalidEncryptionParameters) {
-            api_err = ERR_INVALID_ENCRYPTION_PARAMETERS;
-        } else if s3lite_errkit::has(leaf, &EncryptionError::InvalidEncryptionParametersSSEC) {
-            api_err = ERR_INVALID_ENCRYPTION_PARAMETERS_SSEC;
-        } else if s3lite_errkit::has(leaf, &crypto::SseError::InvalidEncryptionMethod) {
-            api_err = ERR_INVALID_ENCRYPTION_METHOD;
-        } else if s3lite_errkit::has(leaf, &crypto::SseError::InvalidEncryptionKeyID) {
-            api_err = ERR_INVALID_ENCRYPTION_KEY_ID;
-        } else if s3lite_errkit::has(leaf, &crypto::SseError::InvalidCustomerAlgorithm) {
-            api_err = ERR_INVALID_SSE_CUSTOMER_ALGORITHM;
-        } else if s3lite_errkit::has(leaf, &crypto::SseError::MissingCustomerKey) {
-            api_err = ERR_MISSING_SSE_CUSTOMER_KEY;
-        } else if s3lite_errkit::has(leaf, &crypto::SseError::MissingCustomerKeyMD5) {
-            api_err = ERR_MISSING_SSE_CUSTOMER_KEY_MD5;
-        } else if s3lite_errkit::has(leaf, &crypto::SseError::CustomerKeyMD5Mismatch) {
-            api_err = ERR_SSE_CUSTOMER_KEY_MD5_MISMATCH;
-        } else if s3lite_errkit::has(leaf, &TamperError::ObjectTampered) {
-            api_err = ERR_OBJECT_TAMPERED;
-        } else if s3lite_errkit::has(leaf, &EncryptionError::EncryptedObject) {
-            api_err = ERR_SSE_ENCRYPTED_OBJECT;
-        } else if s3lite_errkit::has(leaf, &EncryptionError::InvalidSSEParameters) {
-            api_err = ERR_INVALID_SSE_CUSTOMER_PARAMETERS;
-        } else if s3lite_errkit::has(leaf, &crypto::SseError::InvalidCustomerKey) || s3lite_errkit::has(leaf, &crypto::SseError::SecretKeyMismatch) {
-            api_err = ERR_ACCESS_DENIED; // no access without correct key
-        } else if s3lite_errkit::has(leaf, &crypto::SseError::IncompatibleEncryptionMethod) {
-            api_err = ERR_INCOMPATIBLE_ENCRYPTION_METHOD;
-        } else if s3lite_errkit::has(leaf, &EncryptionError::KMSNotConfigured) {
-            api_err = ERR_KMS_NOT_CONFIGURED;
-        } else if s3lite_errkit::has(leaf, &EncryptionError::KMSKeyNotFound) {
-            api_err = ERR_KMS_KEY_NOT_FOUND_EXCEPTION;
-        } else if s3lite_errkit::has(leaf, &EncryptionError::KMSDefaultKeyAlreadyConfigured) {
-            api_err = ERR_KMS_DEFAULT_KEY_ALREADY_CONFIGURED;
-        } else if s3lite_ctx::is_canceled(err) {
-            api_err = ERR_CLIENT_DISCONNECTED;
-        } else if s3lite_ctx::is_deadline_exceeded(err) {
-            api_err = ERR_REQUEST_TIMEDOUT;
-        } else if s3lite_errkit::has(leaf, &objectlock::ObjectLockError::InvalidRetentionDate) {
-            api_err = ERR_INVALID_RETENTION_DATE;
-        } else if s3lite_errkit::has(leaf, &objectlock::ObjectLockError::PastObjectLockRetainDate) {
-            api_err = ERR_PAST_OBJECT_LOCK_RETAIN_DATE;
-        } else if s3lite_errkit::has(leaf, &objectlock::ObjectLockError::UnknownWORMModeDirective) {
-            api_err = ERR_UNKNOWN_WORM_MODE_DIRECTIVE;
-        } else if s3lite_errkit::has(leaf, &objectlock::ObjectLockError::ObjectLockInvalidHeaders) {
-            api_err = ERR_OBJECT_LOCK_INVALID_HEADERS;
-        } else if s3lite_errkit::has(leaf, &objectlock::ObjectLockError::MalformedXML) {
-            api_err = ERR_MALFORMED_XML;
-        } else if s3lite_errkit::has(leaf, &RequestError::InvalidMaxParts) {
-            api_err = ERR_INVALID_MAX_PARTS;
-        } else if s3lite_errkit::has(leaf, &ioutil::HardLimitError::Overread) {
-            api_err = ERR_EXCESS_DATA;
-        } else if s3lite_errkit::has(leaf, &PeerError::ServerNotInitialized) {
-            api_err = ERR_SERVER_NOT_INITIALIZED;
-        } else if s3lite_errkit::has(leaf, &BucketMetadataError::BucketMetadataNotInitialized) {
-            api_err = ERR_BUCKET_METADATA_NOT_INITIALIZED;
-        } else if s3lite_errkit::has(leaf, &hash::ERR_INVALID_CHECKSUM) {
-            api_err = ERR_INVALID_CHECKSUM;
-        }
-
-    // Compression errors
-    if s3lite_errkit::has(leaf, &RequestError::InvalidDecompressedSize) {
-        api_err = ERR_INVALID_DECOMPRESSED_SIZE;
+    let probe = ErrorProbe::new(err);
+    // Compression errors override the sentinel match.
+    if probe.has(&RequestError::InvalidDecompressedSize) {
+        return ERR_INVALID_DECOMPRESSED_SIZE;
     }
-
-    if api_err != ERR_NONE {
-        // If there was a match in the above switch case.
-        return api_err;
+    if let Some(code) = probe.first_code(SENTINEL_RULES) {
+        return code;
     }
 
     // etcd specific errors, a key is always a bucket for us return
     // ErrNoSuchBucket in such a case.
-    if s3lite_errkit::has(leaf, &dns::DnsError::NoEntriesFound) {
+    if probe.has(&dns::DnsError::NoEntriesFound) {
         return ERR_NO_SUCH_BUCKET;
     }
 
-    // switch err.(type) { ... }
-        if is_typed::<SlowDown>(leaf) {
-            api_err = ERR_SLOW_DOWN;
-        } else if is_typed::<StorageFull>(leaf) {
-            api_err = ERR_STORAGE_FULL;
-        } else if is_typed::<hash::BadDigest>(leaf) {
-            api_err = ERR_BAD_DIGEST;
-        } else if is_typed::<AllAccessDisabled>(leaf) {
-            api_err = ERR_ALL_ACCESS_DISABLED;
-        } else if is_typed::<IncompleteBody>(leaf) {
-            api_err = ERR_INCOMPLETE_BODY;
-        } else if is_typed::<ObjectExistsAsDirectory>(leaf) {
-            api_err = ERR_OBJECT_EXISTS_AS_DIRECTORY;
-        } else if is_typed::<PrefixAccessDenied>(leaf) {
-            api_err = ERR_ACCESS_DENIED;
-        } else if is_typed::<BucketNameInvalid>(leaf) {
-            api_err = ERR_INVALID_BUCKET_NAME;
-        } else if is_typed::<BucketNotFound>(leaf) {
-            api_err = ERR_NO_SUCH_BUCKET;
-        } else if is_typed::<BucketAlreadyOwnedByYou>(leaf) {
-            api_err = ERR_BUCKET_ALREADY_OWNED_BY_YOU;
-        } else if is_typed::<BucketNotEmpty>(leaf) {
-            api_err = ERR_BUCKET_NOT_EMPTY;
-        } else if is_typed::<BucketAlreadyExists>(leaf) {
-            api_err = ERR_BUCKET_ALREADY_EXISTS;
-        } else if is_typed::<BucketExists>(leaf) {
-            api_err = ERR_BUCKET_ALREADY_OWNED_BY_YOU;
-        } else if is_typed::<ObjectNotFound>(leaf) {
-            api_err = ERR_NO_SUCH_KEY;
-        } else if is_typed::<MethodNotAllowed>(leaf) {
-            api_err = ERR_METHOD_NOT_ALLOWED;
-        } else if is_typed::<ObjectLocked>(leaf) {
-            api_err = ERR_OBJECT_LOCKED;
-        } else if is_typed::<InvalidVersionID>(leaf) {
-            api_err = ERR_INVALID_VERSION_ID;
-        } else if is_typed::<VersionNotFound>(leaf) {
-            api_err = ERR_NO_SUCH_VERSION;
-        } else if is_typed::<ObjectAlreadyExists>(leaf) {
-            api_err = ERR_METHOD_NOT_ALLOWED;
-        } else if is_typed::<ObjectNameInvalid>(leaf) {
-            api_err = ERR_INVALID_OBJECT_NAME;
-        } else if is_typed::<ObjectNamePrefixAsSlash>(leaf) {
-            api_err = ERR_INVALID_OBJECT_NAME_PREFIX_SLASH;
-        } else if is_typed::<InvalidUploadID>(leaf) {
-            api_err = ERR_NO_SUCH_UPLOAD;
-        } else if is_typed::<InvalidPart>(leaf) {
-            api_err = ERR_INVALID_PART;
-        } else if is_typed::<InsufficientWriteQuorum>(leaf) {
-            api_err = ERR_SLOW_DOWN_WRITE;
-        } else if is_typed::<InsufficientReadQuorum>(leaf) {
-            api_err = ERR_SLOW_DOWN_READ;
-        } else if is_typed::<InvalidUploadIDKeyCombination>(leaf) {
-            api_err = ERR_NOT_IMPLEMENTED;
-        } else if is_typed::<MalformedUploadID>(leaf) {
-            api_err = ERR_NO_SUCH_UPLOAD;
-        } else if is_typed::<PartTooSmall>(leaf) {
-            api_err = ERR_ENTITY_TOO_SMALL;
-        } else if is_typed::<SignatureDoesNotMatch>(leaf) {
-            api_err = ERR_SIGNATURE_DOES_NOT_MATCH;
-        } else if is_typed::<hash::SHA256Mismatch>(leaf) {
-            api_err = ERR_CONTENT_SHA256_MISMATCH;
-        } else if is_typed::<hash::ChecksumMismatch>(leaf) {
-            api_err = ERR_CONTENT_CHECKSUM_MISMATCH;
-        } else if is_typed::<hash::SizeTooSmall>(leaf) {
-            api_err = ERR_ENTITY_TOO_SMALL;
-        } else if is_typed::<hash::SizeTooLarge>(leaf) {
-            api_err = ERR_ENTITY_TOO_LARGE;
-        } else if is_typed::<NotImplemented>(leaf) {
-            api_err = ERR_NOT_IMPLEMENTED;
-        } else if is_typed::<PartTooBig>(leaf) {
-            api_err = ERR_ENTITY_TOO_LARGE;
-        } else if is_typed::<UnsupportedMetadata>(leaf) {
-            api_err = ERR_UNSUPPORTED_METADATA;
-        } else if is_typed::<BucketPolicyNotFound>(leaf) {
-            api_err = ERR_NO_SUCH_BUCKET_POLICY;
-        } else if is_typed::<BucketLifecycleNotFound>(leaf) {
-            api_err = ERR_NO_SUCH_LIFECYCLE_CONFIGURATION;
-        } else if is_typed::<BucketSSEConfigNotFound>(leaf) {
-            api_err = ERR_NO_SUCH_BUCKET_SSE_CONFIG;
-        } else if is_typed::<BucketTaggingNotFound>(leaf) {
-            api_err = ERR_BUCKET_TAGGING_NOT_FOUND;
-        } else if is_typed::<BucketObjectLockConfigNotFound>(leaf) {
-            api_err = ERR_OBJECT_LOCK_CONFIGURATION_NOT_FOUND;
-        } else if is_typed::<BucketQuotaConfigNotFound>(leaf) {
-            api_err = ERR_ADMIN_NO_SUCH_QUOTA_CONFIGURATION;
-        } else if is_typed::<BucketReplicationConfigNotFound>(leaf) {
-            api_err = ERR_REPLICATION_CONFIGURATION_NOT_FOUND_ERROR;
-        } else if is_typed::<BucketRemoteDestinationNotFound>(leaf) {
-            api_err = ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR;
-        } else if is_typed::<BucketRemoteTargetNotFound>(leaf) {
-            api_err = ERR_REMOTE_TARGET_NOT_FOUND_ERROR;
-        } else if is_typed::<RemoteTargetConnectionErr>(leaf) {
-            api_err = ERR_REPLICATION_REMOTE_CONNECTION_ERROR;
-        } else if is_typed::<BucketRemoteAlreadyExists>(leaf) {
-            api_err = ERR_BUCKET_REMOTE_ALREADY_EXISTS;
-        } else if is_typed::<BucketRemoteLabelInUse>(leaf) {
-            api_err = ERR_BUCKET_REMOTE_LABEL_IN_USE;
-        } else if is_typed::<BucketRemoteArnTypeInvalid>(leaf) {
-            api_err = ERR_BUCKET_REMOTE_ARN_TYPE_INVALID;
-        } else if is_typed::<BucketRemoteArnInvalid>(leaf) {
-            api_err = ERR_BUCKET_REMOTE_ARN_INVALID;
-        } else if is_typed::<BucketRemoteRemoveDisallowed>(leaf) {
-            api_err = ERR_BUCKET_REMOTE_REMOVE_DISALLOWED;
-        } else if is_typed::<BucketRemoteTargetNotVersioned>(leaf) {
-            api_err = ERR_REMOTE_TARGET_NOT_VERSIONED_ERROR;
-        } else if is_typed::<BucketReplicationSourceNotVersioned>(leaf) {
-            api_err = ERR_REPLICATION_SOURCE_NOT_VERSIONED_ERROR;
-        } else if is_typed::<TransitionStorageClassNotFound>(leaf) {
-            api_err = ERR_TRANSITION_STORAGE_CLASS_NOT_FOUND_ERROR;
-        } else if is_typed::<InvalidObjectState>(leaf) {
-            api_err = ERR_INVALID_OBJECT_STATE;
-        } else if is_typed::<PreConditionFailed>(leaf) {
-            api_err = ERR_PRECONDITION_FAILED;
-        } else if is_typed::<BucketQuotaExceeded>(leaf) {
-            api_err = ERR_ADMIN_BUCKET_QUOTA_EXCEEDED;
-        } else if is_typed::<event::ErrInvalidEventName>(leaf) {
-            api_err = ERR_EVENT_NOTIFICATION;
-        } else if is_typed::<event::ErrInvalidARN>(leaf) {
-            api_err = ERR_ARN_NOTIFICATION;
-        } else if is_typed::<event::ErrARNNotFound>(leaf) {
-            api_err = ERR_ARN_NOTIFICATION;
-        } else if is_typed::<event::ErrUnknownRegion>(leaf) {
-            api_err = ERR_REGION_NOTIFICATION;
-        } else if is_typed::<event::ErrInvalidFilterName>(leaf) {
-            api_err = ERR_FILTER_NAME_INVALID;
-        } else if is_typed::<event::ErrFilterNamePrefix>(leaf) {
-            api_err = ERR_FILTER_NAME_PREFIX;
-        } else if is_typed::<event::ErrFilterNameSuffix>(leaf) {
-            api_err = ERR_FILTER_NAME_SUFFIX;
-        } else if is_typed::<event::ErrInvalidFilterValue>(leaf) {
-            api_err = ERR_FILTER_VALUE_INVALID;
-        } else if is_typed::<event::ErrDuplicateEventName>(leaf) {
-            api_err = ERR_OVERLAPPING_CONFIGS;
-        } else if is_typed::<event::ErrDuplicateQueueConfiguration>(leaf) {
-            api_err = ERR_OVERLAPPING_FILTER_NOTIFICATION;
-        } else if is_typed::<event::ErrUnsupportedConfiguration>(leaf) {
-            api_err = ERR_UNSUPPORTED_NOTIFICATION;
-        } else if is_typed::<OperationTimedOut>(leaf) {
-            api_err = ERR_REQUEST_TIMEDOUT;
-        } else if is_typed::<BackendDown>(leaf) {
-            api_err = ERR_BACKEND_DOWN;
-        } else if is_typed::<ObjectNameTooLong>(leaf) {
-            api_err = ERR_KEY_TOO_LONG_ERROR;
-        } else if is_typed::<dns::ErrInvalidBucketName>(leaf) {
-            api_err = ERR_INVALID_BUCKET_NAME;
-        } else if is_typed::<dns::ErrBucketConflict>(leaf) {
-            api_err = ERR_BUCKET_ALREADY_EXISTS;
-        } else if leaf.to_string().contains("request declared a Content-Length") {
-            api_err = ERR_INCOMPLETE_BODY;
-        } else {
-            api_err = ERR_INTERNAL_ERROR;
-        }
-
-    api_err
+    if let Some(code) = probe.first_code(TYPED_RULES) {
+        return code;
+    }
+    if probe.leaf.to_string().contains("request declared a Content-Length") {
+        return ERR_INCOMPLETE_BODY;
+    }
+    ERR_INTERNAL_ERROR
 }
 
 pub static NO_ERROR: LazyLock<APIError> = LazyLock::new(APIError::default);
-
-// Is `leaf`, or an error it carries (the payload of an `io::Error`, a `Shared` failure), of type `T`?
-fn is_typed<T: std::error::Error + 'static>(leaf: &(dyn std::error::Error + 'static)) -> bool {
-    s3lite_errkit::find::<_, T>(leaf).is_some()
-}

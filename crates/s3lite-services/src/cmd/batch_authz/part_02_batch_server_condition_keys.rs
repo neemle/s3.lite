@@ -80,73 +80,66 @@ impl BatchJobPrincipal {
         self.auth.expect("a batch principal is built with the auth context it is evaluated against")
     }
 
-    // conditionValues are the values a request with the same identity would
-    // carry, without any value taken from the request itself.
-    pub fn condition_values(&self, request: &BatchAuthzRequest) -> HashMap<String, Vec<String>> {
+    // The values of the principal's identity and the time, then its claims over them, as a request has them (an LDAP
+    // session's short username replaces its parent DN).
+    fn identity_values(&self) -> HashMap<String, Vec<String>> {
         let now = utc_now();
-        let mut username = self.access_key.clone();
-        if self.temp || self.service {
-            username = self.parent_user.clone();
-        }
-        let mut principal_type = "User";
-        if !self.claims.is_empty() {
-            principal_type = "AssumedRole";
-        }
-        if username == self.auth_ctx().iam.active_cred.read().access_key {
-            principal_type = "Account";
-        }
-        // Identity and time, then the claims over them, as a request has them
-        // (an LDAP session's short username replaces its parent DN).
+        let username = if self.temp || self.service { self.parent_user.clone() } else { self.access_key.clone() };
+        let principal_type = if username == self.auth_ctx().iam.active_cred.read().access_key {
+            "Account"
+        } else if !self.claims.is_empty() {
+            "AssumedRole"
+        } else {
+            "User"
+        };
         let mut values: HashMap<String, Vec<String>> = HashMap::new();
         values.insert("CurrentTime".to_string(), vec![now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)]);
         values.insert("EpochTime".to_string(), vec![now.timestamp().to_string()]);
         values.insert("principaltype".to_string(), vec![principal_type.to_string()]);
         values.insert("userid".to_string(), vec![username.clone()]);
         values.insert("username".to_string(), vec![username]);
-        for (k, v) in self.claims.iter() {
-            if let Some(s) = v.as_str() {
-                values.insert(k.strip_prefix("ldap").unwrap_or(k).to_lowercase(), vec![s.to_string()]);
+        for (name, claim) in self.claims.iter() {
+            if let Some(text) = claim.as_str() {
+                values.insert(name.strip_prefix("ldap").unwrap_or(name).to_lowercase(), vec![text.to_string()]);
             }
         }
+        values
+    }
+
+    // The groups of the claims (a list of strings) or, without those, the groups of the principal.
+    fn insert_group_values(&self, values: &mut HashMap<String, Vec<String>>) {
+        let claim_groups: Vec<String> = self.claims.get("groups")
+            .and_then(|claim| claim.as_array())
+            .map(|groups| groups.iter().filter_map(|group| group.as_str().map(str::to_string)).collect())
+            .unwrap_or_default();
+        if !claim_groups.is_empty() {
+            values.insert("groups".to_string(), claim_groups);
+        }
+        if !values.contains_key("groups") && !self.groups.is_empty() {
+            values.insert("groups".to_string(), self.groups.clone());
+        }
+    }
+
+    // conditionValues are the values a request with the same identity would
+    // carry, without any value taken from the request itself.
+    pub fn condition_values(&self, request: &BatchAuthzRequest) -> HashMap<String, Vec<String>> {
+        let mut values = self.identity_values();
         // No claim stands for a value of the object or of the job, which
         // follow and always win.
-        let keys: Vec<String> = values.keys().cloned().collect();
-        for k in keys {
-            if k == "versionid" || k == "prefix" || k == "authtype" ||
-                k.starts_with("existingobjecttag/") || k.starts_with("requestobjecttag") ||
-                k.starts_with("x-amz-") || k.starts_with("object-lock-") {
-                values.remove(&k);
-            }
-        }
+        values.retain(|name, _| !is_job_condition_key(name));
         // For an authorization plugin: this is a batch job, not a request.
         values.insert("authType".to_string(), vec![BATCH_AUTHZ_MARKER.to_string()]);
         if !request.version_id.is_empty() {
             values.insert("versionid".to_string(), vec![request.version_id.clone()]);
         }
         if !request.tags.is_empty()
-            && let Ok(t) = tags::parse_object_tags(&request.tags) {
-                for (k, v) in t.to_map().iter() {
-                    values.insert(path_join(&["ExistingObjectTag", k]), vec![v.clone()]);
+            && let Ok(object_tags) = tags::parse_object_tags(&request.tags) {
+                for (tag_key, tag_value) in object_tags.to_map().iter() {
+                    values.insert(path_join(&["ExistingObjectTag", tag_key]), vec![tag_value.clone()]);
                 }
             }
-        for (k, v) in request.values.iter() {
-            values.insert(k.clone(), v.clone());
-        }
-        if let Some(grps_val) = self.claims.get("groups")
-            && let Some(grps_is) = grps_val.as_array() {
-                let mut grps: Vec<String> = Vec::new();
-                for g_i in grps_is.iter() {
-                    if let Some(g) = g_i.as_str() {
-                        grps.push(g.to_string());
-                    }
-                }
-                if !grps.is_empty() {
-                    values.insert("groups".to_string(), grps);
-                }
-            }
-        if !values.contains_key("groups") && !self.groups.is_empty() {
-            values.insert("groups".to_string(), self.groups.clone());
-        }
+        values.extend(request.values.iter().map(|(name, supplied)| (name.clone(), supplied.clone())));
+        self.insert_group_values(&mut values);
         values
     }
 
@@ -166,66 +159,57 @@ impl BatchJobPrincipal {
         self.authorize_args(args, Some(&request)).await
     }
 
+    // The mapped and the session policy of the principal; an error that says the principal has no policy is a denial.
+    async fn local_policies_or_denial(&self, args: &policy::Args, use_mapped: bool, snapshot: Option<&BatchPolicySnapshot>, denied: &BatchJobAuthzError) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
+        let err = match self.auth_ctx().iam.iam_sys.batch_local_policies(self, args, use_mapped, snapshot).await {
+            Ok(policies) => return Ok(policies),
+            Err(err) => err,
+        };
+        let is = |target: Error| err.chain().any(|cause| cause.to_string() == target.to_string());
+        if is(IamError::NoSuchPolicy.into()) || is(AuthTokenError::Authentication.into()) || is(IamError::NoSuchUser.into()) || is(IamError::NoSuchGroup.into()) {
+            return Err(denied.clone().into());
+        }
+        Err(batch_unavailable("IAM policy lookup", Some(err)).unwrap())
+    }
+
+    // Is the action denied by the session policy? `narrowed`: the session policy lost an Allow, so the narrowed policy
+    // decides in its place.
+    fn session_denies(&self, args: &policy::Args, session: &Option<policy::Policy>, narrowed: bool) -> bool {
+        let (has, mut allowed) = self.session_policy_decision(args);
+        if has && allowed && narrowed {
+            // As sessionPolicyDecision evaluates it, without its dropped
+            // Allows. This can only turn an allow into a deny.
+            let mut session_args = args.clone();
+            session_args.is_owner = false;
+            session_args.deny_only = false;
+            allowed = session.as_ref().unwrap().is_allowed(&session_args);
+        }
+        has && !allowed
+    }
+
+    // A service account must carry its parent and a policy claim.
+    fn service_claims_valid(&self) -> bool {
+        self.claims.get(PARENT_CLAIM).and_then(|claim| claim.as_str()) == Some(self.parent_user.as_str())
+            && self.claims.get(&iam_policy_claim_name_sa()).and_then(|claim| claim.as_str()).is_some()
+    }
+
     // authorizeArgs uses the same policy snapshot for request-context checks and
     // the decision. No boolean IAM evaluator re-reads and silently drops policies.
     pub(crate) async fn authorize_args(&self, mut args: policy::Args, request: Option<&BatchAuthzRequest>) -> Result<()> {
-        let mut denied = BatchJobAuthzError { reason: format!("the batch job submitter is not allowed {}", args.action) };
-        if let Some(request) = request {
-            denied.reason = batch_denied_reason(request);
-        }
+        let denied = BatchJobAuthzError { reason: request.map_or_else(|| format!("the batch job submitter is not allowed {}", args.action), batch_denied_reason) };
         let ctx = self.ctx.clone().unwrap_or_else(|| GLOBAL_CONTEXT.clone());
         let auth = self.auth_ctx();
         let plugin = auth.iam.authz_plugin();
-        let mut snap: Option<BatchPolicySnapshot> = None;
-        if plugin.is_none() && !args.is_owner {
-            snap = Some(auth.iam.iam_sys.store().batch_snapshot(&ctx).await);
-        }
-        let (mut mapped, mut session) = match auth.iam.iam_sys.batch_local_policies(self, &args, plugin.is_none(), snap.as_ref()).await {
-            Ok(r) => r,
-            Err(err) => {
-                let is = |target: &Error| err.chain().any(|e| e.to_string() == target.to_string());
-                if is(&IamError::NoSuchPolicy.into()) || is(&AuthTokenError::Authentication.into()) || is(&IamError::NoSuchUser.into()) || is(&IamError::NoSuchGroup.into()) {
-                    return Err(denied.into());
-                }
-                return Err(batch_unavailable("IAM policy lookup", Some(err)).unwrap());
-            }
-        };
-        // sessionNarrowed: the session policy lost an Allow below, so the
-        // narrowed policy decides in its place.
-        let mut session_narrowed = false;
-        if let Some(request) = request {
-            let supplied = request.supplied_condition_keys();
-            let mut refuse: bool;
-            (mapped, _, refuse) = batch_context_free(mapped, &args, &supplied);
-            if !refuse {
-                (session, session_narrowed, refuse) = batch_context_free(session, &args, &supplied);
-            }
-            if refuse {
-                return Err(BatchJobAuthzError { reason: format!("{}: a policy statement depends on request context that a batch job does not have", denied.reason) }.into());
-            }
-        }
-        let session_denies = || -> bool {
-            let (has, mut allowed) = self.session_policy_decision(&args);
-            if has && allowed && session_narrowed {
-                // As sessionPolicyDecision evaluates it, without its dropped
-                // Allows. This can only turn an allow into a deny.
-                let mut sp_args = args.clone();
-                sp_args.is_owner = false;
-                sp_args.deny_only = false;
-                allowed = session.as_ref().unwrap().is_allowed(&sp_args);
-            }
-            has && !allowed
+        let snapshot = if plugin.is_none() && !args.is_owner { Some(auth.iam.iam_sys.store().batch_snapshot(&ctx).await) } else { None };
+        let (mapped, session) = self.local_policies_or_denial(&args, plugin.is_none(), snapshot.as_ref(), &denied).await?;
+        let (mapped, session, session_narrowed) = match request {
+            Some(request) => drop_context_dependent_statements(mapped, session, &args, request, &denied)?,
+            None => (mapped, session, false),
         };
         if let Some(plugin) = plugin {
-            let ok = match plugin.is_allowed_context(ctx.to_token(), args.clone()).await {
-                Ok(ok) => ok,
-                Err(err) => return Err(batch_unavailable("authorization plugin", Some(err)).unwrap()),
-            };
-            if !ok {
-                return Err(denied.into());
-            }
+            let allowed = plugin.is_allowed_context(ctx.to_token(), args.clone()).await.map_err(|err| batch_unavailable("authorization plugin", Some(err)).unwrap())?;
             // The plugin does not see a session policy; it only limits further.
-            if session_denies() {
+            if !allowed || self.session_denies(&args, &session, session_narrowed) {
                 return Err(denied.into());
             }
             return Ok(());
@@ -233,25 +217,18 @@ impl BatchJobPrincipal {
         if args.is_owner {
             return Ok(());
         }
-        if self.service {
-            if self.claims.get(PARENT_CLAIM).and_then(|v| v.as_str()) != Some(self.parent_user.as_str()) {
-                return Err(denied.into());
-            }
-            if self.claims.get(&iam_policy_claim_name_sa()).and_then(|v| v.as_str()).is_none() {
-                return Err(denied.into());
-            }
-        }
-        if session_denies() {
+        if (self.service && !self.service_claims_valid()) || self.session_denies(&args, &session, session_narrowed) {
             return Err(denied.into());
         }
         let owner_derived = (self.temp || self.service) && self.parent_user == auth.iam.active_cred.read().access_key;
-        if !owner_derived {
-            if self.service {
-                args.account_name = self.parent_user.clone();
-            }
-            if mapped.as_ref().is_none_or(|m| !m.is_allowed(&args)) {
-                return Err(denied.into());
-            }
+        if owner_derived {
+            return Ok(());
+        }
+        if self.service {
+            args.account_name = self.parent_user.clone();
+        }
+        if mapped.as_ref().is_none_or(|policy| !policy.is_allowed(&args)) {
+            return Err(denied.into());
         }
         Ok(())
     }
@@ -269,6 +246,31 @@ impl BatchJobPrincipal {
         }
         (false, false)
     }
+}
+
+// Is the condition key one that the object or the job supplies (a claim never stands for it)?
+fn is_job_condition_key(name: &str) -> bool {
+    matches!(name, "versionid" | "prefix" | "authtype")
+        || name.starts_with("existingobjecttag/") || name.starts_with("requestobjecttag")
+        || name.starts_with("x-amz-") || name.starts_with("object-lock-")
+}
+
+// Drops, from the mapped and the session policy, the Allow statements that need request context the job does not have;
+// the third value tells that the session policy lost one. A Deny that needs the context refuses the action.
+fn drop_context_dependent_statements(
+    mapped: Option<policy::Policy>,
+    session: Option<policy::Policy>,
+    args: &policy::Args,
+    request: &BatchAuthzRequest,
+    denied: &BatchJobAuthzError,
+) -> Result<(Option<policy::Policy>, Option<policy::Policy>, bool)> {
+    let supplied = request.supplied_condition_keys();
+    let (mapped, _, mapped_refuses) = batch_context_free(mapped, args, &supplied);
+    let (session, session_narrowed, session_refuses) = if mapped_refuses { (session, false, false) } else { batch_context_free(session, args, &supplied) };
+    if mapped_refuses || session_refuses {
+        return Err(BatchJobAuthzError { reason: format!("{}: a policy statement depends on request context that a batch job does not have", denied.reason) }.into());
+    }
+    Ok((mapped, session, session_narrowed))
 }
 
 // batchContextFree returns pol without the Allow statements that may apply

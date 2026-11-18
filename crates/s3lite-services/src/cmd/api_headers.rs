@@ -13,24 +13,24 @@ use s3lite_xmlio as xml;
 
 // Returns a hexadecimal representation of time at the
 // time response is sent to the client.
-pub fn must_get_request_id(t: Timestamp) -> String {
-    format!("{:X}", t.timestamp_nanos_opt().unwrap_or(0))
+pub fn must_get_request_id(time: Timestamp) -> String {
+    format!("{:X}", time.timestamp_nanos_opt().unwrap_or(0))
 }
 
 // Write http common headers
-pub fn set_common_headers(w: &mut ::http::HeaderMap, region: &str) {
+pub fn set_common_headers(headers: &mut ::http::HeaderMap, region: &str) {
     // Set the "Server" http header.
-    xhttp::hdr::set(w, xhttp::SERVER_INFO, SRV_STORE_NAME);
+    xhttp::hdr::set(headers, xhttp::SERVER_INFO, SRV_STORE_NAME);
 
     // Set `x-amz-bucket-region` only if region is set on the server
     // by default s3.lite uses an empty region.
     if region != "" {
-        xhttp::hdr::set(w, xhttp::AMZ_BUCKET_REGION, region);
+        xhttp::hdr::set(headers, xhttp::AMZ_BUCKET_REGION, region);
     }
-    xhttp::hdr::set(w, xhttp::ACCEPT_RANGES, "bytes");
+    xhttp::hdr::set(headers, xhttp::ACCEPT_RANGES, "bytes");
 
     // Remove sensitive information
-    crypto::remove_sensitive_headers(w);
+    crypto::remove_sensitive_headers(headers);
 }
 
 // Encodes the response headers into XML format.
@@ -39,7 +39,7 @@ pub fn encode_response<T: Serialize>(response: &T) -> Vec<u8> {
     buffer.extend_from_slice(xml::HEADER.as_bytes());
     // xml.NewEncoder(&buf).Encode(response); xml::Marshal writes Go's byte form (vendor/xml/part_03_go_style.rs)
     match xml::marshal(response) {
-        Ok(b) => buffer.extend_from_slice(add_stsxmlns(&String::from_utf8_lossy(&b)).as_bytes()),
+        Ok(marshaled) => buffer.extend_from_slice(add_stsxmlns(&String::from_utf8_lossy(&marshaled)).as_bytes()),
         Err(error) => {
             bug_log_if(&GLOBAL_CONTEXT, error, &[]);
             return Vec::new();
@@ -76,9 +76,9 @@ pub fn encode_response_json<T: Serialize>(response: &T) -> Vec<u8> {
 }
 
 // Write parts count
-pub fn set_parts_count_headers(w: &mut ::http::HeaderMap, obj_info: &ObjectInfo) {
+pub fn set_parts_count_headers(headers: &mut ::http::HeaderMap, obj_info: &ObjectInfo) {
     if obj_info.e_tag.contains("-") && obj_info.parts.len() > 0 {
-        xhttp::hdr::set(w, xhttp::AMZ_MP_PARTS_COUNT, &obj_info.parts.len().to_string());
+        xhttp::hdr::set(headers, xhttp::AMZ_MP_PARTS_COUNT, &obj_info.parts.len().to_string());
     }
 }
 
@@ -90,166 +90,183 @@ pub struct HeaderEnv<'a> {
     pub ctx: &'a Ctx,
 }
 
-// Write object header
-pub async fn set_object_headers(env: &HeaderEnv<'_>, w: &mut ::http::HeaderMap, obj_info: ObjectInfo, rs: Option<HTTPRangeSpec>, options: ObjectOptions) -> Result<()> {
-    let mut rs = rs;
-    // set common headers
-    set_common_headers(w, &env.app.cfg.site.read().region());
+// The headers of one object's reply: the writer owns the header map while the reply is built and reads the object and the
+// request options it describes.
+struct ObjectHeaderWriter<'a> {
+    headers: &'a mut ::http::HeaderMap,
+    obj_info: &'a ObjectInfo,
+    options: &'a ObjectOptions,
+}
 
-    // Set last modified time.
-    let last_modified = obj_info.mod_time.to_http_date();
-    xhttp::hdr::set(w, xhttp::LAST_MODIFIED, &last_modified);
-
-    // Set Etag if available.
-    if obj_info.e_tag != "" {
-        xhttp::hdr::set(w, xhttp::E_TAG, &format!("\"{}\"", obj_info.e_tag));
-    }
-
-    if obj_info.content_type != "" {
-        xhttp::hdr::set(w, xhttp::CONTENT_TYPE, &obj_info.content_type);
-    }
-
-    if obj_info.content_encoding != "" {
-        xhttp::hdr::set(w, xhttp::CONTENT_ENCODING, &obj_info.content_encoding);
-    }
-
-    if !obj_info.expires.is_zero() {
-        xhttp::hdr::set(w, xhttp::EXPIRES, &obj_info.expires.to_http_date());
+impl ObjectHeaderWriter<'_> {
+    // Last modified time, ETag and the content descriptors.
+    fn set_entity_headers(&mut self) {
+        let obj_info = self.obj_info;
+        xhttp::hdr::set(self.headers, xhttp::LAST_MODIFIED, &obj_info.mod_time.to_http_date());
+        if obj_info.e_tag != "" {
+            xhttp::hdr::set(self.headers, xhttp::E_TAG, &format!("\"{}\"", obj_info.e_tag));
+        }
+        if obj_info.content_type != "" {
+            xhttp::hdr::set(self.headers, xhttp::CONTENT_TYPE, &obj_info.content_type);
+        }
+        if obj_info.content_encoding != "" {
+            xhttp::hdr::set(self.headers, xhttp::CONTENT_ENCODING, &obj_info.content_encoding);
+        }
+        if !obj_info.expires.is_zero() {
+            xhttp::hdr::set(self.headers, xhttp::EXPIRES, &obj_info.expires.to_http_date());
+        }
     }
 
     // Both the count and the optional values require permission to read tags.
-    if options.tagging_count && obj_info.user_tags.len() > 0 {
-        let tags = tags::parse_object_tags(&obj_info.user_tags).ok();
-        if let Some(tags) = tags
-            && tags.count() > 0 {
-                xhttp::hdr::set(w, xhttp::AMZ_TAG_COUNT, &tags.count().to_string());
-                if options.tagging {
-                    // This is s3.lite only extension to return back tags along with the count.
-                    xhttp::hdr::set(w, xhttp::AMZ_OBJECT_TAGGING, &obj_info.user_tags);
-                }
-            }
+    fn set_tag_headers(&mut self) {
+        if !(self.options.tagging_count && self.obj_info.user_tags.len() > 0) {
+            return;
+        }
+        let Some(tags) = tags::parse_object_tags(&self.obj_info.user_tags).ok().filter(|tags| tags.count() > 0) else {
+            return;
+        };
+        xhttp::hdr::set(self.headers, xhttp::AMZ_TAG_COUNT, &tags.count().to_string());
+        if self.options.tagging {
+            // This is s3.lite only extension to return back tags along with the count.
+            xhttp::hdr::set(self.headers, xhttp::AMZ_OBJECT_TAGGING, &self.obj_info.user_tags);
+        }
     }
 
     // Set all other user defined metadata.
-    for (k, v) in obj_info.user_defined.iter() {
-        let mut v = v.clone();
-        // Empty values for object lock and retention can be skipped.
-        if v == "" && equals(k, &[xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE]) {
-            continue;
-        }
-
-        if has_internal_prefix(k) {
-            // Do not need to send any internal metadata
-            // values to client.
-            continue;
-        }
-
-        // Tag count and tag values are gated above by opts.TaggingCount / opts.Tagging.
-        if equals(k, &[xhttp::AMZ_TAG_COUNT, xhttp::AMZ_OBJECT_TAGGING]) {
-            continue;
-        }
-
-        // https://github.com/google/security-research/security/advisories/GHSA-76wf-9vgp-pj7w
-        if equals(k, &[xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH, xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5]) {
-            continue;
-        }
-
-        let mut is_set = false;
-        for user_metadata_prefix in USER_METADATA_KEY_PREFIXES.iter() {
-            if !strings_has_prefix_fold(k, user_metadata_prefix) {
-                continue;
+    fn set_user_defined_headers(&mut self) {
+        for (key, value) in self.obj_info.user_defined.iter() {
+            if let Some((name, value)) = user_defined_header(key, value) {
+                xhttp::hdr::set(self.headers, &name, &value);
             }
-            // check the doc https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingMetadata.html
-            // For metadata values like "ö", "ÄMÄZÕÑ S3", and "öha, das sollte eigentlich
-            // funktionieren", tested against a real AWS S3 bucket, S3 may encode incorrectly. For
-            // example, "ö" was encoded as =?UTF-8?B?w4PCtg==?=, producing invalid UTF-8 instead
-            // of =?UTF-8?B?w7Y=?=. This mirrors errors like the ä½ in another string.
-            //
-            // S3 uses B-encoding (Base64) for non-ASCII-heavy metadata and Q-encoding
-            // (quoted-printable) for mostly ASCII strings. Long strings are split at word
-            // boundaries to fit RFC 2047's 75-character limit, ensuring HTTP parser
-            // compatibility.
-            //
-            // However, this splitting increases header size and can introduce errors, unlike Go's
-            // mime package in s3.lite, which correctly encodes strings with fixed B/Q encodings,
-            // avoiding S3's heuristic-driven issues.
-            //
-            // For s3.lite developers, decode S3 metadata with mime.WordDecoder, validate outputs,
-            // report encoding bugs to AWS, and use ASCII-only metadata to ensure reliable S3 API
-            // compatibility.
-            // `v` holds Go string bytes: bytes that are not UTF-8 are escaped in the String (msgp::GoStringFromBytes), so the
-            // encoder is given the String and works on the original bytes (EncodeGoStr), not on the escape characters.
-            if needs_mime_encoding(&v) {
-                // see https://github.com/golang/go/blob/release-branch.go1.24/src/net/mail/message.go#L325
-                if v.contains(|c: char| "\"#$%&'(),.:;<>@[]^`{|}~".contains(c)) {
-                    v = B_ENCODING.encode_go_str("UTF-8", &v);
-                } else {
-                    v = Q_ENCODING.encode_go_str("UTF-8", &v);
-                }
-            }
-            xhttp::hdr::set(w, &k.to_lowercase(), &v);
-            is_set = true;
-            break;
-        }
-
-        if !is_set {
-            xhttp::hdr::set(w, k, &v);
         }
     }
 
-    let total_object_size = obj_info.get_actual_size()?;
-
-    if rs.is_none() && options.part_number > 0 {
-        rs = part_number_to_range_spec(&obj_info, options.part_number)?;
-    }
-
-    // For providing ranged content
-    let (start, range_len) = rs.get_offset_length(total_object_size)?;
-
-    // Set content length.
-    xhttp::hdr::set(w, xhttp::CONTENT_LENGTH, &range_len.to_string());
-    if rs.is_some() {
-        let content_range = format!("bytes {}-{}/{}", start, start + range_len - 1, total_object_size);
-        xhttp::hdr::set(w, xhttp::CONTENT_RANGE, &content_range);
-    }
-
-    // Set the relevant version ID as part of the response header.
-    if obj_info.version_id != "" && obj_info.version_id != NULL_VERSION_ID {
-        xhttp::hdr::set(w, xhttp::AMZ_VERSION_ID, &obj_info.version_id);
-    }
-
-    if obj_info.replication_status.string() != "" {
-        xhttp::hdr::set(w, xhttp::AMZ_BUCKET_REPLICATION_STATUS, &obj_info.replication_status.string());
-    }
-
-    if obj_info.is_remote() {
-        // Check if object is being restored. For more information on x-amz-restore header see
-        // https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html#API_HeadObject_ResponseSyntax
-        xhttp::hdr::set(w, xhttp::AMZ_STORAGE_CLASS, &filter_storage_class(&env.app.life, env.ctx, &obj_info.transitioned_object.tier));
-    }
-
-    if let Ok(lc) = env.app.ilm.lifecycle_sys.get_value(&obj_info.bucket).await {
-        lc.set_prediction_headers(w, &obj_info.to_lifecycle_opts());
-    }
-
-    if let Some(v) = obj_info.user_defined.get(&format!("{}compression", RESERVED_METADATA_PREFIX)) {
-        let mut v = v.clone();
-        if let Some(i) = v.rfind('/') {
-            v = v[i + 1..].to_string();
+    // The content length and, for a ranged reply, the content range.
+    fn set_range_headers(&mut self, range_spec: Option<HTTPRangeSpec>) -> Result<()> {
+        let total_object_size = self.obj_info.get_actual_size()?;
+        let mut range_spec = range_spec;
+        if range_spec.is_none() && self.options.part_number > 0 {
+            range_spec = part_number_to_range_spec(self.obj_info, self.options.part_number)?;
         }
-        xhttp::hdr::set(w, xhttp::SRV_COMPRESSED, &v);
+
+        // For providing ranged content
+        let (start, range_len) = range_spec.get_offset_length(total_object_size)?;
+
+        // Set content length.
+        xhttp::hdr::set(self.headers, xhttp::CONTENT_LENGTH, &range_len.to_string());
+        if range_spec.is_some() {
+            let content_range = format!("bytes {}-{}/{}", start, start + range_len - 1, total_object_size);
+            xhttp::hdr::set(self.headers, xhttp::CONTENT_RANGE, &content_range);
+        }
+        Ok(())
     }
 
+    // Version, replication status, storage class of a transitioned object, lifecycle prediction and compression.
+    async fn set_state_headers(&mut self, env: &HeaderEnv<'_>) {
+        let obj_info = self.obj_info;
+        // Set the relevant version ID as part of the response header.
+        if obj_info.version_id != "" && obj_info.version_id != NULL_VERSION_ID {
+            xhttp::hdr::set(self.headers, xhttp::AMZ_VERSION_ID, &obj_info.version_id);
+        }
+
+        if obj_info.replication_status.string() != "" {
+            xhttp::hdr::set(self.headers, xhttp::AMZ_BUCKET_REPLICATION_STATUS, &obj_info.replication_status.string());
+        }
+
+        if obj_info.is_remote() {
+            // Check if object is being restored. For more information on x-amz-restore header see
+            // https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html#API_HeadObject_ResponseSyntax
+            xhttp::hdr::set(self.headers, xhttp::AMZ_STORAGE_CLASS, &filter_storage_class(&env.app.life, env.ctx, &obj_info.transitioned_object.tier));
+        }
+
+        if let Ok(lifecycle) = env.app.ilm.lifecycle_sys.get_value(&obj_info.bucket).await {
+            lifecycle.set_prediction_headers(self.headers, &obj_info.to_lifecycle_opts());
+        }
+
+        if let Some(compression) = obj_info.user_defined.get(&format!("{}compression", RESERVED_METADATA_PREFIX)) {
+            let algorithm = compression.rsplit('/').next().unwrap_or(compression);
+            xhttp::hdr::set(self.headers, xhttp::SRV_COMPRESSED, algorithm);
+        }
+    }
+}
+
+// The reply header a user-defined metadata entry becomes (name, value), none when the entry is not sent to the client.
+fn user_defined_header(key: &str, value: &str) -> Option<(String, String)> {
+    // Empty values for object lock and retention can be skipped.
+    if value == "" && equals(key, &[xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE]) {
+        return None;
+    }
+
+    // Do not need to send any internal metadata values to client.
+    if has_internal_prefix(key) {
+        return None;
+    }
+
+    // Tag count and tag values are gated by opts.TaggingCount / opts.Tagging.
+    if equals(key, &[xhttp::AMZ_TAG_COUNT, xhttp::AMZ_OBJECT_TAGGING]) {
+        return None;
+    }
+
+    // https://github.com/google/security-research/security/advisories/GHSA-76wf-9vgp-pj7w
+    if equals(key, &[xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH, xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5]) {
+        return None;
+    }
+
+    let is_user_metadata = USER_METADATA_KEY_PREFIXES.iter().any(|prefix| strings_has_prefix_fold(key, prefix));
+    if !is_user_metadata {
+        return Some((key.to_string(), value.to_string()));
+    }
+    Some((key.to_lowercase(), mime_encode_metadata_value(value)))
+}
+
+// check the doc https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingMetadata.html
+// For metadata values like "ö", "ÄMÄZÕÑ S3", and "öha, das sollte eigentlich
+// funktionieren", tested against a real AWS S3 bucket, S3 may encode incorrectly. For
+// example, "ö" was encoded as =?UTF-8?B?w4PCtg==?=, producing invalid UTF-8 instead
+// of =?UTF-8?B?w7Y=?=. This mirrors errors like the ä½ in another string.
+//
+// S3 uses B-encoding (Base64) for non-ASCII-heavy metadata and Q-encoding
+// (quoted-printable) for mostly ASCII strings. Long strings are split at word
+// boundaries to fit RFC 2047's 75-character limit, ensuring HTTP parser
+// compatibility.
+//
+// However, this splitting increases header size and can introduce errors, unlike Go's
+// mime package in s3.lite, which correctly encodes strings with fixed B/Q encodings,
+// avoiding S3's heuristic-driven issues.
+//
+// For s3.lite developers, decode S3 metadata with mime.WordDecoder, validate outputs,
+// report encoding bugs to AWS, and use ASCII-only metadata to ensure reliable S3 API
+// compatibility.
+// `value` holds Go string bytes: bytes that are not UTF-8 are escaped in the String (msgp::GoStringFromBytes), so the
+// encoder is given the String and works on the original bytes (EncodeGoStr), not on the escape characters.
+fn mime_encode_metadata_value(value: &str) -> String {
+    if !needs_mime_encoding(value) {
+        return value.to_string();
+    }
+    // see https://github.com/golang/go/blob/release-branch.go1.24/src/net/mail/message.go#L325
+    if value.contains(|character: char| "\"#$%&'(),.:;<>@[]^`{|}~".contains(character)) {
+        B_ENCODING.encode_go_str("UTF-8", value)
+    } else {
+        Q_ENCODING.encode_go_str("UTF-8", value)
+    }
+}
+
+// Write object header
+pub async fn set_object_headers(env: &HeaderEnv<'_>, headers: &mut ::http::HeaderMap, obj_info: ObjectInfo, range_spec: Option<HTTPRangeSpec>, options: ObjectOptions) -> Result<()> {
+    // set common headers
+    set_common_headers(headers, &env.app.cfg.site.read().region());
+
+    let mut writer = ObjectHeaderWriter { headers, obj_info: &obj_info, options: &options };
+    writer.set_entity_headers();
+    writer.set_tag_headers();
+    writer.set_user_defined_headers();
+    writer.set_range_headers(range_spec)?;
+    writer.set_state_headers(env).await;
     Ok(())
 }
 
 // needsEncoding reports whether s contains any bytes that need to be encoded.
 // see mime.needsEncoding
 pub(crate) fn needs_mime_encoding(text: &str) -> bool {
-    for b in text.chars() {
-        if (b < ' ' || b > '~') && b != '\t' {
-            return true;
-        }
-    }
-    false
+    text.chars().any(|character| (character < ' ' || character > '~') && character != '\t')
 }

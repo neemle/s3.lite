@@ -118,6 +118,25 @@ pub(crate) async fn init_background_healing(app: &'static AppState, ctx: &Ctx, o
 }
 
 impl HealRoutine {
+    // Heals what the task names: the disk format, a bucket or an object. The result is kept when the heal failed.
+    async fn run_heal_task(ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, task: &HealTask) -> (admin_types::HealResultItem, Option<Error>) {
+        if task.bucket == NOP_HEAL {
+            return (admin_types::HealResultItem::default(), Some(StorageError::SkipFile.into()));
+        }
+        let healed = if task.bucket == SLASH_SEPARATOR {
+            heal_disk_format(ctx, obj_api.clone(), task.opts.clone()).await
+        } else if task.object.is_empty() {
+            obj_api.heal_bucket(ctx, &task.bucket, task.opts.clone()).await
+        } else {
+            // res, err = objAPI.HealObject(...): the result is kept when the heal failed
+            return obj_api.heal_object(ctx, ObjectRef::new(&task.bucket, &task.object), &task.version_id, task.opts.clone()).await;
+        };
+        match healed {
+            Ok(result) => (result, None),
+            Err(error) => (admin_types::HealResultItem::default(), Some(error)),
+        }
+    }
+
     // Wait for heal requests and process them
     pub(crate) async fn add_worker(&self, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, bg_seq: Option<Arc<HealSequence>>) {
         loop {
@@ -133,37 +152,19 @@ impl HealRoutine {
                 }
             };
 
-            let mut res = admin_types::HealResultItem::default();
-            let mut err: Option<Error> = None;
-            if task.bucket == NOP_HEAL {
-                err = Some(StorageError::SkipFile.into());
-            } else if task.bucket == SLASH_SEPARATOR {
-                match heal_disk_format(ctx, obj_api.clone(), task.opts.clone()).await {
-                    Ok(r) => res = r,
-                    Err(e) => err = Some(e),
-                }
-            } else if task.object.is_empty() {
-                match obj_api.heal_bucket(ctx, &task.bucket, task.opts.clone()).await {
-                    Ok(r) => res = r,
-                    Err(e) => err = Some(e),
-                }
-            } else {
-                // res, err = objAPI.HealObject(...): the result is kept when the heal failed
-                (res, err) = obj_api.heal_object(ctx, ObjectRef::new(&task.bucket, &task.object), &task.version_id, task.opts.clone()).await;
-            }
+            let (result, error) = Self::run_heal_task(ctx, &obj_api, &task).await;
 
-            if let Some(resp_ch) = task.resp_ch.as_ref() {
-                let _ = resp_ch.send(HealResult { result: res, err }).await;
+            if let Some(response_sender) = task.resp_ch.as_ref() {
+                let _ = response_sender.send(HealResult { result, err: error }).await;
                 continue;
             }
 
             // when respCh is not set caller is not waiting but we
             // update the relevant metrics for them
             if let Some(bg_seq) = bg_seq.as_ref() {
-                if err.is_none() {
-                    bg_seq.count_healed(res.type_);
-                } else {
-                    bg_seq.count_failed(res.type_);
+                match error {
+                    None => bg_seq.count_healed(result.type_),
+                    Some(_) => bg_seq.count_failed(result.type_),
                 }
             }
         }

@@ -67,105 +67,99 @@ pub async fn authorize_head_with(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, 
     authorize_head_with_tags(auth, ctx, head, action, TagCtx::default()).await
 }
 
-pub(crate) async fn authorize_head_with_tags(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
-    let TagCtx { existing: _existing_tags, request: _request_tags } = tags;
-    let req_info = logger::get_req_info(ctx);
-    if req_info.is_none() {
-        return ERR_ACCESS_DENIED;
-    }
-    let req_info = req_info.unwrap();
+// What the authorization of one request reads: the caller (from the request info) and the object the action is on.
+struct HeadAuthorization<'a, 'auth> {
+    auth: &'a AuthCtx<'auth>,
+    head: &'a ReqHead,
+    tags: TagCtx<'a>,
+    action: policy::Action,
+    cred: auth::Credentials,
+    owner: bool,
+    region: String,
+    bucket: String,
+    object: String,
+    version_id: String,
+}
 
-    let cred = req_info.cred.get();
-    let owner = req_info.owner.get();
-    let region = req_info.region.get();
-    let bucket = req_info.bucket_name.get();
-    let object = req_info.object_name.get();
-    let version_id = req_info.version_id.get();
-    let condition_values_for_auth = |location_constraint: &str, credentials: &auth::Credentials| -> HashMap<String, Vec<String>> {
-        let mut values = get_condition_values_with_tags(auth.iam, head, location_constraint, credentials, tags);
-        if action_uses_object_version(action) {
+impl HeadAuthorization<'_, '_> {
+    fn condition_values(&self, location_constraint: &str, credentials: &auth::Credentials) -> HashMap<String, Vec<String>> {
+        let mut values = get_condition_values_with_tags(self.auth.iam, self.head, location_constraint, credentials, self.tags);
+        if action_uses_object_version(self.action) {
             // DeleteObjects carries the effective version ID in each XML object,
             // not in the request query. Keep authorization scoped to that entry.
-            if version_id.is_empty() {
+            if self.version_id.is_empty() {
                 values.remove("versionid");
             } else {
-                values.insert("versionid".to_string(), vec![version_id.clone()]);
+                values.insert("versionid".to_string(), vec![self.version_id.clone()]);
             }
         }
         values
-    };
+    }
 
-    if action != policy::LIST_ALL_MY_BUCKETS_ACTION && cred.access_key.is_empty() {
-        // Anonymous checks are not meant for ListAllBuckets action
-        if auth.buckets.policy_sys.is_allowed(policy::BucketPolicyArgs {
-            account_name: cred.access_key.clone(),
-            groups: cred.groups.clone(),
-            action: action,
-            bucket_name: bucket.clone(),
-            condition_values: condition_values_for_auth(&region, &auth::anonymous_credentials()),
-            is_owner: false,
-            object_name: object.clone(),
+    // Anonymous checks are not meant for ListAllBuckets action
+    fn is_anonymous(&self) -> bool {
+        self.action != policy::LIST_ALL_MY_BUCKETS_ACTION && self.cred.access_key.is_empty()
+    }
+
+    // Is the action allowed by the bucket policy (anonymous caller) or by the policies of the credential?
+    async fn is_allowed(&self, action: policy::Action) -> bool {
+        if self.is_anonymous() {
+            return self.auth.buckets.policy_sys.is_allowed(policy::BucketPolicyArgs {
+                account_name: self.cred.access_key.clone(),
+                groups: self.cred.groups.clone(),
+                action,
+                bucket_name: self.bucket.clone(),
+                condition_values: self.condition_values(&self.region, &auth::anonymous_credentials()),
+                is_owner: false,
+                object_name: self.object.clone(),
+                ..Default::default()
+            }).await;
+        }
+        self.auth.iam.iam_sys.is_allowed(policy::Args {
+            account_name: self.cred.access_key.clone(),
+            groups: self.cred.groups.clone(),
+            action,
+            bucket_name: self.bucket.clone(),
+            condition_values: self.condition_values("", &self.cred),
+            object_name: self.object.clone(),
+            is_owner: self.owner,
+            claims: self.cred.claims.clone(),
             ..Default::default()
-        }).await {
-            // Request is allowed return the appropriate access key.
+        }).await
+    }
+
+    async fn authorize(&self) -> APIErrorCode {
+        // Request is allowed return the appropriate access key.
+        if self.is_allowed(self.action).await {
             return ERR_NONE;
         }
-
-        if action == policy::LIST_BUCKET_VERSIONS_ACTION {
-            // In AWS S3 s3:ListBucket permission is same as s3:ListBucketVersions permission
-            // verify as a fallback.
-            if auth.buckets.policy_sys.is_allowed(policy::BucketPolicyArgs {
-                account_name: cred.access_key.clone(),
-                groups: cred.groups.clone(),
-                action: policy::LIST_BUCKET_ACTION,
-                bucket_name: bucket.clone(),
-                condition_values: condition_values_for_auth(&region, &auth::anonymous_credentials()),
-                is_owner: false,
-                object_name: object.clone(),
-                ..Default::default()
-            }).await {
-                // Request is allowed return the appropriate access key.
-                return ERR_NONE;
-            }
-        }
-
-        return ERR_ACCESS_DENIED;
-    }
-    if auth.iam.iam_sys.is_allowed(policy::Args {
-        account_name: cred.access_key.clone(),
-        groups: cred.groups.clone(),
-        action: action,
-        bucket_name: bucket.clone(),
-        condition_values: condition_values_for_auth("", &cred),
-        object_name: object.clone(),
-        is_owner: owner,
-        claims: cred.claims.clone(),
-        ..Default::default()
-    }).await {
-        // Request is allowed return the appropriate access key.
-        return ERR_NONE;
-    }
-
-    if action == policy::LIST_BUCKET_VERSIONS_ACTION {
         // In AWS S3 s3:ListBucket permission is same as s3:ListBucketVersions permission
         // verify as a fallback.
-        if auth.iam.iam_sys.is_allowed(policy::Args {
-            account_name: cred.access_key.clone(),
-            groups: cred.groups.clone(),
-            action: policy::LIST_BUCKET_ACTION,
-            bucket_name: bucket.clone(),
-            condition_values: condition_values_for_auth("", &cred),
-            object_name: object.clone(),
-            is_owner: owner,
-            claims: cred.claims.clone(),
-            ..Default::default()
-        }).await {
-            // Request is allowed return the appropriate access key.
+        if self.action == policy::LIST_BUCKET_VERSIONS_ACTION && self.is_allowed(policy::LIST_BUCKET_ACTION).await {
             return ERR_NONE;
         }
+        ERR_ACCESS_DENIED
     }
+}
 
-    ERR_ACCESS_DENIED
+pub(crate) async fn authorize_head_with_tags(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
+    let Some(req_info) = logger::get_req_info(ctx) else {
+        return ERR_ACCESS_DENIED;
+    };
+    HeadAuthorization {
+        auth,
+        head,
+        tags,
+        action,
+        cred: req_info.cred.get(),
+        owner: req_info.owner.get(),
+        region: req_info.region.get(),
+        bucket: req_info.bucket_name.get(),
+        object: req_info.object_name.get(),
+        version_id: req_info.version_id.get(),
+    }
+    .authorize()
+    .await
 }
 
 // authorizeReplicationDelete preserves the established target-credential
@@ -177,18 +171,17 @@ pub async fn authorize_replication_delete_with(auth: &AuthCtx<'_>, ctx: &Ctx, re
     if s3_err != ERR_NONE {
         return s3_err;
     }
-    let req_info = logger::get_req_info(ctx);
-    if req_info.is_none() {
+    let Some(req_info) = logger::get_req_info(ctx) else {
         return ERR_ACCESS_DENIED;
-    }
-    let req_info = req_info.unwrap();
-    if req_info.version_id.get() == "" {
+    };
+    let version_id = req_info.version_id.get();
+    if version_id.is_empty() {
         return ERR_NONE;
     }
     let credentials = req_info.cred.get();
     let mut values = get_condition_values_with_tags(auth.iam, request_head, "", &credentials, TagCtx::default());
-    values.insert("versionid".to_string(), vec![req_info.version_id.get()]);
-    if !auth.iam.iam_sys.is_allowed(policy::Args {
+    values.insert("versionid".to_string(), vec![version_id]);
+    let allowed = auth.iam.iam_sys.is_allowed(policy::Args {
         account_name: credentials.access_key.clone(),
         groups: credentials.groups.clone(),
         action: policy::DELETE_OBJECT_VERSION_ACTION,
@@ -199,8 +192,6 @@ pub async fn authorize_replication_delete_with(auth: &AuthCtx<'_>, ctx: &Ctx, re
         claims: credentials.claims.clone(),
         deny_only: true,
         ..Default::default()
-    }).await {
-        return ERR_ACCESS_DENIED;
-    }
-    ERR_NONE
+    }).await;
+    if allowed { ERR_NONE } else { ERR_ACCESS_DENIED }
 }
