@@ -284,7 +284,7 @@ async fn reading_the_metadata_of_an_item_gives_its_xl_meta_without_the_inline_da
     let bytes = d.xl.read_metadata(&ctx(), &path).await.unwrap();
     assert_eq!(bytes, std::fs::read(&path).unwrap());
     let error = d.xl.read_metadata(&ctx(), &d.path("bucket-a/obj").to_str().unwrap().to_string()).await.unwrap_err();
-    assert!(error.to_string().to_lowercase().contains("is a directory"), "a directory has no metadata: {error:#}");
+    assert!(format!("{error:#}").to_lowercase().contains("is a directory"), "a directory has no metadata: {error:#}");
     let error = d.xl.read_metadata(&cancelled(), &path).await.unwrap_err();
     assert!(error.to_string().contains("cancel"), "{error:#}");
     let long = format!("/{}", "n".repeat(300));
