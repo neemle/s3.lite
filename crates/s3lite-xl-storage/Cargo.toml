@@ -41,7 +41,7 @@ xattr = { workspace = true }
 
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit" }
-tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync", "time", "io-util", "fs"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync", "time", "io-util", "fs", "test-util"] }
 
 [lints]
 workspace = true

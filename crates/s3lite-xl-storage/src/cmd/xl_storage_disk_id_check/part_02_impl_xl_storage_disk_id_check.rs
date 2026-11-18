@@ -13,7 +13,7 @@ pub(crate) struct HealthDiskCtxValue {
 }
 
 impl HealthDiskCtxValue {
-    fn new() -> HealthDiskCtxValue {
+    pub(super) fn new() -> HealthDiskCtxValue {
         HealthDiskCtxValue { last_success: AtomicI64::new(now_nano()) }
     }
 

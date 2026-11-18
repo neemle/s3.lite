@@ -15,7 +15,7 @@ const TO_WRITE: [u8; 2049] = {
 };
 
 // clampToTimeout reduces a check window by a second when the drive max timeout is not larger than the window.
-fn clamp_to_timeout(window: Duration, max_timeout: Duration) -> Duration {
+pub(super) fn clamp_to_timeout(window: Duration, max_timeout: Duration) -> Duration {
     if max_timeout > window {
         return window;
     }

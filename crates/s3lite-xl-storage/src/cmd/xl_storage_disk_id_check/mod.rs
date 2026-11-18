@@ -10,3 +10,6 @@ pub use part_03_impl_xl_storage_disk_id_check::disk_health_check_ok;
 pub(crate) use part_01_storage_metric::*;
 pub(crate) use part_02_impl_xl_storage_disk_id_check::*;
 pub(crate) use part_03_impl_xl_storage_disk_id_check::*;
+
+#[cfg(test)]
+mod tests;
