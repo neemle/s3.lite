@@ -71,8 +71,8 @@ async fn a_call_for_another_disk_is_answered_disk_not_found() {
     assert_eq!(message(server.ns_scanner_handler(ctx, scan, mpsc::channel(1).0).await), disk_not_found());
     let walk = WalkDirOptions { disk_id: STALE.to_string(), ..Default::default() };
     let (out, _walked) = mpsc::channel(8);
-    assert_eq!(message(server.walk_dir_handler(Ctx::background(), walk.marshal_msg(Vec::new()).unwrap(), None, out).await), disk_not_found());
-    assert_eq!(message(server.walk_dir_handler(Ctx::background(), b"not msgp".to_vec(), None, sink.clone()).await).is_empty(), false, "a payload that is not msgp is refused");
+    assert_eq!(message(server.walk_dir_handler(Ctx::background(), walk.marshal_msg(Vec::new()).unwrap(), out).await), disk_not_found());
+    assert_eq!(message(server.walk_dir_handler(Ctx::background(), b"not msgp".to_vec(), sink.clone()).await).is_empty(), false, "a payload that is not msgp is refused");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -158,7 +158,7 @@ async fn a_directory_is_walked_and_a_namespace_is_scanned_over_the_grid() {
     let (server, id) = (&drive.server, drive.disk_id.clone());
     let walk = WalkDirOptions { disk_id: id.clone(), bucket: BUCKET.to_string(), recursive: true, ..Default::default() };
     let (out, mut walked) = mpsc::channel(64);
-    assert!(server.walk_dir_handler(Ctx::background(), walk.marshal_msg(Vec::new()).unwrap(), None, out).await.is_none());
+    assert!(server.walk_dir_handler(Ctx::background(), walk.marshal_msg(Vec::new()).unwrap(), out).await.is_none());
     assert!(walked.recv().await.is_some(), "the walk sends its entries");
 
     let (out, mut scans) = mpsc::channel(64);

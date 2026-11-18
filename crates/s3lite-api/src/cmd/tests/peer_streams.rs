@@ -21,7 +21,7 @@ async fn until(mut done: impl FnMut() -> bool) {
 async fn a_trace_that_is_not_json_is_refused() {
     let peer = without_object_layer();
     let (out, _receiver) = mpsc::channel(4);
-    let answer = peer.trace_handler(grid::Ctx::background(), b"not json".to_vec(), None, out).await;
+    let answer = peer.trace_handler(grid::Ctx::background(), b"not json".to_vec(), out).await;
     assert!(!message(answer).is_empty());
 }
 
@@ -34,7 +34,7 @@ async fn a_trace_streams_the_events_it_asked_for_until_the_peer_cancels() {
     let options = serde_json::to_vec(&admin_types::ServiceTraceOpts { s3: true, ..Default::default() }).unwrap();
     let running = tokio::spawn({
         let (peer, ctx) = (peer.clone(), ctx.clone());
-        async move { peer.trace_handler(ctx, options, None, out).await }
+        async move { peer.trace_handler(ctx, options, out).await }
     });
     until(|| server.app.tele.trace.subscribers() > 0).await;
     server.app.tele.trace.publish(admin_types::TraceInfo { trace_type: admin_types::TRACE_OS, func_name: "os".to_string(), ..Default::default() });
@@ -55,7 +55,7 @@ async fn a_trace_for_bootstrap_events_replays_what_happened_before_it_subscribed
     let options = serde_json::to_vec(&admin_types::ServiceTraceOpts { bootstrap: true, ..Default::default() }).unwrap();
     let running = tokio::spawn({
         let (peer, ctx) = (peer.clone(), ctx.clone());
-        async move { peer.trace_handler(ctx, options, None, out).await }
+        async move { peer.trace_handler(ctx, options, out).await }
     });
     until(|| server.app.tele.trace.subscribers() > 0).await;
     ctx.cancel();
