@@ -111,7 +111,7 @@ impl Transition<'_> {
     // the data directory and possibly the data itself (if data is inlined), so the metadata is fetched again.
     async fn migrate_format(&self) -> Result<(FileInfo, Vec<FileInfo>, DiskSet)> {
         let heal_options = admin_types::HealOpts { no_lock: true, ..Default::default() };
-        let (_, heal_error) = self.erasure_objects.heal_object(&GLOBAL_CONTEXT, self.bucket, self.object, "", heal_options).await;
+        let (_, heal_error) = self.erasure_objects.heal_object(&GLOBAL_CONTEXT, ObjectRef::new(self.bucket, self.object), "", heal_options).await;
         if let Some(error) = heal_error {
             return Err(error);
         }
