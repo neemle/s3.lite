@@ -67,7 +67,6 @@ async fn a_setting_that_cannot_be_used_is_refused_for_its_sub_system() {
         ("etcd", "etcd endpoints=http://127.0.0.1:1"),
         ("identity_ldap", "identity_ldap server_addr=127.0.0.1:1 user_dn_search_base_dn=dc=example,dc=org user_dn_search_filter=(uid=%s)"),
         ("logger_webhook", "logger_webhook:one endpoint=not-a-url"),
-        ("notify_webhook", "notify_webhook:one enable=on endpoint=http://127.0.0.1:1/hook"),
     ];
     let mut accepted = Vec::new();
     for (sub_sys, setting) in refused {

@@ -88,13 +88,17 @@ const BLOOM_CYCLE_PATH: &str = "buckets/.bloomcycle.bin";
 const HEAL_INFO_PATH: &str = "buckets/.background-heal.json";
 
 /// Runs the scanner loop of the server until the stored cycle count reaches `next`; the cycle record it stored.
-async fn run_until_cycle(server: &TestServer, next: u64) -> CurrentScannerCycle {
+/// `bitrot` is the bitrot setting of the heal configuration, set again while waiting: the start of the server applies the configuration in the background.
+async fn run_until_cycle(server: &TestServer, next: u64, bitrot: Option<&str>) -> CurrentScannerCycle {
     let (ctx, objects) = (Ctx::background(), server.objects());
     let stop = Ctx::background().child();
     server.app.scanner.scanner_cycle.store(50_000_000, std::sync::atomic::Ordering::SeqCst);
     init_data_scanner(ScannerService::of(server.app), stop.clone(), objects.clone());
     let started = std::time::Instant::now();
     let stored = loop {
+        if let Some(setting) = bitrot {
+            server.app.heal.heal_config.write().update(s3lite_config::internal::config::heal::Config { bitrot: setting.to_string(), ..Default::default() });
+        }
         if let Ok(bytes) = read_config(&ctx, &objects, BLOOM_CYCLE_PATH).await
             && bytes.len() > 8
             && u64::from_le_bytes(bytes[..8].try_into().unwrap()) >= next
@@ -126,7 +130,7 @@ async fn the_scanner_runs_cycles_resumes_the_count_and_records_the_scan_mode_it_
     left.extend_from_slice(b"not msgpack");
     save_config(&ctx, &objects, BLOOM_CYCLE_PATH, &left).await.unwrap();
     save_config(&ctx, &objects, HEAL_INFO_PATH, b"{not json").await.unwrap();
-    let cycle = run_until_cycle(&server, 6).await;
+    let cycle = run_until_cycle(&server, 6, None).await;
     assert!(cycle.next >= 6, "the count of the earlier run is resumed, not restarted");
     assert_eq!(cycle.cycle_completed.len() as u64, cycle.next - 5, "the unreadable record was dropped: every cycle since is recorded");
     assert_eq!(heal_info(&server).await["currentScanMode"], serde_json::to_value(HEAL_NORMAL_SCAN).unwrap(), "the first cycle after a lost record records the scan mode");
@@ -137,14 +141,13 @@ async fn the_scanner_runs_cycles_resumes_the_count_and_records_the_scan_mode_it_
     let mut left = 10u64.to_le_bytes().to_vec();
     left = long.marshal_msg(left);
     save_config(&ctx, &objects, BLOOM_CYCLE_PATH, &left).await.unwrap();
-    let cycle = run_until_cycle(&server, 11).await;
+    let cycle = run_until_cycle(&server, 11, None).await;
     assert_eq!(cycle.cycle_completed.len(), 16);
 
     // continuous bitrot scanning makes the cycle a deep one, and the heal record says since when
-    server.app.heal.heal_config.write().update(s3lite_config::internal::config::heal::Config { bitrot: "on".to_string(), ..Default::default() });
     let stored = read_config(&ctx, &objects, BLOOM_CYCLE_PATH).await.unwrap();
     let before = u64::from_le_bytes(stored[..8].try_into().unwrap());
-    run_until_cycle(&server, before + 1).await;
+    run_until_cycle(&server, before + 2, Some("on")).await;
     let info = heal_info(&server).await;
     assert_eq!(info["currentScanMode"], serde_json::to_value(HEAL_DEEP_SCAN).unwrap(), "{info} after cycle {before}");
     assert!(info["bitrotStartCycle"].as_u64().unwrap() >= before);
