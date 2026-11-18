@@ -26,14 +26,14 @@ impl ErasureServerPools {
 
         if self.single_pool() {
             let _ = self.get_pool_idx(ctx, bucket, object, data.size()).await?;
-            return self.server_pools[0].put_object_part(ctx, bucket, object, upload_id, part_id, data, options).await;
+            return self.server_pools[0].put_object_part(PartRef { upload: UploadRef::new(bucket, object, upload_id), part_id }, data, options).await;
         }
 
         for (index, pool) in self.server_pools.iter().enumerate() {
             if self.is_suspended(index) {
                 continue;
             }
-            match pool.put_object_part(ctx, bucket, object, upload_id, part_id, data, options.clone()).await {
+            match pool.put_object_part(PartRef { upload: UploadRef::new(bucket, object, upload_id), part_id }, data, options.clone()).await {
                 Ok(pi) => return Ok(pi),
                 Err(error) => {
                     if s3lite_errkit::find::<_, InvalidUploadID>(&error).is_some() {
@@ -64,16 +64,16 @@ impl ErasureServerPools {
         res
     }
 
-    pub(super) async fn get_multipart_info_locked(&self, ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<MultipartInfo> {
+    pub(super) async fn get_multipart_info_locked(&self, _ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<MultipartInfo> {
         if self.single_pool() {
-            return self.server_pools[0].get_multipart_info(ctx, bucket, object, upload_id, options).await;
+            return self.server_pools[0].get_multipart_info(UploadRef::new(bucket, object, upload_id), options).await;
         }
 
         for (index, pool) in self.server_pools.iter().enumerate() {
             if self.is_suspended(index) {
                 continue;
             }
-            match pool.get_multipart_info(ctx, bucket, object, upload_id, options.clone()).await {
+            match pool.get_multipart_info(UploadRef::new(bucket, object, upload_id), options.clone()).await {
                 Ok(mi) => return Ok(mi),
                 Err(error) => {
                     if s3lite_errkit::find::<_, InvalidUploadID>(&error).is_some() {
@@ -105,16 +105,16 @@ impl ErasureServerPools {
         res
     }
 
-    pub(super) async fn list_object_parts_locked(&self, ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, part_number_marker: i32, max_parts: i32, options: ObjectOptions) -> Result<ListPartsInfo> {
+    pub(super) async fn list_object_parts_locked(&self, _ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, part_number_marker: i32, max_parts: i32, options: ObjectOptions) -> Result<ListPartsInfo> {
         if self.single_pool() {
-            return self.server_pools[0].list_object_parts(ctx, bucket, object, upload_id, part_number_marker, max_parts, options).await;
+            return self.server_pools[0].list_object_parts(UploadRef::new(bucket, object, upload_id), PartsPage { part_number_marker, max_parts }, options).await;
         }
 
         for (index, pool) in self.server_pools.iter().enumerate() {
             if self.is_suspended(index) {
                 continue;
             }
-            match pool.list_object_parts(ctx, bucket, object, upload_id, part_number_marker, max_parts, options.clone()).await {
+            match pool.list_object_parts(UploadRef::new(bucket, object, upload_id), PartsPage { part_number_marker, max_parts }, options.clone()).await {
                 Ok(result) => return Ok(result),
                 Err(error) => {
                     if s3lite_errkit::find::<_, InvalidUploadID>(&error).is_some() {
@@ -247,7 +247,7 @@ impl ErasureServerPools {
         }
 
         if self.single_pool() {
-            return self.server_pools[0].complete_multipart_upload(ctx, bucket, object, upload_id, uploaded_parts, options).await;
+            return self.server_pools[0].complete_multipart_upload(UploadRef::new(bucket, object, upload_id), uploaded_parts, options).await;
         }
 
         if options.replica_lock_reconcile || options.data_movement {
@@ -262,7 +262,7 @@ impl ErasureServerPools {
             if self.is_suspended(index) {
                 continue;
             }
-            match pool.complete_multipart_upload(ctx, bucket, object, upload_id, uploaded_parts.clone(), options.clone()).await {
+            match pool.complete_multipart_upload(UploadRef::new(bucket, object, upload_id), uploaded_parts.clone(), options.clone()).await {
                 Ok(oi) => {
                     let obj_info = oi;
                     if options.replica_lock_reconcile && !options.data_movement {

@@ -147,17 +147,15 @@ impl ErasureServerPools {
         for copy in copies.iter() {
             let open_stored: ReplicaContentOpenFn = {
                 let pool = z.server_pools[copy.index].clone();
-                let ctx = ctx.clone();
                 let bucket = bucket.to_string();
                 let object = object.to_string();
                 let options = options.clone();
                 Arc::new(move || {
                     let pool = pool.clone();
-                    let ctx = ctx.clone();
                     let bucket = bucket.clone();
                     let object = object.clone();
                     let options = options.clone();
-                    Box::pin(async move { pool.get_object_n_info(&ctx, &bucket, &object, None, &::http::HeaderMap::default(), options).await })
+                    Box::pin(async move { pool.get_object_n_info(ObjectRef::new(&bucket, &object), None, &::http::HeaderMap::default(), options).await })
                 })
             };
             verify_locked_replica(ctx, &incoming, &copy.obj_info, open_incoming.clone(), open_stored).await?;

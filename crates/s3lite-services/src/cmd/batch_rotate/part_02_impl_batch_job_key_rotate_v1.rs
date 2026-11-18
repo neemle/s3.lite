@@ -131,7 +131,7 @@ impl BatchJobKeyRotateV1 {
                 };
                 let gr: GetObjectReader = match api.as_any().downcast_ref::<ErasureServerPools>() {
                     Some(z) if pool >= 0 => {
-                        z.server_pools[pool as usize].get_object_n_info(ctx, &r.bucket, &encode_dir_object(&oi.name), None, &::http::HeaderMap::default(), read_opts).await?
+                        z.server_pools[pool as usize].get_object_n_info(ObjectRef::new(&r.bucket, &encode_dir_object(&oi.name)), None, &::http::HeaderMap::default(), read_opts).await?
                     }
                     _ => api.get_object_n_info(ctx, ObjectRef::new(&r.bucket, &oi.name), ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, read_opts).await?,
                 };
@@ -204,7 +204,7 @@ impl BatchJobKeyRotateV1 {
                     });
                     dst_opts.replica_object_info = Some(replica_fn);
                     let name = encode_dir_object(&oi.name);
-                    z.server_pools[pool as usize].copy_object(ctx, &r.bucket, &name, &r.bucket, &name, oi, src_opts, dst_opts).await?;
+                    z.server_pools[pool as usize].copy_object(CopySpec { src_bucket: &r.bucket, src_object: &name, dst_bucket: &r.bucket, dst_object: &name, src_info: oi, src_opts, dst_opts }).await?;
                 }
                 _ => {
                     let oi_name = oi.name.clone();

@@ -55,7 +55,7 @@ pub(crate) fn new_bg_heal_sequence(app: &'static AppState) -> Arc<HealSequence> 
 }
 
 // getLocalBackgroundHealStatus will return the heal status of the local node
-pub async fn get_local_background_heal_status(heal: &HealState, drives: &LocalDrives, runtime: &RuntimeState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, bool) {
+pub async fn get_local_background_heal_status(heal: &HealState, drives: &LocalDrives, runtime: &RuntimeState, ctx: &Ctx, object_layer: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, bool) {
     let Some(bg_seq) = heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID).0 else {
         return (admin_types::BgHealState::default(), false);
     };
@@ -70,7 +70,7 @@ pub async fn get_local_background_heal_status(heal: &HealState, drives: &LocalDr
         heal_disks_map.insert(ep.string());
     }
 
-    if o.is_none() {
+    if object_layer.is_none() {
         let healing = heal.background_heal_state.get_local_healing_disks();
         for disk in healing.values() {
             status.heal_disks.push(disk.endpoint.clone());
@@ -78,9 +78,9 @@ pub async fn get_local_background_heal_status(heal: &HealState, drives: &LocalDr
 
         return (status, true);
     }
-    let o = o.unwrap();
+    let object_layer = object_layer.unwrap();
 
-    let si = o.local_storage_info(ctx, true).await;
+    let si = object_layer.local_storage_info(ctx, true).await;
 
     let mut indexed: HashMap<String, Vec<admin_types::Disk>> = HashMap::new();
     for disk in &si.disks {
@@ -106,9 +106,9 @@ pub async fn get_local_background_heal_status(heal: &HealState, drives: &LocalDr
         sort_disks(&mut ss.disks);
         status.sets.push(ss);
     }
-    status.sets.sort_by(|a, b| a.id.cmp(&b.id));
+    status.sets.sort_by(|left, right| left.id.cmp(&right.id));
 
-    let backend_info = o.backend_info();
+    let backend_info = object_layer.backend_info();
     status.sc_parity = HashMap::new();
     status.sc_parity.insert(storageclass::STANDARD.to_string(), backend_info.standard_sc_parity as usize);
     status.sc_parity.insert(storageclass::RRS.to_string(), backend_info.rrsc_parity as usize);

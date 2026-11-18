@@ -51,7 +51,7 @@ impl ErasureServerPools {
             reconcile_stored_object_tags(&mut src_info.user_defined, &stored.user_tags, stored.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default());
             dst_opts.replica_object_info = Some(method_value!(self.arc(), replica_object_info, (ctx, bucket, object, opts), (&ctx, &bucket, &object, opts)));
             let index = pool_idx;
-            let oi = self.server_pools[index as usize].copy_object(ctx, src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts).await;
+            let oi = self.server_pools[index as usize].copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts }).await;
             return match oi {
                 Ok(oi) => {
                     self.retire_replica_copies(ctx, dst_bucket, dst_object, index as usize, &oi).await?;
@@ -80,16 +80,16 @@ impl ErasureServerPools {
         res
     }
 
-    pub(super) async fn copy_object_tail(&self, ctx: &Ctx, src_bucket: &str, src_object: &str, dst_bucket: &str, dst_object: &str, src_info: &mut ObjectInfo, src_opts: ObjectOptions, dst_opts: ObjectOptions, cp_src_dst_same: bool, pool_idx: i32) -> Result<ObjectInfo> {
+    pub(super) async fn copy_object_tail(&self, _ctx: &Ctx, src_bucket: &str, src_object: &str, dst_bucket: &str, dst_object: &str, src_info: &mut ObjectInfo, src_opts: ObjectOptions, dst_opts: ObjectOptions, cp_src_dst_same: bool, pool_idx: i32) -> Result<ObjectInfo> {
         if cp_src_dst_same && !copy_rewrites_object_data(src_info.metadata_only && !src_info.legacy, &src_opts, &dst_opts) {
             // Version ID is set for the destination and source == destination version ID.
             if !dst_opts.version_id.is_empty() && src_opts.version_id == dst_opts.version_id {
-                return self.server_pools[pool_idx as usize].copy_object(ctx, src_bucket, src_object, dst_bucket, dst_object, src_info.clone(), src_opts, dst_opts).await;
+                return self.server_pools[pool_idx as usize].copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info: src_info.clone(), src_opts, dst_opts }).await;
             }
             // Destination is not versioned and source version ID is empty
             // perform an in-place update.
             if !dst_opts.versioned && src_opts.version_id.is_empty() {
-                return self.server_pools[pool_idx as usize].copy_object(ctx, src_bucket, src_object, dst_bucket, dst_object, src_info.clone(), src_opts, dst_opts).await;
+                return self.server_pools[pool_idx as usize].copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info: src_info.clone(), src_opts, dst_opts }).await;
             }
             // Destination is versioned, source is not destination version,
             // as a special case look for if the source object is not legacy
@@ -99,7 +99,7 @@ impl ErasureServerPools {
                 // CopyObject optimization where we don't create an entire copy
                 // of the content, instead we add a reference.
                 src_info.version_only = true;
-                return self.server_pools[pool_idx as usize].copy_object(ctx, src_bucket, src_object, dst_bucket, dst_object, src_info.clone(), src_opts, dst_opts).await;
+                return self.server_pools[pool_idx as usize].copy_object(CopySpec { src_bucket, src_object, dst_bucket, dst_object, src_info: src_info.clone(), src_opts, dst_opts }).await;
             }
         }
 
@@ -135,7 +135,7 @@ impl ErasureServerPools {
             pr_arc = Arc::new(PutObjReader { reader: pr_arc.reader.clone(), raw_reader: pr_arc.raw_reader.clone(), checksum_reader: pr_arc.checksum_reader.clone(), seal_md5_fn: None });
         }
         let pr_data = Arc::get_mut(&mut pr_arc).unwrap();
-        self.server_pools[pool_idx as usize].put_object(ctx, dst_bucket, dst_object, pr_data, put_opts).await
+        self.server_pools[pool_idx as usize].put_object(ObjectRef::new(dst_bucket, dst_object), pr_data, put_opts).await
     }
 
     pub async fn list_objects(&self, ctx: &Ctx, bucket: &str, prefix: &str, marker: &str, delimiter: &str, max_keys: i32) -> Result<ListObjectsInfo> {

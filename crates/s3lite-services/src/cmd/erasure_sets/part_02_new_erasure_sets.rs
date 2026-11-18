@@ -12,8 +12,18 @@ use siphasher::sip::SipHasher24;
 use std::hash::Hasher;
 use super::*;
 
+// The layout of one pool that new_erasure_sets builds its sets from.
+pub(crate) struct ErasureSetsInit {
+    pub endpoints: PoolEndpoints,
+    pub storage_disks: Vec<Option<Arc<dyn StorageAPI>>>,
+    pub format: FormatErasureV3,
+    pub default_parity_count: usize,
+    pub pool_index: usize,
+}
+
 // Initialize new set of erasure coded sets.
-pub(crate) async fn new_erasure_sets(ctx: &Ctx, endpoints: PoolEndpoints, storage_disks: Vec<Option<Arc<dyn StorageAPI>>>, format: FormatErasureV3, default_parity_count: usize, pool_idx: usize, deps: Arc<ObjectLayerDeps>) -> Result<Arc<ErasureSets>> {
+pub(crate) async fn new_erasure_sets(ctx: &Ctx, init: ErasureSetsInit, deps: Arc<ObjectLayerDeps>) -> Result<Arc<ErasureSets>> {
+    let ErasureSetsInit { endpoints, storage_disks, format, default_parity_count, pool_index: pool_idx } = init;
     let set_count = format.erasure.sets.len();
     let set_drive_count = format.erasure.sets[0].len();
 
@@ -97,7 +107,7 @@ pub(crate) async fn new_erasure_sets(ctx: &Ctx, endpoints: PoolEndpoints, storag
     let _sets_out = Arc::new(parking_lot::Mutex::new(Vec::<Arc<ErasureObjects>>::new()));
     let deployment_id = *uuid::Uuid::parse_str(&format.format_meta_v1.id).expect("uuid.MustParse").as_bytes();
 
-    let s = Arc::new_cyclic(|weak: &std::sync::Weak<ErasureSets>| {
+    let erasure_sets = Arc::new_cyclic(|weak: &std::sync::Weak<ErasureSets>| {
         // Initialize erasure objects for each set (getters upgrade the weak self reference).
         let mut sets: Vec<Arc<ErasureObjects>> = Vec::with_capacity(set_count);
         for i in 0..set_count {
@@ -141,35 +151,35 @@ pub(crate) async fn new_erasure_sets(ctx: &Ctx, endpoints: PoolEndpoints, storag
 
     // start cleanup stale uploads go-routine.
     {
-        let s = s.clone();
+        let erasure_sets = erasure_sets.clone();
         let ctx = ctx.clone();
         spawn_supervised("stale uploads cleanup", ctx.to_token(), move || {
-            let (s, ctx) = (s.clone(), ctx.clone());
-            async move { s.cleanup_stale_uploads(&ctx).await }
+            let (erasure_sets, ctx) = (erasure_sets.clone(), ctx.clone());
+            async move { erasure_sets.cleanup_stale_uploads(&ctx).await }
         });
     }
 
     // start cleanup of deleted objects.
     {
-        let s = s.clone();
+        let erasure_sets = erasure_sets.clone();
         let ctx = ctx.clone();
         spawn_supervised("deleted objects cleanup", ctx.to_token(), move || {
-            let (s, ctx) = (s.clone(), ctx.clone());
-            async move { s.cleanup_deleted_objects(&ctx).await }
+            let (erasure_sets, ctx) = (erasure_sets.clone(), ctx.clone());
+            async move { erasure_sets.cleanup_deleted_objects(&ctx).await }
         });
     }
 
     // Start the disk monitoring and connect routine.
     if !deps.rt.is_testing.load(std::sync::atomic::Ordering::SeqCst) {
-        let s = s.clone();
+        let erasure_sets = erasure_sets.clone();
         let ctx = ctx.clone();
         spawn_supervised("monitor and connect endpoints", ctx.to_token(), move || {
-            let (s, ctx) = (s.clone(), ctx.clone());
-            s.monitor_and_connect_endpoints(ctx, DEFAULT_MONITOR_CONNECT_ENDPOINT_INTERVAL)
+            let (erasure_sets, ctx) = (erasure_sets.clone(), ctx.clone());
+            erasure_sets.monitor_and_connect_endpoints(ctx, DEFAULT_MONITOR_CONNECT_ENDPOINT_INTERVAL)
         });
     }
 
-    Ok(s)
+    Ok(erasure_sets)
 }
 
 impl ErasureSets {
@@ -177,7 +187,6 @@ impl ErasureSets {
     // deletes a dynamic sleeper is used with a factor of 10 ratio with max delay between
     // deletes to be 2 seconds.
     pub(crate) async fn cleanup_deleted_objects(&self, ctx: &Ctx) {
-        let s = self;
         let mut timer = Box::pin(tokio::time::sleep(self.deps.cfg.api_config.get_delete_cleanup_interval()));
 
         loop {
@@ -187,7 +196,7 @@ impl ErasureSets {
                 }
                 _ = &mut timer => {
                     let mut futs = vec![];
-                    for set in &s.sets {
+                    for set in &self.sets {
                         let set = set.clone();
                         let ctx = ctx.clone();
                         futs.push(async move {
@@ -204,7 +213,6 @@ impl ErasureSets {
     }
 
     pub(crate) async fn cleanup_stale_uploads(&self, ctx: &Ctx) {
-        let s = self;
         let mut timer = Box::pin(tokio::time::sleep(self.deps.cfg.api_config.get_stale_uploads_cleanup_interval()));
         let changed = self.deps.infra.stale_uploads_cleanup_interval_changed_ch.1.clone();
 
@@ -217,7 +225,7 @@ impl ErasureSets {
                 _ = &mut timer => {
                     drop(receiver);
                     let mut futs = vec![];
-                    for set in &s.sets {
+                    for set in &self.sets {
                         let set = set.clone();
                         let _ctx = ctx.clone();
                         futs.push(async move {
@@ -272,22 +280,19 @@ pub(crate) fn audit_object_erasure_set(ctx: &Ctx, api: &str, object: &str, set: 
 impl ErasureSets {
     // NewNSLock - initialize a new namespace RWLocker instance.
     pub fn new_ns_lock(&self, bucket: &str, objects: impl crate::cmd::namespace_lock::NsObjects) -> Arc<dyn RWLocker> {
-        let s = self;
-        s.sets[0].new_ns_lock(bucket, objects)
+        self.sets[0].new_ns_lock(bucket, objects)
     }
 
     // SetDriveCount returns the current drives per set.
     pub fn set_drive_count(&self) -> usize {
-        let s = self;
-        s.set_drive_count
+        self.set_drive_count
     }
 
     // StorageInfo - combines output of StorageInfo across all erasure coded object sets.
     pub async fn storage_info(&self, ctx: &Ctx) -> StorageInfo {
-        let s = self;
         let mut storage_info = admin_types::StorageInfo::default();
 
-        let futs = s.sets.iter().map(|set| async move { set.storage_info(ctx).await });
+        let futs = self.sets.iter().map(|set| async move { set.storage_info(ctx).await });
         let storage_infos: Vec<StorageInfo> = futures::future::join_all(futs).await;
 
         for lstorage_info in &storage_infos {
@@ -299,10 +304,9 @@ impl ErasureSets {
 
     // StorageInfo - combines output of StorageInfo across all erasure coded object sets.
     pub async fn local_storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
-        let s = self;
         let mut storage_info = StorageInfo::default();
 
-        let futs = s.sets.iter().map(|set| async move { set.local_storage_info(ctx, metrics).await });
+        let futs = self.sets.iter().map(|set| async move { set.local_storage_info(ctx, metrics).await });
         let storage_infos: Vec<StorageInfo> = futures::future::join_all(futs).await;
 
         for lstorage_info in &storage_infos {
@@ -315,8 +319,7 @@ impl ErasureSets {
     // Shutdown shutsdown all erasure coded sets in parallel
     // returns error upon first error.
     pub async fn shutdown(&self, ctx: &Ctx) -> Result<()> {
-        let s = self;
-        let futs = s.sets.iter().map(|set| async move { set.shutdown(ctx).await });
+        let futs = self.sets.iter().map(|set| async move { set.shutdown(ctx).await });
         let errs: Vec<Result<()>> = futures::future::join_all(futs).await;
 
         for error in errs {
@@ -339,9 +342,9 @@ pub(crate) fn sip_hash_mod(key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
     // https://github.com/dchest/siphash#usage
     let k0 = u64::from_le_bytes(id[0..8].try_into().unwrap());
     let k1 = u64::from_le_bytes(id[8..16].try_into().unwrap());
-    let mut h = SipHasher24::new_with_keys(k0, k1);
-    h.write(key.as_bytes());
-    let sum64 = h.finish();
+    let mut hasher = SipHasher24::new_with_keys(k0, k1);
+    hasher.write(key.as_bytes());
+    let sum64 = hasher.finish();
     (sum64 % (cardinality as u64)) as i32
 }
 
@@ -367,13 +370,11 @@ pub(crate) fn hash_key(algo: &str, key: &str, cardinality: i32, id: [u8; 16]) ->
 impl ErasureSets {
     // Returns always a same erasure coded set for a given input.
     pub fn get_hashed_set_index(&self, input: &str) -> i32 {
-        let s = self;
-        hash_key(&s.distribution_algo, input, s.sets.len() as i32, s.deployment_id)
+        hash_key(&self.distribution_algo, input, self.sets.len() as i32, self.deployment_id)
     }
 
     // Returns always a same erasure coded set for a given input.
     pub(crate) fn get_hashed_set(&self, input: &str) -> Arc<ErasureObjects> {
-        let s = self;
-        s.sets[s.get_hashed_set_index(input) as usize].clone()
+        self.sets[self.get_hashed_set_index(input) as usize].clone()
     }
 }

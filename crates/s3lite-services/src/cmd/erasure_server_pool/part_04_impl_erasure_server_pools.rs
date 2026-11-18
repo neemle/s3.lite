@@ -254,7 +254,7 @@ impl ErasureServerPools {
         let object = encode_dir_object(object);
 
         if self.single_pool() {
-            return self.server_pools[0].get_object_n_info(&ctx, bucket, &object, rs, &headers, options).await;
+            return self.server_pools[0].get_object_n_info(ObjectRef::new(bucket, &object), rs, &headers, options).await;
         }
 
         let mut unlock_on_defer = false;
@@ -300,7 +300,7 @@ impl ErasureServerPools {
             }
 
         options.no_lock = true;
-        let gr = self.server_pools[z_idx as usize].get_object_n_info(&ctx, bucket, &object, rs, &headers, options).await;
+        let gr = self.server_pools[z_idx as usize].get_object_n_info(ObjectRef::new(bucket, &object), rs, &headers, options).await;
         let gr = match gr {
             Err(e) => {
                 if unlock_on_defer {

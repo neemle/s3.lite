@@ -14,7 +14,7 @@ pub(crate) async fn list_deleted_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<
             return None;
         };
         let vols_info = match disk.list_dir(ctx, "".to_string(), StoragePath::new(sys_dirs.meta().to_string(), (path_join(&[BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX])).to_string()), -1).await {
-            Ok(v) => v,
+            Ok(names) => names,
             Err(err) => {
                 if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return None;
@@ -41,23 +41,20 @@ pub(crate) async fn list_deleted_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<
 
 impl ErasureSets {
     // GetObjectNInfo - returns object info and locked object ReadCloser
-    pub async fn get_object_n_info(&self, _ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, headers: &::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader> {
-        let s = self;
-        let set = s.get_hashed_set(object);
-        set.get_object_n_info(bucket, object, rs, headers, options).await
+    pub async fn get_object_n_info(&self, object: ObjectRef<'_>, rs: Option<&HTTPRangeSpec>, headers: &::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader> {
+        let set = self.get_hashed_set(object.object);
+        set.get_object_n_info(object.bucket, object.object, rs, headers, options).await
     }
 
     // PutObject - writes an object to hashedSet based on the object name.
-    pub async fn put_object(&self, _ctx: &Ctx, bucket: &str, object: &str, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
-        let s = self;
-        let set = s.get_hashed_set(object);
-        set.put_object(bucket, object, data, options).await
+    pub async fn put_object(&self, object: ObjectRef<'_>, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
+        let set = self.get_hashed_set(object.object);
+        set.put_object(object.bucket, object.object, data, options).await
     }
 
     // GetObjectInfo - reads object metadata from the hashedSet based on the object name.
     pub async fn get_object_info(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        let s = self;
-        let set = s.get_hashed_set(object);
+        let set = self.get_hashed_set(object);
         set.get_object_info(bucket, object, options).await
     }
 
@@ -68,10 +65,9 @@ impl ErasureSets {
     }
 
     pub(crate) async fn delete_prefix(&self, _ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
-        let s = self;
-        let futs = s.sets.iter().map(|s| async move {
+        let futs = self.sets.iter().map(|set| async move {
             // This is a force delete, no reason to throw errors.
-            let _ = s.delete_object(bucket, prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await;
+            let _ = set.delete_object(bucket, prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await;
         });
         futures::future::join_all(futs).await;
         Ok(())
@@ -79,15 +75,14 @@ impl ErasureSets {
 
     // DeleteObject - deletes an object from the hashedSet based on the object name.
     pub async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        let s = self;
         if options.delete_all_versions {
             return Err(err_delete_all_unsupported());
         }
         if options.delete_prefix && !options.delete_prefix_object {
-            s.delete_prefix(ctx, bucket, object).await?;
+            self.delete_prefix(ctx, bucket, object).await?;
             return Ok(ObjectInfo::default());
         }
-        let set = s.get_hashed_set(object);
+        let set = self.get_hashed_set(object);
         set.delete_object(bucket, object, options).await
     }
 
@@ -96,7 +91,6 @@ impl ErasureSets {
     // objects are group by set first, and then bulk delete is invoked
     // for each set, the error response of each delete will be returned
     pub async fn delete_objects(&self, _ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
-        let s = self;
 
         #[derive(Clone)]
         struct DelObj {
@@ -127,14 +121,14 @@ impl ErasureSets {
 
         // Group objects by set index
         for (i, object) in objects.iter().enumerate() {
-            let index = s.get_hashed_set_index(&object.object_name);
+            let index = self.get_hashed_set_index(&object.object_name);
             obj_set_map.entry(index).or_default().push(DelObj { orig_index: i, object: object.clone() });
         }
 
         // Invoke bulk delete on objects per set and save
         // the result of the delete operation
         let futs = obj_set_map.iter().map(|(set_idx, objs_group)| {
-            let set = s.sets[*set_idx as usize].clone();
+            let set = self.sets[*set_idx as usize].clone();
             let group = objs_group.clone();
             let options = options.clone();
             let names = to_names(&group);
@@ -155,10 +149,10 @@ impl ErasureSets {
     }
 
     // CopyObject - copies objects from one hashedSet to another hashedSet, on server side.
-    pub async fn copy_object(&self, _ctx: &Ctx, src_bucket: &str, src_object: &str, dst_bucket: &str, dst_object: &str, mut src_info: ObjectInfo, src_opts: ObjectOptions, dst_opts: ObjectOptions) -> Result<ObjectInfo> {
-        let s = self;
-        let src_set = s.get_hashed_set(src_object);
-        let dst_set = s.get_hashed_set(dst_object);
+    pub async fn copy_object(&self, spec: CopySpec<'_>) -> Result<ObjectInfo> {
+        let CopySpec { src_bucket, src_object, dst_bucket, dst_object, mut src_info, src_opts, dst_opts } = spec;
+        let src_set = self.get_hashed_set(src_object);
+        let dst_set = self.get_hashed_set(dst_object);
 
         let cp_src_dst_same = Arc::ptr_eq(&src_set, &dst_set);
         // Check if this request is only metadata update.
@@ -168,13 +162,13 @@ impl ErasureSets {
             // Version ID is set for the destination and source == destination version ID.
             // perform an in-place update.
             if !dst_opts.version_id.is_empty() && src_opts.version_id == dst_opts.version_id {
-                if let Some(r) = src_info.reader.as_mut().and_then(Arc::get_mut) { let _ = r.close(); } // We are not interested in the reader stream at this point close it.
+                if let Some(reader) = src_info.reader.as_mut().and_then(Arc::get_mut) { let _ = reader.close(); } // We are not interested in the reader stream at this point close it.
                 return src_set.copy_object(src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts).await;
             }
             // Destination is not versioned and source version ID is empty
             // perform an in-place update.
             if !dst_opts.versioned && src_opts.version_id.is_empty() {
-                if let Some(r) = src_info.reader.as_mut().and_then(Arc::get_mut) { let _ = r.close(); } // We are not interested in the reader stream at this point close it.
+                if let Some(reader) = src_info.reader.as_mut().and_then(Arc::get_mut) { let _ = reader.close(); } // We are not interested in the reader stream at this point close it.
                 return src_set.copy_object(src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts).await;
             }
             // CopyObject optimization where we don't create an entire copy
@@ -183,7 +177,7 @@ impl ErasureSets {
             // that we actually create a new dataDir for legacy objects.
             if dst_opts.versioned && src_opts.version_id != dst_opts.version_id && !src_info.legacy {
                 src_info.version_only = true;
-                if let Some(r) = src_info.reader.as_mut().and_then(Arc::get_mut) { let _ = r.close(); } // We are not interested in the reader stream at this point close it.
+                if let Some(reader) = src_info.reader.as_mut().and_then(Arc::get_mut) { let _ = reader.close(); } // We are not interested in the reader stream at this point close it.
                 return src_set.copy_object(src_bucket, src_object, dst_bucket, dst_object, src_info, src_opts, dst_opts).await;
             }
         }
@@ -222,56 +216,49 @@ impl ErasureSets {
         dst_set.perform_put_object(dst_bucket, dst_object, pr_data, put_opts).await
     }
 
-    pub async fn list_multipart_uploads(&self, _ctx: &Ctx, bucket: &str, prefix: &str, key_marker: &str, upload_id_marker: &str, delimiter: &str, max_uploads: i32) -> Result<ListMultipartsInfo> {
-        let s = self;
-        s.get_hashed_set(prefix).list_multipart_uploads(bucket, prefix, key_marker, upload_id_marker, delimiter, max_uploads).await
+    pub async fn list_multipart_uploads(&self, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
+        self.get_hashed_set(args.prefix).list_multipart_uploads(args.bucket, args.prefix, args.key_marker, args.upload_id_marker, args.delimiter, args.max_uploads).await
     }
 
     pub(crate) async fn list_multipart_uploads_exact(&self, _ctx: &Ctx, bucket: &str, object: &str) -> Result<ListMultipartsInfo> {
-        let s = self;
-        s.get_hashed_set(object).list_multipart_uploads_exact(bucket, object, "", "", "", MAX_UPLOADS_LIST as i32).await
+        self.get_hashed_set(object).list_multipart_uploads_exact(bucket, object, "", "", "", MAX_UPLOADS_LIST as i32).await
     }
 
     // Initiate a new multipart upload on a hashedSet based on object name.
     pub async fn new_multipart_upload(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult> {
-        let s = self;
-        let set = s.get_hashed_set(object);
+        let set = self.get_hashed_set(object);
         set.new_multipart_upload(bucket, object, options).await
     }
 
     // PutObjectPart - writes part of an object to hashedSet based on the object name.
-    pub async fn put_object_part(&self, _ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, part_id: i32, data: &mut PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
-        let s = self;
-        let set = s.get_hashed_set(object);
-        set.put_object_part(bucket, object, upload_id, part_id, data, options).await
+    pub async fn put_object_part(&self, part: PartRef<'_>, data: &mut PutObjReader, options: ObjectOptions) -> Result<PartInfo> {
+        let UploadRef { bucket, object, upload_id } = part.upload;
+        let set = self.get_hashed_set(object);
+        set.put_object_part(bucket, object, upload_id, part.part_id, data, options).await
     }
 
     // GetMultipartInfo - return multipart metadata info uploaded at hashedSet.
-    pub async fn get_multipart_info(&self, _ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<MultipartInfo> {
-        let s = self;
-        let set = s.get_hashed_set(object);
-        set.get_multipart_info(bucket, object, upload_id, options).await
+    pub async fn get_multipart_info(&self, upload: UploadRef<'_>, options: ObjectOptions) -> Result<MultipartInfo> {
+        let set = self.get_hashed_set(upload.object);
+        set.get_multipart_info(upload.bucket, upload.object, upload.upload_id, options).await
     }
 
     // ListObjectParts - lists all uploaded parts to an object in hashedSet.
-    pub async fn list_object_parts(&self, _ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, part_number_marker: i32, max_parts: i32, options: ObjectOptions) -> Result<ListPartsInfo> {
-        let s = self;
-        let set = s.get_hashed_set(object);
-        set.list_object_parts(bucket, object, upload_id, part_number_marker, max_parts, options).await
+    pub async fn list_object_parts(&self, upload: UploadRef<'_>, page: PartsPage, options: ObjectOptions) -> Result<ListPartsInfo> {
+        let set = self.get_hashed_set(upload.object);
+        set.list_object_parts(upload.bucket, upload.object, upload.upload_id, page.part_number_marker, page.max_parts, options).await
     }
 
     // Aborts an in-progress multipart operation on hashedSet based on the object name.
-    pub async fn abort_multipart_upload(&self, _ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<()> {
-        let s = self;
-        let set = s.get_hashed_set(object);
-        set.abort_multipart_upload(bucket, object, upload_id, options).await
+    pub async fn abort_multipart_upload(&self, upload: UploadRef<'_>, options: ObjectOptions) -> Result<()> {
+        let set = self.get_hashed_set(upload.object);
+        set.abort_multipart_upload(upload.bucket, upload.object, upload.upload_id, options).await
     }
 
     // CompleteMultipartUpload - completes a pending multipart transaction, on hashedSet based on object name.
-    pub async fn complete_multipart_upload(&self, _ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, uploaded_parts: Vec<CompletePart>, options: ObjectOptions) -> Result<ObjectInfo> {
-        let s = self;
-        let set = s.get_hashed_set(object);
-        set.complete_multipart_upload(bucket, object, upload_id, &uploaded_parts, options).await
+    pub async fn complete_multipart_upload(&self, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, options: ObjectOptions) -> Result<ObjectInfo> {
+        let set = self.get_hashed_set(upload.object);
+        set.complete_multipart_upload(upload.bucket, upload.object, upload.upload_id, &uploaded_parts, options).await
     }
 }
 
@@ -337,9 +324,9 @@ pub(crate) fn formats_to_drives_info(endpoints: &Endpoints, formats: &[Option<Fo
         let mut state = admin_types::DRIVE_STATE_CORRUPT.to_string();
         if format.is_some() {
             state = admin_types::DRIVE_STATE_OK.to_string();
-        } else if s_errs[i].as_ref().is_some_and(|e| e.to_string() == StorageError::UnformattedDisk.to_string()) {
+        } else if s_errs[i].as_ref().is_some_and(|error| error.to_string() == StorageError::UnformattedDisk.to_string()) {
             state = admin_types::DRIVE_STATE_MISSING.to_string();
-        } else if s_errs[i].as_ref().is_some_and(|e| e.to_string() == StorageError::DiskNotFound.to_string()) {
+        } else if s_errs[i].as_ref().is_some_and(|error| error.to_string() == StorageError::DiskNotFound.to_string()) {
             state = admin_types::DRIVE_STATE_OFFLINE.to_string();
         }
         before_drives[i] = admin_types::HealDriveInfo {
@@ -364,12 +351,10 @@ impl ObjectIO for ErasureSets {
     fn store_sys_dirs(&self) -> &SysDirs {
         self.sys()
     }
-    async fn get_object_n_info(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, headers: ::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader> {
-        let ctx = Ctx::from(ctx);
-        ErasureSets::get_object_n_info(self, &ctx, bucket, object, rs.as_ref(), &headers, options).await
+    async fn get_object_n_info(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, headers: ::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader> {
+        ErasureSets::get_object_n_info(self, ObjectRef::new(bucket, object), rs.as_ref(), &headers, options).await
     }
-    async fn put_object(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
-        let ctx = Ctx::from(ctx);
-        ErasureSets::put_object(self, &ctx, bucket, object, data, options).await
+    async fn put_object(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, options: ObjectOptions) -> Result<ObjectInfo> {
+        ErasureSets::put_object(self, ObjectRef::new(bucket, object), data, options).await
     }
 }

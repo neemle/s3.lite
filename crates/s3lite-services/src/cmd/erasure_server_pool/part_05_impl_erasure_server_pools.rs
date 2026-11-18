@@ -124,7 +124,7 @@ impl ErasureServerPools {
         let object = encode_dir_object(object);
         if self.single_pool() {
             let _ = self.get_pool_idx(&ctx, bucket, &object, data.size()).await?;
-            return self.server_pools[0].put_object(&ctx, bucket, &object, data, options).await;
+            return self.server_pools[0].put_object(ObjectRef::new(bucket, &object), data, options).await;
         }
 
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
@@ -183,7 +183,7 @@ impl ErasureServerPools {
             options.replica_object_info = Some(method_value!(self.arc(), replica_object_info, (ctx, bucket, object, options), (&ctx, &bucket, &object, options)));
         }
         options.replica_content_guard = Some(method_value!(self.arc(), guard_replica_content, (ctx, bucket, object, incoming, open_incoming), (&ctx, &bucket, &object, incoming, open_incoming)));
-        let oi = self.server_pools[index as usize].put_object(ctx, bucket, object, data, options.clone()).await;
+        let oi = self.server_pools[index as usize].put_object(ObjectRef::new(bucket, object), data, options.clone()).await;
         match oi {
             Ok(oi) => {
                 if options.replica_lock_reconcile && !options.data_movement {

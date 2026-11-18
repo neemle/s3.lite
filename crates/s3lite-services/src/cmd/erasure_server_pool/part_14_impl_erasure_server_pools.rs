@@ -177,7 +177,7 @@ impl ErasureServerPools {
         let mut ctx = ctx.clone();
         let object = encode_dir_object(object);
         if self.single_pool() {
-            return self.server_pools[0].put_object_tags(&ctx, bucket, &object, tags, options).await;
+            return self.server_pools[0].put_object_tags(ObjectRef::new(bucket, &object), tags, options).await;
         }
 
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
@@ -218,7 +218,7 @@ impl ErasureServerPools {
         }
         let mut primary = ObjectInfo::default();
         for copy in copies.iter() {
-            let oi = self.server_pools[copy.index].put_object_tags(ctx, bucket, object, tags, options.clone()).await?;
+            let oi = self.server_pools[copy.index].put_object_tags(ObjectRef::new(bucket, object), tags, options.clone()).await?;
             if copy.index == copies[0].index {
                 primary = oi;
             }
@@ -356,7 +356,7 @@ impl ErasureServerPools {
                 }.into());
             }
 
-            self.server_pools[index as usize].decom_tiered_object(&ctx, bucket, &object, file_info, options.clone()).await
+            self.server_pools[index as usize].decom_tiered_object(ObjectRef::new(bucket, &object), file_info, options.clone()).await
         }.await;
         if let Some((ns, lkctx)) = lock {
             ns.unlock_exclusive(lkctx);

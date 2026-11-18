@@ -9,15 +9,14 @@ use super::*;
 impl ErasureSets {
     // HealFormat - heals missing `format.json` on fresh unformatted disks.
     pub async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> (admin_types::HealResultItem, Option<Error>) {
-        let s = self;
-        let (storage_disks, _) = init_storage_disks_with_errors(&s.endpoints.endpoints, StorageOpts {
+        let (storage_disks, _) = init_storage_disks_with_errors(&self.endpoints.endpoints, StorageOpts {
             clean_up: false,
             health_check: false,
             ..Default::default()
-        }, s.deps.engine.as_ref()).await;
+        }, self.deps.engine.as_ref()).await;
 
         // Go: defer closeStorageDisks(storageDisks) when err != nil; emulate via inner fn.
-        let (res, err) = s.heal_format_inner(ctx, dry_run, &storage_disks).await;
+        let (res, err) = self.heal_format_inner(ctx, dry_run, &storage_disks).await;
         if err.is_some() {
             close_storage_disks(&storage_disks);
         }
@@ -25,11 +24,10 @@ impl ErasureSets {
     }
 
     pub(super) async fn heal_format_inner(&self, ctx: &Ctx, dry_run: bool, storage_disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> (admin_types::HealResultItem, Option<Error>) {
-        let s = self;
         let mut res = admin_types::HealResultItem::default();
 
-        let (formats, s_errs) = load_format_erasure_all(storage_disks, true, s.sys()).await;
-        if let Err(err) = check_format_erasure_values(&formats, storage_disks, s.set_drive_count) {
+        let (formats, s_errs) = load_format_erasure_all(storage_disks, true, self.sys()).await;
+        if let Err(err) = check_format_erasure_values(&formats, storage_disks, self.set_drive_count) {
             return (admin_types::HealResultItem::default(), Some(err));
         }
 
@@ -42,20 +40,20 @@ impl ErasureSets {
         res = admin_types::HealResultItem {
             type_: admin_types::HEAL_ITEM_METADATA,
             detail: "disk-format".to_string(),
-            disk_count: s.set_count * s.set_drive_count,
-            set_count: s.set_count as isize,
+            disk_count: self.set_count * self.set_drive_count,
+            set_count: self.set_count as isize,
             ..Default::default()
         };
 
         // Fetch all the drive info status.
-        let before_drives = formats_to_drives_info(&s.endpoints.endpoints, &formats, &s_errs);
+        let before_drives = formats_to_drives_info(&self.endpoints.endpoints, &formats, &s_errs);
 
         res.after.drives = vec![admin_types::HealDriveInfo::default(); before_drives.len()];
         res.before.drives = vec![admin_types::HealDriveInfo::default(); before_drives.len()];
         // Copy "after" drive state too from before.
-        for (k, v) in before_drives.iter().enumerate() {
-            res.before.drives[k] = v.clone();
-            res.after.drives[k] = v.clone();
+        for (k, drive) in before_drives.iter().enumerate() {
+            res.before.drives[k] = drive.clone();
+            res.after.drives[k] = drive.clone();
         }
 
         if count_errs(&s_errs, Some(&StorageError::UnformattedDisk)) == 0 {
@@ -63,7 +61,7 @@ impl ErasureSets {
         }
 
         // !reflect.DeepEqual(s.format, refFormat)
-        if serde_json::to_value(&s.format).ok() != serde_json::to_value(&ref_format).ok() {
+        if serde_json::to_value(&self.format).ok() != serde_json::to_value(&ref_format).ok() {
             // Format is corrupted and unrecognized by the running instance.
             healing_log_if(ctx, &anyhow!("Unable to heal the newly replaced drives due to format.json inconsistencies; please report this to s3.lite maintainers at the s3.lite issue tracker: {}",
                 StorageError::CorruptedFormat), &[]);
@@ -73,18 +71,18 @@ impl ErasureSets {
         let format_op_id = must_get_uuid();
 
         // Initialize a new set of set formats which will be written to disk.
-        let (new_format_sets, current_disks_info) = new_heal_format_sets(&ref_format, s.set_count, s.set_drive_count, &formats, &s_errs);
+        let (new_format_sets, current_disks_info) = new_heal_format_sets(&ref_format, self.set_count, self.set_drive_count, &formats, &s_errs);
 
         if !dry_run {
-            let mut tmp_new_formats: Vec<Option<FormatErasureV3>> = vec![None; s.set_count * s.set_drive_count];
+            let mut tmp_new_formats: Vec<Option<FormatErasureV3>> = vec![None; self.set_count * self.set_drive_count];
             for i in 0..new_format_sets.len() {
                 for j in 0..new_format_sets[i].len() {
                     if new_format_sets[i][j].is_none() {
                         continue;
                     }
-                    res.after.drives[i * s.set_drive_count + j].uuid = new_format_sets[i][j].as_ref().unwrap().erasure.this.clone();
-                    res.after.drives[i * s.set_drive_count + j].state = admin_types::DRIVE_STATE_OK.to_string();
-                    tmp_new_formats[i * s.set_drive_count + j] = new_format_sets[i][j].clone();
+                    res.after.drives[i * self.set_drive_count + j].uuid = new_format_sets[i][j].as_ref().unwrap().erasure.this.clone();
+                    res.after.drives[i * self.set_drive_count + j].state = admin_types::DRIVE_STATE_OK.to_string();
+                    tmp_new_formats[i * self.set_drive_count + j] = new_format_sets[i][j].clone();
                 }
             }
 
@@ -93,7 +91,7 @@ impl ErasureSets {
                 if storage_disks[index].is_none() || tmp_new_formats[index].is_none() {
                     continue;
                 }
-                if let Err(err) = save_format_erasure(storage_disks[index].as_ref(), tmp_new_formats[index].as_ref(), &format_op_id, s.deps.engine.as_ref()).await {
+                if let Err(err) = save_format_erasure(storage_disks[index].as_ref(), tmp_new_formats[index].as_ref(), &format_op_id, self.deps.engine.as_ref()).await {
                     healing_log_if(ctx, &anyhow!("Drive {} failed to write updated 'format.json': {}", storage_disks[index].as_ref().unwrap().string(), err), &[]);
                     let _ = storage_disks[index].as_ref().unwrap().close(); // Go ignores the returned error
                     tmp_new_formats[index] = None; // this disk failed to write new format
@@ -102,7 +100,7 @@ impl ErasureSets {
 
             // Build the new disks first (async), then swap them in under the lock (no awaits under lock).
             let _to_install: Vec<(usize, usize, Arc<dyn StorageAPI>)> = vec![];
-            let _mu = s.erasure_disks_mu.write();
+            let _mu = self.erasure_disks_mu.write();
 
             for (index, format) in tmp_new_formats.iter().enumerate() {
                 let format = match format {
@@ -110,8 +108,8 @@ impl ErasureSets {
                     Some(f) => f,
                 };
 
-                let (m, n) = match find_disk_index_by_disk_id(&ref_format, &format.erasure.this) {
-                    Ok((m, n)) => (m as usize, n as usize),
+                let (set_index, drive_index) = match find_disk_index_by_disk_id(&ref_format, &format.erasure.this) {
+                    Ok((set_index, drive_index)) => (set_index as usize, drive_index as usize),
                     Err(err) => {
                         healing_log_if(ctx, &err, &[]);
                         continue;
@@ -119,9 +117,9 @@ impl ErasureSets {
                 };
 
                 {
-                    let erasure_disks = s.erasure_disks.read();
-                    if let Some(d) = &erasure_disks[m][n] {
-                        let _ = d.close(); // Go ignores the returned error
+                    let erasure_disks = self.erasure_disks.read();
+                    if let Some(existing) = &erasure_disks[set_index][drive_index] {
+                        let _ = existing.close(); // Go ignores the returned error
                     }
                 }
 
@@ -129,32 +127,32 @@ impl ErasureSets {
                     let mut disk = disk;
                     if disk.is_local() {
                         // TODO(port): disk.(*xlStorageDiskIDCheck) type assertion
-                        if let Some(xldisk) = disk.clone().as_any_arc().and_then(|a| a.downcast::<XlStorageDiskIDCheck>().ok()) {
-                            let (_, common_deletes) = calc_common_writes_deletes(&current_disks_info[m], s.set_drive_count.div_ceil(2) as i32);
+                        if let Some(xldisk) = disk.clone().as_any_arc().and_then(|any_disk| any_disk.downcast::<XlStorageDiskIDCheck>().ok()) {
+                            let (_, common_deletes) = calc_common_writes_deletes(&current_disks_info[set_index], self.set_drive_count.div_ceil(2) as i32);
                             xldisk.total_deletes.store(common_deletes, std::sync::atomic::Ordering::SeqCst);
                             let _ = xldisk.storage.set_delete_attribute(common_deletes); // Go ignores the returned error
 
                             if *self.deps.life.drive_monitoring {
                                 let xld = xldisk;
                                 tokio::spawn(async move {
-                                    let c = xld.disk_ctx.clone();
-                                    xld.monitor_disk_writable(c).await
+                                    let disk_ctx = xld.disk_ctx.clone();
+                                    xld.monitor_disk_writable(disk_ctx).await
                                 });
                             }
                         }
                     } else {
                         let _ = disk.close(); // Close the remote storage client, re-initialize with healthchecks.
-                        disk = match new_storage_rest_client(disk.endpoint(), true, &s.deps.grid.load_full().expect("globalGrid not initialized"), s.deps.rpc.clone()) {
-                            Ok(d) => Arc::new(d),
+                        disk = match new_storage_rest_client(disk.endpoint(), true, &self.deps.grid.load_full().expect("globalGrid not initialized"), self.deps.rpc.clone()) {
+                            Ok(client) => Arc::new(client),
                             Err(_) => continue,
                         };
                     }
 
-                    s.erasure_disks.write()[m][n] = Some(disk.clone());
+                    self.erasure_disks.write()[set_index][drive_index] = Some(disk.clone());
 
                     if disk.is_local() {
                         let dist = self.deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst);
-                        s.deps.drives.register(DrivePos { pool: s.pool_index, set: m, drive: n }, &disk, dist);
+                        self.deps.drives.register(DrivePos { pool: self.pool_index, set: set_index, drive: drive_index }, &disk, dist);
                     }
                 }
             }
@@ -164,62 +162,53 @@ impl ErasureSets {
     }
 
     // HealObject - heals inconsistent object on a hashedSet based on object name.
-    pub async fn heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-        let s = self;
-        let (res, error) = s.get_hashed_set(object).heal_object(ctx, bucket, object, version_id, options).await;
+    pub async fn heal_object(&self, ctx: &Ctx, object: ObjectRef<'_>, version_id: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+        let (res, error) = self.get_hashed_set(object.object).heal_object(ctx, object.bucket, object.object, version_id, options).await;
         error.map_or(Ok(res), Err)
     }
 
     // PutObjectMetadata - replace or add metadata to an existing object/version
     pub async fn put_object_metadata(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        let s = self;
-        let er = s.get_hashed_set(object);
+        let er = self.get_hashed_set(object);
         er.put_object_metadata(bucket, object, options).await
     }
 
     // DecomTieredObject - moves tiered object to another pool during decommissioning.
-    pub async fn decom_tiered_object(&self, _ctx: &Ctx, bucket: &str, object: &str, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
-        let s = self;
-        let er = s.get_hashed_set(object);
-        er.decom_tiered_object(bucket, object, file_info, options).await
+    pub async fn decom_tiered_object(&self, object: ObjectRef<'_>, file_info: FileInfo, options: ObjectOptions) -> Result<()> {
+        let er = self.get_hashed_set(object.object);
+        er.decom_tiered_object(object.bucket, object.object, file_info, options).await
     }
 
     // PutObjectTags - replace or add tags to an existing object
-    pub async fn put_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        let s = self;
-        let er = s.get_hashed_set(object);
-        er.put_object_tags(bucket, object, tags, options).await
+    pub async fn put_object_tags(&self, object: ObjectRef<'_>, tags: &str, options: ObjectOptions) -> Result<ObjectInfo> {
+        let er = self.get_hashed_set(object.object);
+        er.put_object_tags(object.bucket, object.object, tags, options).await
     }
 
     // DeleteObjectTags - delete object tags from an existing object
     pub async fn delete_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        let s = self;
-        let er = s.get_hashed_set(object);
+        let er = self.get_hashed_set(object);
         er.delete_object_tags(bucket, object, options).await
     }
 
     // GetObjectTags - get object tags from an existing object
     pub async fn get_object_tags(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<tags::Tags> {
-        let s = self;
-        let er = s.get_hashed_set(object);
+        let er = self.get_hashed_set(object);
         er.get_object_tags(bucket, object, options).await
     }
 
     // TransitionObject - transition object content to target tier.
     pub async fn transition_object(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
-        let s = self;
-        s.get_hashed_set(object).transition_object(bucket, object, options).await
+        self.get_hashed_set(object).transition_object(bucket, object, options).await
     }
 
     // RestoreTransitionedObject - restore transitioned object content locally on this cluster.
     pub async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<()> {
-        let s = self;
-        s.get_hashed_set(object).restore_transitioned_object(ctx, bucket, object, options).await
+        self.get_hashed_set(object).restore_transitioned_object(ctx, bucket, object, options).await
     }
 
     // CheckAbandonedParts - check object for abandoned parts.
     pub async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, options: admin_types::HealOpts) -> Result<()> {
-        let s = self;
-        s.get_hashed_set(object).check_abandoned_parts(ctx, bucket, object, &options).await
+        self.get_hashed_set(object).check_abandoned_parts(ctx, bucket, object, &options).await
     }
 }

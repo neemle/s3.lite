@@ -69,7 +69,7 @@ impl ErasureObjects {
                         match obj_api2.as_any().downcast_ref::<ErasureServerPools>() {
                             // only the success result is used here (as in Go, where the result of a failed heal is ignored)
                             Some(z) => match z.heal_object_in_pool(&ctx, &er2, &bucket, &object, &version_id, options).await {
-                                (_, Some(e)) => Err(e),
+                                (_, Some(error)) => Err(error),
                                 (res, None) => Ok(res),
                             },
                             None => Err(anyhow!("object layer is not erasureServerPools")),
@@ -114,9 +114,9 @@ impl ErasureObjects {
                 num_healers = 4;
             }
             // allow overriding this value as well..
-            let v = self.deps.heal.heal_config.read().get_workers();
-            if v > 0 {
-                num_healers = v as u64;
+            let configured = self.deps.heal.heal_config.read().get_workers();
+            if configured > 0 {
+                num_healers = configured as u64;
             }
 
             healing_log_event(ctx, &format!("Healing drive '{}' - use {} parallel workers.", tracker.disk().unwrap().string(), num_healers), &[]);
@@ -185,11 +185,11 @@ impl ErasureObjects {
 
                 let mut forward_to = String::new();
                 // If we resume to the same bucket, forward to last known item.
-                let b = tracker.get_bucket();
-                if &b == bucket {
+                let current_bucket = tracker.get_bucket();
+                if &current_bucket == bucket {
                     forward_to = tracker.get_object();
                 }
-                if !b.is_empty() {
+                if !current_bucket.is_empty() {
                     // Reset to where last bucket ended if resuming.
                     tracker.resume();
                 }
@@ -213,7 +213,7 @@ impl ErasureObjects {
 
                 if !self.sys().is_meta_bucket(bucket) {
                     match self.deps.buckets.bucket_versioning_sys.get_value(bucket).await {
-                        Ok(v) => { vc = Some(Arc::new(v)); }
+                        Ok(bucket_versioning) => { vc = Some(Arc::new(bucket_versioning)); }
                         Err(err) => {
                             healing_log_if(ctx, &err, &[]);
                             *ret_err.lock() = Some(err);
@@ -222,7 +222,7 @@ impl ErasureObjects {
                     }
                     // Check if the current bucket has a configured lifecycle policy
                     match self.deps.ilm.lifecycle_sys.get_value(bucket).await {
-                        Ok(l) => { lc = Some(Arc::new(l)); }
+                        Ok(bucket_lifecycle) => { lc = Some(Arc::new(bucket_lifecycle)); }
                         Err(err) => {
                             if !s3lite_errkit::has(&err, &BucketLifecycleNotFound { bucket: bucket.clone(), ..Default::default() }) {
                                 healing_log_if(ctx, &err, &[]);
@@ -233,7 +233,7 @@ impl ErasureObjects {
                     }
                     // Check if bucket is object locked.
                     match self.deps.buckets.bucket_object_lock_sys.get_value(bucket).await {
-                        Ok(r) => { lr = r; }
+                        Ok(retention) => { lr = retention; }
                         Err(err) => {
                             healing_log_if(ctx, &err, &[]);
                             *ret_err.lock() = Some(err);
@@ -241,7 +241,7 @@ impl ErasureObjects {
                         }
                     }
                     match get_replication_config(self.deps.buckets, ctx, bucket).await {
-                        Ok(r) => { rcfg = r.map(Arc::new); }
+                        Ok(replication_config) => { rcfg = replication_config.map(Arc::new); }
                         Err(err) => {
                             healing_log_if(ctx, &err, &[]);
                             *ret_err.lock() = Some(err);
@@ -450,14 +450,14 @@ impl ErasureObjects {
                                         ..Default::default()
                                     }).await
                                 {
-                                    Err(e) => {
-                                        if is_err_object_not_found(&e) || is_err_version_not_found(&e) {
+                                    Err(error) => {
+                                        if is_err_object_not_found(&error) || is_err_version_not_found(&error) {
                                             // queueing happens across namespace, ignore
                                             // objects that are not found.
                                             version_not_found += 1;
                                             continue;
                                         }
-                                        err = Some(e);
+                                        err = Some(error);
                                     }
                                     Ok(res) => {
                                         // Look for the healing results
@@ -548,7 +548,7 @@ impl ErasureObjects {
                             };
                             let (resolved, ok) = entries.resolve(&mut resolver);
                             let entry = match resolved {
-                                Some(e) if ok => e,
+                                Some(found) if ok => found,
                                 _ => {
                                     // check if we can get one entry at least
                                     // proceed to heal nonetheless.
@@ -587,15 +587,15 @@ impl ErasureObjects {
                 }
 
                 // If context is canceled don't mark as done...
-                if let Some(e) = ctx.err() {
-                    return Err(e.into());
+                if let Some(error) = ctx.err() {
+                    return Err(error.into());
                 } else {
                     tracker.bucket_done(bucket);
                     healing_log_if(ctx, tracker.update(ctx).await.err().as_ref(), &[]);
                 }
             }
-            if let Some(e) = ret_err.lock().take() {
-                return Err(e);
+            if let Some(error) = ret_err.lock().take() {
+                return Err(error);
             }
 
             // Last sanity check
@@ -609,8 +609,8 @@ impl ErasureObjects {
 
         // defer func() { close(results); <-quitting }()
         drop(results);
-        if let Some(q) = quitting {
-            let _ = q.await;
+        if let Some(collector) = quitting {
+            let _ = collector.await;
         }
 
         // Final tracer update before quitting

@@ -114,7 +114,7 @@ pub async fn new_erasure_server_pools(ctx: &Ctx, endpoint_server_pools: Endpoint
         }
 
         let r = bootstrap_trace(&*deps, &format!("newErasureSets: initializing {} pool", units::ordinal(i + 1)), async {
-            new_erasure_sets(ctx, ep.clone(), storage_disks[i].clone(), formats[i].clone().unwrap(), common_parity_drives, i, deps.clone()).await
+            new_erasure_sets(ctx, ErasureSetsInit { endpoints: ep.clone(), storage_disks: storage_disks[i].clone(), format: formats[i].clone().unwrap(), default_parity_count: common_parity_drives, pool_index: i }, deps.clone()).await
         }).await;
         server_pools[i] = Some(r?);
 
