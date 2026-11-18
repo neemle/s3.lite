@@ -107,3 +107,6 @@ fn panicked(payload: Box<dyn Any + Send>) -> Response {
     logger::error(&format!("panic: {}\n{stack}", text.unwrap_or_default()), &[]);
     errdoc::of_code(ERR_INTERNAL_ERROR)
 }
+
+#[cfg(test)]
+mod tests;
