@@ -236,10 +236,6 @@ impl PoolStatus {
     }
 }
 
-impl DecomError {
-
-}
-
 impl PoolMeta {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
@@ -283,54 +279,6 @@ impl PoolMeta {
                         }
                         z.pools = zv3;
                     }
-                }
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
-    }
-}
-
-impl PoolSpaceInfo {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 3);
-        o = msgp::append_string(o, "Free");
-        o = msgp::append_int64(o, (*(&z.free)) as i64);
-        o = msgp::append_string(o, "Total");
-        o = msgp::append_int64(o, (*(&z.total)) as i64);
-        o = msgp::append_string(o, "Used");
-        o = msgp::append_int64(o, (*(&z.used)) as i64);
-        Ok(o)
-    }
-
-    /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                "Free" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Free"])?;
-                    z.free = v as _;
-                    bytes = r;
-                }
-                "Total" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Total"])?;
-                    z.total = v as _;
-                    bytes = r;
-                }
-                "Used" => {
-                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bytes), &["Used"])?;
-                    z.used = v as _;
-                    bytes = r;
                 }
                 _ => {
                     bytes = msgp::wrap(msgp::skip(bytes), &[])?;

@@ -401,3 +401,6 @@ pub(crate) mod admin_server_info;
 pub use admin_server_info::*;
 pub(crate) mod veeam_sos_api;
 pub use veeam_sos_api::*;
+
+#[cfg(test)]
+mod tests;

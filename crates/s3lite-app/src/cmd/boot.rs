@@ -583,7 +583,7 @@ fn spawn_tier_config_init(app: App, new_object: Obj) {
 async fn list_buckets_for_init(app: App, new_object: &Obj) -> Vec<String> {
     bootstrap_trace(app, "initBucketTargets", async {
         let event_notifier = app.notify.event_notifier.read().clone().unwrap();
-        let init_result = event_notifier.init_bucket_targets(&GLOBAL_CONTEXT, Some(new_object.clone())).await;
+        let init_result = event_notifier.init_bucket_targets();
         boot_log_if(&GLOBAL_CONTEXT, init_result.as_ref().err(), &[]);
     }).await;
 

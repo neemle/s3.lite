@@ -5,7 +5,6 @@ use s3lite_rt::supervisor::spawn_supervised;
 use rand::RngExt;
 use s3lite_ctx::Ctx;
 use crate::internal::logger;
-use crate::pkg::console;
 use crate::domain::kernel::units;
 use super::*;
 
@@ -19,10 +18,7 @@ impl PoolMeta {
     pub fn decommission(&mut self, index: usize, space: PoolSpaceInfo) -> Result<()> {
         // Return an error when there is decommission on going - the user needs
         // to explicitly cancel it first in order to restart decommissioning again.
-        if self.pools[index].decommission.is_some() &&
-            !self.pools[index].decommission.as_ref().unwrap().complete &&
-            !self.pools[index].decommission.as_ref().unwrap().failed &&
-            !self.pools[index].decommission.as_ref().unwrap().canceled {
+        if self.pools[index].decommission.as_ref().is_some_and(|decommission| !decommission.complete && !decommission.failed && !decommission.canceled) {
             return Err(anyhow::Error::new(PoolOpError::DecommissionAlreadyRunning));
         }
 
@@ -92,7 +88,7 @@ impl PoolMeta {
         self.decode(&data)
     }
 
-    fn decode(&mut self, data: &[u8]) -> Result<()> {
+    pub(crate) fn decode(&mut self, data: &[u8]) -> Result<()> {
         if data.len() <= 4 {
             return Err(PoolMetaCorrupt("poolMeta: no data".to_string()).into());
         }
@@ -139,9 +135,6 @@ impl PoolMeta {
         if elapsed < duration {
             return Ok(false);
         }
-        if *SERVER_DEBUG_LOG {
-            console::debugf(&format!("decommission: persisting poolMeta on drive: threshold:{:?}, poolMeta:{:?}\n", (now - self.pools[index].last_update), self.pools[index]));
-        }
         self.pools[index].last_update = now;
         self.save(ctx, pools).await?;
         Ok(true)
@@ -182,6 +175,8 @@ fn log_save_failure(ctx: &Ctx, index: usize, error: &Error) {
 }
 
 pub(crate) const POOL_META_NAME: &str = "pool.bin";
+// How long the resume of a decommission waits for the cluster to stabilize.
+const DECOMMISSION_RESUME_SETTLE: Duration = Duration::from_secs(3 * 60);
 /// poolMetaCorrupt marks a pool.bin that is present but cannot be used (no data, unknown format or version, not
 /// decodable). A read failure of the drives is a different error and is not this one: Init degrades on this one
 /// only.
@@ -267,35 +262,33 @@ impl ErasureServerPools {
         let (pools_layer, ctx) = (self.arc(), ctx.clone());
         spawn_supervised("decommission resume", ctx.to_token(), move || {
             let (pools_layer, ctx, pool_indices, pools) = (pools_layer.clone(), ctx.clone(), pool_indices.clone(), pools.clone());
-            async move { pools_layer.resume_decommission(ctx, pool_indices, pools).await }
+            async move { pools_layer.resume_decommission(ctx, pool_indices, pools, DECOMMISSION_RESUME_SETTLE).await }
         });
     }
 
-    async fn resume_decommission(self: Arc<Self>, ctx: Ctx, pool_indices: Vec<i32>, pools: Vec<PoolStatus>) {
-        // Resume decommissioning of pools, but wait 3 minutes for cluster to stabilize.
-        if sleep_context(&ctx, Duration::from_secs(3 * 60)).await.is_err() {
+    // Resumes the decommission of the pools after `settle`, the time the cluster gets to stabilize.
+    async fn resume_decommission(self: Arc<Self>, ctx: Ctx, pool_indices: Vec<i32>, pools: Vec<PoolStatus>, settle: Duration) {
+        if sleep_context(&ctx, settle).await.is_err() {
             return;
         }
-        let restart = loop {
+        loop {
             let Err(error) = self.decommission(&ctx, &pool_indices).await else {
-                continue;
+                return;
             };
             if s3lite_errkit::has(&error, &PoolOpError::DecommissionAlreadyRunning) {
-                break true;
+                // A previous decommission running found restart it.
+                for index in &pool_indices {
+                    self.do_decommission_in_routine(&ctx, *index as usize).await;
+                }
+                return;
             }
             if !config_retriable_errors(Some(&error)) {
                 decom_log_if(&ctx, Some(&anyhow!("Unable to resume decommission of pool {pools:?}: {error}")), &[]);
-                break false;
+                return;
             }
             decom_log_if(&ctx, Some(&anyhow!("Unable to resume decommission of pools {pools:?}: {error}: retrying..")), &[]);
             let jitter = rand::rng().random::<f64>();
             tokio::time::sleep(Duration::from_secs(1) + Duration::from_secs_f64(jitter * 5.0)).await;
-        };
-        if restart {
-            // A previous decommission running found restart it.
-            for index in &pool_indices {
-                self.do_decommission_in_routine(&ctx, *index as usize).await;
-            }
         }
     }
 }

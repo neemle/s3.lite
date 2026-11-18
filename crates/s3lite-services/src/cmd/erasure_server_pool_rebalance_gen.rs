@@ -4,22 +4,6 @@
 use super::*;
 use crate::prelude::*;
 
-impl RebalSaveOpts {
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = bytes;
-        o = msgp::append_uint8(o, (*(&self.0)) as u8);
-        Ok(o)
-    }
-
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let mut bytes = bytes;
-        let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bytes), &["rebalSaveOpts"])?;
-        self.0 = v as _;
-        bytes = r;
-        Ok(bytes)
-    }
-}
-
 impl RebalStatus {
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = bytes;
@@ -161,37 +145,6 @@ impl RebalanceMeta {
     }
 }
 
-impl RebalanceMetric {
-
-}
-
-impl RebalanceMetrics {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let _z = self;
-        let mut o = bytes;
-        o = msgp::append_map_header(o, 0);
-        Ok(o)
-    }
-
-    /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        let _z = self;
-        let (mut zb0001, mut bytes) = msgp::wrap(msgp::read_map_header_bytes(bytes), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bytes), &[])?;
-            bytes = rest;
-            match msgp::unsafe_string(field) {
-                _ => {
-                    bytes = msgp::wrap(msgp::skip(bytes), &[])?;
-                }
-            }
-        }
-        Ok(bytes)
-    }
-}
-
 impl RebalanceStats {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
@@ -320,41 +273,4 @@ impl RebalanceStats {
         }
         Ok(bts)
     }
-}
-
-// MANUAL(msgp_gen): rstats: named slice type []*rebalanceStats (needs a manual codec)
-
-// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
-
-// PORTED(msgp): rstats is a Go slice type ([]*rebalanceStats); the Rust alias of Vec<Option<rebalanceStats>>
-// cannot carry methods, so the codec is a pair of free functions. A nil element is a msgpack nil.
-pub fn rstats_marshal_msg(z: &Rstats, bytes: Vec<u8>) -> Result<Vec<u8>> {
-    let mut o = bytes;
-    o = msgp::append_array_header(o, z.len() as u32);
-    for (i, v) in z.iter().enumerate() {
-        match v {
-            None => o = msgp::append_nil(o),
-            Some(s) => o = msgp::wrap(s.marshal_msg(o), &[&i.to_string()])?,
-        }
-    }
-    Ok(o)
-}
-
-pub fn rstats_unmarshal_msg<'a>(z: &mut Rstats, bytes: &'a [u8]) -> Result<&'a [u8]> {
-    let (n, mut bytes) = msgp::wrap(msgp::read_array_header_bytes(bytes), &[])?;
-    if n as usize > bytes.len() {
-        return Err(msgp::err_short_bytes());
-    }
-    z.clear();
-    for i in 0..n {
-        if msgp::is_nil(bytes) {
-            bytes = msgp::read_nil_bytes(bytes)?;
-            z.push(None);
-        } else {
-            let mut s = RebalanceStats::default();
-            bytes = msgp::wrap(s.unmarshal_msg(bytes), &[&i.to_string()])?;
-            z.push(Some(s));
-        }
-    }
-    Ok(bytes)
 }

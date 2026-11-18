@@ -13,7 +13,7 @@ pub(crate) struct PoolAvailableSpace {
 }
 
 // The space that each pool offers for a write.
-pub(crate) struct ServerPoolsAvailableSpace(Vec<PoolAvailableSpace>);
+pub(crate) struct ServerPoolsAvailableSpace(pub(crate) Vec<PoolAvailableSpace>);
 
 impl ServerPoolsAvailableSpace {
     // TotalAvailable - total available space
@@ -41,16 +41,14 @@ impl ServerPoolsAvailableSpace {
         }
     }
 
-    // The pool whose range of the available space contains the choice, and the space counted up to it.
-    fn pool_at(&self, choose: u64) -> std::result::Result<i32, u64> {
-        let mut at_total = 0u64;
-        for pool in &self.0 {
-            at_total += pool.available;
-            if at_total > choose && pool.available > 0 {
-                return Ok(pool.index as i32);
-            }
-        }
-        Err(at_total)
+    // The pool whose range of the available space contains the choice, which is below the total available space.
+    fn pool_at(&self, choose: u64) -> i32 {
+        let mut counted = 0u64;
+        let reached = self.0.iter().find(|pool| {
+            counted += pool.available;
+            counted > choose
+        });
+        reached.expect("a choice below the total is inside the range of a pool").index as i32
     }
 }
 
@@ -65,15 +63,7 @@ impl ErasureServerPools {
             return -1;
         }
         // choose when we reach this many
-        let choose = rand::random::<u64>() % total;
-        match server_pools.pool_at(choose) {
-            Ok(index) => index,
-            Err(at_total) => {
-                // Should not happen, but print values just in case.
-                storage_log_if(ctx, Some(&anyhow!("reached end of serverPools (total: {total}, atTotal: {at_total}, choose: {choose})")), &[]);
-                -1
-            }
-        }
+        server_pools.pool_at(rand::random::<u64>() % total)
     }
 
     // getServerPoolsAvailableSpace will return the available space of each pool after storing the content.
