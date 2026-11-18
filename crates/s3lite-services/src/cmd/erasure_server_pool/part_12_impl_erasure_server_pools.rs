@@ -51,14 +51,22 @@ impl SetListing {
         // However many we ask, versions must exist on ~50%
         let listing_quorum = (ask_disks + 1) / 2;
 
+        let lopts = self.listing_options(listing_quorum, fallback_disks, send);
+
+        if let Err(err) = list_path_raw(&self.cancel.ctx, lopts).await {
+            // TODO(port): Go formats opts with %#v
+            self.cancel.cancel(Some(anyhow!("listPathRaw returned {err}: opts(<listPathRawOptions>)")));
+        }
+    }
+
+    fn listing_options(&mut self, listing_quorum: i32, fallback_disks: Vec<Option<Arc<dyn StorageAPI>>>, send: Arc<dyn Fn(MetaCacheEntry) -> BoxFuture<'static, ()> + Send + Sync>) -> ListPathRawOptions {
         let mut resolver = self.resolver(listing_quorum);
         let (path, filter_prefix) = self.listing_path();
 
         let send_agreed = send.clone();
-        let send_partial = send.clone();
         let set_partial = self.set.clone();
-        let lopts = ListPathRawOptions {
-            disks: self.disks,
+        ListPathRawOptions {
+            disks: std::mem::take(&mut self.disks),
             fallback_disks,
             bucket: self.bucket.clone(),
             path,
@@ -70,7 +78,6 @@ impl SetListing {
             report_not_found: false,
             agreed: Some(Box::new(move |entry: MetaCacheEntry| send_agreed(entry))),
             partial: Some(Box::new(move |entries: &mut MetaCacheEntries, errs: &[Option<Error>]| -> BoxFuture<'static, ()> {
-                let send = send_partial.clone();
                 // the sync part runs inside the call, the returned future finishes sending
                 let entry = set_partial.resolve_list_entry(entries, errs, &mut resolver);
                 let pending = entry.map(|found| send(found));
@@ -80,11 +87,6 @@ impl SetListing {
             })),
             finished: None,
             ..Default::default()
-        };
-
-        if let Err(err) = list_path_raw(&self.cancel.ctx, lopts).await {
-            // TODO(port): Go formats opts with %#v
-            self.cancel.cancel(Some(anyhow!("listPathRaw returned {err}: opts(<listPathRawOptions>)")));
         }
     }
 

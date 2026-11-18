@@ -135,6 +135,16 @@ impl ErasureObjects {
         self.default_r_quorum()
     }
 
+    // The drives of the set, and how many of them must be online.
+    fn drives_to_check(&self, object: ObjectRef<'_>) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, usize)> {
+        let disks = self.get_disks();
+        if disks.is_empty() {
+            return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[object.bucket, object.object]));
+        }
+        let read_quorum = self.migration_read_quorum(disks.len());
+        Ok((disks, read_quorum))
+    }
+
     // countAbsentMigrationVersions counts snapshot versions that no online source drive
     // holds anymore, including free versions. A pool-level NotFound is insufficient:
     // the ordinary read path can return it for inconsistent metadata. Only readable
@@ -148,11 +158,7 @@ impl ErasureObjects {
             return Ok(0);
         }
         let mut absent: HashSet<String> = versions.iter().map(|version| migration_version_key(&version.version_id)).collect();
-        let disks = self.get_disks();
-        if disks.is_empty() {
-            return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[object.bucket, object.object]));
-        }
-        let read_quorum = self.migration_read_quorum(disks.len());
+        let (disks, read_quorum) = self.drives_to_check(object)?;
         // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
         let readings = futures::future::join_all(disks.iter().map(|disk| async move {
             match disk {
