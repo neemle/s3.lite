@@ -33,7 +33,7 @@ pub fn stsThrottledBody(requestID: &str) -> Vec<u8> {
 
 // STSError structure
 #[derive(Clone, Default, Debug)]
-pub struct STSError {
+pub(crate) struct STSError {
     pub Code: String,
     pub Description: String,
     pub HTTPStatusCode: isize,
@@ -64,12 +64,10 @@ pub struct STSErrorResponse {
 }
 
 // STSErrorCode type of error status.
-pub type STSErrorCode = isize;
+pub(crate) type STSErrorCode = isize;
 
 //go:generate stringer -type=STSErrorCode -trimprefix=Err $GOFILE
 
-// Error codes, non exhaustive list - http://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRoleWithSAML.html
-pub const ErrSTSNone: STSErrorCode = 0;
 pub const ErrSTSAccessDenied: STSErrorCode = 1;
 pub const ErrSTSMissingParameter: STSErrorCode = 2;
 pub const ErrSTSInvalidParameterValue: STSErrorCode = 3;
@@ -85,10 +83,10 @@ pub const ErrSTSIAMNotInitialized: STSErrorCode = 12;
 pub const ErrSTSUpstreamError: STSErrorCode = 13;
 pub const ErrSTSInternalError: STSErrorCode = 14;
 
-pub struct stsErrorCodeMap(pub HashMap<STSErrorCode, STSError>);
+pub(crate) struct stsErrorCodeMap(pub HashMap<STSErrorCode, STSError>);
 
 impl stsErrorCodeMap {
-    pub fn ToSTSErr(&self, errCode: STSErrorCode) -> STSError {
+    pub(crate) fn ToSTSErr(&self, errCode: STSErrorCode) -> STSError {
         match self.0.get(&errCode) {
             None => self.0.get(&ErrSTSInternalError).cloned().unwrap_or_default(),
             Some(apiErr) => apiErr.clone(),
@@ -98,7 +96,7 @@ impl stsErrorCodeMap {
 
 // error code to STSError structure, these fields carry respective
 // descriptions for all the error responses.
-pub static stsErrCodes: LazyLock<stsErrorCodeMap> = LazyLock::new(|| {
+pub(crate) static stsErrCodes: LazyLock<stsErrorCodeMap> = LazyLock::new(|| {
     let mut m: HashMap<STSErrorCode, STSError> = HashMap::new();
     m.insert(
         ErrSTSAccessDenied,

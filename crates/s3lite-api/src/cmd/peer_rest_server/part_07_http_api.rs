@@ -249,7 +249,7 @@ async fn peer_dispatch(State(server): State<Arc<peerRESTServer>>, req: axum::ext
 }
 
 /// The router of the HTTP calls of the peer REST server.
-pub fn peerHttpRouter(server: Arc<peerRESTServer>) -> axum::Router {
+pub(crate) fn peerHttpRouter(server: Arc<peerRESTServer>) -> axum::Router {
     let path = format!("{peerRESTPrefix}/{{*rest}}");
     axum::Router::new().route(&path, axum::routing::any(peer_dispatch)).with_state(server)
 }

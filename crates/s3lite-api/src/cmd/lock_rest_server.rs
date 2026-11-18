@@ -25,13 +25,13 @@ fn context_WithTimeout(d: Duration) -> (CancellationToken, tokio_util::sync::Dro
 }
 
 // To abstract a node over network.
-pub struct lockRESTServer {
+pub(crate) struct lockRESTServer {
     pub ll: Arc<localLocker>,
 }
 
 impl lockRESTServer {
     // RefreshHandler - refresh the current lock
-    pub async fn RefreshHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+    pub(crate) async fn RefreshHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         // Add a timeout similar to what we expect upstream.
         let (ctx, _cancel) = context_WithTimeout(dsync::DefaultTimeouts.RefreshCall);
 
@@ -47,7 +47,7 @@ impl lockRESTServer {
     }
 
     // LockHandler - Acquires a lock.
-    pub async fn LockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+    pub(crate) async fn LockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         // Add a timeout similar to what we expect upstream.
         let (ctx, _cancel) = context_WithTimeout(dsync::DefaultTimeouts.Acquire);
         let resp = lockRPCLock.NewResponse();
@@ -59,7 +59,7 @@ impl lockRESTServer {
     }
 
     // UnlockHandler - releases the acquired lock.
-    pub async fn UnlockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+    pub(crate) async fn UnlockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         let resp = lockRPCUnlock.NewResponse();
         let r = self.ll.Unlock(CancellationToken::new(), args.clone()).await;
         // Ignore the Unlock() "reply" return value because if err == nil, "reply" is always true
@@ -68,7 +68,7 @@ impl lockRESTServer {
     }
 
     // RLockHandler - Acquires an RLock.
-    pub async fn RLockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+    pub(crate) async fn RLockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         // Add a timeout similar to what we expect upstream.
         let (ctx, _cancel) = context_WithTimeout(dsync::DefaultTimeouts.Acquire);
         let resp = lockRPCRLock.NewResponse();
@@ -85,7 +85,7 @@ impl lockRESTServer {
     }
 
     // RUnlockHandler - releases the acquired read lock.
-    pub async fn RUnlockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+    pub(crate) async fn RUnlockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         let resp = lockRPCRUnlock.NewResponse();
 
         // Ignore the RUnlock() "reply" return value because if err == nil, "reply" is always true.
@@ -138,7 +138,7 @@ pub fn registerLockRESTHandlers(app: &'static AppState, gm: &grid::Manager) {
 }
 
 impl lockRESTServer {
-    pub fn makeResp(&self, _dst: dsync::LockResp, err: Option<Error>) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+    pub(crate) fn makeResp(&self, _dst: dsync::LockResp, err: Option<Error>) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         let mut dst = dsync::LockResp { Code: dsync::RespOK, ..Default::default() };
         match err {
             None => {}
@@ -161,14 +161,14 @@ impl lockRESTServer {
 }
 
 // Lock maintenance interval.
-pub const lockMaintenanceInterval: Duration = Duration::from_secs(60);
+pub(crate) const lockMaintenanceInterval: Duration = Duration::from_secs(60);
 
 // Lock validity duration
 pub const lockValidityDuration: Duration = Duration::from_secs(60);
 
 // lockMaintenance loops over all locks and discards locks
 // that have not been refreshed for some time.
-pub async fn lockMaintenance(app: &'static AppState, ctx: CancellationToken) {
+pub(crate) async fn lockMaintenance(app: &'static AppState, ctx: CancellationToken) {
     if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }

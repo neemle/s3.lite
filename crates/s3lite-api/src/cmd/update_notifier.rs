@@ -1,7 +1,5 @@
 //! PORT OF go-src/cmd/update-notifier.go (103 lines)
 #![warn(unused_must_use)]
-use super::*;
-use crate::prelude::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -12,67 +10,3 @@ use crate::prelude::*;
 // "github.com/cheggaaa/pb"
 // humanize "github.com/dustin/go-humanize"
 // "internal/color"
-use crate::internal::color;
-use crate::domain::kernel::units;
-
-// prepareUpdateMessage - prepares the update message, only if a
-// newer version is available.
-pub fn prepareUpdateMessage(rt: &RuntimeState, downloadURL: &str, older: Duration) -> String {
-    // older <= 0 : std Duration is unsigned, so only zero is covered
-    if downloadURL == "" || older.is_zero() {
-        return String::new();
-    }
-
-    // Compute friendly duration string to indicate time
-    // difference between newer and current release.
-    let newerThan = units::duration_text(older, "before the latest release");
-
-    if rt.server_ctxt.read().JSON {
-        return format!("You are running an older version of s3.lite released {}, update: {}", newerThan, downloadURL);
-    }
-
-    // Return the nicely colored and formatted update message.
-    colorizeUpdateMessage(downloadURL, &newerThan)
-}
-
-// colorizeUpdateMessage - inspired from Yeoman project npm package https://github.com/yeoman/update-notifier
-pub fn colorizeUpdateMessage(updateString: &str, newerThan: &str) -> String {
-    let msgLine1Fmt = |a: &str| format!(" You are running an older version of s3.lite released {} ", a);
-    let msgLine2Fmt = |a: &str| format!(" Update: {} ", a);
-
-    // Calculate length *without* color coding: with ANSI terminal
-    // color characters, the result is incorrect.
-    let line1Length = msgLine1Fmt(newerThan).len();
-    let line2Length = msgLine2Fmt(updateString).len();
-
-    // Populate lines with color coding.
-    let line1InColor = msgLine1Fmt(&color::YellowBold(newerThan));
-    let line2InColor = msgLine2Fmt(&color::CyanBold(updateString));
-
-    // calculate the rectangular box size.
-    let maxContentWidth = std::cmp::max(line1Length, line2Length);
-
-    // termWidth is set to a default one to use when we are
-    // not able to calculate terminal width via OS syscalls
-    let termWidth: usize = terminal_size::terminal_size().map_or(25, |(width, _)| width.0 as usize);
-
-    // Box cannot be printed if terminal width is small than maxContentWidth
-    if maxContentWidth > termWidth {
-        return "\n".to_string() + &line1InColor + "\n" + &line2InColor + "\n\n";
-    }
-
-    let topLeftChar = "┏";
-    let topRightChar = "┓";
-    let bottomLeftChar = "┗";
-    let bottomRightChar = "┛";
-    let horizBarChar = "━";
-    let vertBarChar = "┃";
-
-    let lines: Vec<String> = vec![
-        color::YellowBold(&(topLeftChar.to_string() + &horizBarChar.repeat(maxContentWidth) + topRightChar)),
-        color::YellowBold(vertBarChar) + &line1InColor + &" ".repeat(maxContentWidth - line1Length) + &color::YellowBold(vertBarChar),
-        color::YellowBold(vertBarChar) + &line2InColor + &" ".repeat(maxContentWidth - line2Length) + &color::YellowBold(vertBarChar),
-        color::YellowBold(&(bottomLeftChar.to_string() + &horizBarChar.repeat(maxContentWidth) + bottomRightChar)),
-    ];
-    "\n".to_string() + &lines.join("\n") + "\n"
-}

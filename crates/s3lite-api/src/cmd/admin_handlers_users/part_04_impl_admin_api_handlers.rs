@@ -14,7 +14,7 @@ type Failable<T> = std::result::Result<T, AdminErr>;
 
 /// A service account creation request, read and authorized: who asks, the options of the new account, the request and the
 /// user the account is for.
-pub struct ServiceAccountCall {
+pub(crate) struct ServiceAccountCall {
     pub cred: auth::Credentials,
     pub opts: newServiceAccountOpts,
     pub createReq: admin_types::AddServiceAccountReq,
@@ -23,7 +23,7 @@ pub struct ServiceAccountCall {
 
 impl adminAPIHandlers {
     /// Reads and authorizes the request that creates a service account (for the LDAP variant of the API too).
-    pub async fn readServiceAccountCall(&self, c: &mut AdminCall, ldap: bool) -> Failable<ServiceAccountCall> {
+    pub(crate) async fn readServiceAccountCall(&self, c: &mut AdminCall, ldap: bool) -> Failable<ServiceAccountCall> {
         let (cred, owner) = c.signed().await?;
         let mut createReq = self.readCreateRequest(c).await?;
         // If the request did not set a TargetUser, the service account is created for the request sender.
@@ -118,7 +118,7 @@ impl adminAPIHandlers {
     }
 
     /// Settles the user the account is for and the groups of that user, with the claims the account carries.
-    pub async fn serviceAccountTarget(&self, c: &AdminCall, cred: &auth::Credentials, opts: &mut newServiceAccountOpts, targetUser: &mut String) -> Failable<Vec<String>> {
+    pub(crate) async fn serviceAccountTarget(&self, c: &AdminCall, cred: &auth::Credentials, opts: &mut newServiceAccountOpts, targetUser: &mut String) -> Failable<Vec<String>> {
         if self.app.iam.iam_sys.GetUsersSysType() == SrvUsersSysType && *targetUser != cred.AccessKey {
             self.requireParentUser(c, targetUser).await?;
         }
@@ -144,7 +144,7 @@ impl adminAPIHandlers {
     }
 
     /// The account is for the request sender: a real user, not derived credentials.
-    pub fn ownServiceAccount(&self, c: &AdminCall, cred: &auth::Credentials, opts: &mut newServiceAccountOpts, targetUser: &mut String) -> Failable<Vec<String>> {
+    pub(crate) fn ownServiceAccount(&self, c: &AdminCall, cred: &auth::Credentials, opts: &mut newServiceAccountOpts, targetUser: &mut String) -> Failable<Vec<String>> {
         if cred.IsServiceAccount() || cred.IsTemp() {
             if cred.ParentUser.is_empty() {
                 return Err(c.fail_err(&anyhow!("service accounts cannot be generated for temporary credentials without parent")));

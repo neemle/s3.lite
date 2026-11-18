@@ -30,7 +30,7 @@ impl adminAPIHandlers {
     // 3. `subsys` -> request for config of all targets for the given subsystem.
     //
     // This is a reporting API and config secrets are redacted in the response.
-    pub async fn GetConfigKVHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn GetConfigKVHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ConfigUpdateAdminAction).await?;
         let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
         let (subSys, target) = splitSubSysKey(&c.form("key"));
@@ -43,7 +43,7 @@ impl adminAPIHandlers {
     }
 
     // ClearConfigHistoryKVHandler - DELETE /api/v1/config/history/{restoreId} (`all` clears the whole history)
-    pub async fn ClearConfigHistoryKVHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ClearConfigHistoryKVHandler(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
         let restoreID = c.form("restoreId");
         if restoreID.is_empty() {
@@ -62,7 +62,7 @@ impl adminAPIHandlers {
 
     // RestoreConfigHistoryKVHandler - PUT /api/v1/config/history/{restoreId}: restores a config with KV settings for the
     // given KV id.
-    pub async fn RestoreConfigHistoryKVHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn RestoreConfigHistoryKVHandler(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
         let restoreID = c.form("restoreId");
         if restoreID.is_empty() {
@@ -78,7 +78,7 @@ impl adminAPIHandlers {
     }
 
     // ListConfigHistoryKVHandler - GET /api/v1/config/history?count={count}: lists the KV ids (the latest ten without count).
-    pub async fn ListConfigHistoryKVHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListConfigHistoryKVHandler(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
         let count = parseHistoryCount(&c.form("count")).map_err(|err| c.fail_text(ErrInvalidRequest, &err))?;
         let chEntries = listServerConfigHistory(&AuthCtx::of(self.app), &c.ctx, &*objectAPI, true, count).await.map_err(|err| c.fail_err(&err))?;
@@ -86,14 +86,14 @@ impl adminAPIHandlers {
     }
 
     // HelpConfigKVHandler - GET /api/v1/config/help?subSys={subSys}&key={key}
-    pub async fn HelpConfigKVHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn HelpConfigKVHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ConfigUpdateAdminAction).await?;
         let rd = GetHelp(&c.form("subSys"), &c.form("key"), c.r.has_form("env")).map_err(|err| c.fail_err(&err))?;
         c.ok_json(&rd)
     }
 
     // SetConfigHandler - PUT /api/v1/config
-    pub async fn SetConfigHandler(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn SetConfigHandler(&self, mut c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
         let kvBytes = configBody(&mut c).await?;
         let mut cfg = newServerConfig();
@@ -110,7 +110,7 @@ impl adminAPIHandlers {
     //
     // This endpoint is mainly for exporting and backing up the configuration.
     // Secrets are not redacted.
-    pub async fn GetConfigHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn GetConfigHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ConfigUpdateAdminAction).await?;
         let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
         let mut s = String::new();

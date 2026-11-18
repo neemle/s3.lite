@@ -6,7 +6,7 @@ use tokio::sync::mpsc::{Receiver, Sender};
 
 impl storageRESTServer {
     // WalkDirHandler - remote caller to list files and folders in a requested directory path.
-    pub async fn WalkDirHandler(&self, ctx: Ctx, payload: Vec<u8>, _: Option<Receiver<Vec<u8>>>, out: Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
+    pub(crate) async fn WalkDirHandler(&self, ctx: Ctx, payload: Vec<u8>, _: Option<Receiver<Vec<u8>>>, out: Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
         let s = self;
         let mut opts = WalkDirOptions::default();
         if let Err(err) = opts.UnmarshalMsg(&payload) {

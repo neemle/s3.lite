@@ -59,7 +59,7 @@ pub fn driveSpeedTestOpts(form: impl Fn(&str) -> String) -> admin_types::DriveSp
 
 /// The encoder of the stream of an object speed test: every result is a line; while the test has no result yet (or the last
 /// one has no version) the filler is an empty result, afterwards the last result again.
-pub fn objectSpeedFrames() -> impl FnMut(Frame<admin_types::SpeedTestResult>) -> Option<Bytes> {
+pub(crate) fn objectSpeedFrames() -> impl FnMut(Frame<admin_types::SpeedTestResult>) -> Option<Bytes> {
     let empty: Bytes = json_line(&admin_types::SpeedTestResult::default()).unwrap_or_default().into();
     let mut last = empty.clone();
     move |frame| match frame {
@@ -73,7 +73,7 @@ pub fn objectSpeedFrames() -> impl FnMut(Frame<admin_types::SpeedTestResult>) ->
 }
 
 /// The encoder of the stream of a drive speed test: every result is a line, the filler is an empty result.
-pub fn driveSpeedFrames() -> impl FnMut(Frame<admin_types::DriveSpeedTestResult>) -> Option<Bytes> {
+pub(crate) fn driveSpeedFrames() -> impl FnMut(Frame<admin_types::DriveSpeedTestResult>) -> Option<Bytes> {
     let empty: Bytes = json_line(&admin_types::DriveSpeedTestResult::default()).unwrap_or_default().into();
     move |frame| match frame {
         Frame::Idle => Some(empty.clone()),
@@ -116,7 +116,7 @@ impl adminAPIHandlers {
     // GET operations on the server, supports auto tuning by default by automatically
     // increasing concurrency and stopping when we have reached the limits on the
     // system.
-    pub async fn ObjectSpeedTestHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ObjectSpeedTestHandler(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, creds) = c.auth(policy::HealthInfoAdminAction).await?;
         self.checkPerfBucketAccess(&c, &creds).await?;
         let mut p = ObjectSpeedParams::parse(|key| c.form(key));
@@ -150,7 +150,7 @@ impl adminAPIHandlers {
     }
 
     // DriveSpeedtestHandler - reports throughput of drives available in the cluster
-    pub async fn DriveSpeedtestHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn DriveSpeedtestHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::HealthInfoAdminAction).await?;
         let opts = driveSpeedTestOpts(|key| c.form(key));
         let api = *self;
@@ -165,7 +165,7 @@ impl adminAPIHandlers {
 
 /// What runs when the speed test is over: Go runs the prefix clear first and the bucket delete after it (LIFO defers), so
 /// both happen in one task, in that order.
-pub async fn cleanupObjectPerfBucket(app: &'static AppState, objectAPI: Arc<dyn ObjectLayer>, bucket: String, noClear: bool, dropPerfBucket: bool) {
+pub(crate) async fn cleanupObjectPerfBucket(app: &'static AppState, objectAPI: Arc<dyn ObjectLayer>, bucket: String, noClear: bool, dropPerfBucket: bool) {
     if !noClear {
         let prefix = speedTest.to_string() + SlashSeparator;
         let _ = ObjectLayer::DeleteObject(&*objectAPI, &Ctx::background(), &bucket, &prefix, ObjectOptions { DeletePrefix: true, ..Default::default() }).await;
@@ -175,7 +175,7 @@ pub async fn cleanupObjectPerfBucket(app: &'static AppState, objectAPI: Arc<dyn 
     }
 }
 
-pub async fn makeObjectPerfBucket(app: &'static AppState, ctx: &Ctx, objectAPI: &dyn ObjectLayer, bucketName: &str) -> Result<bool> {
+pub(crate) async fn makeObjectPerfBucket(app: &'static AppState, ctx: &Ctx, objectAPI: &dyn ObjectLayer, bucketName: &str) -> Result<bool> {
     let repl = &app.repl;
     let mut bucketExists = false;
     if let Err(err) = objectAPI.MakeBucket(ctx, bucketName, MakeBucketOptions { VersioningEnabled: repl.site_replication_sys.isEnabled(), ..Default::default() }).await {
@@ -194,7 +194,7 @@ pub async fn makeObjectPerfBucket(app: &'static AppState, ctx: &Ctx, objectAPI: 
     Ok(bucketExists)
 }
 
-pub async fn deleteObjectPerfBucket(app: &'static AppState, objectAPI: &dyn ObjectLayer) {
+pub(crate) async fn deleteObjectPerfBucket(app: &'static AppState, objectAPI: &dyn ObjectLayer) {
     // Go ignores the DeleteBucket result here.
     let _ = objectAPI.DeleteBucket(&Ctx::background(), globalObjectPerfBucket, DeleteBucketOptions {
         Force: true,
@@ -203,7 +203,7 @@ pub async fn deleteObjectPerfBucket(app: &'static AppState, objectAPI: &dyn Obje
     }).await;
 }
 
-pub fn validateObjPerfOptions(_ctx: &Ctx, storageInfo: &admin_types::StorageInfo, concurrent: i64, size: i64, autotune: bool) -> (bool, bool, String) {
+pub(crate) fn validateObjPerfOptions(_ctx: &Ctx, storageInfo: &admin_types::StorageInfo, concurrent: i64, size: i64, autotune: bool) -> (bool, bool, String) {
     let capacityNeeded: u64 = (concurrent * size) as u64;
     let capacity = GetTotalUsableCapacityFree(&storageInfo.Disks, storageInfo);
 
@@ -232,7 +232,7 @@ pub fn validateObjPerfOptions(_ctx: &Ctx, storageInfo: &admin_types::StorageInfo
 // - input entry is not of the type *admin_types.TraceInfo*
 // - errOnly entries are to be traced, not status code 2xx, 3xx.
 // - admin_types.TraceInfo type is asked by opts
-pub fn shouldTrace(trcInfo: &admin_types::TraceInfo, opts: &admin_types::ServiceTraceOpts) -> bool {
+pub(crate) fn shouldTrace(trcInfo: &admin_types::TraceInfo, opts: &admin_types::ServiceTraceOpts) -> bool {
     // Reject all unwanted types.
     let want = opts.TraceTypes();
     if !want.Contains(trcInfo.TraceType) {

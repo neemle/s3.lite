@@ -49,7 +49,7 @@ impl adminAPIHandlers {
     // PUT /api/v1/identity-providers/openid/dex1 -> create named config `dex1`
     //
     // PUT /api/v1/identity-providers/openid/_ -> create (default) named config `_`
-    pub async fn AddIdentityProviderCfg(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn AddIdentityProviderCfg(&self, c: AdminCall) -> AdminResult {
         self.addOrUpdateIDP(c, false).await
     }
 
@@ -58,7 +58,7 @@ impl adminAPIHandlers {
     // POST /api/v1/identity-providers/openid/dex1 -> update named config `dex1`
     //
     // POST /api/v1/identity-providers/openid/_ -> update (default) named config `_`
-    pub async fn UpdateIdentityProviderCfg(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn UpdateIdentityProviderCfg(&self, c: AdminCall) -> AdminResult {
         self.addOrUpdateIDP(c, true).await
     }
 
@@ -91,7 +91,7 @@ impl adminAPIHandlers {
     }
 
     /// Validates the config of the sub-system: an LDAP validation error gets its own message.
-    pub async fn validateIDPConfig(&self, c: &AdminCall, cfg: &config::Config, subSys: &str) -> Failable<()> {
+    pub(crate) async fn validateIDPConfig(&self, c: &AdminCall, cfg: &config::Config, subSys: &str) -> Failable<()> {
         let Err(err) = validateConfig(self.app, &c.ctx, cfg, subSys).await else {
             return Ok(());
         };

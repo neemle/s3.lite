@@ -5,7 +5,7 @@ use s3lite_ctx::Ctx;
 use crate::admin_types;
 use super::*;
 
-pub async fn getPoolsInfo(objectAPI: &Arc<dyn ObjectLayer>, ctx: &Ctx, allDisks: &[admin_types::Disk]) -> Result<HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>>> {
+pub(crate) async fn getPoolsInfo(objectAPI: &Arc<dyn ObjectLayer>, ctx: &Ctx, allDisks: &[admin_types::Disk]) -> Result<HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>>> {
     // TODO(port): type assertion objectAPI.(*erasureServerPools)
     let z = objectAPI.as_any().downcast_ref::<erasureServerPools>();
     if z.is_none() {
@@ -43,7 +43,7 @@ pub async fn getPoolsInfo(objectAPI: &Arc<dyn ObjectLayer>, ctx: &Ctx, allDisks:
 }
 
 /// The info of the cluster; `host` is the host the caller asked (the name of the local server when it is absent).
-pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metrics: bool, host: Option<&str>) -> admin_types::InfoMessage {
+pub(crate) async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metrics: bool, host: Option<&str>) -> admin_types::InfoMessage {
     const operationTimeout: Duration = Duration::from_secs(10);
     let mut ldap = admin_types::LDAP::default();
     let ldapCfg = app.iam.iam_sys.LDAPConfig.read().clone();
@@ -169,7 +169,7 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
     }
 }
 
-pub async fn getKubernetesInfo(dctx: &Ctx) -> admin_types::KubernetesInfo {
+pub(crate) async fn getKubernetesInfo(dctx: &Ctx) -> admin_types::KubernetesInfo {
     let ctx = dctx.clone().child();
     let _cancel = scopeguard::guard((), |_| { ctx.cancel(); });
 

@@ -50,7 +50,7 @@ impl storageRESTServer {
     }
 
     // ReadXLHandlerWS - read xl.meta for an object at path.
-    pub async fn ReadXLHandlerWS(&self, params: Box<grid::MSS>) -> (Option<Box<RawFileInfo>>, Option<grid::RemoteErr>) {
+    pub(crate) async fn ReadXLHandlerWS(&self, params: Box<grid::MSS>) -> (Option<Box<RawFileInfo>>, Option<grid::RemoteErr>) {
         if !self.checkID(&params.Get(storageRESTDiskID)) {
             return (None, grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
@@ -64,7 +64,7 @@ impl storageRESTServer {
     }
 
     // ListDirHandler - list a directory.
-    pub async fn ListDirHandler(&self, ctx: Ctx, params: Box<grid::MSS>, out: mpsc::Sender<Box<ListDirResult>>) -> Option<grid::RemoteErr> {
+    pub(crate) async fn ListDirHandler(&self, ctx: Ctx, params: Box<grid::MSS>, out: mpsc::Sender<Box<ListDirResult>>) -> Option<grid::RemoteErr> {
         if !self.checkID(&params.Get(storageRESTDiskID)) {
             return grid::NewRemoteErr(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
@@ -117,7 +117,7 @@ impl storageRESTServer {
     }
 
     // RenameDataInlineHandler - renames a meta object and data dir to destination.
-    pub async fn RenameDataInlineHandler(&self, mut p: Box<RenameDataInlineHandlerParams>) -> (Option<Box<RenameDataResp>>, Option<grid::RemoteErr>) {
+    pub(crate) async fn RenameDataInlineHandler(&self, mut p: Box<RenameDataInlineHandlerParams>) -> (Option<Box<RenameDataResp>>, Option<grid::RemoteErr>) {
         let res = self.RenameDataHandler(&p.RenameDataHandlerParams).await;
         p.Recycle(); // defer p.Recycle()
         res

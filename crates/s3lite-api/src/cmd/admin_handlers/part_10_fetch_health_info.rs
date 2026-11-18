@@ -7,7 +7,7 @@ use s3lite_urlkit as url;
 use crate::admin_types;
 use super::*;
 
-pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<admin_types::HealthInfo>, admin_types::HealthInfo)) {
+pub(crate) fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<admin_types::HealthInfo>, admin_types::HealthInfo)) {
     let (healthInfoCh, healthInfo) = out;
     let hostAnonymizer = createHostAnonymizer(app);
 

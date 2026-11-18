@@ -8,13 +8,13 @@ use super::*;
 
 impl peerRESTServer {
     // GetLocksHandler - returns list of lock from the server.
-    pub async fn GetLocksHandler(&self, _: &mut grid::MSS) -> (localLockMap, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetLocksHandler(&self, _: &mut grid::MSS) -> (localLockMap, Option<grid::RemoteErr>) {
         let res = self.app.infra.lock_server.DupLockMap();
         (res, None)
     }
 
     // DeletePolicyHandler - deletes a policy on the server.
-    pub async fn DeletePolicyHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn DeletePolicyHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();
@@ -35,7 +35,7 @@ impl peerRESTServer {
     }
 
     // LoadPolicyHandler - reloads a policy on the server.
-    pub async fn LoadPolicyHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn LoadPolicyHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();
@@ -57,7 +57,7 @@ impl peerRESTServer {
     }
 
     // LoadPolicyMappingHandler - reloads a policy mapping on the server.
-    pub async fn LoadPolicyMappingHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn LoadPolicyMappingHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();
@@ -86,7 +86,7 @@ impl peerRESTServer {
     }
 
     // DeleteServiceAccountHandler - deletes a service account on the server.
-    pub async fn DeleteServiceAccountHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn DeleteServiceAccountHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();
@@ -109,7 +109,7 @@ impl peerRESTServer {
     }
 
     // LoadServiceAccountHandler - reloads a service account on the server.
-    pub async fn LoadServiceAccountHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn LoadServiceAccountHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();
@@ -131,7 +131,7 @@ impl peerRESTServer {
 
     // DeleteUserHandler reloads the state committed by another node. A delayed
     // notification must not delete an identity recreated since that commit.
-    pub async fn DeleteUserHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn DeleteUserHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();
@@ -154,7 +154,7 @@ impl peerRESTServer {
     }
 
     // LoadUserHandler - reloads a user on the server.
-    pub async fn LoadUserHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn LoadUserHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();
@@ -190,7 +190,7 @@ impl peerRESTServer {
     }
 
     // LoadGroupHandler - reloads group along with members list.
-    pub async fn LoadGroupHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn LoadGroupHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();
@@ -212,7 +212,7 @@ impl peerRESTServer {
         (np, nerr)
     }
 
-    pub async fn LocalStorageInfoHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::StorageInfo>, Option<grid::RemoteErr>) {
+    pub(crate) async fn LocalStorageInfoHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::StorageInfo>, Option<grid::RemoteErr>) {
         let objLayer = self.app.infra.object_layer();
         if objLayer.is_none() {
             return (adminTypesStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
@@ -243,43 +243,43 @@ impl peerRESTServer {
     }
 
     // GetCPUsHandler - returns CPU info.
-    pub async fn GetCPUsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::CPUs>, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetCPUsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::CPUs>, Option<grid::RemoteErr>) {
         let info = admin_types::GetCPUs(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
         (adminTypesCPUs.NewJSONWith(Box::new(info)), None)
     }
 
     // GetNetInfoHandler - returns network information.
-    pub async fn GetNetInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::NetInfo>, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetNetInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::NetInfo>, Option<grid::RemoteErr>) {
         let info = admin_types::GetNetInfo(&self.app.rt.local_node_name.read(), &self.app.infra.internode_interface.read());
         (adminTypesNetInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetPartitionsHandler - returns disk partition information.
-    pub async fn GetPartitionsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::Partitions>, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetPartitionsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::Partitions>, Option<grid::RemoteErr>) {
         let info = admin_types::GetPartitions(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
         (adminTypesPartitions.NewJSONWith(Box::new(info)), None)
     }
 
     // GetOSInfoHandler - returns operating system's information.
-    pub async fn GetOSInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::OSInfo>, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetOSInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::OSInfo>, Option<grid::RemoteErr>) {
         let info = admin_types::GetOSInfo(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
         (adminTypesOSInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetProcInfoHandler - returns this s3.lite process information.
-    pub async fn GetProcInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::ProcInfo>, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetProcInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::ProcInfo>, Option<grid::RemoteErr>) {
         let info = admin_types::GetProcInfo(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
         (adminTypesProcInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetMemInfoHandler - returns memory information.
-    pub async fn GetMemInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::MemInfo>, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetMemInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::MemInfo>, Option<grid::RemoteErr>) {
         let info = admin_types::GetMemInfo(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
         (adminTypesMemInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetMetricsHandler - returns server metrics.
-    pub async fn GetMetricsHandler(&self, v: &mut grid::URLValues) -> (grid::JSON<realtimeMetrics>, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetMetricsHandler(&self, v: &mut grid::URLValues) -> (grid::JSON<realtimeMetrics>, Option<grid::RemoteErr>) {
         let values = v.Values();
         let types: admin_types::MetricType;
         let t = values.Get(peerRESTMetricsTypes).parse::<u64>().unwrap_or(0);

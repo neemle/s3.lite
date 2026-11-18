@@ -8,6 +8,6 @@ mod part_04_impl_storage_rest_server;
 mod part_05_check_disk_fatal_errs;
 mod part_06_http_api;
 pub use part_01_err_disk_stale::*;
-pub use part_04_impl_storage_rest_server::*;
+pub(crate) use part_04_impl_storage_rest_server::*;
 pub use part_05_check_disk_fatal_errs::*;
-pub use part_06_http_api::*;
+pub(crate) use part_06_http_api::*;

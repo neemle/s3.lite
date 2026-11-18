@@ -9,7 +9,7 @@ use super::*;
 // host:port/drivepath, full url (http://host:port/drivepath)
 // The anonymizer map will have mappings for all these variants for efficiently replacing
 // any of these strings to the anonymized versions at the time of health report generation.
-pub fn anonymizeHost(hostAnonymizer: &mut HashMap<String, String>, endpoint: &Endpoint, poolNum: i64, srvrNum: i64) {
+pub(crate) fn anonymizeHost(hostAnonymizer: &mut HashMap<String, String>, endpoint: &Endpoint, poolNum: i64, srvrNum: i64) {
     if endpoint.Host.len() == 0 {
         return;
     }
@@ -56,7 +56,7 @@ pub fn anonymizeHost(hostAnonymizer: &mut HashMap<String, String>, endpoint: &En
 }
 
 // createHostAnonymizer - Creates a map of various strings to corresponding anonymized names
-pub fn createHostAnonymizer(app: &'static AppState) -> HashMap<String, String> {
+pub(crate) fn createHostAnonymizer(app: &'static AppState) -> HashMap<String, String> {
     if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         return createHostAnonymizerForFSMode(app);
     }

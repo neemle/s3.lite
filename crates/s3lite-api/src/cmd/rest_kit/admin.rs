@@ -106,31 +106,31 @@ impl AdminCall {
         errorCodes.ToAPIErrWithRegion(code, None, &self.app.cfg.site.read().Region())
     }
 
-    pub fn fail_api(&self, err: APIError) -> AdminErr {
+    pub(crate) fn fail_api(&self, err: APIError) -> AdminErr {
         AdminErr(json_error(&self.ctx, err, self.r.uri.path()))
     }
 
     /// An API error code with a message of its own.
-    pub fn fail_text(&self, code: APIErrorCode, text: &str) -> AdminErr {
+    pub(crate) fn fail_text(&self, code: APIErrorCode, text: &str) -> AdminErr {
         let mut err = self.api_error(code);
         err.Description = text.to_string();
         self.fail_api(err)
     }
 
     /// The error reply of an error: its admin API error (typed errors keep their code).
-    pub fn fail_err(&self, err: &Error) -> AdminErr {
+    pub(crate) fn fail_err(&self, err: &Error) -> AdminErr {
         self.fail_api(toAdminAPIErr(&self.ctx, err))
     }
 
     /// 200 with a JSON body.
-    pub fn ok_bytes(&self, body: Vec<u8>) -> AdminResult {
+    pub(crate) fn ok_bytes(&self, body: Vec<u8>) -> AdminResult {
         let mut resp = Response::new(Body::from(body));
         set_header(&mut resp, "content-type", "application/json");
         Ok(resp)
     }
 
     /// 200 with the JSON encoding of the value.
-    pub fn ok_json<T: serde::Serialize>(&self, v: &T) -> AdminResult {
+    pub(crate) fn ok_json<T: serde::Serialize>(&self, v: &T) -> AdminResult {
         match serde_json::to_vec(v) {
             Ok(body) => self.ok_bytes(body),
             Err(err) => Err(self.fail_text(ErrInternalError, &err.to_string())),

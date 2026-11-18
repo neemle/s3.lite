@@ -76,7 +76,7 @@ impl Entry {
     }
 
     /// The reply of this route is streamed or already compressed: no compression layer.
-    pub fn no_compress(&mut self) -> &mut Entry {
+    pub(crate) fn no_compress(&mut self) -> &mut Entry {
         self.compress = false;
         self
     }
@@ -99,7 +99,7 @@ impl Entry {
 }
 
 /// The routes of one surface under a path prefix.
-pub struct RouteTable {
+pub(crate) struct RouteTable {
     prefix: String,
     entries: Vec<Entry>,
     trace: Option<TraceCfg>,
@@ -140,12 +140,12 @@ impl RouteTable {
     }
 
     /// The axum router of the table, with the reply for a path no route has.
-    pub fn into_router(self) -> axum::Router {
+    pub(crate) fn into_router(self) -> axum::Router {
         self.into_routes().fallback(dispatch_missing)
     }
 
     /// The axum router of the routes only (to be merged into a router that has the fallback).
-    pub fn into_routes(self) -> axum::Router {
+    pub(crate) fn into_routes(self) -> axum::Router {
         let trace = self.trace;
         let paths: Vec<Vec<String>> = self.entries.iter().map(|e| self.axum_paths(&e.path)).collect();
         let groups = group_by_path(self.entries, paths);

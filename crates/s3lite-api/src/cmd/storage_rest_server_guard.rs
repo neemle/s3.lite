@@ -57,7 +57,7 @@ pub struct guardedStorage {
 //
 // Only the slash collapses a component, so only the empty string and strings of slashes alias the volume root;
 // backslash, space and period are ordinary file name characters here.
-pub fn isVolumeRootAlias(p: &str) -> bool {
+pub(crate) fn isVolumeRootAlias(p: &str) -> bool {
     p.bytes().all(|c| c == SlashSeparatorChar as u8)
 }
 
@@ -84,7 +84,7 @@ pub fn isVolumeRootAlias(p: &str) -> bool {
 //
 // This is the boundary check; ShardFileSize's own zero-value guard stays as the
 // last line of defense against a panic.
-pub fn guardErasureParams(fi: &FileInfo) -> Result<()> {
+pub(crate) fn guardErasureParams(fi: &FileInfo) -> Result<()> {
     // Negative sizes share their rule with the storage layer, which also has to
     // cope with metadata already on disk; keep the two from drifting apart by
     // asking the same predicate.
@@ -108,7 +108,7 @@ pub fn guardErasureParams(fi: &FileInfo) -> Result<()> {
 // mixing a valid target with a malicious one is rejected whole and performs no
 // partial work. (This returns on the first offending path; what matters is that
 // it runs to a verdict before any element has been acted on.)
-pub fn guardPaths(paths: &[&str]) -> Result<()> {
+pub(crate) fn guardPaths(paths: &[&str]) -> Result<()> {
     for p in paths.iter() {
         if hasBadPathComponent(p) {
             return Err(StorageError::FileAccessDenied.into());
@@ -121,7 +121,7 @@ pub fn guardPaths(paths: &[&str]) -> Result<()> {
 // applies to the destructive verbs only - rename and bulk delete - because
 // those relocate or destroy the volume root when handed one, whereas reads and
 // writes of the volume root merely fail on their own.
-pub fn guardObjectPaths(paths: &[&str]) -> Result<()> {
+pub(crate) fn guardObjectPaths(paths: &[&str]) -> Result<()> {
     for p in paths.iter() {
         if hasBadPathComponent(p) || isVolumeRootAlias(p) {
             return Err(StorageError::FileAccessDenied.into());
@@ -135,7 +135,7 @@ pub fn guardObjectPaths(paths: &[&str]) -> Result<()> {
 // DataDir is joined under the object directory, and may legitimately be empty
 // for inline and transitioned objects, so it gets guardPaths - never
 // guardObjectPaths.
-pub fn guardVersions(versions: &[FileInfoVersions], opts: &DeleteOptions) -> Result<()> {
+pub(crate) fn guardVersions(versions: &[FileInfoVersions], opts: &DeleteOptions) -> Result<()> {
     guardPaths(&[opts.OldDataDir.as_str()])?;
     for v in versions.iter() {
         guardPaths(&[v.Name.as_str()])?;

@@ -30,7 +30,7 @@ pub fn groupChangeItem(updateReq: admin_types::GroupAddRemove, updatedAt: Timest
 
 impl adminAPIHandlers {
     // RemoveUser - DELETE /api/v1/users/{accessKey}
-    pub async fn RemoveUser(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn RemoveUser(&self, c: AdminCall) -> AdminResult {
         let (_, cred) = c.auth(policy::DeleteUserAdminAction).await?;
         let accessKey = c.var("accessKey");
         let iam = &self.app.iam.iam_sys;
@@ -82,7 +82,7 @@ impl adminAPIHandlers {
     }
 
     // UpdateGroupMembers - PUT /api/v1/groups/{group}/members
-    pub async fn UpdateGroupMembers(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn UpdateGroupMembers(&self, mut c: AdminCall) -> AdminResult {
         c.auth(policy::AddUserToGroupAdminAction).await?;
         let mut updReq: admin_types::GroupAddRemove = c.json_body(maxGroupUpdateBody).await?;
         updReq.Group = c.var("group");

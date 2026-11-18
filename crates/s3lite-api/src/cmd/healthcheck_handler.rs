@@ -63,7 +63,7 @@ fn clusterHeaders(resp: &mut Response, quorumHeader: &str, quorum: i32, usingDef
 }
 
 // ClusterCheckHandler returns if the server is ready for requests.
-pub async fn ClusterCheckHandler(app: &AppState, r: RestReq) -> Response {
+pub(crate) async fn ClusterCheckHandler(app: &AppState, r: RestReq) -> Response {
     let objLayer = match checkHealth(app) {
         Ok(o) => o,
         Err(resp) => return named("health.Cluster", resp),
@@ -78,7 +78,7 @@ pub async fn ClusterCheckHandler(app: &AppState, r: RestReq) -> Response {
 }
 
 // ClusterReadCheckHandler returns if the server is ready for read requests.
-pub async fn ClusterReadCheckHandler(app: &AppState, r: RestReq) -> Response {
+pub(crate) async fn ClusterReadCheckHandler(app: &AppState, r: RestReq) -> Response {
     let objLayer = match checkHealth(app) {
         Ok(o) => o,
         Err(resp) => return named("health.ClusterRead", resp),
@@ -132,7 +132,7 @@ async fn dependenciesReady(app: &AppState, r: &RestReq) -> std::result::Result<(
 
 // ReadinessCheckHandler checks whether s3.lite is up and ready to serve requests.
 // It also checks whether the KMS is available and whether etcd is reachable, if configured.
-pub async fn ReadinessCheckHandler(app: &AppState, r: RestReq) -> Response {
+pub(crate) async fn ReadinessCheckHandler(app: &AppState, r: RestReq) -> Response {
     let resp = if r.header(xhttp::SrvPeerCall) != "" {
         status_reply(200)
     } else if let Some(resp) = busy(app, &r) {
@@ -145,7 +145,7 @@ pub async fn ReadinessCheckHandler(app: &AppState, r: RestReq) -> Response {
 
 // LivenessCheckHandler checks whether s3.lite is up. It differs from the readiness handler since a failing liveness
 // check causes pod restarts in K8S environments. Therefore, it does not contact external systems.
-pub async fn LivenessCheckHandler(app: &AppState, r: RestReq) -> Response {
+pub(crate) async fn LivenessCheckHandler(app: &AppState, r: RestReq) -> Response {
     let resp = if r.header(xhttp::SrvPeerCall) != "" { status_reply(200) } else { busy(app, &r).unwrap_or_else(|| status_reply(200)) };
     named("health.Liveness", flagOffline(app, resp))
 }

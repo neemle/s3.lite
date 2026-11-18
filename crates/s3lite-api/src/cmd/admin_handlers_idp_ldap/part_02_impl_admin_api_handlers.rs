@@ -24,7 +24,7 @@ pub fn ldapListKinds(listType: &str) -> (bool, bool) {
 
 impl adminAPIHandlers {
     // ListAccessKeysLDAP - GET /api/v1/ldap/access-keys?userDN=...[&listType=sts-only|svcacc-only]
-    pub async fn ListAccessKeysLDAP(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListAccessKeysLDAP(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         // If listing is requested for a specific user (who is not the request sender), the action must be allowed; for the
         // request sender only an explicit deny stops it.
@@ -44,7 +44,7 @@ impl adminAPIHandlers {
     }
 
     // ListAccessKeysLDAPBulk - GET /api/v1/ldap/access-keys?listType=...[&userDNs=...&userDNs=...|&all=true]
-    pub async fn ListAccessKeysLDAPBulk(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListAccessKeysLDAPBulk(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         let (isAll, dnList) = self.ldapBulkRequested(&c, &cred, owner).await?;
         let users = self.ldapBulkUsers(&c, isAll, dnList).await?;

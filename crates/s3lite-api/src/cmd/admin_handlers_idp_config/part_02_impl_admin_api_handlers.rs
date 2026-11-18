@@ -11,7 +11,7 @@ impl adminAPIHandlers {
     // ListIdentityProviderCfg:
     //
     // GET /api/v1/identity-providers/openid -> lists openid provider configs.
-    pub async fn ListIdentityProviderCfg(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListIdentityProviderCfg(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ConfigUpdateAdminAction).await?;
         let idpCfgType = idpConfigType(&c)?;
         let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
@@ -26,7 +26,7 @@ impl adminAPIHandlers {
     // GetIdentityProviderCfg:
     //
     // GET /api/v1/identity-providers/openid/dex_test
-    pub async fn GetIdentityProviderCfg(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn GetIdentityProviderCfg(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ConfigUpdateAdminAction).await?;
         let idpCfgType = idpConfigType(&c)?;
         let cfgName = c.var("name");
@@ -55,7 +55,7 @@ impl adminAPIHandlers {
     // DELETE /api/v1/identity-providers/openid/dex_test
     //
     // The sub-systems of the identity providers are not dynamic: the reply tells that a restart applies the change.
-    pub async fn DeleteIdentityProviderCfg(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn DeleteIdentityProviderCfg(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
         let idpCfgType = idpConfigType(&c)?;
         let cfgName = c.var("name");

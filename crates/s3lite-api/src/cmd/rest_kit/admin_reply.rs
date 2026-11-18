@@ -8,14 +8,14 @@ use axum::response::Response;
 
 impl AdminCall {
     /// 200 with a text body.
-    pub fn ok_text(&self, text: impl Into<String>) -> AdminResult {
+    pub(crate) fn ok_text(&self, text: impl Into<String>) -> AdminResult {
         let mut resp = Response::new(Body::from(text.into()));
         set_header(&mut resp, "content-type", "text/plain; charset=utf-8");
         Ok(resp)
     }
 
     /// The error reply of an error as the S3 API maps it (`toAPIError`), for the calls of the object layer.
-    pub fn fail_s3(&self, err: &anyhow::Error) -> AdminErr {
+    pub(crate) fn fail_s3(&self, err: &anyhow::Error) -> AdminErr {
         self.fail_api(toAPIError(&self.ctx, err))
     }
 }

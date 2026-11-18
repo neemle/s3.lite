@@ -17,7 +17,7 @@ impl adminAPIHandlers {
     }
 
     // RebalanceStart - POST /api/v1/rebalance
-    pub async fn RebalanceStart(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn RebalanceStart(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::RebalanceAdminAction).await?;
         // NB rebalance-start admin API is always coordinated from first pool's
         // first node. The following is required to serialize (the effects of)
@@ -44,7 +44,7 @@ impl adminAPIHandlers {
     }
 
     // RebalanceStatus - GET /api/v1/rebalance
-    pub async fn RebalanceStatus(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn RebalanceStatus(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::RebalanceAdminAction).await?;
         // Proxy rebalance-status to first pool first node, so that users see a
         // consistent view of rebalance progress even though different rebalancing
@@ -64,7 +64,7 @@ impl adminAPIHandlers {
     }
 
     // RebalanceStop - DELETE /api/v1/rebalance
-    pub async fn RebalanceStop(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn RebalanceStop(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::RebalanceAdminAction).await?;
         let pools = objectAPI.as_any().downcast_ref::<erasureServerPools>().ok_or_else(|| c.fail(ErrNotImplemented))?;
         // Cancel any ongoing rebalance operation

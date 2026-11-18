@@ -121,7 +121,7 @@ impl<R: Default> GridResp<R> for Option<Box<R>> {
 
 // gridSingle adapts an async `(Box<Req>) -> (resp, err)` storage handler to the synchronous grid
 // SingleHandler callback (the grid dispatcher is sync, so the future is driven with block_on).
-pub fn gridSingle<Req, Resp, R, F>(f: F) -> Arc<dyn Fn(&mut Req) -> (Resp, Option<grid::RemoteErr>) + Send + Sync>
+pub(crate) fn gridSingle<Req, Resp, R, F>(f: F) -> Arc<dyn Fn(&mut Req) -> (Resp, Option<grid::RemoteErr>) + Send + Sync>
 where
     Req: Default,
     R: GridResp<Resp>,
@@ -136,7 +136,7 @@ where
 
 // gridStream adapts an async `(ctx, Box<Payload>, Sender<Box<Resp>>) -> err` storage handler to the grid
 // no-input stream callback (forwards the boxed responses onto the unboxed grid channel).
-pub fn gridStream<Payload, Resp, F>(f: F) -> Arc<dyn Fn(grid::Ctx, Payload, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<grid::RemoteErr>> + Send + Sync>
+pub(crate) fn gridStream<Payload, Resp, F>(f: F) -> Arc<dyn Fn(grid::Ctx, Payload, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<grid::RemoteErr>> + Send + Sync>
 where
     Payload: Send + 'static,
     Resp: Send + 'static,
@@ -162,7 +162,7 @@ where
 
 // registerStorageRESTHandlers - register storage rpc router.
 /// Registers the grid calls of the local drives and returns the router of their HTTP calls.
-pub fn registerStorageRESTHandlers(app: &'static AppState, endpointServerPools: EndpointServerPools, gm: &grid::Manager) -> axum::Router {
+pub(crate) fn registerStorageRESTHandlers(app: &'static AppState, endpointServerPools: EndpointServerPools, gm: &grid::Manager) -> axum::Router {
     let _tele = &app.tele;
     let drives: &Arc<LocalDrives> = &app.infra.drives;
     let host = RootXlStorageHost::of(app);

@@ -63,7 +63,7 @@ impl adminAPIHandlers {
 // StartProfilingResult contains the status of the starting
 // profiling action in a given server
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct StartProfilingResult {
+pub(crate) struct StartProfilingResult {
     #[serde(rename = "nodeName")]
     pub NodeName: String,
     #[serde(rename = "success")]

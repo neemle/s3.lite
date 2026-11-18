@@ -5,5 +5,5 @@ mod part_01_env_minisign_pub_key;
 mod part_02_download_release_url;
 mod part_03_binary_swap;
 pub use part_01_env_minisign_pub_key::*;
-pub use part_02_download_release_url::*;
-pub use part_03_binary_swap::*;
+pub(crate) use part_02_download_release_url::*;
+pub(crate) use part_03_binary_swap::*;

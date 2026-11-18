@@ -10,7 +10,7 @@ use super::super::rest_kit::{AdminCall, AdminResult, RestReq};
 use super::*;
 
 /// The largest body of a heal call (the heal options) the server reads.
-pub const maxHealBodySize: usize = 1 << 20;
+pub(crate) const maxHealBodySize: usize = 1 << 20;
 
 /// The bucket and the prefix a heal call names must be valid; a prefix needs its bucket.
 fn checkHealTarget(bucket: &str, objPrefix: &str, sys: &SysDirs) -> std::result::Result<(), APIErrorCode> {
@@ -230,7 +230,7 @@ impl adminAPIHandlers {
 
 // getAggregatedBackgroundHealState returns the heal state of disks.
 // If no ObjectLayer is provided no set status is returned.
-pub async fn getAggregatedBackgroundHealState(app: &'static AppState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, Result<()>) {
+pub(crate) async fn getAggregatedBackgroundHealState(app: &'static AppState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, Result<()>) {
     // Get local heal status first
     let (mut bgHealStates, ok) = getLocalBackgroundHealStatus(&app.heal, &app.infra.drives, &app.rt, ctx, o).await;
     if !ok {

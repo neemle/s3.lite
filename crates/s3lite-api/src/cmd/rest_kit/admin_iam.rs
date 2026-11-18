@@ -14,12 +14,12 @@ pub fn parent_or_self(cred: &auth::Credentials) -> &str {
 
 impl AdminCall {
     /// A failed call as the reply of the handler.
-    pub fn or_fail<T>(&self, res: Result<T>) -> std::result::Result<T, AdminErr> {
+    pub(crate) fn or_fail<T>(&self, res: Result<T>) -> std::result::Result<T, AdminErr> {
         res.map_err(|err| self.fail_err(&err))
     }
 
     /// The reply of an action the IAM does not allow.
-    pub fn not_allowed(&self) -> AdminErr {
+    pub(crate) fn not_allowed(&self) -> AdminErr {
         self.fail_err(&Error::new(IamError::IAMActionNotAllowed))
     }
 
@@ -49,12 +49,12 @@ impl AdminCall {
         }
     }
 
-    pub async fn is_allowed(&self, args: policy::Args) -> bool {
+    pub(crate) async fn is_allowed(&self, args: policy::Args) -> bool {
         self.app.iam.iam_sys.IsAllowed(args).await
     }
 
     /// The request body, at most `limit` bytes: a declared length above that is refused as too large.
-    pub async fn body_within(&mut self, limit: usize) -> std::result::Result<bytes::Bytes, AdminErr> {
+    pub(crate) async fn body_within(&mut self, limit: usize) -> std::result::Result<bytes::Bytes, AdminErr> {
         if self.r.content_length() > i64::try_from(limit).unwrap_or(i64::MAX) {
             return Err(self.fail(ErrAdminConfigTooLarge));
         }
@@ -68,7 +68,7 @@ impl AdminCall {
     }
 
     /// Tells the site replication of an IAM change (a failure is logged, not an error of the request).
-    pub async fn iam_hook(&self, item: admin_types::SRIAMItem) {
+    pub(crate) async fn iam_hook(&self, item: admin_types::SRIAMItem) {
         replLogIf(&self.ctx, self.app.repl.site_replication_sys.IAMChangeHook(item).await, &[]);
     }
 }

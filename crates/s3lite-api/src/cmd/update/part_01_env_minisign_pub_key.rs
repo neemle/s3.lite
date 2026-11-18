@@ -18,11 +18,11 @@ use std::sync::LazyLock;
 // "pkg/env"
 // xnet "pkg/net"
 
-pub const envMinisignPubKey: &str = "S3LITE_UPDATE_MINISIGN_PUBKEY";
-pub const updateTimeout: Duration = Duration::from_secs(10);
+pub(crate) const envMinisignPubKey: &str = "S3LITE_UPDATE_MINISIGN_PUBKEY";
+pub(crate) const updateTimeout: Duration = Duration::from_secs(10);
 
 // Newer official download info URLs appear earlier below.
-pub static srvReleaseInfoURL: LazyLock<String> = LazyLock::new(|| SrvReleaseURL.to_string() + "s3.lite.sha256sum");
+pub(crate) static srvReleaseInfoURL: LazyLock<String> = LazyLock::new(|| SrvReleaseURL.to_string() + "s3.lite.sha256sum");
 
 // Go reference-time layout -> chrono format string (only the elements used here)
 pub(super) fn goLayoutToChrono(layout: &str) -> String {
@@ -35,17 +35,8 @@ pub(super) fn goLayoutToChrono(layout: &str) -> String {
         .replace("05", "%S")
 }
 
-// releaseTimeToReleaseTag - converts a time to a string formatted as
-// an official s3.lite release tag.
-//
-// An official s3.lite release tag looks like:
-// `RELEASE.2017-09-29T19-16-56Z`
-pub fn releaseTimeToReleaseTag(releaseTime: Timestamp) -> String {
-    "RELEASE.".to_string() + &releaseTime.format(&goLayoutToChrono(SrvReleaseTagTimeLayout)).to_string()
-}
-
 // releaseTagToReleaseTime - reverse of `releaseTimeToReleaseTag()`
-pub fn releaseTagToReleaseTime(releaseTag: &str) -> Result<Timestamp> {
+pub(crate) fn releaseTagToReleaseTime(releaseTag: &str) -> Result<Timestamp> {
     let fields: Vec<&str> = releaseTag.split(".").collect();
     if fields.len() < 2 || fields.len() > 4 {
         return Err(anyhow!("{} is not a valid release tag", releaseTag));
@@ -99,7 +90,7 @@ pub fn GetCurrentReleaseTime() -> Result<Timestamp> {
 
 // In-place update failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum UpdateError {
+pub(crate) enum UpdateError {
     #[error("s3.lite in-place updates are disabled; use a package, image, or orchestrator upgrade")]
     InplaceDisabled,
 }

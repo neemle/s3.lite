@@ -10,7 +10,7 @@ type Failable<T> = std::result::Result<T, AdminErr>;
 
 impl adminAPIHandlers {
     // InfoServiceAccount - GET /api/v1/service-accounts/{accessKey}
-    pub async fn InfoServiceAccount(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn InfoServiceAccount(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         let accessKey = c.var("accessKey");
         if accessKey.is_empty() {

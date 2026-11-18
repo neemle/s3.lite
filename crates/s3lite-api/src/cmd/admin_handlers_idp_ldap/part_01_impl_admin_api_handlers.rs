@@ -13,7 +13,7 @@ impl adminAPIHandlers {
     //
     // Query params (all repeatable): `user`, `group` and `policy` select what to query for; without any, the mappings of
     // all policies are returned.
-    pub async fn ListLDAPPolicyMappingEntities(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListLDAPPolicyMappingEntities(&self, c: AdminCall) -> AdminResult {
         c.auth([policy::ListGroupsAdminAction, policy::ListUsersAdminAction, policy::ListUserPoliciesAdminAction]).await?;
         let q = admin_types::PolicyEntitiesQuery {
             Users: c.r.form_values("user"),
@@ -28,7 +28,7 @@ impl adminAPIHandlers {
     // AttachDetachPolicyLDAP attaches or detaches policies from an LDAP entity (user or group).
     //
     // POST /api/v1/ldap/policy-mappings/{operation}
-    pub async fn AttachDetachPolicyLDAP(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn AttachDetachPolicyLDAP(&self, mut c: AdminCall) -> AdminResult {
         c.auth(policy::UpdatePolicyAssociationAction).await?;
         // fail if ldap is not enabled
         if !self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
@@ -44,7 +44,7 @@ impl adminAPIHandlers {
     // AddServiceAccountLDAP adds a new service account for provided LDAP username or DN
     //
     // PUT /api/v1/ldap/service-accounts
-    pub async fn AddServiceAccountLDAP(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn AddServiceAccountLDAP(&self, mut c: AdminCall) -> AdminResult {
         let ServiceAccountCall { cred, mut opts, createReq, mut targetUser } = self.readServiceAccountCall(&mut c, true).await?;
         // fail if ldap is not enabled
         if !self.app.iam.iam_sys.LDAPConfig.read().Enabled() {

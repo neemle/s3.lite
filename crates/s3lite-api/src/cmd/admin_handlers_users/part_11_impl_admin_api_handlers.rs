@@ -110,7 +110,7 @@ pub fn mappedPolicyNames(policies: &str) -> Vec<String> {
 impl adminAPIHandlers {
 
     // ImportIAMV2 - PUT /api/v1/iam/import: imports all IAM info (a zip) and reports what it did
-    pub async fn ImportIAMV2(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn ImportIAMV2(&self, mut c: AdminCall) -> AdminResult {
         // Validate signature, permissions and get current object layer instance.
         c.auth(policy::ImportIAMAction).await?;
         let data = c.body(maxIAMImportSize).await.map_err(|_| c.fail(ErrInvalidRequest))?;

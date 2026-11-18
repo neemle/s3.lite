@@ -29,7 +29,7 @@ pub fn addExpirationToCondValues(exp: &Option<Timestamp>, condValues: &mut HashM
 // hasActiveSessionPolicy follows the same credential dispatch as IAMSys.IsAllowed.
 // Expiring service accounts also satisfy IsTemp and are evaluated as STS there.
 // Callers use this only after authorization under built-in IAM.
-pub fn hasActiveSessionPolicy(cred: &auth::Credentials) -> bool {
+pub(crate) fn hasActiveSessionPolicy(cred: &auth::Credentials) -> bool {
     let args = policy::Args {
         Claims: cred.Claims.clone(),
         ..Default::default()
@@ -51,7 +51,7 @@ pub fn hasActiveSessionPolicy(cred: &auth::Credentials) -> bool {
 // canManageRootCredentials is an additional guard after built-in IAM authorization.
 // The signature's owner flag is insufficient: historical empty session policies
 // clear it even though the service account still inherits root's permissions.
-pub fn canManageRootCredentials(iam: &IamState, cred: &auth::Credentials) -> bool {
+pub(crate) fn canManageRootCredentials(iam: &IamState, cred: &auth::Credentials) -> bool {
     cred.AccessKey == iam.active_cred.read().AccessKey
         || (cred.ParentUser == iam.active_cred.read().AccessKey && cred.AccessKey != siteReplicatorSvcAcc && !hasActiveSessionPolicy(cred))
 }
@@ -59,7 +59,7 @@ pub fn canManageRootCredentials(iam: &IamState, cred: &auth::Credentials) -> boo
 // isAllowedServiceAccountAction preserves regular users' self inspection and
 // cleanup even without a policy attachment, while enforcing explicit denies.
 // Derived credentials and external authorization plugins use full IAM evaluation.
-pub async fn isAllowedServiceAccountAction(iam: &IamState, cred: &auth::Credentials, args: policy::Args) -> bool {
+pub(crate) async fn isAllowedServiceAccountAction(iam: &IamState, cred: &auth::Credentials, args: policy::Args) -> bool {
     if args.DenyOnly && !args.IsOwner && !cred.IsTemp() && !cred.IsServiceAccount() && iam.authz_plugin().is_none() {
         let policies = match iam.iam_sys.PolicyDBGet(&args.AccountName, &args.Groups).await {
             Ok(v) => v,
@@ -78,7 +78,7 @@ pub async fn isAllowedServiceAccountAction(iam: &IamState, cred: &auth::Credenti
 }
 
 /// The object layer of the server, or the reply that says that the server is not ready.
-pub fn objectLayerOf(c: &AdminCall) -> std::result::Result<Arc<dyn ObjectLayer>, AdminErr> {
+pub(crate) fn objectLayerOf(c: &AdminCall) -> std::result::Result<Arc<dyn ObjectLayer>, AdminErr> {
     c.app.infra.object_layer().filter(|_| c.app.notify.notification_sys.is_some()).ok_or_else(|| c.fail(ErrServerNotInitialized))
 }
 
@@ -96,7 +96,7 @@ pub fn jsonLine<T: Serialize>(v: &T) -> Result<Vec<u8>> {
 
 // setReqInfoPolicyName will set the given policyName as a tag on the context's request info,
 // so that it appears in audit logs.
-pub fn setReqInfoPolicyName(ctx: &Ctx, policyName: &str) {
+pub(crate) fn setReqInfoPolicyName(ctx: &Ctx, policyName: &str) {
     let reqInfo = logger::GetReqInfo(ctx);
     reqInfo.SetTags("policyName", policyName);
 }

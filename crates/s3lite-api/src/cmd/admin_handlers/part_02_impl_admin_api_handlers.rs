@@ -59,7 +59,7 @@ pub struct servicePeerResult {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct serviceResult {
+pub(crate) struct serviceResult {
     #[serde(rename = "action")]
     pub Action: admin_types::ServiceAction,
     #[serde(rename = "dryRun")]

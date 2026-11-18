@@ -121,7 +121,7 @@ impl adminAPIHandlers {
     // MetricsHandler - GET /api/v1/metrics
     // ----------
     // Get realtime server metrics
-    pub async fn MetricsHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn MetricsHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ServerInfoAdminAction).await?;
         let p = parseMetricsParams(|key| c.form(key));
         let mut ticker = tokio::time::interval(p.interval);
@@ -152,7 +152,7 @@ impl adminAPIHandlers {
     }
 }
 
-pub fn lriToLockEntry(l: &lockRequesterInfo, now: Timestamp, resource: &str, server: &str) -> admin_types::LockEntry {
+pub(crate) fn lriToLockEntry(l: &lockRequesterInfo, now: Timestamp, resource: &str, server: &str) -> admin_types::LockEntry {
     let t = DateTime::<Utc>::from_timestamp_nanos(l.Timestamp);
     let mut entry = admin_types::LockEntry {
         Timestamp: Timestamp(t),

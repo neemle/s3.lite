@@ -10,4 +10,3 @@ mod part_06_replication_ops;
 pub use part_01_bucket_quota_config_file::*;
 pub use part_02_impl_admin_api_handlers::*;
 pub use part_05_impl_admin_api_handlers::*;
-pub use part_06_replication_ops::*;

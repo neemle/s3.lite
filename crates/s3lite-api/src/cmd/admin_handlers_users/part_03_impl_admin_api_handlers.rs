@@ -95,7 +95,7 @@ impl adminAPIHandlers {
     }
 
     // TemporaryAccountInfo - GET /api/v1/temporary-accounts/{accessKey}
-    pub async fn TemporaryAccountInfo(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn TemporaryAccountInfo(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         let accessKey = c.var("accessKey");
         if accessKey.is_empty() {

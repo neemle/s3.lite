@@ -44,7 +44,7 @@ impl adminAPIHandlers {
 
     // PutBucketQuotaConfigHandler - PUT /api/v1/buckets/{bucket}/quota
     // Places a quota configuration on the bucket: the quota is applied by default to enforce the total quota of the bucket.
-    pub async fn PutBucketQuotaConfigHandler(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn PutBucketQuotaConfigHandler(&self, mut c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::SetBucketQuotaAdminAction).await?;
         let bucket = pathClean(&c.form("bucket"));
         self.existingBucket(&c, &objectAPI, &bucket).await?;
@@ -67,7 +67,7 @@ impl adminAPIHandlers {
 
     // SetRemoteTargetHandler - PUT /api/v1/buckets/{bucket}/replication-targets: sets (or with `update=true` updates) a
     // remote target of the bucket and answers its ARN.
-    pub async fn SetRemoteTargetHandler(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn SetRemoteTargetHandler(&self, mut c: AdminCall) -> AdminResult {
         let bucket = pathClean(&c.form("bucket"));
         let update = c.form("update") == "true";
         let (objectAPI, _) = c.auth(policy::SetBucketTargetAction).await?;
@@ -145,7 +145,7 @@ impl adminAPIHandlers {
 
     // ListRemoteTargetsHandler - GET /api/v1/buckets/{bucket}/replication-targets: the remote targets of the bucket, or with
     // `type` only those of that ARN type.
-    pub async fn ListRemoteTargetsHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListRemoteTargetsHandler(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::GetBucketTargetAction).await?;
         let bucket = pathClean(&c.form("bucket"));
         self.existingBucket(&c, &objectAPI, &bucket).await?;
@@ -158,7 +158,7 @@ impl adminAPIHandlers {
     }
 
     // RemoveRemoteTargetHandler - DELETE /api/v1/buckets/{bucket}/replication-targets?arn=: removes the target with the ARN.
-    pub async fn RemoveRemoteTargetHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn RemoveRemoteTargetHandler(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::SetBucketTargetAction).await?;
         let bucket = pathClean(&c.form("bucket"));
         self.existingBucket(&c, &objectAPI, &bucket).await?;

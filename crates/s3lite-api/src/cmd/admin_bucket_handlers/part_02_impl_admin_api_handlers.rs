@@ -36,7 +36,7 @@ pub fn orAbsent<T>(read: Result<T>, absent: impl FnOnce(&Error) -> bool) -> Resu
 impl adminAPIHandlers {
     // ExportBucketMetadataHandler - GET /api/v1/bucket-metadata: the metadata of all buckets (or of the bucket named by
     // `bucket`) as a zip with one file per config
-    pub async fn ExportBucketMetadataHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ExportBucketMetadataHandler(&self, c: AdminCall) -> AdminResult {
         let bucket = pathClean(&c.form("bucket"));
         let (objectAPI, _) = c.auth(policy::ExportBucketMetadataAction).await?;
         let names = if bucket.is_empty() {
@@ -187,7 +187,7 @@ impl std::ops::DerefMut for importMetaReport {
 
 // type importMetadataFields map[string]struct{}
 #[derive(Default, Clone)]
-pub struct importMetadataFields(pub HashMap<String, ()>);
+pub(crate) struct importMetadataFields(pub HashMap<String, ()>);
 
 impl importMetadataFields {
     pub fn add(&mut self, configFile: &str) {
@@ -195,7 +195,7 @@ impl importMetadataFields {
     }
 }
 
-pub fn applyImportedBucketMetadata(dst: &mut BucketMetadata, src: &BucketMetadata, fields: &importMetadataFields) {
+pub(crate) fn applyImportedBucketMetadata(dst: &mut BucketMetadata, src: &BucketMetadata, fields: &importMetadataFields) {
     for configFile in fields.0.keys() {
         match configFile.as_str() {
             bucketPolicyConfig => {

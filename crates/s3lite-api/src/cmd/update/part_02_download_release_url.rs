@@ -10,7 +10,7 @@ use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use super::*;
 
-pub async fn downloadReleaseURL(app: &'static AppState, u: &url::URL, timeout: Duration, mode: &str) -> Result<String> {
+pub(crate) async fn downloadReleaseURL(app: &'static AppState, u: &url::URL, timeout: Duration, mode: &str) -> Result<String> {
     let client = getUpdateTransport(app, timeout);
     let req = match client.get(u.String()).header("User-Agent", getUserAgent(mode)).build() {
         Ok(req) => req,
@@ -66,7 +66,7 @@ pub async fn downloadReleaseURL(app: &'static AppState, u: &url::URL, timeout: D
     Ok(String::from_utf8_lossy(&contentBytes).to_string())
 }
 
-pub fn releaseInfoToReleaseTime(releaseInfo: &str) -> Result<Timestamp> {
+pub(crate) fn releaseInfoToReleaseTime(releaseInfo: &str) -> Result<Timestamp> {
     // Split release of style s3c.RELEASE.2019-08-21T19-40-07Z.<hotfix>
     let nfields: Vec<&str> = releaseInfo.splitn(2, ".").collect();
     if nfields.len() != 2 {
@@ -90,7 +90,7 @@ pub fn releaseInfoToReleaseTime(releaseInfo: &str) -> Result<Timestamp> {
 // fbe246edbd382902db9a4035df7dce8cb441357d s3c.RELEASE.2016-10-07T01-16-39Z.<hotfix_optional>
 //
 // The second word must be `s3.lite.` appended to a standard release tag.
-pub fn parseReleaseData(data: &str) -> Result<(Vec<u8>, Timestamp, String)> {
+pub(crate) fn parseReleaseData(data: &str) -> Result<(Vec<u8>, Timestamp, String)> {
     // defer: wrap any error in an AdminError
     let inner = || -> Result<(Vec<u8>, Timestamp, String)> {
         let fields: Vec<&str> = data.split_whitespace().collect();
@@ -114,7 +114,7 @@ pub fn parseReleaseData(data: &str) -> Result<(Vec<u8>, Timestamp, String)> {
     })
 }
 
-pub fn getUpdateTransport(app: &'static AppState, timeout: Duration) -> reqwest::Client {
+pub(crate) fn getUpdateTransport(app: &'static AppState, timeout: Duration) -> reqwest::Client {
     // TODO(port): xhttp.NewInternodeDialContext(timeout, globalTCPOptions), TLS client session cache,
     // ExpectContinueTimeout; only the portable subset is mapped onto reqwest.
     let mut b = reqwest::Client::builder()
@@ -133,39 +133,8 @@ pub fn getUpdateTransport(app: &'static AppState, timeout: Duration) -> reqwest:
     b.build().unwrap()
 }
 
-// Kubernetes deployment doc link.
-pub const kubernetesDeploymentDoc: &str = "https://s3.lite/docs/operations/deployments/kubernetes/";
-
-// Mesos deployment doc link.
-pub const mesosDeploymentDoc: &str = "https://s3.lite/docs/operations/deployments/kubernetes/";
-
-pub const s3liteDownloadPage: &str = "https://s3.lite/docs/download/";
-
-pub fn getDownloadURL(releaseTag: &str) -> String {
-    // Check if we are in DCOS environment, return
-    // deployment guide for update procedures.
-    if IsDCOS() {
-        return mesosDeploymentDoc.to_string();
-    }
-
-    // Check if we are in kubernetes environment, return
-    // deployment guide for update procedures.
-    if IsKubernetes() {
-        return kubernetesDeploymentDoc.to_string();
-    }
-
-    // Check if we are docker environment, return docker update command
-    if IsDocker() {
-        // Construct release tag name.
-        return format!("podman pull docker.io/pgsty/s3.lite:{}", releaseTag);
-    }
-
-    // Binary installations are upgraded from a verified release artifact.
-    s3liteDownloadPage.to_string()
-}
-
 // returns the response; its body is the Go io.ReadCloser
-pub async fn getUpdateReaderFromURL(u: &url::URL, transport: reqwest::Client, mode: &str) -> Result<reqwest::Response> {
+pub(crate) async fn getUpdateReaderFromURL(u: &url::URL, transport: reqwest::Client, mode: &str) -> Result<reqwest::Response> {
     let clnt = transport;
     let req = match clnt.get(u.String()).build() {
         Ok(req) => req,
@@ -203,7 +172,7 @@ pub async fn getUpdateReaderFromURL(u: &url::URL, transport: reqwest::Client, mo
 }
 
 // Function to get the reader from an architecture
-pub async fn downloadBinary(app: &'static AppState, u: &url::URL, mode: &str) -> Result<(Vec<u8>, Vec<u8>)> {
+pub(crate) async fn downloadBinary(app: &'static AppState, u: &url::URL, mode: &str) -> Result<(Vec<u8>, Vec<u8>)> {
     let transport = getUpdateTransport(app, Duration::from_secs(30));
     let reader: reqwest::Response;
     if u.Scheme == "https" || u.Scheme == "http" {
@@ -221,9 +190,9 @@ pub async fn downloadBinary(app: &'static AppState, u: &url::URL, mode: &str) ->
 
 // s3.lite has no in-place update trust root. The environment key remains
 // recognized by inherited code but cannot re-enable the disabled updater.
-pub const defaultMinisignPubkey: &str = "";
+pub(crate) const defaultMinisignPubkey: &str = "";
 
-pub async fn verifyBinary(app: &'static AppState, u: &url::URL, expected: (&[u8], &str), mode: impl AsRef<str>, reader: impl Read + Send) -> Result<()> {
+pub(crate) async fn verifyBinary(app: &'static AppState, u: &url::URL, expected: (&[u8], &str), mode: impl AsRef<str>, reader: impl Read + Send) -> Result<()> {
     let (sha256Sum, releaseInfo) = expected;
     let _mode: &str = mode.as_ref();
     if app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
@@ -300,7 +269,7 @@ impl Drop for scopeGuardStore0Guard {
     }
 }
 
-pub fn commitBinary(app: &'static AppState) -> Result<()> {
+pub(crate) fn commitBinary(app: &'static AppState) -> Result<()> {
     if app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
         return Err(anyhow::Error::new(UpdateError::InplaceDisabled));
     }

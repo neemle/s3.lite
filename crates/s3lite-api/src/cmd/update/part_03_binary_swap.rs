@@ -26,7 +26,7 @@ fn create_staged(path: &Path) -> std::io::Result<std::fs::File> {
 }
 
 /// Fails with the io error an update would hit when the directory of the executable is not writable.
-pub fn checkBinaryPermissions() -> Result<()> {
+pub(crate) fn checkBinaryPermissions() -> Result<()> {
     let staged = staged_path(&current_exe_path()?);
     drop(create_staged(&staged)?);
     let _ = std::fs::remove_file(&staged);
@@ -35,7 +35,7 @@ pub fn checkBinaryPermissions() -> Result<()> {
 
 /// Verifies `data` against the minisign `signature` file text with the base64 public key (a `.pub` file with its
 /// "untrusted comment" line is accepted as well).
-pub fn verifyMinisign(pubkey: &str, signature: &[u8], data: &[u8]) -> Result<()> {
+pub(crate) fn verifyMinisign(pubkey: &str, signature: &[u8], data: &[u8]) -> Result<()> {
     let is_key_line = |l: &&str| !l.is_empty() && !l.starts_with("untrusted comment:");
     let line = pubkey.lines().map(str::trim).find(is_key_line).unwrap_or("");
     let key = minisign_verify::PublicKey::from_base64(line).map_err(|e| anyhow!("invalid minisign public key: {}", e))?;
@@ -45,7 +45,7 @@ pub fn verifyMinisign(pubkey: &str, signature: &[u8], data: &[u8]) -> Result<()>
 }
 
 /// Downloads the minisign signature file.
-pub async fn downloadSignature(transport: &reqwest::Client, url: &str) -> Result<Vec<u8>> {
+pub(crate) async fn downloadSignature(transport: &reqwest::Client, url: &str) -> Result<Vec<u8>> {
     let resp = transport.get(url).send().await?;
     if !resp.status().is_success() {
         return Err(anyhow!("downloading the signature from {} returned {}", url, resp.status()));
@@ -55,7 +55,7 @@ pub async fn downloadSignature(transport: &reqwest::Client, url: &str) -> Result
 
 /// Reads the new binary from `update`, verifies the checksum and the signature `(public key, signature file)` when
 /// given, and stages it next to the running executable; `commitStagedBinary` swaps it in.
-pub fn stageBinary(mut update: impl Read, sha256: &[u8], signature: Option<(&str, &[u8])>) -> Result<()> {
+pub(crate) fn stageBinary(mut update: impl Read, sha256: &[u8], signature: Option<(&str, &[u8])>) -> Result<()> {
     let mut data = Vec::new();
     update.read_to_end(&mut data)?;
     if !sha256.is_empty() {
@@ -79,7 +79,7 @@ pub fn stageBinary(mut update: impl Read, sha256: &[u8], signature: Option<(&str
 }
 
 /// Replaces the running executable with the staged binary.
-pub fn commitStagedBinary() -> Result<()> {
+pub(crate) fn commitStagedBinary() -> Result<()> {
     let staged = staged_path(&current_exe_path()?);
     self_replace::self_replace(&staged)?;
     let _ = std::fs::remove_file(&staged);

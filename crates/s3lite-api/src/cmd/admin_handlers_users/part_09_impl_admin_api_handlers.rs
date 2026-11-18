@@ -12,7 +12,7 @@ use super::*;
 impl adminAPIHandlers {
 
     // AttachDetachPolicyBuiltin - POST /api/v1/policy-mappings/{operation}
-    pub async fn AttachDetachPolicyBuiltin(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn AttachDetachPolicyBuiltin(&self, mut c: AdminCall) -> AdminResult {
         c.auth([policy::UpdatePolicyAssociationAction, policy::AttachPolicyAdminAction]).await?;
         let isAttach = isAttachOperation(&c)?;
         let par: admin_types::PolicyAssociationReq = c.json_body(maxEConfigJSONSize).await?;
@@ -83,7 +83,7 @@ impl adminAPIHandlers {
     }
 
     // InfoAccessKey - GET /api/v1/access-keys/{accessKey}
-    pub async fn InfoAccessKey(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn InfoAccessKey(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         let accessKey = Some(c.var("accessKey")).filter(|k| !k.is_empty()).unwrap_or_else(|| cred.AccessKey.clone());
         let (u, ok) = self.app.iam.iam_sys.GetUser(&c.ctx, &accessKey).await;
@@ -200,12 +200,12 @@ fn inferTokenRevokeType(c: &AdminCall, cred: &auth::Credentials, requested: Stri
 }
 
 pub const allPoliciesFile: &str = "policies.json";
-pub const allUsersFile: &str = "users.json";
-pub const allGroupsFile: &str = "groups.json";
+pub(crate) const allUsersFile: &str = "users.json";
+pub(crate) const allGroupsFile: &str = "groups.json";
 pub const allSvcAcctsFile: &str = "svcaccts.json";
-pub const userPolicyMappingsFile: &str = "user_mappings.json";
-pub const groupPolicyMappingsFile: &str = "group_mappings.json";
-pub const stsUserPolicyMappingsFile: &str = "stsuser_mappings.json";
+pub(crate) const userPolicyMappingsFile: &str = "user_mappings.json";
+pub(crate) const groupPolicyMappingsFile: &str = "group_mappings.json";
+pub(crate) const stsUserPolicyMappingsFile: &str = "stsuser_mappings.json";
 
 pub const iamAssetsDir: &str = "iam-assets";
 

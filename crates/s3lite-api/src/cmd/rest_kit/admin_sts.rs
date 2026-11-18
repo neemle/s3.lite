@@ -92,7 +92,7 @@ impl AdminCall {
     }
 
     /// The form of the request: its query and the body that `sts_body` read.
-    pub fn sts_form(&self, body: &[u8]) -> Result<url::Values> {
+    pub(crate) fn sts_form(&self, body: &[u8]) -> Result<url::Values> {
         stsFormValues(self.r.uri.query().unwrap_or_default(), self.r.header("content-type"), body)
     }
 
@@ -108,7 +108,7 @@ impl AdminCall {
     }
 
     /// The STS error reply of a code with the message of the error.
-    pub fn sts_fail(&self, code: STSErrorCode, err: &Error) -> AdminErr {
+    pub(crate) fn sts_fail(&self, code: STSErrorCode, err: &Error) -> AdminErr {
         self.sts_fail_opt(code, Some(err))
     }
 
@@ -123,7 +123,7 @@ impl AdminCall {
     }
 
     /// The STS error reply of a code with the message of the error when there is one, else the description of the code.
-    pub fn sts_fail_opt(&self, code: STSErrorCode, err: Option<&Error>) -> AdminErr {
+    pub(crate) fn sts_fail_opt(&self, code: STSErrorCode, err: Option<&Error>) -> AdminErr {
         if code == ErrSTSInternalError || code == ErrSTSUpstreamError {
             stsLogIf(&self.ctx, err, &[logger::ErrorKind]);
         }
@@ -139,7 +139,7 @@ impl AdminCall {
     }
 
     /// 200 with an XML body.
-    pub fn ok_xml(&self, body: Vec<u8>) -> AdminResult {
+    pub(crate) fn ok_xml(&self, body: Vec<u8>) -> AdminResult {
         Ok(xml_reply(200, body))
     }
 }

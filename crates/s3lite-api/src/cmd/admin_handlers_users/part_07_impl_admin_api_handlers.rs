@@ -12,7 +12,7 @@ use super::*;
 impl adminAPIHandlers {
 
     // AccountInfoHandler returns usage, permissions and other bucket metadata for incoming us
-    pub async fn AccountInfoHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn AccountInfoHandler(&self, c: AdminCall) -> AdminResult {
         let objectAPI = objectLayerOf(&c)?;
         let (cred, owner) = c.signed().await?;
         // Check if we are asked to return prefix usage
@@ -143,7 +143,7 @@ impl adminAPIHandlers {
     // InfoCannedPolicy - GET /api/v1/policies/{name}
     //
     // The reply is the policy JSON; with the query parameter `v=2` it carries the policy timestamps as well.
-    pub async fn InfoCannedPolicy(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn InfoCannedPolicy(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::GetPolicyAdminAction).await?;
         let name = c.var("name");
         if newMappedPolicy(&name).toSlice().len() != 1 {
@@ -165,13 +165,13 @@ impl adminAPIHandlers {
     }
 
     // ListBucketPolicies - GET /api/v1/policies?bucket={bucket}
-    pub async fn ListBucketPolicies(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListBucketPolicies(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ListUserPoliciesAdminAction).await?;
         self.listPoliciesReply(&c, &c.form("bucket")).await
     }
 
     // ListCannedPolicies - GET /api/v1/policies
-    pub async fn ListCannedPolicies(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListCannedPolicies(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ListUserPoliciesAdminAction).await?;
         self.listPoliciesReply(&c, "").await
     }

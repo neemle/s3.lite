@@ -35,7 +35,7 @@ impl storageRESTServer {
 }
 
 // Go strconv.ParseBool
-pub fn strconvParseBool(s: &str) -> Result<bool> {
+pub(crate) fn strconvParseBool(s: &str) -> Result<bool> {
     match s {
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(true),
         "0" | "f" | "F" | "FALSE" | "false" | "False" => Ok(false),
@@ -45,7 +45,7 @@ pub fn strconvParseBool(s: &str) -> Result<bool> {
 
 // closeNotifier is itself a ReadCloser that will notify when either an error occurs or
 // the Close() function is called.
-pub struct closeNotifier {
+pub(crate) struct closeNotifier {
     pub rc: Box<dyn AsyncRead + Unpin + Send>,
     pub done: Option<CancellationToken>,
 }

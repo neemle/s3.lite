@@ -44,32 +44,32 @@ macro_rules! sn {
 // "pkg/wildcard"
 
 // STS API version.
-pub const stsAPIVersion: &str = "2011-06-15";
+pub(crate) const stsAPIVersion: &str = "2011-06-15";
 pub const stsVersion: &str = "Version";
-pub const stsAction: &str = "Action";
-pub const stsPolicy: &str = "Policy";
-pub const stsToken: &str = "Token";
-pub const stsRoleArn: &str = "RoleArn";
-pub const stsWebIdentityToken: &str = "WebIdentityToken";
-pub const stsWebIdentityAccessToken: &str = "WebIdentityAccessToken"; // only valid if UserInfo is enabled.
-pub const stsDurationSeconds: &str = "DurationSeconds";
-pub const stsLDAPUsername: &str = "LDAPUsername";
-pub const stsLDAPPassword: &str = "LDAPPassword";
-pub const stsRevokeTokenType: &str = "TokenRevokeType";
+pub(crate) const stsAction: &str = "Action";
+pub(crate) const stsPolicy: &str = "Policy";
+pub(crate) const stsToken: &str = "Token";
+pub(crate) const stsRoleArn: &str = "RoleArn";
+pub(crate) const stsWebIdentityToken: &str = "WebIdentityToken";
+pub(crate) const stsWebIdentityAccessToken: &str = "WebIdentityAccessToken"; // only valid if UserInfo is enabled.
+pub(crate) const stsDurationSeconds: &str = "DurationSeconds";
+pub(crate) const stsLDAPUsername: &str = "LDAPUsername";
+pub(crate) const stsLDAPPassword: &str = "LDAPPassword";
+pub(crate) const stsRevokeTokenType: &str = "TokenRevokeType";
 
 // STS API action constants
-pub const clientGrants: &str = "AssumeRoleWithClientGrants";
-pub const webIdentity: &str = "AssumeRoleWithWebIdentity";
-pub const ldapIdentity: &str = "AssumeRoleWithLDAPIdentity";
-pub const clientCertificate: &str = "AssumeRoleWithCertificate";
-pub const customTokenIdentity: &str = "AssumeRoleWithCustomToken";
-pub const assumeRole: &str = "AssumeRole";
+pub(crate) const clientGrants: &str = "AssumeRoleWithClientGrants";
+pub(crate) const webIdentity: &str = "AssumeRoleWithWebIdentity";
+pub(crate) const ldapIdentity: &str = "AssumeRoleWithLDAPIdentity";
+pub(crate) const clientCertificate: &str = "AssumeRoleWithCertificate";
+pub(crate) const customTokenIdentity: &str = "AssumeRoleWithCustomToken";
+pub(crate) const assumeRole: &str = "AssumeRole";
 
 
 // JWT claim keys
 pub use s3lite_types::reloc::iam::expClaim;
 pub const audClaim: &str = "aud";
-pub const issClaim: &str = "iss";
+pub(crate) const issClaim: &str = "iss";
 
 
 // LDAP claim keys
@@ -79,11 +79,11 @@ pub use s3lite_types::reloc::iam::{ldapActualUser, ldapAttribPrefix, ldapUser, l
 
 
 // maximum supported STS session policy size
-pub const maxSTSSessionPolicySize: usize = 2048;
+pub(crate) const maxSTSSessionPolicySize: usize = 2048;
 
-pub const stsLDAPLoginBurst: i32 = 10;
-pub const stsLDAPLoginEntryTTL: Duration = Duration::from_secs(15 * 60);
-pub const stsLDAPLoginRetryAfterSec: i32 = (60 / stsLDAPLoginBurst) as i32; // int((time.Minute / stsLDAPLoginBurst) / time.Second)
+pub(crate) const stsLDAPLoginBurst: i32 = 10;
+pub(crate) const stsLDAPLoginEntryTTL: Duration = Duration::from_secs(15 * 60);
+pub(crate) const stsLDAPLoginRetryAfterSec: i32 = (60 / stsLDAPLoginBurst) as i32; // int((time.Minute / stsLDAPLoginBurst) / time.Second)
 
 // zero time.Time{}
 pub(super) fn time_Zero() -> Timestamp {
@@ -114,11 +114,11 @@ impl std::ops::DerefMut for stsClaims {
 
 impl stsClaims {
     // helper: auth.GetNewCredentialsWithMetadata takes a serde_json::Map
-    pub fn to_map(&self) -> serde_json::Map<String, serde_json::Value> {
+    pub(crate) fn to_map(&self) -> serde_json::Map<String, serde_json::Value> {
         self.0.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
     }
 
-    pub fn populateSessionPolicy(&mut self, form: &url::Values) -> Result<()> {
+    pub(crate) fn populateSessionPolicy(&mut self, form: &url::Values) -> Result<()> {
         if form.len() == 0 {
             return Ok(());
         }
@@ -154,7 +154,7 @@ impl stsClaims {
     }
 
     /// Records the kind of token revocation the request asks for, if it asks for one.
-    pub fn populateRevokeType(&mut self, form: &url::Values) {
+    pub(crate) fn populateRevokeType(&mut self, form: &url::Values) {
         let tokenRevokeType = form.Get(stsRevokeTokenType);
         if tokenRevokeType != "" {
             self.insert(tokenRevokeTypeClaim.to_string(), serde_json::json!(tokenRevokeType));
@@ -247,20 +247,20 @@ pub fn apiToSTSError(authErr: APIErrorCode) -> STSErrorCode {
 // sources (botnets, IPv6 address rotation) or the residual bind-timing side
 // channel; those are accepted limitations of an in-memory, per-source control.
 pub struct stsLDAPLoginRateLimiter {
-    pub source: Arc<stsLDAPLoginKeyLimiterSet>,
+    pub(crate) source: Arc<stsLDAPLoginKeyLimiterSet>,
 }
 
 pub struct stsLDAPLoginReservation {
-    pub source: Option<stsLDAPLoginKeyReservation>,
+    pub(crate) source: Option<stsLDAPLoginKeyReservation>,
 }
 
 // fields guarded by stsLDAPLoginKeyLimiterSet.mu
-pub struct stsLDAPLoginKeyLimiterSetInner {
+pub(crate) struct stsLDAPLoginKeyLimiterSetInner {
     pub lastCleanup: Timestamp,
     pub entries: HashMap<String, stsLDAPLoginKeyLimiter>, // map[string]*stsLDAPLoginKeyLimiter
 }
 
-pub struct stsLDAPLoginKeyLimiterSet {
+pub(crate) struct stsLDAPLoginKeyLimiterSet {
     pub mu: parking_lot::Mutex<stsLDAPLoginKeyLimiterSetInner>,
     pub refillEvery: Duration,
     pub burst: i32,
@@ -268,14 +268,14 @@ pub struct stsLDAPLoginKeyLimiterSet {
 }
 
 #[derive(Debug, Clone)]
-pub struct stsLDAPLoginKeyLimiter {
+pub(crate) struct stsLDAPLoginKeyLimiter {
     pub tokens: f64,
     pub lastRefill: Timestamp,
     pub lastSeen: Timestamp,
     pub inFlight: i32,
 }
 
-pub struct stsLDAPLoginKeyReservation {
+pub(crate) struct stsLDAPLoginKeyReservation {
     pub set: Arc<stsLDAPLoginKeyLimiterSet>,
     pub entry: String, // key of the *stsLDAPLoginKeyLimiter in set.entries
     pub finalized: bool,
@@ -289,7 +289,7 @@ pub fn newSTSLDAPLoginRateLimiter(refillEvery: Duration, burst: i32, ttl: Durati
 
 // STS LDAP failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum StsLdapError {
+pub(crate) enum StsLdapError {
     /// One message for unknown users and wrong passwords. The console tries
     /// the built-in login (root, access keys) only when the LDAP error says
     /// "not found", so the message keeps those words.

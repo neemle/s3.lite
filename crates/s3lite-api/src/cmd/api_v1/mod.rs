@@ -14,7 +14,7 @@ mod site_rpc;
 pub use site_rpc::{SiteRpc, actionOf, siteRpcRoutes, statusOf};
 
 /// The path prefix of the API.
-pub const apiV1Prefix: &str = "/api/v1";
+pub(crate) const apiV1Prefix: &str = "/api/v1";
 
 /// The admin surface: the API routes and the site replication service; a path nobody serves answers the JSON 404.
 pub fn adminRoutes(app: &'static super::AppState) -> axum::Router {

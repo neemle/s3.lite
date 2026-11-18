@@ -7,7 +7,7 @@ use crate::domain::kernel::net as gonet;
 use super::super::rest_kit::RestReq;
 use super::*;
 
-pub fn newSTSLDAPLoginKeyLimiterSet(refillEvery: Duration, burst: i32, ttl: Duration) -> stsLDAPLoginKeyLimiterSet {
+pub(crate) fn newSTSLDAPLoginKeyLimiterSet(refillEvery: Duration, burst: i32, ttl: Duration) -> stsLDAPLoginKeyLimiterSet {
     stsLDAPLoginKeyLimiterSet {
         refillEvery,
         burst,
@@ -65,15 +65,6 @@ impl stsLDAPLoginReservation {
 }
 
 impl stsLDAPLoginKeyLimiterSet {
-    pub fn Allow(self: &Arc<Self>, now: Timestamp, key: &str) -> bool {
-        let reservation = Self::Reserve(self, now, key);
-        let mut reservation = match reservation {
-            None => return false,
-            Some(r) => r,
-        };
-        reservation.CommitAt(now);
-        true
-    }
 
     pub fn Reserve(self: &Arc<Self>, now: Timestamp, key: &str) -> Option<stsLDAPLoginKeyReservation> {
         let mut inner = self.mu.lock();
@@ -110,7 +101,7 @@ impl stsLDAPLoginKeyLimiterSet {
         });
     }
 
-    pub fn getOrCreateLocked(&self, inner: &mut stsLDAPLoginKeyLimiterSetInner, now: Timestamp, key: &str) {
+    pub(crate) fn getOrCreateLocked(&self, inner: &mut stsLDAPLoginKeyLimiterSetInner, now: Timestamp, key: &str) {
         if !inner.entries.contains_key(key) {
             let entry = stsLDAPLoginKeyLimiter {
                 tokens: self.burst as f64,
@@ -122,7 +113,7 @@ impl stsLDAPLoginKeyLimiterSet {
         }
     }
 
-    pub fn refillLocked(&self, now: Timestamp, entry: &mut stsLDAPLoginKeyLimiter) {
+    pub(crate) fn refillLocked(&self, now: Timestamp, entry: &mut stsLDAPLoginKeyLimiter) {
         if time_IsZero(&entry.lastRefill) {
             entry.lastRefill = now;
         }
@@ -146,7 +137,7 @@ impl stsLDAPLoginKeyLimiterSet {
         entry.lastRefill = now;
     }
 
-    pub fn maxTokensLocked(&self, entry: &stsLDAPLoginKeyLimiter) -> f64 {
+    pub(crate) fn maxTokensLocked(&self, entry: &stsLDAPLoginKeyLimiter) -> f64 {
         let maxTokens = self.burst - entry.inFlight;
         if maxTokens < 0 {
             return 0.0;
@@ -156,11 +147,11 @@ impl stsLDAPLoginKeyLimiterSet {
 }
 
 impl stsLDAPLoginKeyReservation {
-    pub fn CommitAt(&mut self, now: Timestamp) {
+    pub(crate) fn CommitAt(&mut self, now: Timestamp) {
         self.finalize(now, false);
     }
 
-    pub fn CancelAt(&mut self, now: Timestamp) {
+    pub(crate) fn CancelAt(&mut self, now: Timestamp) {
         self.finalize(now, true);
     }
 
@@ -280,11 +271,11 @@ pub fn getSTSLDAPLoginCanonicalIP(addr: &str) -> String {
 // reserveSTSLDAPLogin acquires an immediate token from the per-source limiter
 // before contacting LDAP. Call Commit on auth failures and Cancel when the
 // attempt should not count as an authentication failure.
-pub fn reserveSTSLDAPLogin(limiter: &stsLDAPLoginRateLimiter, iam: &IamState, r: &RestReq) -> Option<stsLDAPLoginReservation> {
+pub(crate) fn reserveSTSLDAPLogin(limiter: &stsLDAPLoginRateLimiter, iam: &IamState, r: &RestReq) -> Option<stsLDAPLoginReservation> {
     limiter.Reserve(&getSTSLDAPLoginSourceIP(iam, r))
 }
 
-pub fn ldapBindErrorToSTS(err: &Error) -> (STSErrorCode, Option<Error>) {
+pub(crate) fn ldapBindErrorToSTS(err: &Error) -> (STSErrorCode, Option<Error>) {
     if idldap::IsAuthError(err) {
         return (ErrSTSInvalidParameterValue, Some(anyhow::Error::new(StsLdapError::AuthenticationFailed)));
     }

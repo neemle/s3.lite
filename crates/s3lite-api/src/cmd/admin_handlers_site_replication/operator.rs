@@ -22,7 +22,7 @@ fn failed(c: &AdminCall, err: &Error) -> AdminErr {
 }
 
 /// The options of a status call: what the query asks for, everything of the replicated state when it asks for nothing.
-pub fn srStatusOptions(form: impl Fn(&str) -> String) -> admin_types::SRStatusOptions {
+pub(crate) fn srStatusOptions(form: impl Fn(&str) -> String) -> admin_types::SRStatusOptions {
     let flag = |key: &str| form(key) == "true";
     let opts = admin_types::SRStatusOptions {
         Buckets: flag("buckets"),
@@ -91,7 +91,7 @@ impl adminAPIHandlers {
     }
 
     // SiteReplicationResyncOp - POST /api/v1/site-replication/resync/{operation}
-    pub async fn SiteReplicationResyncOp(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn SiteReplicationResyncOp(&self, mut c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::SiteReplicationResyncAction).await?;
         let peer: admin_types::PeerInfo = json_body(&mut c).await?;
         let sys = &self.app.repl.site_replication_sys;

@@ -28,7 +28,7 @@ pub fn accessKeyInfo(cred: &auth::Credentials) -> admin_types::ServiceAccountInf
 
 impl adminAPIHandlers {
     // ListAccessKeysBulk - GET /api/v1/access-keys
-    pub async fn ListAccessKeysBulk(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListAccessKeysBulk(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         let (isAll, users) = self.bulkRequestedUsers(&c, &cred, owner).await?;
         let kinds = accessKeyListKinds(&c.form("listType")).ok_or_else(|| c.fail_api(errorCodes.ToAPIErrWithErr(ErrInvalidRequest, Some(&anyhow!("invalid list type")))))?;

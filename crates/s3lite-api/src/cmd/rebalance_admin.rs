@@ -17,7 +17,7 @@ pub fn goFloatToDuration(f: f64) -> i64 {
 
 // NOTE: Go time.Duration is carried as i64 nanoseconds (same JSON wire form).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct rebalPoolProgress {
+pub(crate) struct rebalPoolProgress {
     #[serde(rename = "objects")]
     pub NumObjects: u64,
     #[serde(rename = "versions")]
@@ -35,7 +35,7 @@ pub struct rebalPoolProgress {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct rebalancePoolStatus {
+pub(crate) struct rebalancePoolStatus {
     #[serde(rename = "id")]
     pub ID: i64, // Pool index (zero-based)
     #[serde(rename = "status")]
@@ -48,7 +48,7 @@ pub struct rebalancePoolStatus {
 
 // rebalanceAdminStatus holds rebalance status related information exported to the admin API and the console.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct rebalanceAdminStatus {
+pub(crate) struct rebalanceAdminStatus {
     pub ID: String, // identifies the ongoing rebalance operation by a uuid
     #[serde(rename = "pools")]
     pub Pools: Vec<rebalancePoolStatus>, // contains all pools, including inactive
@@ -61,7 +61,7 @@ fn timeIsZero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
-pub async fn rebalanceStatus(ctx: &Ctx, z: &erasureServerPools) -> Result<rebalanceAdminStatus> {
+pub(crate) async fn rebalanceStatus(ctx: &Ctx, z: &erasureServerPools) -> Result<rebalanceAdminStatus> {
     // Load latest rebalance status
     let mut meta = rebalanceMeta::default();
     meta.load(ctx, z.serverPools[0].as_ref()).await?;

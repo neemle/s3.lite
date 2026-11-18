@@ -66,7 +66,7 @@ impl adminAPIHandlers {
     }
 }
 
-pub fn getTLSInfo(app: &'static AppState) -> admin_types::TLSInfo {
+pub(crate) fn getTLSInfo(app: &'static AppState) -> admin_types::TLSInfo {
     let mut tlsInfo = admin_types::TLSInfo {
         TLSEnabled: app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
         Certs: Vec::new(),
@@ -110,7 +110,7 @@ impl adminAPIHandlers {
     }
 }
 
-pub fn fetchLambdaInfo(app: &'static AppState) -> Vec<HashMap<String, Vec<admin_types::TargetIDStatus>>> {
+pub(crate) fn fetchLambdaInfo(app: &'static AppState) -> Vec<HashMap<String, Vec<admin_types::TargetIDStatus>>> {
     let mut lambdaMap: HashMap<String, Vec<admin_types::TargetIDStatus>> = HashMap::new();
 
     for tgt in app.notify.event_notifier.Targets().iter() {
@@ -139,7 +139,7 @@ pub fn fetchLambdaInfo(app: &'static AppState) -> Vec<HashMap<String, Vec<admin_
 }
 
 // fetchKMSStatus fetches KMS-related status information for all instances
-pub async fn fetchKMSStatus(app: &'static AppState, ctx: &Ctx) -> Vec<admin_types::KMS> {
+pub(crate) async fn fetchKMSStatus(app: &'static AppState, ctx: &Ctx) -> Vec<admin_types::KMS> {
     if app.cfg.kms.read().is_none() {
         return Vec::new();
     }
@@ -164,7 +164,7 @@ pub async fn fetchKMSStatus(app: &'static AppState, ctx: &Ctx) -> Vec<admin_type
     stats
 }
 
-pub async fn targetStatus(ctx: &Ctx, h: &dyn logger::Target) -> admin_types::Status {
+pub(crate) async fn targetStatus(ctx: &Ctx, h: &dyn logger::Target) -> admin_types::Status {
     if h.IsOnline(ctx) {
         return admin_types::Status { Status: admin_types::ItemOnline.to_string(), ..Default::default() };
     }
@@ -172,7 +172,7 @@ pub async fn targetStatus(ctx: &Ctx, h: &dyn logger::Target) -> admin_types::Sta
 }
 
 // fetchLoggerInfo return log info
-pub async fn fetchLoggerInfo(ctx: &Ctx) -> (Vec<admin_types::Logger>, Vec<admin_types::Audit>) {
+pub(crate) async fn fetchLoggerInfo(ctx: &Ctx) -> (Vec<admin_types::Logger>, Vec<admin_types::Audit>) {
     let mut loggerInfo: Vec<admin_types::Logger> = Vec::new();
     let mut auditloggerInfo: Vec<admin_types::Audit> = Vec::new();
     for tgt in logger::SystemTargets().iter() {

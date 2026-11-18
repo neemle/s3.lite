@@ -11,7 +11,7 @@ use super::*;
 
 impl peerRESTServer {
 
-    pub async fn LoadTransitionTierConfigHandler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn LoadTransitionTierConfigHandler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();
@@ -32,7 +32,7 @@ impl peerRESTServer {
     }
 
     // ConsoleLogHandler sends console logs of this node back to peer rest client
-    pub async fn ConsoleLogHandler(&self, ctx: grid::Ctx, params: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
+    pub(crate) async fn ConsoleLogHandler(&self, ctx: grid::Ctx, params: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
         let mask = match params.Get(peerRESTLogMask).parse::<isize>() {
             Ok(v) => v,
             Err(_) => admin_types::LogMaskAll.0 as i64 as isize,
@@ -113,7 +113,7 @@ impl peerRESTServer {
     }
 
     // GetLastDayTierStatsHandler - returns per-tier stats in the last 24hrs for this server
-    pub async fn GetLastDayTierStatsHandler(&self, _: &mut grid::MSS) -> (DailyAllTierStats, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetLastDayTierStatsHandler(&self, _: &mut grid::MSS) -> (DailyAllTierStats, Option<grid::RemoteErr>) {
         let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() || self.app.ilm.transition_state.read().is_none() {
             return (DailyAllTierStats::default(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
@@ -123,7 +123,7 @@ impl peerRESTServer {
         (result, None)
     }
 
-    pub async fn HealBucketHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::HealResultItem>, Option<grid::RemoteErr>) {
+    pub(crate) async fn HealBucketHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::HealResultItem>, Option<grid::RemoteErr>) {
         let np = adminTypesHealResultItem.NewJSON();
         let bucket = mss.Get(peerS3Bucket);
         if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
@@ -146,7 +146,7 @@ impl peerRESTServer {
         (adminTypesHealResultItem.NewJSONWith(Box::new(res)), None)
     }
 
-    pub async fn ListBucketsHandler(&self, opts: &mut BucketOptions) -> (grid::Array<BucketInfo>, Option<grid::RemoteErr>) {
+    pub(crate) async fn ListBucketsHandler(&self, opts: &mut BucketOptions) -> (grid::Array<BucketInfo>, Option<grid::RemoteErr>) {
         let buckets = match listBucketsLocal(&self.app.infra.drives, &Ctx::background(), opts.clone(), &self.app.rt.sys_dirs()).await {
             Ok(v) => v,
             Err(err) => {

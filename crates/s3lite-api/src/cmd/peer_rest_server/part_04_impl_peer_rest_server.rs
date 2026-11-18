@@ -12,7 +12,7 @@ use super::*;
 
 impl peerRESTServer {
     // SignalServiceHandler - signal service handler.
-    pub async fn SignalServiceHandler(&self, vars: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn SignalServiceHandler(&self, vars: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let signalString = vars.Get(peerRESTSignal);
         if signalString == "" {
@@ -94,7 +94,7 @@ impl peerRESTServer {
     }
 
     // TraceHandler sends http trace messages back to peer rest client
-    pub async fn TraceHandler(&self, ctx: grid::Ctx, payload: Vec<u8>, _: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
+    pub(crate) async fn TraceHandler(&self, ctx: grid::Ctx, payload: Vec<u8>, _: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
         let traceOpts: admin_types::ServiceTraceOpts = match serde_json::from_slice(&payload).map_err(anyhow::Error::from) {
             Ok(v) => v,
             Err(err) => {
@@ -139,7 +139,7 @@ impl peerRESTServer {
     }
 
     // ReloadSiteReplicationConfigHandler - reloads site replication configuration from the disks
-    pub async fn ReloadSiteReplicationConfigHandler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn ReloadSiteReplicationConfigHandler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();
@@ -152,7 +152,7 @@ impl peerRESTServer {
         (np, nerr)
     }
 
-    pub async fn ReloadPoolMetaHandler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn ReloadPoolMetaHandler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();
@@ -198,7 +198,7 @@ impl peerRESTServer {
         (np, nerr)
     }
 
-    pub async fn StopRebalanceHandler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn StopRebalanceHandler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();
@@ -217,7 +217,7 @@ impl peerRESTServer {
         (np, nerr)
     }
 
-    pub async fn LoadRebalanceMetaHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn LoadRebalanceMetaHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let objAPI = self.app.infra.object_layer();

@@ -14,7 +14,7 @@ use s3lite_kernel::pkg::envname;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 
 // To abstract a node over network.
-pub struct bootstrapRESTServer {
+pub(crate) struct bootstrapRESTServer {
     pub rt: &'static RuntimeState,
 }
 
@@ -164,12 +164,12 @@ pub fn getServerSystemCfg(endpoints: &EndpointServerPools, sys: &SysDirs, meta: 
 }
 
 impl bootstrapRESTServer {
-    pub fn VerifyHandler(&self, _params: &mut grid::MSS) -> (ServerSystemConfig, Option<grid::RemoteErr>) {
+    pub(crate) fn VerifyHandler(&self, _params: &mut grid::MSS) -> (ServerSystemConfig, Option<grid::RemoteErr>) {
         (getServerSystemCfg(&self.rt.endpoints.read(), &self.rt.sys_dirs(), self.rt.meta_prefix()), None)
     }
 }
 
-pub static serverVerifyHandler: LazyLock<grid::SingleHandler<grid::MSS, ServerSystemConfig>> = LazyLock::new(|| {
+pub(crate) static serverVerifyHandler: LazyLock<grid::SingleHandler<grid::MSS, ServerSystemConfig>> = LazyLock::new(|| {
     grid::NewSingleHandler::<grid::MSS, ServerSystemConfig>(
         grid::HandlerServerVerify,
         Arc::new(grid::NewMSS),
@@ -178,7 +178,7 @@ pub static serverVerifyHandler: LazyLock<grid::SingleHandler<grid::MSS, ServerSy
 });
 
 // registerBootstrapRESTHandlers - register bootstrap rest router.
-pub fn registerBootstrapRESTHandlers(rt: &'static RuntimeState, gm: &grid::Manager) {
+pub(crate) fn registerBootstrapRESTHandlers(rt: &'static RuntimeState, gm: &grid::Manager) {
     let server = Arc::new(bootstrapRESTServer { rt });
     logger::FatalIf(
         serverVerifyHandler.Register(gm, Arc::new(move |params: &mut grid::MSS| server.VerifyHandler(params)), &[]),
@@ -187,7 +187,7 @@ pub fn registerBootstrapRESTHandlers(rt: &'static RuntimeState, gm: &grid::Manag
 }
 
 // client to talk to bootstrap NEndpoints.
-pub struct bootstrapRESTClient {
+pub(crate) struct bootstrapRESTClient {
     pub gridConn: Option<Arc<grid::Connection>>,
 }
 
@@ -231,7 +231,7 @@ impl std::fmt::Display for bootstrapRESTClient {
 // 4 node mixed run: every Go peer was then rejected with "Missing environment values").
 pub const bootstrapGoChecksumEnv: &str = "S3LITE_BOOTSTRAP_GO_CHECKSUM";
 
-pub static binaryChecksum: LazyLock<String> = LazyLock::new(|| declaredBinaryChecksum().unwrap_or_else(getBinaryChecksum));
+pub(crate) static binaryChecksum: LazyLock<String> = LazyLock::new(|| declaredBinaryChecksum().unwrap_or_else(getBinaryChecksum));
 
 // declaredBinaryChecksum returns the MD5 declared by bootstrapGoChecksumEnv (32 hex digits, lower-cased) or None.
 pub fn declaredBinaryChecksum() -> Option<String> {
@@ -248,7 +248,7 @@ pub fn declaredBinaryChecksum() -> Option<String> {
     Some(v)
 }
 
-pub fn getBinaryChecksum() -> String {
+pub(crate) fn getBinaryChecksum() -> String {
     let mut mw = md5::Md5::new();
     let binPath = match std::env::current_exe() {
         Ok(p) => p,
@@ -352,7 +352,7 @@ pub async fn verifyServerSystemConfig(app: &AppState, ctx: &Ctx, endpointServerP
     Ok(())
 }
 
-pub fn newBootstrapRESTClients(endpointServerPools: &EndpointServerPools, gm: &grid::Manager) -> Vec<bootstrapRESTClient> {
+pub(crate) fn newBootstrapRESTClients(endpointServerPools: &EndpointServerPools, gm: &grid::Manager) -> Vec<bootstrapRESTClient> {
     let mut seenClient = set::NewStringSet();
     let mut clnts: Vec<bootstrapRESTClient> = Vec::new();
     for ep in endpointServerPools.iter() {

@@ -113,7 +113,7 @@ fn surfaceLayers(router: axum::Router, app: &'static AppState, internode: bool) 
 
 /// The internode surface of a distributed setup: the storage, peer, bootstrap and lock servers and the two grid
 /// upgrade paths. Its protocol is frozen (tier 1) and has nothing to do with S3.
-pub fn internodeSurface(app: &'static AppState, endpointServerPools: EndpointServerPools) -> xhttp::Surface {
+pub(crate) fn internodeSurface(app: &'static AppState, endpointServerPools: EndpointServerPools) -> xhttp::Surface {
     let lockGrid = app.infra.lock_grid.load_full();
     let commonGrid = app.infra.grid.load_full();
     let (lockGrid, commonGrid) = (lockGrid.as_ref().unwrap(), commonGrid.as_ref().unwrap());
@@ -130,7 +130,7 @@ pub fn internodeSurface(app: &'static AppState, endpointServerPools: EndpointSer
 }
 
 /// The health and metrics surfaces.
-pub fn healthMetricsSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
+pub(crate) fn healthMetricsSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
     vec![
         xhttp::Surface::new("health", &[healthCheckPathPrefix], surfaceLayers(healthCheckRouter(app), app, false)),
         xhttp::Surface::new("metrics", &["/minio/v2/metrics/", "/minio/prometheus/metrics", "/minio/metrics/v3"], surfaceLayers(metricsRouter(app), app, false)),
@@ -145,7 +145,7 @@ pub fn managementSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
 }
 
 /// STS (the AWS STS compatible API): `POST /` on the S3 endpoint, claimed by the routes' own matching rules.
-pub fn stsSurface(app: &'static AppState) -> xhttp::Surface {
+pub(crate) fn stsSurface(app: &'static AppState) -> xhttp::Surface {
     let (router, claim) = stsRoutes(app);
     let filter: xhttp::ClaimFn = Arc::new(move |method, uri, headers| claim.matches(&rest_kit::routes::RouteReq { method, uri, headers }));
     xhttp::Surface::filtered("sts", &["/"], filter, guardedLayers(router))

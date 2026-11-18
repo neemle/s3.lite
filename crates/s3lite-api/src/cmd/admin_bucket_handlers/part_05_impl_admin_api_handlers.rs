@@ -21,7 +21,7 @@ pub fn jsonLines<T: serde::Serialize>(frame: Frame<T>) -> Option<Bytes> {
 impl adminAPIHandlers {
     // ReplicationDiffHandler - POST /api/v1/buckets/{bucket}/replication/diff: the unreplicated versions of the bucket for a
     // remote target ARN, as JSON lines
-    pub async fn ReplicationDiffHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ReplicationDiffHandler(&self, c: AdminCall) -> AdminResult {
         let bucket = c.form("bucket");
         let (objectAPI, _) = c.auth(policy::ReplicationDiff).await?;
         self.existingBucket(&c, &objectAPI, &bucket).await?;

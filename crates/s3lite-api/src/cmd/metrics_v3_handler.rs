@@ -7,17 +7,17 @@ use axum::response::{IntoResponse, Response};
 use ::http::StatusCode;
 use s3lite_promkit as prom;
 
-pub struct metricsV3Server {
+pub(crate) struct metricsV3Server {
     pub metricsData: Arc<metricsV3Collection>,
 }
 
-pub fn newMetricsV3Server(app: &'static AppState) -> metricsV3Server {
+pub(crate) fn newMetricsV3Server(app: &'static AppState) -> metricsV3Server {
     let metricGroups = Arc::new(newMetricGroups(app));
     metricsV3Server { metricsData: metricGroups }
 }
 
 /// What a metrics v3 request asks for.
-pub enum V3Answer {
+pub(crate) enum V3Answer {
     NotFound,
     /// The list of the metrics a path would return.
     List(Vec<metricDisplay>),
@@ -27,7 +27,7 @@ pub enum V3Answer {
 
 /// metricDisplay - contains info on a metric for display purposes.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct metricDisplay {
+pub(crate) struct metricDisplay {
     #[serde(rename = "name")]
     pub Name: String,
     #[serde(rename = "help")]
@@ -39,11 +39,8 @@ pub struct metricDisplay {
 }
 
 impl metricDisplay {
-    pub fn String(&self) -> String {
-        format!("Name: {}\nType: {}\nHelp: {}\nLabels: {{{}}}\n", self.Name, self.Type, self.Help, self.Labels.join(","))
-    }
 
-    pub fn TableRow(&self) -> String {
+    pub(crate) fn TableRow(&self) -> String {
         let mut labels = self.Labels.join(",");
         if labels == "" {
             labels = "".to_string();
@@ -58,7 +55,7 @@ impl metricsV3Server {
     /// listMetrics - lists all the metrics that could be returned for the requested path.
     ///
     /// FIXME: It currently only lists `srv_` prefixed metrics.
-    pub fn listMetrics(&self, path: &str) -> Option<Vec<metricDisplay>> {
+    pub(crate) fn listMetrics(&self, path: &str) -> Option<Vec<metricDisplay>> {
         // First collect all matching MetricsGroup's
         let mut matchingMG: HashMap<collectorPath, Arc<MetricsGroup>> = HashMap::new();
         for collPath in &self.metricsData.collectorPaths {

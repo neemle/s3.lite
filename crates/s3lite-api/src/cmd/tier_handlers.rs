@@ -20,7 +20,7 @@ use crate::admin_types;
 use crate::pkg::policy;
 
 // error returned when reserved internal names are used.
-pub static errTierReservedName: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+pub(crate) static errTierReservedName: LazyLock<AdminError> = LazyLock::new(|| AdminError {
     Code: "XMinioAdminTierReserved".to_string(),
     Message: "Cannot use reserved tier name".to_string(),
     StatusCode: 400,
@@ -28,7 +28,7 @@ pub static errTierReservedName: LazyLock<AdminError> = LazyLock::new(|| AdminErr
 
 impl adminAPIHandlers {
     // AddTierHandler - PUT /api/v1/tiers
-    pub async fn AddTierHandler(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn AddTierHandler(&self, mut c: AdminCall) -> AdminResult {
         let (objAPI, _) = c.auth(policy::SetTierAction).await?;
         let reqBytes = c.body(maxEConfigJSONSize).await?;
         let cfg: admin_types::TierConfig = serde_json::from_slice(&reqBytes).map_err(|err| c.fail_err(&Error::from(err)))?;
@@ -46,7 +46,7 @@ impl adminAPIHandlers {
     }
 
     // ListTierHandler - GET /api/v1/tiers
-    pub async fn ListTierHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListTierHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ListTierAction).await?;
         let tierMgr = &self.app.tiers.tier_config_mgr;
         let mut resp = c.ok_json(&tierMgr.ListTiers())?;
@@ -55,7 +55,7 @@ impl adminAPIHandlers {
     }
 
     // EditTierHandler - POST /api/v1/tiers/{tier}
-    pub async fn EditTierHandler(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn EditTierHandler(&self, mut c: AdminCall) -> AdminResult {
         let (objAPI, _) = c.auth(policy::SetTierAction).await?;
         let scName = c.var("tier");
         let reqBytes = c.body(maxEConfigJSONSize).await?;
@@ -69,7 +69,7 @@ impl adminAPIHandlers {
     }
 
     // RemoveTierHandler - DELETE /api/v1/tiers/{tier}?force=true
-    pub async fn RemoveTierHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn RemoveTierHandler(&self, c: AdminCall) -> AdminResult {
         let (objAPI, _) = c.auth(policy::SetTierAction).await?;
         let tiers = &self.app.tiers.tier_config_mgr;
         tiers.Reload(&c.ctx, &*objAPI).await.map_err(|err| c.fail_err(&err))?;
@@ -79,14 +79,14 @@ impl adminAPIHandlers {
     }
 
     // VerifyTierHandler - GET /api/v1/tiers/{tier}/verify
-    pub async fn VerifyTierHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn VerifyTierHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ListTierAction).await?;
         self.app.tiers.tier_config_mgr.Verify(&c.ctx, &c.var("tier")).await.map_err(|err| c.fail_err(&err))?;
         c.ok()
     }
 
     // TierStatsHandler - GET /api/v1/tier-stats
-    pub async fn TierStatsHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn TierStatsHandler(&self, c: AdminCall) -> AdminResult {
         let (objAPI, _) = c.auth(policy::ListTierAction).await?;
         let dui = loadDataUsageFromBackend(&c.ctx.to_token(), objAPI.clone()).await.map_err(|err| c.fail_err(&err))?;
         let tierStats = dui.tierStats(&self.app.tiers);

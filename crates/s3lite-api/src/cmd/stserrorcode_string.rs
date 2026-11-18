@@ -25,9 +25,9 @@ use super::*;
 //     _ = x[ErrSTSInternalError-14]
 // }
 
-pub const _STSErrorCode_name: &str = "STSNoneSTSAccessDeniedSTSMissingParameterSTSInvalidParameterValueSTSWebIdentityExpiredTokenSTSClientGrantsExpiredTokenSTSInvalidClientGrantsTokenSTSMalformedPolicyDocumentSTSInsecureConnectionSTSInvalidClientCertificateSTSTooManyIntermediateCAsSTSNotInitializedSTSIAMNotInitializedSTSUpstreamErrorSTSInternalError";
+pub(crate) const _STSErrorCode_name: &str = "STSNoneSTSAccessDeniedSTSMissingParameterSTSInvalidParameterValueSTSWebIdentityExpiredTokenSTSClientGrantsExpiredTokenSTSInvalidClientGrantsTokenSTSMalformedPolicyDocumentSTSInsecureConnectionSTSInvalidClientCertificateSTSTooManyIntermediateCAsSTSNotInitializedSTSIAMNotInitializedSTSUpstreamErrorSTSInternalError";
 
-pub static _STSErrorCode_index: [u16; 16] = [0, 7, 22, 41, 65, 91, 118, 145, 171, 192, 219, 244, 261, 281, 297, 313];
+pub(crate) static _STSErrorCode_index: [u16; 16] = [0, 7, 22, 41, 65, 91, 118, 145, 171, 192, 219, 244, 261, 281, 297, 313];
 
 // STSErrorCode is `type STSErrorCode = isize` in sts_errors.rs, so the Go method String() is a trait here.
 pub trait STSErrorCodeString {

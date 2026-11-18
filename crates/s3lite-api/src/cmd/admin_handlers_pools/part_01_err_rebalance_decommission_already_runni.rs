@@ -62,7 +62,7 @@ impl adminAPIHandlers {
     }
 
     // CancelDecommission - DELETE /api/v1/pools/{pool}/decommission
-    pub async fn CancelDecommission(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn CancelDecommission(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::DecommissionAdminAction).await?;
         let pools = self.erasurePools(&c, &objectAPI)?;
         let idx = self.poolIndex(&c.form("pool"), c.form("by-id") == "true");
@@ -79,7 +79,7 @@ impl adminAPIHandlers {
     }
 
     // StatusPool - GET /api/v1/pools/{pool}
-    pub async fn StatusPool(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn StatusPool(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth([policy::ServerInfoAdminAction, policy::DecommissionAdminAction]).await?;
         let pools = self.erasurePools(&c, &objectAPI)?;
         let v = c.form("pool");
@@ -94,7 +94,7 @@ impl adminAPIHandlers {
     }
 
     // ListPools - GET /api/v1/pools
-    pub async fn ListPools(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListPools(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth([policy::ServerInfoAdminAction, policy::DecommissionAdminAction]).await?;
         let pools = self.erasurePools(&c, &objectAPI)?;
         let nPools = self.app.rt.endpoints.read().len();
@@ -106,7 +106,7 @@ impl adminAPIHandlers {
     }
 
     /// Hands a decommission call to the node that runs the decommission of the pool, when that is another node.
-    pub async fn proxyDecommission(&self, c: &AdminCall, defaultEndPoint: &Endpoint) -> Option<Response> {
+    pub(crate) async fn proxyDecommission(&self, c: &AdminCall, defaultEndPoint: &Endpoint) -> Option<Response> {
         let host = env::Get("_S3LITE_DECOM_ENDPOINT_HOST", &defaultEndPoint.Host);
         if host.is_empty() {
             return None;

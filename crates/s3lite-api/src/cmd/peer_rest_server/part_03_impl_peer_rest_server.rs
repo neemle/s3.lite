@@ -12,26 +12,26 @@ impl peerRESTServer {
 
     // GetSysConfigHandler - returns system config information.
     // (only the config that are of concern to s3.lite)
-    pub async fn GetSysConfigHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::SysConfig>, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetSysConfigHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::SysConfig>, Option<grid::RemoteErr>) {
         let info = admin_types::GetSysConfig(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
         (adminTypesSysConfig.NewJSONWith(Box::new(info)), None)
     }
 
     // GetSysServicesHandler - returns system services information.
     // (only the services that are of concern to s3.lite)
-    pub async fn GetSysServicesHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::SysServices>, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetSysServicesHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::SysServices>, Option<grid::RemoteErr>) {
         let info = admin_types::GetSysServices(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
         (adminTypesSysServices.NewJSONWith(Box::new(info)), None)
     }
 
     // GetSysErrorsHandler - returns system level errors
-    pub async fn GetSysErrorsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::SysErrors>, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetSysErrorsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::SysErrors>, Option<grid::RemoteErr>) {
         let info = admin_types::GetSysErrors(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
         (adminTypesSysErrors.NewJSONWith(Box::new(info)), None)
     }
 
     // DeleteBucketMetadataHandler - Delete in memory bucket metadata
-    pub async fn DeleteBucketMetadataHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn DeleteBucketMetadataHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let bucketName = mss.Get(peerRESTBucket);
@@ -51,7 +51,7 @@ impl peerRESTServer {
     }
 
     // GetAllBucketStatsHandler - fetches bucket replication stats for all buckets from this peer.
-    pub async fn GetAllBucketStatsHandler(&self, _mss: &mut grid::MSS) -> (BucketStatsMap, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetAllBucketStatsHandler(&self, _mss: &mut grid::MSS) -> (BucketStatsMap, Option<grid::RemoteErr>) {
         let replicationStats = currentReplicationStats(&self.app.repl).GetAll();
         let mut bucketStatsMap: HashMap<String, BucketStats> = HashMap::with_capacity(replicationStats.len());
         for (k, v) in replicationStats.iter() {
@@ -66,7 +66,7 @@ impl peerRESTServer {
 
     // GetBucketStatsHandler - fetches current in-memory bucket stats, currently only
     // returns BucketStats, that currently includes ReplicationStats.
-    pub async fn GetBucketStatsHandler(&self, vars: &mut grid::MSS) -> (BucketStats, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetBucketStatsHandler(&self, vars: &mut grid::MSS) -> (BucketStats, Option<grid::RemoteErr>) {
         let bucketName = vars.Get(peerRESTBucket);
         if bucketName == "" {
             return (BucketStats::default(), grid::NewRemoteErrString("Bucket name is missing"));
@@ -83,7 +83,7 @@ impl peerRESTServer {
     }
 
     // GetSRMetricsHandler - fetches current in-memory replication stats at site level from this peer
-    pub async fn GetSRMetricsHandler(&self, _mss: &mut grid::MSS) -> (SRMetricsSummary, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetSRMetricsHandler(&self, _mss: &mut grid::MSS) -> (SRMetricsSummary, Option<grid::RemoteErr>) {
         let objAPI = self.app.infra.object_layer();
         if objAPI.is_none() {
             return (SRMetricsSummary::default(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
@@ -96,7 +96,7 @@ impl peerRESTServer {
     }
 
     // LoadBucketMetadataHandler - reloads in memory bucket metadata
-    pub async fn LoadBucketMetadataHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn LoadBucketMetadataHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
         let bucketName = mss.Get(peerRESTBucket);
@@ -141,12 +141,12 @@ impl peerRESTServer {
         (np, nerr)
     }
 
-    pub async fn GetMetacacheListingHandler(&self, opts: &mut listPathOptions) -> (metacache, Option<grid::RemoteErr>) {
+    pub(crate) async fn GetMetacacheListingHandler(&self, opts: &mut listPathOptions) -> (metacache, Option<grid::RemoteErr>) {
         let resp = self.app.infra.metacache().getBucket(&Ctx::background(), &opts.Bucket).await.findCache(opts.clone());
         (resp, None)
     }
 
-    pub async fn UpdateMetacacheListingHandler(&self, req: &mut metacache) -> (metacache, Option<grid::RemoteErr>) {
+    pub(crate) async fn UpdateMetacacheListingHandler(&self, req: &mut metacache) -> (metacache, Option<grid::RemoteErr>) {
         let cache = match self.app.infra.metacache().updateCacheEntry(req.clone()).await {
             Ok(c) => c,
             Err(err) => {
@@ -158,7 +158,7 @@ impl peerRESTServer {
 
 }
 
-pub async fn waitingDrivesNode(infra: &InfraState) -> HashMap<String, admin_types::DiskMetrics> {
+pub(crate) async fn waitingDrivesNode(infra: &InfraState) -> HashMap<String, admin_types::DiskMetrics> {
     let localDrives = infra.drives.snapshot();
 
     let mut errs: Vec<Option<Error>> = (0..localDrives.len()).map(|_| None).collect();
@@ -194,7 +194,7 @@ pub async fn waitingDrivesNode(infra: &InfraState) -> HashMap<String, admin_type
 
 // Signal service failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum SignalError {
+pub(crate) enum SignalError {
     #[error("unsupported signal")]
     UnsupportedSignal,
 }

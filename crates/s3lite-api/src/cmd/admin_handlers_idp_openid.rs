@@ -7,7 +7,7 @@ use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 
-pub const dummyRoleARN: &str = "dummy-internal";
+pub(crate) const dummyRoleARN: &str = "dummy-internal";
 
 type Failable<T> = std::result::Result<T, AdminErr>;
 
@@ -16,7 +16,7 @@ type OpenIDUsers = HashMap<String, HashMap<String, admin_types::OpenIDUserAccess
 
 impl adminAPIHandlers {
     // ListAccessKeysOpenIDBulk - GET /api/v1/openid/access-keys?listType=...[&configName=...|&allConfigs=true][&users=...|&all=true]
-    pub async fn ListAccessKeysOpenIDBulk(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListAccessKeysOpenIDBulk(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         if !self.app.iam.iam_sys.OpenIDConfig.read().Enabled {
             return Err(c.fail(ErrAdminOpenIDNotEnabled));

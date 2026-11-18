@@ -23,12 +23,12 @@ type Reply = std::result::Result<Response, StorageErr>;
 type Handler = fn(Arc<storageRESTServer>, RestReq) -> BoxFuture<'static, Reply>;
 
 /// The drives of this node by their path prefix.
-pub struct StorageHttp {
+pub(crate) struct StorageHttp {
     pub servers: HashMap<String, Arc<storageRESTServer>>,
 }
 
 /// The authentication of a storage REST request: a valid token of the root credentials and a time within the skew.
-pub fn storageRequestValidate(iam: &IamState, authorization: &str, peerTime: &str) -> Result<()> {
+pub(crate) fn storageRequestValidate(iam: &IamState, authorization: &str, peerTime: &str) -> Result<()> {
     let Some(token) = bearer_token(authorization) else {
         return Err(AuthTokenError::NoAuthToken.into());
     };
@@ -284,7 +284,7 @@ async fn storage_dispatch(State(routes): State<Arc<StorageHttp>>, req: axum::ext
 }
 
 /// The router of the storage REST calls of this node's drives.
-pub fn storageHttpRouter(routes: StorageHttp) -> axum::Router {
+pub(crate) fn storageHttpRouter(routes: StorageHttp) -> axum::Router {
     let path = format!("{storageRESTPrefix}/{{*rest}}");
     axum::Router::new().route(&path, axum::routing::any(storage_dispatch)).with_state(Arc::new(routes))
 }

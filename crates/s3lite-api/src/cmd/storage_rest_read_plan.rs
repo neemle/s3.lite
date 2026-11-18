@@ -14,7 +14,7 @@ use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 /// Environment variable that overrides the largest range one `/rfile` call may ask for, in bytes.
-pub const maxReadFileLengthEnv: &str = "S3LITE_STORAGE_READ_FILE_MAX";
+pub(crate) const maxReadFileLengthEnv: &str = "S3LITE_STORAGE_READ_FILE_MAX";
 
 /// The ceiling in force: the environment value when it parses to a positive number, else `maxReadFileLength`.
 pub fn configuredMaxReadFileLength() -> i64 {
@@ -48,7 +48,7 @@ pub fn planReadFile(offset: i64, length: i64, size: i64, max: i64) -> Result<usi
 }
 
 /// The zeroed answer buffer of one `/rfile` call, reserved only for a range that exists in the file.
-pub async fn reserveReadFileBuffer(st: &guardedStorage, ctx: &Ctx, range: &ReadRange) -> Result<Vec<u8>> {
+pub(crate) async fn reserveReadFileBuffer(st: &guardedStorage, ctx: &Ctx, range: &ReadRange) -> Result<Vec<u8>> {
     let max = configuredMaxReadFileLength();
     if range.length > max || range.length < 0 || range.offset < 0 {
         return Err(RequestError::InvalidArgument.into());

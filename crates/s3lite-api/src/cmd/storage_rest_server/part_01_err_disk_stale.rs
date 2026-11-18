@@ -21,7 +21,7 @@ use crate::internal::jwt as xjwt;
 // request - a large bound simply moves the exhaustion threshold rather than
 // removing it. 1 MiB matches the common erasure block size, so the ordinary
 // append still completes in one allocation.
-pub const maxAppendFilePrealloc: i64 = 1 << 20;
+pub(crate) const maxAppendFilePrealloc: i64 = 1 << 20;
 
 // maxReadFileLength caps ReadFileHandler's buffer. ReadFile serves the legacy
 // whole-file bitrot reader, whose length is ShardFileOffset over a single part,
@@ -66,10 +66,10 @@ impl storageRESTServer {
 }
 
 // DefaultSkewTime - skew time is 15 minutes between s3.lite peers.
-pub const DefaultSkewTime: Duration = Duration::from_secs(15 * 60);
+pub(crate) const DefaultSkewTime: Duration = Duration::from_secs(15 * 60);
 
 // validateStorageRequestToken will validate the token against the provided audience.
-pub fn validateStorageRequestToken(iam: &IamState, token: &str) -> Result<()> {
+pub(crate) fn validateStorageRequestToken(iam: &IamState, token: &str) -> Result<()> {
     let mut claims = xjwt::NewStandardClaims();
     if let Err(_) = xjwt::ParseWithStandardClaims(token, &mut claims, Some(iam.active_cred.read().SecretKey.as_bytes())) {
         return Err(AuthTokenError::Authentication.into());

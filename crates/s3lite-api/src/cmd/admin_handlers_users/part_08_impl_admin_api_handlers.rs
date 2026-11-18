@@ -9,7 +9,7 @@ use super::*;
 impl adminAPIHandlers {
 
     // RemoveCannedPolicy - DELETE /api/v1/policies/{name}
-    pub async fn RemoveCannedPolicy(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn RemoveCannedPolicy(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::DeletePolicyAdminAction).await?;
         let policyName = c.var("name");
         setReqInfoPolicyName(&c.ctx, &policyName);
@@ -33,7 +33,7 @@ impl adminAPIHandlers {
     }
 
     // AddCannedPolicy - PUT /api/v1/policies/{name}
-    pub async fn AddCannedPolicy(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn AddCannedPolicy(&self, mut c: AdminCall) -> AdminResult {
         c.auth(policy::CreatePolicyAdminAction).await?;
         let policyName = c.var("name");
         // Policy has space characters in begin and end reject such inputs.
@@ -73,7 +73,7 @@ impl adminAPIHandlers {
     // SetPolicyForUserOrGroup - sets a policy on a user or a group.
     //
     // PUT /api/v1/policy-mappings?policyName=xxx&userOrGroup=xxx&isGroup=true|false
-    pub async fn SetPolicyForUserOrGroup(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn SetPolicyForUserOrGroup(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::AttachPolicyAdminAction).await?;
         let policyName = c.form("policyName");
         let mut entityName = c.form("userOrGroup");
@@ -138,7 +138,7 @@ impl adminAPIHandlers {
     }
 
     // ListPolicyMappingEntities - GET /api/v1/policy-mappings?policy=xxx&user=xxx&group=xxx
-    pub async fn ListPolicyMappingEntities(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ListPolicyMappingEntities(&self, c: AdminCall) -> AdminResult {
         // Check authorization.
         c.auth([policy::ListGroupsAdminAction, policy::ListUsersAdminAction, policy::ListUserPoliciesAdminAction]).await?;
         // Validate API arguments.

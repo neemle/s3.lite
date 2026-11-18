@@ -41,19 +41,19 @@ use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 
 
 pub use s3lite_types::reloc::api_errors::maxEConfigJSONSize; // R8 (W3): the ErrAdminConfigTooLarge text in s3lite-types needs it
-pub const kubernetesVersionEndpoint: &str = "https://kubernetes.default.svc/version";
-pub const anonymizeParam: &str = "anonymize";
-pub const anonymizeStrict: &str = "strict";
+pub(crate) const kubernetesVersionEndpoint: &str = "https://kubernetes.default.svc/version";
+pub(crate) const anonymizeParam: &str = "anonymize";
+pub(crate) const anonymizeStrict: &str = "strict";
 
 // Only valid query params for mgmt admin APIs.
-pub const mgmtBucket: &str = "bucket";
-pub const mgmtPrefix: &str = "prefix";
-pub const mgmtClientToken: &str = "clientToken";
-pub const mgmtForceStart: &str = "forceStart";
-pub const mgmtForceStop: &str = "forceStop";
+pub(crate) const mgmtBucket: &str = "bucket";
+pub(crate) const mgmtPrefix: &str = "prefix";
+pub(crate) const mgmtClientToken: &str = "clientToken";
+pub(crate) const mgmtForceStart: &str = "forceStart";
+pub(crate) const mgmtForceStop: &str = "forceStop";
 
 /// The release an update installs, as the release information of the update URL describes it.
-pub struct updateRelease {
+pub(crate) struct updateRelease {
     pub u: url::URL,
     pub sha256Sum: Vec<u8>,
     pub releaseInfo: String,
@@ -62,7 +62,7 @@ pub struct updateRelease {
 }
 
 /// One update of the servers (API V2): the release and what became of this node and its peers.
-pub struct updateRunV2 {
+pub(crate) struct updateRunV2 {
     pub rel: updateRelease,
     pub local: String,
     /// The version after the update, as the release tag time.
@@ -81,7 +81,7 @@ impl updateRunV2 {
 }
 
 /// Hands the signal to the process loop once the reply is on its way.
-pub fn signalAfterReply(app: &'static AppState, sig: serviceSignal) {
+pub(crate) fn signalAfterReply(app: &'static AppState, sig: serviceSignal) {
     tokio::spawn(async move {
         let _ = app.life.service_signal_ch.send(sig).await;
     });
@@ -89,17 +89,17 @@ pub fn signalAfterReply(app: &'static AppState, sig: serviceSignal) {
 
 impl adminAPIHandlers {
     /// Whether the cluster runs on several nodes.
-    pub fn distErasure(&self) -> bool {
+    pub(crate) fn distErasure(&self) -> bool {
         self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// The name of this node in replies ("127.0.0.1" when it has none).
-    pub fn localHostName(&self) -> String {
+    pub(crate) fn localHostName(&self) -> String {
         Some(self.app.rt.local_node_name.read().clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| "127.0.0.1".to_string())
     }
 
     /// Reads and checks the release information of the update URL (the `updateURL` query, or the default location).
-    pub async fn fetchRelease(&self, c: &AdminCall) -> std::result::Result<updateRelease, AdminErr> {
+    pub(crate) async fn fetchRelease(&self, c: &AdminCall) -> std::result::Result<updateRelease, AdminErr> {
         let mode = getSrvMode(&self.app.rt);
         let updateURL = Some(c.form("updateURL")).filter(|u| !u.is_empty()).unwrap_or_else(|| srvReleaseInfoURL.to_string());
         let u = url::Parse(&updateURL).map_err(|err| c.fail_err(&err))?;
@@ -109,7 +109,7 @@ impl adminAPIHandlers {
     }
 
     /// Logs a failed update and answers with its error.
-    pub fn updateFailed(&self, c: &AdminCall, err: &Error) -> AdminErr {
+    pub(crate) fn updateFailed(&self, c: &AdminCall, err: &Error) -> AdminErr {
         adminLogIf(&c.ctx, &anyhow!("server update failed with {}", err), &[]);
         c.fail_err(err)
     }

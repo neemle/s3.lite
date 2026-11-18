@@ -8,7 +8,7 @@ use s3lite_ctx::Ctx;
 use s3lite_services::cmd::ReqHead;
 
 /// The body of a request as `AsyncRead`.
-pub type BodyReader = tokio_util::io::StreamReader<BoxStream<'static, std::io::Result<Bytes>>, Bytes>;
+pub(crate) type BodyReader = tokio_util::io::StreamReader<BoxStream<'static, std::io::Result<Bytes>>, Bytes>;
 
 /// A request as the REST handlers see it: head, decoded query, the body and the request context.
 pub struct RestReq {
@@ -51,11 +51,11 @@ impl RestReq {
     }
 
     /// All values of a query parameter, in request order.
-    pub fn form_values(&self, key: &str) -> Vec<String> {
+    pub(crate) fn form_values(&self, key: &str) -> Vec<String> {
         self.query.iter().filter(|(k, _)| k == key).map(|(_, v)| v.clone()).collect()
     }
 
-    pub fn has_form(&self, key: &str) -> bool {
+    pub(crate) fn has_form(&self, key: &str) -> bool {
         self.query.iter().any(|(k, _)| k == key)
     }
 
@@ -81,14 +81,8 @@ impl RestReq {
         tokio_util::io::StreamReader::new(stream)
     }
 
-    /// Takes the body as a stream of chunks (an empty one the second time).
-    pub fn body_stream(&mut self) -> BoxStream<'static, std::io::Result<Bytes>> {
-        let body = self.take_body();
-        Box::pin(body.into_data_stream().map_err(std::io::Error::other))
-    }
-
     /// Reads the whole body, at most `limit` bytes.
-    pub async fn body_bytes(&mut self, limit: usize) -> anyhow::Result<Bytes> {
+    pub(crate) async fn body_bytes(&mut self, limit: usize) -> anyhow::Result<Bytes> {
         let body = self.take_body();
         Ok(axum::body::to_bytes(body, limit).await?)
     }

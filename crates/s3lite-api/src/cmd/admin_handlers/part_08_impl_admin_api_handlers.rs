@@ -45,7 +45,7 @@ impl adminAPIHandlers {
     // TraceHandler - GET /api/v1/trace
     // ----------
     // The handler sends http trace to the connected HTTP client.
-    pub async fn TraceHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn TraceHandler(&self, c: AdminCall) -> AdminResult {
         // Validate request signature.
         let (_, adminAPIErr) = checkAdminRequestAuthWith(&self.auth(), &c.ctx, &c.head, policy::TraceAdminAction, "").await;
         if adminAPIErr != ErrNone {
@@ -87,7 +87,7 @@ impl adminAPIHandlers {
     }
 
     // The ConsoleLogHandler handler sends console logs to the connected HTTP client.
-    pub async fn ConsoleLogHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ConsoleLogHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ConsoleLogAdminAction).await?;
         let node = c.form("node");
         // limit buffered console entries if client requested it.

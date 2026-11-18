@@ -112,7 +112,7 @@ fn resyncInfo(brs: &BucketReplicationResyncStatus, arn: &str) -> ResyncTargetsIn
 }
 
 /// The object the credentials check writes and removes on the target.
-pub fn replicationValidationObject(app: &'static AppState, rule: &replication::Rule) -> String {
+pub(crate) fn replicationValidationObject(app: &'static AppState, rule: &replication::Rule) -> String {
     pathx::join(&[rule.Prefix().as_str(), sysReservedBucket, app.rt.local_node_name_hex.read().as_str(), "deleteme"])
 }
 
@@ -213,7 +213,7 @@ impl adminAPIHandlers {
     // to the target, provided ExistingObjectReplication is enabled for the qualifying rule. It is meant for situations
     // where the remote target is entirely lost and previously replicated objects need to be re-synced. If a resync is
     // already in progress it answers an error.
-    pub async fn ResetBucketReplicationStartHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ResetBucketReplicationStartHandler(&self, c: AdminCall) -> AdminResult {
         let bucket = c.form("bucket");
         let objectAPI = c.auth_bucket(policy::ResetBucketReplicationStateAction, &bucket).await?;
         let before = resetBeforeDate(&c, &bucket)?;
@@ -262,7 +262,7 @@ impl adminAPIHandlers {
 
     // ResetBucketReplicationStatusHandler - GET /api/v1/buckets/{bucket}/replication/reset-status?arn=: the status of
     // the replication reset of the bucket, for the remote target `arn` (all of them without it).
-    pub async fn ResetBucketReplicationStatusHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ResetBucketReplicationStatusHandler(&self, c: AdminCall) -> AdminResult {
         let bucket = c.form("bucket");
         let arn = c.form("arn");
         let objectAPI = c.auth_bucket(policy::ResetBucketReplicationStateAction, &bucket).await?;
@@ -276,7 +276,7 @@ impl adminAPIHandlers {
 
     // GetBucketReplicationMetricsHandler - GET /api/v1/buckets/{bucket}/replication/metrics: the replication metrics of
     // the bucket.
-    pub async fn GetBucketReplicationMetricsHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn GetBucketReplicationMetricsHandler(&self, c: AdminCall) -> AdminResult {
         let bucket = c.form("bucket");
         let objectAPI = c.auth_bucket(policy::GetReplicationConfigurationAction, &bucket).await?;
         self.existingBucket(&c, &objectAPI, &bucket).await?;
@@ -296,7 +296,7 @@ impl adminAPIHandlers {
 
     // ValidateBucketReplicationCredsHandler - GET /api/v1/buckets/{bucket}/replication/check: validates the replication
     // credentials of the rules of the bucket against their targets.
-    pub async fn ValidateBucketReplicationCredsHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn ValidateBucketReplicationCredsHandler(&self, c: AdminCall) -> AdminResult {
         let bucket = c.form("bucket");
         let objectAPI = c.auth_bucket(policy::GetReplicationConfigurationAction, &bucket).await?;
         let info = objectAPI.GetBucketInfo(&c.ctx, &bucket, BucketOptions::default()).await;

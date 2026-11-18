@@ -50,7 +50,7 @@ impl ZipBuf {
     }
 
     /// The reply of the finished archive: 200 with the zip as body.
-    pub fn into_reply(self) -> anyhow::Result<Response> {
+    pub(crate) fn into_reply(self) -> anyhow::Result<Response> {
         let mut resp = Response::new(Body::from(self.finish()?));
         super::reply::set_header(&mut resp, "content-type", "application/zip");
         Ok(resp)

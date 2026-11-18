@@ -6,13 +6,13 @@
 #![warn(unused_must_use)]
 
 pub mod admin;
-pub mod admin_auth;
-pub mod admin_proxy;
-pub mod admin_stream;
-pub mod admin_sts;
-pub mod admin_reply;
-pub mod admin_iam;
-pub mod admin_zipbuf;
+pub(crate) mod admin_auth;
+pub(crate) mod admin_proxy;
+pub(crate) mod admin_stream;
+pub(crate) mod admin_sts;
+pub(crate) mod admin_reply;
+pub(crate) mod admin_iam;
+pub(crate) mod admin_zipbuf;
 pub mod guard;
 pub mod keepalive;
 pub mod reply;

@@ -10,7 +10,7 @@ use crate::pkg::policy;
 use super::*;
 
 /// The namespace lock of a speed test: released when dropped.
-pub struct PerfLock {
+pub(crate) struct PerfLock {
     lock: Arc<dyn RWLocker>,
     held: LockContext,
 }
@@ -36,7 +36,7 @@ pub fn net_perf_duration(raw: &str) -> Duration {
 
 impl adminAPIHandlers {
     /// Takes the namespace lock `name` of the meta bucket for a speed test; the reply of the caller when it is not free.
-    pub async fn perf_lock(&self, c: &AdminCall, objectAPI: &Arc<dyn ObjectLayer>, name: &str) -> std::result::Result<PerfLock, AdminErr> {
+    pub(crate) async fn perf_lock(&self, c: &AdminCall, objectAPI: &Arc<dyn ObjectLayer>, name: &str) -> std::result::Result<PerfLock, AdminErr> {
         let lock = objectAPI.NewNSLock(objectAPI.sys_dirs().meta(), &[name]);
         match lock.GetLock(&c.ctx, &self.app.infra.operation_timeout).await {
             Ok(held) => Ok(PerfLock { lock, held }),
@@ -45,7 +45,7 @@ impl adminAPIHandlers {
     }
 
     /// Freezes the S3 API of all nodes for a speed test; it is unfrozen as soon as the context ends.
-    pub async fn freeze_s3(&self, ctx: &Ctx) {
+    pub(crate) async fn freeze_s3(&self, ctx: &Ctx) {
         self.app.notify.notification_sys.ServiceFreeze(ctx, true).await;
         let (ctx, app) = (ctx.clone(), self.app);
         tokio::spawn(async move {
@@ -63,7 +63,7 @@ impl adminAPIHandlers {
     }
 
     // SitePerfHandler -  measures network throughput between site replicated setups
-    pub async fn SitePerfHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn SitePerfHandler(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::HealthInfoAdminAction).await?;
         if !self.app.repl.site_replication_sys.isEnabled() {
             return Err(c.fail(ErrNotImplemented));
@@ -75,7 +75,7 @@ impl adminAPIHandlers {
     }
 
     // NetperfHandler - perform mesh style network throughput test
-    pub async fn NetperfHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn NetperfHandler(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::HealthInfoAdminAction).await?;
         if !self.app.rt.is_dist_erasure.load(Ordering::SeqCst) {
             return Err(c.fail(ErrNotImplemented));
@@ -92,7 +92,7 @@ impl adminAPIHandlers {
 }
 
 /// Whether the caller may read and write the bucket: the two answers of the policy for GetObject and PutObject.
-pub async fn isAllowedRWAccess(app: &'static AppState, c: &AdminCall, cred: &auth::Credentials, bucketName: &str) -> (bool, bool) {
+pub(crate) async fn isAllowedRWAccess(app: &'static AppState, c: &AdminCall, cred: &auth::Credentials, bucketName: &str) -> (bool, bool) {
     let owner = cred.AccessKey == app.iam.active_cred.read().AccessKey;
     let allowed = async |action: policy::Action| {
         app.iam.iam_sys.IsAllowed(policy::Args {

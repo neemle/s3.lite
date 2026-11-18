@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use crate::pkg::net as xnet;
 
-pub fn createHostAnonymizerForFSMode(app: &'static AppState) -> HashMap<String, String> {
+pub(crate) fn createHostAnonymizerForFSMode(app: &'static AppState) -> HashMap<String, String> {
     let mut hostAnonymizer: HashMap<String, String> = HashMap::from([
         (app.rt.local_node_name.read().clone(), "server1".to_string()),
     ]);

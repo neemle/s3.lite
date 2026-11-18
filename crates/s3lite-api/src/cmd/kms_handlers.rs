@@ -34,21 +34,21 @@ impl kmsAPIHandlers {
     }
 
     // KMSStatusHandler - GET /api/v1/kms/status
-    pub async fn KMSStatusHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn KMSStatusHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::KMSStatusAction).await?;
         let stat = self.kms(&c)?.Status().await.map_err(|err| c.fail_text(ErrInternalError, &err.to_string()))?;
         c.ok_json(&stat)
     }
 
     // KMSMetricsHandler - GET /api/v1/kms/metrics
-    pub async fn KMSMetricsHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn KMSMetricsHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::KMSMetricsAction).await?;
         let metrics = self.kms(&c)?.Metrics().await.map_err(|err| c.fail_err(&err))?;
         c.ok_json(&metrics)
     }
 
     // KMSAPIsHandler - GET /api/v1/kms/apis
-    pub async fn KMSAPIsHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn KMSAPIsHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::KMSAPIAction).await?;
         let apis = self.kms(&c)?.APIs().await.map_err(|err| c.fail_err(&err))?;
         c.ok_json(&apis)
@@ -62,7 +62,7 @@ impl kmsAPIHandlers {
     }
 
     // KMSCreateKeyHandler - POST /api/v1/kms/keys/{key-id}
-    pub async fn KMSCreateKeyHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn KMSCreateKeyHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::KMSCreateKeyAction).await?;
         let gkms = self.kms(&c)?;
         let keyID = c.form("key-id");
@@ -76,7 +76,7 @@ impl kmsAPIHandlers {
     }
 
     // KMSListKeysHandler - GET /api/v1/kms/keys?pattern=<pattern>
-    pub async fn KMSListKeysHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn KMSListKeysHandler(&self, c: AdminCall) -> AdminResult {
         // This only checks if the action (kms:ListKeys) is allowed, it does not check each key name against the policy
         // resources. That is done below, once the KMS has listed the key names.
         c.auth(policy::KMSListKeysAction).await?;
@@ -94,7 +94,7 @@ impl kmsAPIHandlers {
     }
 
     // KMSKeyStatusHandler - GET /api/v1/kms/keys/{key-id}/status
-    pub async fn KMSKeyStatusHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn KMSKeyStatusHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::KMSKeyStatusAction).await?;
         let gkms = self.kms(&c)?;
         let keyID = Some(c.form("key-id")).filter(|k| !k.is_empty()).unwrap_or_else(|| gkms.DefaultKey.clone());
@@ -110,7 +110,7 @@ impl kmsAPIHandlers {
 }
 
 /// Generates a data key with the KMS, decrypts it again and compares: what failed is reported in the status.
-pub async fn probeKMSKey(gkms: &kms::KMS, keyID: &str, response: &mut admin_types::KMSKeyStatus) {
+pub(crate) async fn probeKMSKey(gkms: &kms::KMS, keyID: &str, response: &mut admin_types::KMSKeyStatus) {
     let kmsContext: kms::Context = kms::Context::from([("s3.lite admin API".to_string(), "KMSKeyStatusHandler".to_string())]); // Context for a test key operation
     // 1. Generate a new key using the KMS.
     let key = match gkms.GenerateKey(&mut kms::GenerateKeyRequest { Name: keyID.to_string(), AssociatedData: kmsContext.clone() }).await {
@@ -130,14 +130,14 @@ pub async fn probeKMSKey(gkms: &kms::KMS, keyID: &str, response: &mut admin_type
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct versionResponse {
+pub(crate) struct versionResponse {
     #[serde(rename = "version")]
     pub Version: String,
 }
 
 // checkKMSActionAllowed checks for authorization for a specific action on a resource.
 impl kmsAPIHandlers {
-    pub async fn checkKMSActionAllowed(&self, head: &ReqHead, who: (bool, &auth::Credentials), action: policy::KMSAction, resource: &str) -> bool {
+    pub(crate) async fn checkKMSActionAllowed(&self, head: &ReqHead, who: (bool, &auth::Credentials), action: policy::KMSAction, resource: &str) -> bool {
         let (owner, cred) = who;
         self.app.iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),

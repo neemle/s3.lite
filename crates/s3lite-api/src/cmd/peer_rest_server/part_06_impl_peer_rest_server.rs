@@ -11,7 +11,7 @@ use super::*;
 impl peerRESTServer {
 
     // HeadBucketHandler implements peer BucketInfo call, returns bucket create date.
-    pub async fn HeadBucketHandler(&self, mss: &mut grid::MSS) -> (VolInfo, Option<grid::RemoteErr>) {
+    pub(crate) async fn HeadBucketHandler(&self, mss: &mut grid::MSS) -> (VolInfo, Option<grid::RemoteErr>) {
         let info = VolInfo::default();
         let bucket = mss.Get(peerS3Bucket);
         if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
@@ -39,7 +39,7 @@ impl peerRESTServer {
     }
 
     // DeleteBucketHandler implements peer delete bucket call.
-    pub async fn DeleteBucketHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn DeleteBucketHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let bucket = mss.Get(peerS3Bucket);
         if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
@@ -59,7 +59,7 @@ impl peerRESTServer {
     }
 
     // MakeBucketHandler implements peer create bucket call.
-    pub async fn MakeBucketHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn MakeBucketHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let bucket = mss.Get(peerS3Bucket);
         if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
@@ -81,7 +81,7 @@ impl peerRESTServer {
 
 // registerPeerRESTHandlers - register peer rest router.
 /// Registers the grid calls of the peer server and returns the router of its HTTP calls.
-pub fn registerPeerRESTHandlers(app: &'static AppState, gm: &grid::Manager) -> axum::Router {
+pub(crate) fn registerPeerRESTHandlers(app: &'static AppState, gm: &grid::Manager) -> axum::Router {
     let server = Arc::new(peerRESTServer { app });
 
     // Register a Req -> Resp handler (grid handlers are sync closures, see peerBlockOn).

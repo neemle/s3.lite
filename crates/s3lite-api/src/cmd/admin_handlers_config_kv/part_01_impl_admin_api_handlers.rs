@@ -21,7 +21,7 @@ fn restartReply(c: &AdminCall, restart: bool) -> AdminResult {
 
 impl adminAPIHandlers {
     // DelConfigKVHandler - DELETE /api/v1/config/kv
-    pub async fn DelConfigKVHandler(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn DelConfigKVHandler(&self, mut c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
         let kvBytes = configBody(&mut c).await?;
         let (subSys, _, _, subSysErr) = config::GetSubSys(&String::from_utf8_lossy(&kvBytes));
@@ -43,7 +43,7 @@ impl adminAPIHandlers {
 }
 
 /// Applies a changed config of a subsystem that can be applied while the server runs and tells the peers to reload it.
-pub async fn applyDynamic(app: &'static AppState, _ctx: &Ctx, objectAPI: &dyn ObjectLayer, cfg: &config::Config, subSys: &str) -> Result<()> {
+pub(crate) async fn applyDynamic(app: &'static AppState, _ctx: &Ctx, objectAPI: &dyn ObjectLayer, cfg: &config::Config, subSys: &str) -> Result<()> {
     ConfigApplier::new(app).applyDynamicConfigForSubSys(&GlobalContext, Some(objectAPI), cfg, subSys).await?;
     // Go ignores the per-peer errors.
     let _ = app.notify.notification_sys.SignalConfigReload(subSys).await;
@@ -51,7 +51,7 @@ pub async fn applyDynamic(app: &'static AppState, _ctx: &Ctx, objectAPI: &dyn Ob
 }
 
 #[derive(Debug)]
-pub struct badConfigErr {
+pub(crate) struct badConfigErr {
     pub Err: Error,
 }
 
@@ -61,10 +61,6 @@ impl badConfigErr {
         self.Err.to_string()
     }
 
-    // Unwrap the error to its underlying error.
-    pub fn Unwrap(&self) -> &Error {
-        &self.Err
-    }
 }
 
 impl std::fmt::Display for badConfigErr {
@@ -79,7 +75,7 @@ impl std::error::Error for badConfigErr {
 }
 
 #[derive(Default)]
-pub struct setConfigResult {
+pub(crate) struct setConfigResult {
     pub Cfg: config::Config,
     pub SubSys: String,
     pub Dynamic: bool,
@@ -87,7 +83,7 @@ pub struct setConfigResult {
 
 impl adminAPIHandlers {
     // SetConfigKVHandler - PUT /api/v1/config/kv
-    pub async fn SetConfigKVHandler(&self, mut c: AdminCall) -> AdminResult {
+    pub(crate) async fn SetConfigKVHandler(&self, mut c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
         let kvBytes = configBody(&mut c).await?;
         let result = match setConfigKV(self.app, &c.ctx, &*objectAPI, &kvBytes).await {
@@ -102,7 +98,7 @@ impl adminAPIHandlers {
     }
 }
 
-pub async fn setConfigKV(app: &AppState, ctx: &Ctx, objectAPI: &dyn ObjectLayer, kvBytes: &[u8]) -> Result<setConfigResult> {
+pub(crate) async fn setConfigKV(app: &AppState, ctx: &Ctx, objectAPI: &dyn ObjectLayer, kvBytes: &[u8]) -> Result<setConfigResult> {
     let mut ctx = ctx.clone();
     let mut result = setConfigResult::default();
     result.Cfg = readServerConfigWith(app, &ctx, objectAPI, &[]).await?;

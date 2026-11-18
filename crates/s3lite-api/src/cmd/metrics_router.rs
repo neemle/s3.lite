@@ -8,23 +8,22 @@ use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 
-pub const prometheusMetricsPathLegacy: &str = "/prometheus/metrics";
-pub const prometheusMetricsV2ClusterPath: &str = "/v2/metrics/cluster";
-pub const prometheusMetricsV2BucketPath: &str = "/v2/metrics/bucket";
-pub const prometheusMetricsV2NodePath: &str = "/v2/metrics/node";
-pub const prometheusMetricsV2ResourcePath: &str = "/v2/metrics/resource";
+pub(crate) const prometheusMetricsPathLegacy: &str = "/prometheus/metrics";
+pub(crate) const prometheusMetricsV2ClusterPath: &str = "/v2/metrics/cluster";
+pub(crate) const prometheusMetricsV2BucketPath: &str = "/v2/metrics/bucket";
+pub(crate) const prometheusMetricsV2NodePath: &str = "/v2/metrics/node";
+pub(crate) const prometheusMetricsV2ResourcePath: &str = "/v2/metrics/resource";
 
 // Metrics v3 endpoints
-pub const metricsV3Path: &str = "/metrics/v3";
+pub(crate) const metricsV3Path: &str = "/metrics/v3";
 
 // Standard env prometheus auth type
-pub const EnvPrometheusAuthType: &str = "S3LITE_PROMETHEUS_AUTH_TYPE";
-pub const EnvPrometheusOpenMetrics: &str = "S3LITE_PROMETHEUS_OPEN_METRICS";
+pub(crate) const EnvPrometheusAuthType: &str = "S3LITE_PROMETHEUS_AUTH_TYPE";
 
-pub type prometheusAuthType = String;
+pub(crate) type prometheusAuthType = String;
 
-pub const prometheusJWT: &str = "jwt";
-pub const prometheusPublic: &str = "public";
+pub(crate) const prometheusJWT: &str = "jwt";
+pub(crate) const prometheusPublic: &str = "public";
 
 /// What the metrics endpoints share.
 struct MetricsState {
@@ -106,7 +105,7 @@ async fn v3(State(state): Metrics, req: Request) -> Response {
 }
 
 /// The router of the metrics endpoints.
-pub fn metricsRouter(app: &'static AppState) -> axum::Router {
+pub(crate) fn metricsRouter(app: &'static AppState) -> axum::Router {
     let authType: prometheusAuthType = env::Get(EnvPrometheusAuthType, prometheusJWT).to_lowercase();
     let state = Arc::new(MetricsState { tele: &app.tele, app, auth: authType != prometheusPublic, v3: newMetricsV3Server(app) });
     let path = |p: &str| format!("{sysReservedBucketPath}{p}");
