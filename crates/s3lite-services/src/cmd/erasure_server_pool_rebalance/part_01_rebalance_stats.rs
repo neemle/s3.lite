@@ -61,6 +61,8 @@ impl RebalanceStats {
 }
 
 
+pub type Rstats = Vec<Option<RebalanceStats>>;
+
 // go:generate stringer -type=rebalStatus -trimprefix=rebal $GOFILE
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename = "rebalStatus")]

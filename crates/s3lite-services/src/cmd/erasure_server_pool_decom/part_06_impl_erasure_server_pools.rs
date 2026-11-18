@@ -90,7 +90,7 @@ impl ErasureServerPools {
     }
 
     // Saves the pool metadata and tells the other nodes to read it.
-    async fn persist_pool_meta(&self, ctx: &Ctx) -> Result<()> {
+    pub(crate) async fn persist_pool_meta(&self, ctx: &Ctx) -> Result<()> {
         let metadata = self.pool_meta.read().clone();
         metadata.save(ctx, &self.server_pools).await?;
         self.deps.notify.notification_sys.reload_pool_meta(ctx).await;

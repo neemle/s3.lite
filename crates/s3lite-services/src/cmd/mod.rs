@@ -166,6 +166,7 @@ pub(crate) use erasure_server_pool_migration::*;
 pub(crate) mod erasure_server_pool_rebalance;
 pub use erasure_server_pool_rebalance::*;
 pub(crate) mod erasure_server_pool_rebalance_gen;
+pub use erasure_server_pool_rebalance_gen::*;
 
 pub(crate) mod erasure_server_pool_tier_ownership;
 pub(crate) use erasure_server_pool_tier_ownership::*;

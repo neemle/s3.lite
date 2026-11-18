@@ -199,6 +199,11 @@ impl ErasureServerPools {
     // Init() initializes pools and saves additional information about them
     // in 'pool.bin', this is eventually used for decommissioning the pool.
     pub async fn initialize(&self, ctx: &Ctx) -> Result<()> {
+        self.initialize_resuming_after(ctx, DECOMMISSION_RESUME_SETTLE).await
+    }
+
+    // Initializes the pools; a decommission that was running resumes after `settle`.
+    pub(crate) async fn initialize_resuming_after(&self, ctx: &Ctx, settle: Duration) -> Result<()> {
         // Load rebalance metadata if present
         if self.load_rebalance_meta(ctx).await.is_ok() {
             // Start rebalance routine if we can reload rebalance metadata.
@@ -219,7 +224,7 @@ impl ErasureServerPools {
         }
 
         if !pool_indices.is_empty() && self.deps.rt.endpoints.read().0[pool_indices[0] as usize].endpoints[0].is_local {
-            self.spawn_decommission_resume(ctx, pool_indices, pools);
+            self.spawn_decommission_resume(ctx, pool_indices, pools, settle);
         }
 
         Ok(())
@@ -258,16 +263,16 @@ impl ErasureServerPools {
         Ok(())
     }
 
-    fn spawn_decommission_resume(&self, ctx: &Ctx, pool_indices: Vec<i32>, pools: Vec<PoolStatus>) {
+    fn spawn_decommission_resume(&self, ctx: &Ctx, pool_indices: Vec<i32>, pools: Vec<PoolStatus>, settle: Duration) {
         let (pools_layer, ctx) = (self.arc(), ctx.clone());
         spawn_supervised("decommission resume", ctx.to_token(), move || {
             let (pools_layer, ctx, pool_indices, pools) = (pools_layer.clone(), ctx.clone(), pool_indices.clone(), pools.clone());
-            async move { pools_layer.resume_decommission(ctx, pool_indices, pools, DECOMMISSION_RESUME_SETTLE).await }
+            async move { pools_layer.resume_decommission(ctx, pool_indices, pools, settle).await }
         });
     }
 
     // Resumes the decommission of the pools after `settle`, the time the cluster gets to stabilize.
-    async fn resume_decommission(self: Arc<Self>, ctx: Ctx, pool_indices: Vec<i32>, pools: Vec<PoolStatus>, settle: Duration) {
+    pub(crate) async fn resume_decommission(self: Arc<Self>, ctx: Ctx, pool_indices: Vec<i32>, pools: Vec<PoolStatus>, settle: Duration) {
         if sleep_context(&ctx, settle).await.is_err() {
             return;
         }

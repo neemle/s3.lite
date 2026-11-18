@@ -106,3 +106,40 @@ fn a_pool_takes_part_in_a_rebalance_only_when_it_has_less_free_space_than_the_go
     assert_eq!(fuller.buckets, buckets);
     assert!(fuller.rebalanced_buckets.is_empty());
 }
+
+#[test]
+fn the_pool_space_and_the_empty_metrics_have_a_msgpack_form_too() {
+    let space = PoolSpaceInfo { free: 40, total: 100, used: 60 };
+    let bytes = space.marshal_msg(Vec::new()).unwrap();
+    let mut decoded = PoolSpaceInfo::default();
+    assert!(decoded.unmarshal_msg(&bytes).unwrap().is_empty());
+    assert_eq!((decoded.free, decoded.total, decoded.used), (40, 100, 60));
+    for length in 0..bytes.len() {
+        assert!(PoolSpaceInfo::default().unmarshal_msg(&bytes[..length]).is_err(), "a prefix of {length} bytes is complete");
+    }
+    let with_unknown = msgp::append_int64(msgp::append_string(msgp::append_map_header(Vec::new(), 1), "Other"), 7);
+    assert!(PoolSpaceInfo::default().unmarshal_msg(&with_unknown).unwrap().is_empty());
+
+    let metrics = RebalanceMetrics::default();
+    let empty = metrics.marshal_msg(Vec::new()).unwrap();
+    assert!(RebalanceMetrics::default().unmarshal_msg(&empty).unwrap().is_empty());
+    assert!(RebalanceMetrics::default().unmarshal_msg(&with_unknown).unwrap().is_empty());
+    assert!(RebalanceMetrics::default().unmarshal_msg(&[]).is_err());
+}
+
+#[test]
+fn a_list_of_pool_statistics_keeps_its_gaps_and_refuses_what_is_cut_short() {
+    let mut stats: Rstats = vec![None, Some(busy_stats(3)), None];
+    let bytes = rstats_marshal_msg(&stats, Vec::new()).unwrap();
+    let mut decoded: Rstats = vec![Some(RebalanceStats::default())];
+    assert!(rstats_unmarshal_msg(&mut decoded, &bytes).unwrap().is_empty());
+    assert!(decoded[0].is_none() && decoded[2].is_none());
+    assert_eq!(decoded[1].as_ref().unwrap().init_free_space, 13);
+    for length in 0..bytes.len() {
+        assert!(rstats_unmarshal_msg(&mut Vec::new(), &bytes[..length]).is_err(), "a prefix of {length} bytes is complete");
+    }
+    stats.clear();
+    assert_eq!(rstats_marshal_msg(&stats, Vec::new()).unwrap(), vec![0x90]);
+    let announced_but_missing = msgp::append_array_header(Vec::new(), 1000);
+    assert!(rstats_unmarshal_msg(&mut Vec::new(), &announced_but_missing).is_err(), "a count that the bytes cannot hold");
+}
