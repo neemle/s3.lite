@@ -4,6 +4,14 @@
 
 #[cfg(feature = "kafka-broker")]
 pub mod kafka_broker;
+#[cfg(feature = "oidc-provider")]
+pub mod http_server;
+#[cfg(feature = "ldap-server")]
+pub mod ldap_server;
+#[cfg(feature = "s3-front")]
+pub use s3lite_s3_api::front as s3_front;
+#[cfg(feature = "oidc-provider")]
+pub mod oidc_provider;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 

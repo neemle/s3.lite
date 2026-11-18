@@ -4623,6 +4623,7 @@ dependencies = [
  "s3lite-sio",
  "s3lite-sitepb",
  "s3lite-sysio",
+ "s3lite-testkit",
  "s3lite-time",
  "s3lite-tlskit",
  "s3lite-types",
@@ -5701,7 +5702,13 @@ dependencies = [
 name = "s3lite-testkit"
 version = "0.0.1"
 dependencies = [
+ "base64 0.23.1",
+ "p256",
+ "rand 0.10.3",
  "rustls",
+ "s3lite-s3-api",
+ "serde_json",
+ "sha2 0.11.1",
  "tokio",
  "tokio-rustls",
 ]

@@ -15,7 +15,7 @@ pub struct Req {
 
 impl Req {
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+        self.headers.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str())
     }
 
     pub fn path(&self) -> &str {
@@ -23,8 +23,8 @@ impl Req {
     }
 
     pub fn query(&self, key: &str) -> Option<String> {
-        let q = self.target.split_once('?')?.1;
-        q.split('&').filter_map(|p| p.split_once('=')).find(|(k, _)| *k == key).map(|(_, v)| v.to_string())
+        let query = self.target.split_once('?')?.1;
+        query.split('&').filter_map(|pair| pair.split_once('=')).find(|(name, _)| *name == key).map(|(_, value)| value.to_string())
     }
 }
 
@@ -64,8 +64,8 @@ impl HttpServer {
         let log = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
         let handler: Arc<Handler> = Arc::new(handler);
-        let (l2, s2) = (log.clone(), stop.clone());
-        std::thread::spawn(move || accept_loop(listener, port, handler, l2, s2));
+        let (shared_log, shared_stop) = (log.clone(), stop.clone());
+        std::thread::spawn(move || accept_loop(listener, port, handler, shared_log, shared_stop));
         HttpServer { port, log, stop }
     }
 
@@ -78,7 +78,7 @@ impl HttpServer {
     }
 
     pub fn requests_to(&self, path: &str) -> Vec<Req> {
-        self.requests().into_iter().filter(|r| r.path() == path).collect()
+        self.requests().into_iter().filter(|request| request.path() == path).collect()
     }
 }
 
@@ -90,47 +90,47 @@ impl Drop for HttpServer {
     }
 }
 
-fn accept_loop(l: TcpListener, port: u16, h: Arc<Handler>, log: Arc<Mutex<Vec<Req>>>, stop: Arc<AtomicBool>) {
-    for connection in l.incoming() {
+fn accept_loop(listener: TcpListener, port: u16, handler: Arc<Handler>, log: Arc<Mutex<Vec<Req>>>, stop: Arc<AtomicBool>) {
+    for connection in listener.incoming() {
         if stop.load(Ordering::SeqCst) {
             return;
         }
         let Ok(connection) = connection else { continue };
-        let (h, log) = (h.clone(), log.clone());
-        std::thread::spawn(move || serve(connection, port, &*h, &log));
+        let (handler, log) = (handler.clone(), log.clone());
+        std::thread::spawn(move || serve(connection, port, &*handler, &log));
     }
 }
 
 fn read_request(connection: &TcpStream) -> Option<Req> {
-    let mut r = BufReader::new(connection.try_clone().ok()?);
+    let mut reader = BufReader::new(connection.try_clone().ok()?);
     let mut line = String::new();
-    r.read_line(&mut line).ok()?;
+    reader.read_line(&mut line).ok()?;
     let mut parts = line.split_whitespace();
     let (method, target) = (parts.next()?.to_string(), parts.next()?.to_string());
     let mut headers = Vec::new();
     loop {
-        let mut l = String::new();
-        r.read_line(&mut l).ok()?;
-        let l = l.trim_end();
-        if l.is_empty() {
+        let mut header_line = String::new();
+        reader.read_line(&mut header_line).ok()?;
+        let header_line = header_line.trim_end();
+        if header_line.is_empty() {
             break;
         }
-        let (k, v) = l.split_once(':')?;
-        headers.push((k.trim().to_string(), v.trim().to_string()));
+        let (name, value) = header_line.split_once(':')?;
+        headers.push((name.trim().to_string(), value.trim().to_string()));
     }
-    let len: usize = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
-    let mut body = vec![0u8; len];
-    r.read_exact(&mut body).ok()?;
+    let length: usize = headers.iter().find(|(name, _)| name.eq_ignore_ascii_case("content-length")).and_then(|(_, value)| value.parse().ok()).unwrap_or(0);
+    let mut body = vec![0u8; length];
+    reader.read_exact(&mut body).ok()?;
     Some(Req { method, target, headers, body })
 }
 
-fn serve(mut connection: TcpStream, port: u16, h: &Handler, log: &Mutex<Vec<Req>>) {
+fn serve(mut connection: TcpStream, port: u16, handler: &Handler, log: &Mutex<Vec<Req>>) {
     let Some(request) = read_request(&connection) else { return };
     log.lock().unwrap().push(request.clone());
-    let response = h(&format!("http://127.0.0.1:{}", port), &request);
+    let response = handler(&format!("http://127.0.0.1:{port}"), &request);
     let mut out = format!("HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n", response.status, response.body.len());
-    for (k, v) in &response.headers {
-        out.push_str(&format!("{}: {}\r\n", k, v));
+    for (name, value) in &response.headers {
+        out.push_str(&format!("{name}: {value}\r\n"));
     }
     out.push_str("\r\n");
     let _ = connection.write_all(out.as_bytes());

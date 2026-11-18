@@ -11,12 +11,11 @@
     reason = "test tables"
 )]
 
-mod ber;
+use s3lite_testkit::ldap_server::standard_directory as testdir;
+use s3lite_testkit::ldap_server::{ber, fake, tls};
+
 mod codes;
 mod dnsstub;
-mod fake;
-mod testdir;
-mod tls;
 
 mod config;
 mod conn;

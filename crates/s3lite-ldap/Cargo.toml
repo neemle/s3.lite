@@ -17,7 +17,7 @@ rustls = { workspace = true }
 rustls-native-certs = { workspace = true }
 
 [dev-dependencies]
-s3lite-testkit = { path = "../s3lite-testkit" }
+s3lite-testkit = { path = "../s3lite-testkit", features = ["ldap-server"] }
 serde_json = { workspace = true }
 
 [lints]

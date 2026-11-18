@@ -69,6 +69,7 @@ subtle = { workspace = true }
 
 [dev-dependencies]
 jsonwebtoken = { workspace = true }
+s3lite-testkit = { path = "../s3lite-testkit", features = ["ldap-server", "oidc-provider", "s3-front"] }
 
 [lints]
 workspace = true

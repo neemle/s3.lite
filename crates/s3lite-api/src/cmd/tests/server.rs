@@ -6,6 +6,9 @@ use axum::body::Body;
 use crate::cmd::*;
 use crate::internal::auth;
 use crate::internal::hash;
+use crate::internal::http as xhttp;
+use crate::s3_client as s3c;
+use crate::s3_client::pkg::credentials;
 use s3lite_ctx::Ctx;
 use s3lite_s3client::signer::{SignParams, SignRequest, sign_v4_with};
 use s3lite_time::Timestamp;
@@ -48,13 +51,34 @@ pub struct Call<'a> {
     content_type: Option<&'a str>,
 }
 
+/// How a test server starts.
+pub struct Setup {
+    /// The pools of four drives each.
+    pub pools: usize,
+    /// Lines of the server config (`sub-system key=value ...`), set before the identity providers initialize.
+    pub config_lines: Vec<String>,
+    /// Serve the surfaces and the S3 front on a real loopback port (the server then is its own S3 endpoint, as it is booted).
+    pub listen: bool,
+}
+
+impl Default for Setup {
+    fn default() -> Setup {
+        Setup { pools: 1, config_lines: Vec::new(), listen: false }
+    }
+}
+
 pub struct TestServer {
     pub app: &'static AppState,
     directories: Vec<PathBuf>,
+    http: Option<Arc<xhttp::Server>>,
+    address: String,
 }
 
 impl Drop for TestServer {
     fn drop(&mut self) {
+        if let Some(http) = &self.http {
+            let _ = http.shutdown();
+        }
         for directory in &self.directories {
             let _ = std::fs::remove_dir_all(directory);
         }
@@ -69,6 +93,26 @@ impl TestServer {
 
     /// The same server with the given number of pools of four drives each.
     pub async fn start_pools(tag: &str, pool_count: usize) -> TestServer {
+        TestServer::start_with(tag, pool_count, &[], false).await
+    }
+
+    /// A single-pool server whose configuration has the given lines (`sub-system key=value ...`, as the boot reads them from
+    /// the config of the server) before the identity providers initialize.
+    pub async fn start_configured(tag: &str, config_lines: &[String]) -> TestServer {
+        TestServer::start_with(tag, 1, config_lines, false).await
+    }
+
+    /// A server that serves its surfaces and the S3 front on a loopback port, reached with [`TestServer::address`].
+    pub async fn start_listening(tag: &str) -> TestServer {
+        TestServer::start_setup(tag, Setup { listen: true, ..Setup::default() }).await
+    }
+
+    /// A server as the setup describes it.
+    pub async fn start_setup(tag: &str, setup: Setup) -> TestServer {
+        TestServer::start_with(tag, setup.pools, &setup.config_lines, setup.listen).await
+    }
+
+    async fn start_with(tag: &str, pool_count: usize, config_lines: &[String], listen: bool) -> TestServer {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
         let directories: Vec<PathBuf> = (0..pool_count * DRIVES).map(|drive| std::env::temp_dir().join(format!("s3lite-api-{tag}-{}-{nanos}-{drive}", std::process::id()))).collect();
         for directory in &directories {
@@ -79,16 +123,29 @@ impl TestServer {
         app.rt.is_erasure.store(true, Ordering::SeqCst);
         let paths: Vec<String> = directories.iter().map(|directory| directory.to_str().unwrap().to_string()).collect();
         let layouts: Vec<PoolDisksLayout> = paths.chunks(DRIVES).map(|pool| PoolDisksLayout { cmdline: pool.join(" "), layout: vec![pool.to_vec()] }).collect();
-        let (pools, _) = create_server_endpoints("127.0.0.1:9000", &layouts, false, &EndpointCtx::default()).expect("endpoints");
+        let address = if listen { format!("127.0.0.1:{}", free_port()) } else { "127.0.0.1:9000".to_string() };
+        let (pools, _) = create_server_endpoints(&address, &layouts, false, &EndpointCtx::default()).expect("endpoints");
         *app.rt.endpoints.write() = pools.clone();
         let credentials = auth::Credentials { access_key: ROOT_ACCESS_KEY.into(), secret_key: ROOT_SECRET_KEY.into(), ..Default::default() };
         *app.iam.active_cred.write() = credentials;
         wire(app);
         let ctx = Ctx::background();
-        let parts = new_erasure_server_pools(&ctx, pools, ObjectLayerDeps::from_state(app)).await.expect("object layer");
+        let parts = new_erasure_server_pools(&ctx, pools.clone(), ObjectLayerDeps::from_state(app)).await.expect("object layer");
         let objects = parts.install(app);
-        tokio::time::timeout(Duration::from_secs(120), initialize(app, &ctx, objects)).await.expect("the services of the server did not come up in two minutes");
-        TestServer { app, directories }
+        tokio::time::timeout(Duration::from_secs(120), initialize(app, &ctx, objects, config_lines)).await.expect("the services of the server did not come up in two minutes");
+        let http = if listen { Some(listen_on(app, &address, pools).await) } else { None };
+        TestServer { app, directories, http, address }
+    }
+
+    /// The `host:port` of the listener of [`TestServer::start_listening`].
+    pub fn address(&self) -> &str {
+        assert!(self.http.is_some(), "the server does not listen");
+        &self.address
+    }
+
+    /// The internal S3 client of the server (the root user, over the address of the listener), as the boot makes it.
+    pub fn s3_client(&self) -> Arc<s3c::Client> {
+        self.app.rt.srv_client.read().clone().expect("the server listens")
     }
 
     /// The object layer under the handlers.
@@ -240,10 +297,57 @@ fn wire(app: &'static AppState) {
     *app.repl.site_resync_metrics.write() = Some(new_site_resync_metrics(&app.repl, &app.infra, &GLOBAL_CONTEXT));
 }
 
+/// A port that is free now.
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+}
+
+/// Serves the surfaces of the server and the S3 front on the address, and makes the internal client of the server for it.
+async fn listen_on(app: &'static AppState, address: &str, pools: EndpointServerPools) -> Arc<xhttp::Server> {
+    *app.rt.local_node_name.write() = address.to_string();
+    let options = s3c::Options {
+        creds: credentials::new_static_v4(ROOT_ACCESS_KEY, ROOT_SECRET_KEY, ""),
+        transport: app.repl.remote_target_transport.read().clone(),
+        region: REGION.to_string(),
+        max_retries: s3c::NO_RETRIES,
+        ..Default::default()
+    };
+    *app.rt.srv_client.write() = Some(Arc::new(s3c::new(address, &options).expect("client")));
+    let (mut surfaces, management) = configure_surfaces(app, pools);
+    surfaces.extend(management);
+    let mut server = xhttp::new_server(vec![address.to_string()]);
+    server
+        .use_fallback(xhttp::not_found_fallback())
+        .use_surfaces(surfaces)
+        .use_front_service(s3lite_testkit::s3_front(app))
+        .use_idle_timeout(Duration::from_secs(60))
+        .use_read_timeout(Duration::from_secs(60))
+        .use_write_timeout(Duration::from_secs(60))
+        .use_read_header_timeout(Duration::from_secs(60))
+        .use_base_context(&GLOBAL_CONTEXT.clone());
+    let server = Arc::new(server);
+    let serve = server.initialize(&GLOBAL_CONTEXT, |address, error| panic!("cannot listen on {address}: {error}")).await.expect("listener");
+    tokio::spawn(serve());
+    server
+}
+
+/// Adds the lines to the server config that the identity providers read when the IAM initializes.
+fn apply_config_lines(app: &'static AppState, config_lines: &[String]) {
+    if config_lines.is_empty() {
+        return;
+    }
+    let mut server_config = app.cfg.server_config.write();
+    let mut config = server_config.clone().unwrap_or_default();
+    config.read_config(&mut std::io::Cursor::new(config_lines.join("
+").into_bytes())).expect("config lines");
+    *server_config = Some(config);
+}
+
 /// The stages of the boot after the object layer exists: configuration, IAM, bucket metadata, tiers, site replication.
-async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLayer>) {
+async fn initialize(app: &'static AppState, ctx: &Ctx, objects: Arc<dyn ObjectLayer>, config_lines: &[String]) {
     let config_sys = app.cfg.config_sys.read().clone().unwrap();
     config_sys.initialize(Some(&*objects)).await.expect("config");
+    apply_config_lines(app, config_lines);
     let iam_sys = app.iam.iam_sys.read().clone().unwrap();
     iam_sys.initialize(ctx, objects.clone(), None, Duration::from_secs(3600)).await;
     let bucket_metadata_sys = app.buckets.bucket_metadata_sys.read().clone().unwrap();

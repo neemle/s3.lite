@@ -1,6 +1,6 @@
 // Unit tests of the network client (child module of part_03_dial_url.rs: they reach its private items).
-use rustls::pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer};
 use super::*;
+use s3lite_testkit::ldap_server::tls::{roots as root_store, server_config as server_tls_config};
 use std::net::TcpListener;
 
 fn hex(bytes: &[u8]) -> String {
@@ -132,32 +132,7 @@ fn bind_search_paging() {
     assert!(connection.is_closing());
 }
 
-// ---- TLS: ldaps:// and StartTLS against a mock server using the throw-away test CA of tests/fixtures/tls (leaf SAN 127.0.0.1 / localhost) ----
-
-const CERT_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tls/");
-
-fn server_tls_config() -> Arc<rustls::ServerConfig> {
-    let cert = std::fs::read(format!("{}leaf.crt", CERT_DIR)).unwrap();
-    let key = std::fs::read(format!("{}leaf.p8", CERT_DIR)).unwrap();
-    let certs = CertificateDer::pem_slice_iter(&cert).collect::<std::result::Result<Vec<_>, _>>().unwrap();
-    let key = PrivateKeyDer::from_pem_slice(&key).unwrap();
-    let config = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(certs, key)
-        .unwrap();
-    Arc::new(config)
-}
-
-fn root_store() -> rustls::RootCertStore {
-    let ca = std::fs::read(format!("{}ca.crt", CERT_DIR)).unwrap();
-    let mut roots = rustls::RootCertStore::empty();
-    for certificate in CertificateDer::pem_slice_iter(&ca) {
-        roots.add(certificate.unwrap()).unwrap();
-    }
-    roots
-}
+// ---- TLS: ldaps:// and StartTLS against a mock server using the throw-away test CA of the testkit (fixtures/tls, leaf SAN 127.0.0.1 / localhost) ----
 
 // Answers simple binds (password "secret" only) until the peer goes away.
 fn serve_binds<S: Read + Write>(stream: &mut S) {

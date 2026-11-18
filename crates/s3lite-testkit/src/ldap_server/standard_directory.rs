@@ -1,5 +1,5 @@
 //! The directory most tests search: one suffix, people, groups, a service account.
-use crate::fake::{Dir, Entry};
+use super::fake::{Dir, Entry};
 
 pub const BASE: &str = "dc=example,dc=org";
 pub const PEOPLE: &str = "ou=people,dc=example,dc=org";
@@ -27,7 +27,7 @@ fn ou(name: &str) -> Entry {
 
 /// suffix, three organizational units (plus people2 and svc), five people, three groups, the service account.
 pub fn standard() -> Dir {
-    let mut d = Dir::default()
+    let mut directory = Dir::default()
         .user(SVC_DN, SVC_PW)
         .user(ALICE, "alicepw")
         .with(Entry::new(BASE, &[("objectClass", &["top", "domain"]), ("dc", &["example"])]))
@@ -37,8 +37,8 @@ pub fn standard() -> Dir {
         .with(ou("svc"))
         .with(Entry::new(SVC_DN, &[("objectClass", &["applicationProcess"]), ("cn", &["readonly"])]));
     for (uid, cn) in [("alice", "Alice A"), ("bob", "Bob B"), ("carol", "Carol C"), ("dave", "Dave D"), ("erin", "Erin E")] {
-        d = d.with(person(uid, cn, PEOPLE));
+        directory = directory.with(person(uid, cn, PEOPLE));
     }
-    d = d.with(person("alice", "Alice Again", PEOPLE2));
-    d.with(group("admins", &[ALICE], &["alice"])).with(group("devs", &[ALICE, BOB], &["alice", "bob"])).with(group("Ops Team", &[BOB], &["bob"]))
+    directory = directory.with(person("alice", "Alice Again", PEOPLE2));
+    directory.with(group("admins", &[ALICE], &["alice"])).with(group("devs", &[ALICE, BOB], &["alice", "bob"])).with(group("Ops Team", &[BOB], &["bob"]))
 }

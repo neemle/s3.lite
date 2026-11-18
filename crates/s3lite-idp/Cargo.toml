@@ -42,7 +42,7 @@ url = { workspace = true }
 async-trait = { workspace = true }
 
 [dev-dependencies]
-s3lite-testkit = { path = "../s3lite-testkit" }
+s3lite-testkit = { path = "../s3lite-testkit", features = ["ldap-server", "oidc-provider"] }
 ed25519-dalek = { workspace = true }
 p256 = { workspace = true, features = ["ecdsa", "std"] }
 p384 = { workspace = true, features = ["ecdsa", "std"] }

@@ -10,11 +10,25 @@ publish = false
 [features]
 # An in-process Kafka broker (src/kafka_broker.rs) for the producer tests of s3lite-kafka, s3lite-notify and s3lite-logsink.
 kafka-broker = ["dep:tokio", "dep:rustls", "dep:tokio-rustls"]
+# An in-process LDAP server over a small in-memory directory (plain, ldaps and StartTLS), its BER codec and the throw-away test PKI
+# (src/ldap_server, fixtures/tls) for the tests of s3lite-ldap, s3lite-idp and s3lite-api.
+ldap-server = ["dep:rustls"]
+# A tiny HTTP/1.1 server on 127.0.0.1 (src/http_server) and a fake OpenID provider on it: discovery, JWKS, user-info, a Keycloak-style
+# admin API and a minter of ES256 ID tokens (src/oidc_provider).
+# The S3 front service (s3lite-s3-api) for tests of the inbound crate that serve a real listener; s3lite-api itself may not depend on it.
+s3-front = ["dep:s3lite-s3-api"]
+oidc-provider = ["dep:p256", "dep:sha2", "dep:base64", "dep:serde_json", "dep:rand"]
 
 [dependencies]
+s3lite-s3-api = { path = "../s3lite-s3-api", optional = true }
 tokio = { workspace = true, features = ["net", "io-util", "rt", "macros"], optional = true }
 rustls = { workspace = true, optional = true }
 tokio-rustls = { workspace = true, optional = true }
+p256 = { workspace = true, features = ["ecdsa", "std"], optional = true }
+sha2 = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+rand = { workspace = true, optional = true }
 
 [lints]
 workspace = true
