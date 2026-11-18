@@ -1,24 +1,24 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-logger",
- "gate": null,
+ "gate": 100,
  "lines": {
-  "covered": 1243,
-  "total": 1243,
+  "covered": 1244,
+  "total": 1244,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 250,
-  "total": 250,
+  "covered": 251,
+  "total": 251,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 1588,
+  "covered": 1589,
   "total": 1589,
-  "percent": 99.9371,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 202,
@@ -118,9 +118,9 @@
    "branches": [16, 16]
   },
   "crates/s3lite-logger/src/internal/store/queuestore.rs": {
-   "lines": [116, 116],
-   "functions": [24, 24],
-   "regions": [155, 156],
+   "lines": [117, 117],
+   "functions": [25, 25],
+   "regions": [156, 156],
    "branches": [18, 18]
   },
   "crates/s3lite-logger/src/internal/store/store.rs": {

@@ -95,9 +95,9 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
         let mut entries = self.entries.write();
 
         // TODO(port): os.MkdirAll mode 0o770
-        std::fs::create_dir_all(&self.directory)?;
+        let files = std::fs::create_dir_all(&self.directory).and_then(|()| std::fs::read_dir(&self.directory))?;
 
-        for file in std::fs::read_dir(&self.directory)?.filter_map(std::result::Result::ok) {
+        for file in files.filter_map(std::result::Result::ok) {
             if file.file_type().is_ok_and(|kind| kind.is_dir()) {
                 continue;
             }
