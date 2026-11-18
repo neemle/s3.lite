@@ -142,12 +142,16 @@ impl TestServer {
 
     /// Stores an object with the given options (user metadata, versioning, ...).
     pub async fn put_object_with(&self, bucket: &str, object: &str, data: &[u8], options: ObjectOptions) -> ObjectInfo {
-        let ctx = Ctx::background();
-        let size = data.len() as i64;
-        let source = Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec()))));
-        let reader = hash::new_reader(&ctx, source, hash::Options { size, actual_size: size, ..Default::default() }).expect("reader");
-        ObjectLayer::put_object(&*self.objects(), &ctx, ObjectRef::new(bucket, object), new_put_obj_reader(Arc::new(reader)), options).await.expect("object")
+        ObjectLayer::put_object(&*self.objects(), &Ctx::background(), ObjectRef::new(bucket, object), put_reader(data), options).await.expect("object")
     }
+}
+
+/// The data of a write as the object layer takes it.
+pub fn put_reader(data: &[u8]) -> PutObjReader {
+    let size = data.len() as i64;
+    let source = Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec()))));
+    let reader = hash::new_reader(&Ctx::background(), source, hash::Options { size, actual_size: size, ..Default::default() }).expect("reader");
+    new_put_obj_reader(Arc::new(reader))
 }
 
 /// The service shells of the boot (`wire`): created empty, filled by [`initialize`].

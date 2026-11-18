@@ -23,3 +23,13 @@ mod pools;
 mod decommission;
 
 mod rebalance;
+
+mod multipart;
+
+mod heal;
+
+mod set_hashing;
+
+mod damaged;
+
+mod put_object;
