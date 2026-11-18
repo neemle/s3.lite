@@ -6,5 +6,6 @@
 
 pub(crate) use s3lite_config::internal::config::*;
 
+pub(crate) mod endpoint;
 pub mod identity;
 pub mod policy;

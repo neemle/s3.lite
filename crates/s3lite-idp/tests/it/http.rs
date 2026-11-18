@@ -139,3 +139,25 @@ fn serve(mut connection: TcpStream, port: u16, h: &Handler, log: &Mutex<Vec<Req>
     }
     let _ = connection.flush();
 }
+
+/// The base URL of a server whose every response is cut off in the middle of the body (it announces 100 bytes and
+/// delivers 7 before closing the connection). The serving thread lives until the end of the test process.
+pub fn truncated_body_base() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let base = format!("http://{}", listener.local_addr().expect("address"));
+    std::thread::spawn(move || {
+        for connection in listener.incoming().flatten() {
+            let mut connection = connection;
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                if connection.read(&mut byte).unwrap_or(0) == 0 {
+                    break;
+                }
+                head.push(byte[0]);
+            }
+            let _ = connection.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nshort..");
+        }
+    });
+    base
+}

@@ -1,7 +1,7 @@
 //! s3lite-idp (rank R4): the identity providers and policy plugins of the server configuration. It depends on
 //! `s3lite-kernel`, `s3lite-s3client` (the `set::StringSet` of the
 //! public API), `s3lite-config` (KV/KVS model), `s3lite-auth` (credentials, JWT), `s3lite-ldap` (LDAP client),
-//! `s3lite-policy` (policy `Args`), `s3lite-admin-types` (admin DTOs) and `s3lite-logger`. It does not know the HTTP
+//! `s3lite-policy` (policy `Args`) and `s3lite-admin-types` (admin DTOs). It does not know the HTTP
 //! crate, the crypto crate, the event system or any application code.
 //!
 //! # Public contract
@@ -29,9 +29,9 @@
 //! * **Keys**: `JWKS::DecodePublicKey` (RSA, EC P-224/256/384/521, Ed25519 as `OKP` + `alg: EdDSA`), `crypto_PublicKey`
 //!   (`to_jwt_key` feeds the `jwt_v4` verifiers). `ecdsa_sha3_contrib::init` / `rsa_sha3_contrib::init` register
 //!   the SHA3 signing methods (called by the root at start-up).
-//! * **Keycloak** (`provider::KeyCloak`): client-credentials login at the token endpoint, user lookup at
-//!   `<admin>/realms/<realm>/users/<id>`; 404 yields a disabled user, 401 yields `ErrAccessTokenExpired`, which
-//!   `Config::LookupUser` answers with one new login and a retry.
+//! * **Keycloak** (`provider::KeycloakProvider`, the only vendor): client-credentials login at the token endpoint, user
+//!   lookup at `<admin>/realms/<realm>/users/<id>` (the user id cannot leave that directory); 404 yields a disabled
+//!   user, 401 yields `ErrAccessTokenExpired`, which `Config::LookupUser` answers with one new login and a retry.
 //!
 //! ## `identity::ldap`
 //! `Lookup` builds the LDAP configuration (server, TLS settings with the legacy-compatible cipher list, bind, user and
@@ -52,18 +52,22 @@
 //!
 //! ## `policy::{plugin, opa}`
 //! `plugin::LookupConfig(config, closeRespFn)` (the AuthZ plugin, `enable_http2`) and `opa::LookupConfig(kvs, transport,
-//! closeRespFn)` validate the endpoint; `IsAllowed` POSTs `{"input": <policy args>}` and reads a boolean `result` or a
-//! nested `{"result": {"allow": bool}}`. The plugin treats a non-2xx status, a response over 1 MiB and a missing
-//! decision as errors; `opa` reads the legacy `S3LITE_IAM_OPA_*` variables before the current ones.
+//! closeRespFn)` validate the endpoint with one POST of an empty body; `AuthZPlugin::IsAllowed` POSTs
+//! `{"input": <policy args>}` and reads a boolean `result` or a nested `{"result": {"allow": bool}}`. The plugin treats
+//! a non-2xx status, a response over 1 MiB, a missing decision and an answer later than one minute as errors. The
+//! deprecated `opa` sub-system only supplies the endpoint (its `Args` are copied into the AuthZ plugin by the caller)
+//! and reads the legacy `S3LITE_IAM_OPA_*` variables before the current ones; `opa::Args` is also the OPA part of the
+//! v33 configuration file.
 //!
 //! # Cut edges
 //! * `identity::ldap` -> crypto: the TLS cipher lists `TLSCiphers*` live in `s3lite_tlskit` (the crypto crate re-exports
 //!   them).
-//! * `identity::plugin` -> logger: uses `s3lite-logger` directly (forward edge).
 //! * `config::policy` -> http: `plugin::LookupConfig` took an `xhttp::ConnSettings` only to overwrite its
 //!   `EnableHTTP2` from the configuration; the parameter is gone (the two callers in the root stopped passing it).
 //! * The legacy `VerifyKey` entry point of the former `jwtgo` shim (RSA only) is deleted with the shim; the `jwt_v4`
 //!   verifiers (`to_jwt_key`) are the only verification path.
+//! * Nothing in the server needs the OPA connector itself (`Opa`, `opa::new`, its decision decoding) or a
+//!   `login_with_user` of a vendor provider; they are gone.
 //!
 //! # Global state
 //! The `DefaultKVS`/`Help` statics and `DummyRoleARN` (immutable), the SHA3 signing-method registrations and the

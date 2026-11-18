@@ -37,35 +37,29 @@ impl CryptoPublicKey {
     }
 }
 
-/// JWKS - https://tools.ietf.org/html/rfc7517
-#[derive(Clone, Default, Serialize, Deserialize)]
+/// JWKS - https://tools.ietf.org/html/rfc7517 (the members of a key set and of a key that the verification uses)
+#[derive(Default, Deserialize)]
 pub struct JWKS {
-    #[serde(rename = "keys", default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "keys", default)]
     pub keys: Vec<JWKS>,
 
     #[serde(rename = "kty", default)]
     pub kty: String,
-    #[serde(rename = "use", default, skip_serializing_if = "String::is_empty")]
-    pub use_: String,
-    #[serde(rename = "kid", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "kid", default)]
     pub kid: String,
-    #[serde(rename = "alg", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "alg", default)]
     pub alg: String,
 
-    #[serde(rename = "crv", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "crv", default)]
     pub crv: String,
-    #[serde(rename = "x", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "x", default)]
     pub x: String,
-    #[serde(rename = "y", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "y", default)]
     pub y: String,
-    #[serde(rename = "d", default, skip_serializing_if = "String::is_empty")]
-    pub private_exponent: String,
-    #[serde(rename = "n", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "n", default)]
     pub n: String,
-    #[serde(rename = "e", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "e", default)]
     pub public_exponent: String,
-    #[serde(rename = "k", default, skip_serializing_if = "String::is_empty")]
-    pub k: String,
 }
 
 pub(crate) fn err_malformed_jwkrsa_key() -> Error {
@@ -75,53 +69,44 @@ pub(crate) fn err_malformed_jwkec_key() -> Error {
     anyhow!("malformed JWK EC key")
 }
 
+// base64url (unpadded) member of a key; None for an empty or malformed one.
+fn decode_member(text: &str) -> Option<Vec<u8>> {
+    if text.is_empty() {
+        return None;
+    }
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(text).ok()
+}
+
 impl JWKS {
     fn decode_rsa_key(&self) -> Result<CryptoPublicKey> {
-        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
-        if self.n == "" || self.public_exponent == "" {
+        let (Some(exponent_bytes), Some(modulus_bytes)) = (decode_member(&self.public_exponent), decode_member(&self.n)) else {
             return Err(err_malformed_jwkrsa_key());
-        }
-
-        // decode exponent
-        let ebuf = b64.decode(&self.public_exponent).map_err(|_| err_malformed_jwkrsa_key())?;
-
-        let nbuf = b64.decode(&self.n).map_err(|_| err_malformed_jwkrsa_key())?;
-
-        let n = BigUint::from_bytes_be(&nbuf);
-        let exponent_value = BigUint::from_bytes_be(&ebuf);
+        };
 
         use num_traits::ToPrimitive;
         Ok(CryptoPublicKey::Rsa {
-            public_exponent: exponent_value.to_i64().unwrap_or(0),
-            n: n,
+            public_exponent: BigUint::from_bytes_be(&exponent_bytes).to_i64().unwrap_or(0),
+            n: BigUint::from_bytes_be(&modulus_bytes),
         })
     }
 
     fn decode_ec_key(&self) -> Result<CryptoPublicKey> {
-        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
-        if self.crv == "" || self.x == "" || self.y == "" {
+        if self.crv.is_empty() || self.x.is_empty() || self.y.is_empty() {
             return Err(err_malformed_jwkec_key());
         }
 
-        let curve: &str = match self.crv.as_str() {
-            "P-224" => "P-224",
-            "P-256" => "P-256",
-            "P-384" => "P-384",
-            "P-521" => "P-521",
-            _ => return Err(anyhow!("Unknown curve type: {}", self.crv)),
+        if !matches!(self.crv.as_str(), "P-224" | "P-256" | "P-384" | "P-521") {
+            return Err(anyhow!("Unknown curve type: {}", self.crv));
+        }
+
+        let (Some(x_bytes), Some(y_bytes)) = (decode_member(&self.x), decode_member(&self.y)) else {
+            return Err(err_malformed_jwkec_key());
         };
 
-        let xbuf = b64.decode(&self.x).map_err(|_| err_malformed_jwkec_key())?;
-
-        let ybuf = b64.decode(&self.y).map_err(|_| err_malformed_jwkec_key())?;
-
-        let x = BigUint::from_bytes_be(&xbuf);
-        let y = BigUint::from_bytes_be(&ybuf);
-
         Ok(CryptoPublicKey::Ecdsa {
-            curve: curve.to_string(),
-            x: x,
-            y: y,
+            curve: self.crv.clone(),
+            x: BigUint::from_bytes_be(&x_bytes),
+            y: BigUint::from_bytes_be(&y_bytes),
         })
     }
 
@@ -130,14 +115,10 @@ impl JWKS {
         match self.kty.as_str() {
             "RSA" => self.decode_rsa_key(),
             "EC" => self.decode_ec_key(),
-            _ => {
-                if self.alg == "EdDSA" && self.crv == "Ed25519" && self.x != "" {
-                    let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
-                    let pb = b64.decode(&self.x).map_err(|_| err_malformed_jwkec_key())?;
-                    return Ok(CryptoPublicKey::Ed25519(pb));
-                }
-                Err(anyhow!("Unknown JWK key type {}", self.kty))
+            _ if self.alg == "EdDSA" && self.crv == "Ed25519" && !self.x.is_empty() => {
+                decode_member(&self.x).map(CryptoPublicKey::Ed25519).ok_or_else(err_malformed_jwkec_key)
             }
+            _ => Err(anyhow!("Unknown JWK key type {}", self.kty)),
         }
     }
 }

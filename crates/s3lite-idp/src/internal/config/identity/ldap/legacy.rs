@@ -45,7 +45,7 @@ pub fn set_identity_ldap(server_config: &mut config::Config, ldap_args: LegacyCo
         // ldap not enabled no need to preserve it in new settings.
         return;
     }
-    server_config.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().insert(config::DEFAULT.to_string(), config::KVS(vec![
+    server_config.entry(config::IDENTITY_LDAP_SUB_SYS.to_string()).or_default().insert(config::DEFAULT.to_string(), config::KVS(vec![
         config::KV {
             key: SERVER_ADDR.to_string(),
             value: ldap_args.server_addr,

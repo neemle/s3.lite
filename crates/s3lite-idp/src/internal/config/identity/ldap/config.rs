@@ -24,17 +24,6 @@ impl Config {
     pub fn enabled(&self) -> bool {
         self.ldap.enabled
     }
-
-    /// Clone returns a cloned copy of LDAP config.
-    pub fn duplicate(&self) -> Config {
-        // Go: if l == nil { return Config{} }
-        
-        Config {
-            ldap: self.ldap.duplicate(),
-            sts_expiry_duration: self.sts_expiry_duration,
-            sts_trusted_proxies: self.sts_trusted_proxies.clone(),
-        }
-    }
 }
 
 // LDAP keys and envs.
@@ -106,17 +95,16 @@ pub fn enabled(kvs: &config::KVS) -> bool {
 
 // purgeRemovedKeys - deletes the keys that are not supported anymore from the default target.
 fn purge_removed_keys(server_config: &mut config::Config) {
-    let mut kvs = server_config.kv(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT).clone();
-    if kvs.len() > 0 {
-        for k in REMOVED_KEYS {
-            kvs.delete(k);
+    let default_target = server_config.get_mut(config::IDENTITY_LDAP_SUB_SYS).and_then(|targets| targets.get_mut(config::DEFAULT));
+    for kvs in default_target.into_iter() {
+        for key in REMOVED_KEYS {
+            kvs.delete(key);
         }
-        server_config.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().insert(config::DEFAULT.to_string(), kvs);
     }
 }
 
 // connectionConfig - the LDAP connection config of a server address (the TLS settings are completed by the caller).
-fn connection_config(ldap_server: String, srv_record_name: String, root_c_as: Option<Arc<rustls::RootCertStore>>) -> ldap::Config {
+fn connection_config(ldap_server: String, srv_record_name: String, root_c_as: Option<Arc<rustls::RootCertStore>>, insecure_skip_verify: bool) -> ldap::Config {
     // Set ServerName in TLS config for proper certificate validation
     let host = match crate::pkg::net::split_host_and_port(&ldap_server) {
         Ok((host_name, _)) => host_name,
@@ -134,18 +122,18 @@ fn connection_config(ldap_server: String, srv_record_name: String, root_c_as: Op
             client_session_cache: 100,
             cipher_suites: s3lite_tlskit::tls_ciphers_backward_compatible(), // Contains RSA key exchange
             root_c_as: root_c_as,
-            insecure_skip_verify: false,
+            insecure_skip_verify,
         }),
         ..Default::default()
     }
 }
 
-// setBoolOpt - sets the flag from the value of a config parameter, if one is given.
-fn set_bool_opt(text: &str, flag: &mut bool) -> Result<()> {
-    if text != "" {
-        *flag = config::parse_bool(text)?;
+// boolSetting - the value of a boolean config parameter; off if none is given.
+fn bool_setting(text: &str) -> Result<bool> {
+    if text == "" {
+        return Ok(false);
     }
-    Ok(())
+    config::parse_bool(text)
 }
 
 // applySettings - fills the config from the values of the config parameters; returns whether the enable flag was
@@ -153,14 +141,13 @@ fn set_bool_opt(text: &str, flag: &mut bool) -> Result<()> {
 fn apply_settings(config: &mut Config, get_cfg_val: &dyn Fn(&str) -> String) -> Result<bool> {
     // Parse explicitly set enable=on/off flag.
     let enabled = get_cfg_val(config::ENABLE);
-    set_bool_opt(&enabled, &mut config.ldap.enabled)?;
+    config.ldap.enabled = bool_setting(&enabled)?;
 
     config.sts_expiry_duration = DEFAULT_LDAP_EXPIRY;
 
     // LDAP connection configuration
-    set_bool_opt(&get_cfg_val(SERVER_INSECURE), &mut config.ldap.server_insecure)?;
-    set_bool_opt(&get_cfg_val(SERVER_START_TLS), &mut config.ldap.server_start_tls)?;
-    set_bool_opt(&get_cfg_val(TLS_SKIP_VERIFY), &mut config.ldap.tls.as_mut().unwrap().insecure_skip_verify)?;
+    config.ldap.server_insecure = bool_setting(&get_cfg_val(SERVER_INSECURE))?;
+    config.ldap.server_start_tls = bool_setting(&get_cfg_val(SERVER_START_TLS))?;
 
     // Lookup bind user configuration
     config.ldap.lookup_bind_dn = get_cfg_val(LOOKUP_BIND_DN);
@@ -200,7 +187,11 @@ pub fn lookup(server_config: &mut config::Config, root_c_as: Option<Arc<rustls::
     if ldap_server == "" {
         return (config, None);
     }
-    config.ldap = connection_config(ldap_server, get_cfg_val(SRV_RECORD_NAME), root_c_as);
+    let insecure_skip_verify = match bool_setting(&get_cfg_val(TLS_SKIP_VERIFY)) {
+        Ok(skip_verify) => skip_verify,
+        Err(err) => return (config, Some(err)),
+    };
+    config.ldap = connection_config(ldap_server, get_cfg_val(SRV_RECORD_NAME), root_c_as, insecure_skip_verify);
 
     let is_enable_flag_explicitly_set = match apply_settings(&mut config, &get_cfg_val) {
         Ok(explicit) => explicit,
@@ -209,7 +200,7 @@ pub fn lookup(server_config: &mut config::Config, root_c_as: Option<Arc<rustls::
 
     // If enable flag was not explicitly set, we treat it as implicitly set at
     // this point as necessary configuration is available.
-    if !is_enable_flag_explicitly_set && !config.ldap.enabled {
+    if !is_enable_flag_explicitly_set {
         config.ldap.enabled = true;
     }
     // Validate and test configuration.
@@ -225,23 +216,14 @@ pub fn lookup(server_config: &mut config::Config, root_c_as: Option<Arc<rustls::
 
 impl Config {
     /// GetConfigList - returns a list of LDAP configurations.
-    pub fn get_config_list(&self, server_config: &config::Config) -> Result<Vec<admin_types::IDPListItem>> {
-        let ldap_configs = server_config.get_available_targets(config::IDENTITY_LDAP_SUB_SYS)?;
-
-        // For now, ldapConfigs will only have a single entry for the default
-        // configuration.
-
-        let mut res: Vec<admin_types::IDPListItem> = Vec::new();
-        for cfg in ldap_configs {
-            res.push(admin_types::IDPListItem {
-                type_: "ldap".to_string(),
-                name: cfg,
-                enabled: self.enabled(),
-                ..Default::default()
-            });
-        }
-
-        Ok(res)
+    pub fn get_config_list(&self, _server_config: &config::Config) -> Result<Vec<admin_types::IDPListItem>> {
+        // LDAP is a single-target sub-system: the default configuration is the only entry.
+        Ok(vec![admin_types::IDPListItem {
+            type_: "ldap".to_string(),
+            name: config::DEFAULT.to_string(),
+            enabled: self.enabled(),
+            ..Default::default()
+        }])
     }
 }
 

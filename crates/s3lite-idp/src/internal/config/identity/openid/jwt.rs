@@ -27,8 +27,8 @@ impl Default for PublicKeys {
 }
 
 impl PublicKeys {
-    pub(crate) fn parse_and_add(&self, reader: impl std::io::Read) -> Result<()> {
-        let jwk: JWKS = serde_json::from_reader(reader)?;
+    pub(crate) fn parse_and_add(&self, document: &[u8]) -> Result<()> {
+        let jwk: JWKS = serde_json::from_slice(document)?;
 
         for key in &jwk.keys {
             let pkey = key.decode_public_key()?;
@@ -58,20 +58,14 @@ impl Config {
             Some(provider) => provider.clone(),
             None => return Err(anyhow!("Role {} does not exist", arn)),
         };
-        if p_cfg.jwks.url.as_ref().is_none_or(|url| url.string() == "") {
-            return Ok(());
-        }
-
-        let client = self.transport.clone();
-
-        let response = client.get(p_cfg.jwks.url.as_ref().unwrap().string()).send().await?;
+        let response = self.transport.get(p_cfg.jwks_url.string()).send().await?;
         // defer r.closeRespFn(resp.Body)
         if response.status() != reqwest::StatusCode::OK {
             return Err(anyhow!("{}", response.status()));
         }
 
         let body = response.bytes().await?;
-        let res = self.pub_keys.parse_and_add(&body[..]);
+        let res = self.pub_keys.parse_and_add(&body);
         if let Some(f) = &self.close_resp_fn {
             f();
         }
@@ -106,9 +100,7 @@ pub fn update_claims_expiry(dsecs: &str, claims: &mut serde_json::Map<String, se
     let default_expiry_duration = get_default_expiration(dsecs)?;
 
     // update with new expiry.
-    claims.insert("exp".to_string(), serde_json::json!(
-        (Timestamp::now() + chrono::Duration::from_std(default_expiry_duration)?).timestamp()
-    ));
+    claims.insert("exp".to_string(), serde_json::json!((Timestamp::now() + default_expiry_duration).timestamp()));
     Ok(())
 }
 
@@ -117,14 +109,14 @@ pub(crate) const AZP_CLAIM: &str = "azp";
 
 // newJwtParser - the parser of ID tokens: RSA and ECDSA signatures only.
 fn new_jwt_parser() -> jwtgo::Parser {
-    let mut jp = jwtgo::Parser::default();
-    jp.valid_methods = [
+    let mut jwt_parser = jwtgo::Parser::default();
+    jwt_parser.valid_methods = [
         "RS256", "RS384", "RS512",
         "ES256", "ES384", "ES512",
         "RS3256", "RS3384", "RS3512",
         "ES3256", "ES3384", "ES3512",
     ].into_iter().map(std::string::ToString::to_string).collect();
-    jp
+    jwt_parser
 }
 
 // checkAudience - validates that the matching clientID appears in the aud or azp claims.
@@ -188,7 +180,7 @@ impl Config {
 
     /// Validate - validates the id_token.
     pub async fn ensure_valid(&self, arn: arn::ARN, tokens: LoginTokens<'_>, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
-        let jp = new_jwt_parser();
+        let jwt_parser = new_jwt_parser();
         let key_func_callback = |jwt_token: &jwtgo::Token| self.public_key_of(jwt_token);
 
         let p_cfg = match self.arn_provider_cfgs_map.get(&arn) {
@@ -197,18 +189,11 @@ impl Config {
         };
 
         // mclaims := jwtgo.MapClaims(claims)  (same underlying map)
-        let jwt_token = match jp.parse_with_claims(tokens.id_token, claims, key_func_callback) {
-            Ok(token) => token,
-            Err(_) => {
-                // Re-populate the public key in-case the JWKS
-                // pubkeys are refreshed
-                self.populate_public_key(arn.clone()).await?;
-                jp.parse_with_claims(tokens.id_token, claims, key_func_callback)?
-            }
-        };
-
-        if !jwt_token.valid {
-            return Err(err_token_expired());
+        if jwt_parser.parse_with_claims(tokens.id_token, claims, key_func_callback).is_err() {
+            // Re-populate the public key in-case the JWKS
+            // pubkeys are refreshed
+            self.populate_public_key(arn.clone()).await?;
+            jwt_parser.parse_with_claims(tokens.id_token, claims, key_func_callback)?;
         }
 
         update_claims_expiry(tokens.duration_seconds, claims)?;
@@ -228,7 +213,7 @@ impl Config {
         if access_token == "" {
             return Err(anyhow!("access_token is mandatory if user_info claim is enabled"));
         }
-        let uclaims = p_cfg.user_info(access_token, Some(self.transport.clone())).await?;
+        let uclaims = p_cfg.user_info(access_token, &self.transport).await?;
         for (k, value) in uclaims {
             // only add to claims not update it.
             claims.entry(k).or_insert(value);
@@ -237,55 +222,30 @@ impl Config {
     }
 }
 
-/// DiscoveryDoc - parses the output from openid-configuration
+/// DiscoveryDoc - the endpoints of the output of openid-configuration that are used
 /// for example https://accounts.google.com/.well-known/openid-configuration
-#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct DiscoveryDoc {
-    #[serde(rename = "issuer", default, skip_serializing_if = "String::is_empty")]
-    pub issuer: String,
-    #[serde(rename = "authorization_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub auth_endpoint: String,
-    #[serde(rename = "token_endpoint", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "token_endpoint", default)]
     pub token_endpoint: String,
-    #[serde(rename = "end_session_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub end_session_endpoint: String,
-    #[serde(rename = "userinfo_endpoint", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "userinfo_endpoint", default)]
     pub user_info_endpoint: String,
-    #[serde(rename = "revocation_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub revocation_endpoint: String,
-    #[serde(rename = "jwks_uri", default, skip_serializing_if = "String::is_empty")]
+    #[serde(rename = "jwks_uri", default)]
     pub jwks_uri: String,
-    #[serde(rename = "response_types_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub response_types_supported: Vec<String>,
-    #[serde(rename = "subject_types_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub subject_types_supported: Vec<String>,
-    #[serde(rename = "id_token_signing_alg_values_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub id_token_signing_alg_values_supported: Vec<String>,
-    #[serde(rename = "scopes_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub scopes_supported: Vec<String>,
-    #[serde(rename = "token_endpoint_auth_methods_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub token_endpoint_auth_methods: Vec<String>,
-    #[serde(rename = "claims_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub claims_supported: Vec<String>,
-    #[serde(rename = "code_challenge_methods_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub code_challenge_methods_supported: Vec<String>,
 }
 
 /// closeRespFn(resp.Body) -- TODO(port): body is already drained by reqwest, callback takes no args.
 pub type CloseRespFn = Arc<dyn Fn() + Send + Sync>;
 
-pub(crate) async fn parse_discovery_doc(url: &xnet::URL, transport: Option<reqwest::Client>, close_resp_fn: Option<CloseRespFn>) -> Result<DiscoveryDoc> {
-    let req = reqwest::Request::new(reqwest::Method::GET, reqwest::Url::parse(&url.string())?);
-    // http.Client{Transport: transport}; nil transport => http.DefaultTransport
-    let clnt = transport.unwrap_or_default();
-    let response = clnt.execute(req).await?;
+pub(crate) async fn parse_discovery_doc(url: &xnet::URL, transport: &reqwest::Client, close_resp_fn: Option<&CloseRespFn>) -> Result<DiscoveryDoc> {
+    let response = transport.get(url.string()).send().await?;
     // defer closeRespFn(resp.Body)
     if response.status() != reqwest::StatusCode::OK {
         let status = response.status();
-        if let Some(f) = &close_resp_fn { f(); }
+        if let Some(f) = close_resp_fn { f(); }
         return Err(anyhow!("unexpected error returned by {} : status({})", url.string(), status));
     }
     let body = response.bytes().await?;
-    if let Some(f) = &close_resp_fn { f(); }
+    if let Some(f) = close_resp_fn { f(); }
     Ok(serde_json::from_slice(&body)?)
 }

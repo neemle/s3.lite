@@ -22,6 +22,7 @@ mod testdir;
 #[path = "../../../s3lite-ldap/tests/it/tls.rs"]
 mod tls;
 
+mod async_http;
 mod common;
 mod http;
 mod idp;
@@ -29,7 +30,11 @@ mod idp;
 mod jwt_algs;
 mod keycloak;
 mod ldap;
+mod ldap_failures;
+mod jwks;
 mod openid;
+mod openid_failures;
 mod panics;
+mod plugin_failures;
 mod plugins;
 mod validate;

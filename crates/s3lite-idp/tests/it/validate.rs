@@ -74,6 +74,16 @@ async fn an_expired_token_is_rejected_after_one_jwks_refresh() {
 }
 
 #[tokio::test]
+async fn an_unknown_kid_fails_when_the_key_set_cannot_be_refreshed() {
+    let _e = clean();
+    let (idp, o) = setup("").await;
+    let rotated = <p256::ecdsa::SigningKey as p256::elliptic_curve::Generate>::generate_from_rng(&mut rand::rng());
+    idp.state.lock().unwrap().jwks_status = 503;
+    let e = validate(&o, &jwt_with(&rotated, "k2", claims(json!("cid"))), "", "").await.0.unwrap_err().to_string();
+    assert!(e.contains("503"), "{e}");
+}
+
+#[tokio::test]
 async fn a_key_rotation_is_picked_up_on_the_first_unknown_kid() {
     let _e = clean();
     let (idp, o) = setup("").await;
@@ -118,6 +128,12 @@ async fn tokens_with_a_missing_kid_or_a_foreign_algorithm_are_rejected() {
         .unwrap();
     let e = validate(&o, &token, "", "").await.0.unwrap_err().to_string();
     assert!(e.contains("Invalid kid value"), "{e}");
+    // a kid that is not a string
+    let mut numeric = jwt::new_with_claims(&*m, &cl);
+    numeric.header.insert("kid".into(), json!(5));
+    let token = numeric.signed_string(Box::new(jwt::EcdsaPrivateKey::P256(idp.sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap();
+    let e = validate(&o, &token, "", "").await.0.unwrap_err().to_string();
+    assert_eq!(e, "Invalid kid value 5");
     // HS256 is not in the list of accepted methods
     let hs = jwt::get_signing_method("HS256").unwrap();
     let token = jwt::new_with_claims(&*hs, &cl).signed_string(b"secret".to_vec()).unwrap();
@@ -166,6 +182,9 @@ fn claims_expiry_helper_rejects_empty_and_keeps_or_replaces_the_value() {
     let mut none = Map::new();
     openid::update_claims_expiry("900", &mut none).unwrap();
     assert!((none["exp"].as_i64().unwrap() - (now() + 900)).abs() <= 5);
+    // an expiry that is a non-empty string is not looked at when no duration is requested
+    let mut text = json!({"exp": "tomorrow"}).as_object().unwrap().clone();
+    openid::update_claims_expiry("", &mut text).unwrap();
     // a non-numeric expiry is invalid
     let mut bad = json!({"exp": [1]}).as_object().unwrap().clone();
     assert_eq!(openid::update_claims_expiry("900", &mut bad).unwrap_err().to_string(), "invalid token expiry");
@@ -187,8 +206,29 @@ async fn user_info_claims_are_merged_without_overwriting_the_token_claims() {
     assert_eq!(m["groups"], json!(["g1"]));
     assert_eq!(idp.srv.requests_to("/userinfo")[0].header("authorization"), Some("Bearer access-1"));
 
-    idp.state.lock().unwrap().userinfo_status = 500;
+    let request = &idp.srv.requests_to("/userinfo")[0];
+    assert_eq!((request.method.as_str(), request.header("content-type")), ("POST", Some("application/x-www-form-urlencoded")));
+
+    idp.state.lock().unwrap().userinfo_status = 401;
+    let e = validate(&o, &tok, "access-1", "").await.0.unwrap_err().to_string();
+    assert!(e.contains("401"), "{e}");
+    idp.state.lock().unwrap().userinfo_status = 200;
+    idp.state.lock().unwrap().userinfo = json!(["not", "an", "object"]);
     assert!(validate(&o, &tok, "access-1", "").await.0.is_err());
+    // an access token that cannot travel in a header
+    assert!(validate(&o, &tok, "bad
+token", "").await.0.is_err());
+}
+
+#[tokio::test]
+async fn a_provider_without_a_user_info_endpoint_cannot_supply_claims() {
+    let _e = clean();
+    let idp = Idp::start();
+    idp.state.lock().unwrap().userinfo_endpoint = false;
+    let line = format!("identity_openid config_url={} client_id=cid client_secret=sec claim_userinfo=on", idp.config_url());
+    let mut c = cfg(&[&line]);
+    let o = openid::lookup_config(&mut c, Some(client()), None, "").await.unwrap();
+    assert!(validate(&o, &idp.token(claims(json!("cid"))), "access-1", "").await.0.is_err());
 }
 
 #[tokio::test]

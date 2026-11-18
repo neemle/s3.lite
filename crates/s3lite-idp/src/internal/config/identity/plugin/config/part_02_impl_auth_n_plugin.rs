@@ -29,11 +29,11 @@ impl AuthNPlugin {
     // NOTE: Go allows a nil receiver (returns empty AuthNResponse); callers holding
     // Option<Arc<AuthNPlugin>> must handle None the same way.
     pub async fn authenticate(&self, role_arn: arn::ARN, token: &str) -> Result<AuthNResponse> {
-        if role_arn != self.args.role_arn {
+        if role_arn != self.role_arn {
             return Err(anyhow!("Invalid role ARN value: {}", role_arn.string()));
         }
 
-        let mut endpoint_url = url::Url::parse(&self.args.url.as_ref().unwrap().to_string())?;
+        let mut endpoint_url = url::Url::parse(&self.url.string())?;
         {
             let mut pairs: Vec<(String, String)> = endpoint_url.query_pairs().into_owned().collect();
             pairs.retain(|(k, _)| k != "token");
@@ -44,8 +44,8 @@ impl AuthNPlugin {
 
         let mut request = self.client.post(endpoint_url.to_string()).timeout(Duration::from_secs(5));
 
-        if self.args.auth_token != "" {
-            request = request.header("Authorization", self.args.auth_token.clone());
+        if self.auth_token != "" {
+            request = request.header("Authorization", self.auth_token.clone());
         }
 
         let response = self.send_timed(request).await?;
@@ -88,7 +88,7 @@ impl AuthNPlugin {
             }
 
             _ => {
-                if let Some(f) = &self.args.close_resp_fn {
+                if let Some(f) = &self.close_resp_fn {
                     f(resp);
                 }
                 Err(anyhow!("Invalid status code {} from auth plugin", status))
@@ -99,7 +99,7 @@ impl AuthNPlugin {
     // GetRoleInfo - returns ARN to policies map.
     pub fn get_role_info(&self) -> HashMap<arn::ARN, String> {
         let mut values = HashMap::new();
-        values.insert(self.args.role_arn.clone(), self.args.role_policy.clone());
+        values.insert(self.role_arn.clone(), self.role_policy.clone());
         values
     }
 
@@ -107,18 +107,10 @@ impl AuthNPlugin {
     // service.
     pub async fn check_connectivity(&self, ctx: &CancellationToken) -> bool {
         // ctx, cancel := context.WithTimeout(ctx, healthCheckTimeout)
-        let parsed_url = match url::Url::parse(&self.args.url.as_ref().unwrap().to_string()) {
-            Ok(parsed_url) => parsed_url,
-            Err(error) => {
-                auth_n_log_if(ctx, error.into());
-                return false;
-            }
-        };
+        let mut request = self.client.head(self.url.string()).timeout(HEALTH_CHECK_TIMEOUT);
 
-        let mut request = self.client.head(parsed_url.to_string()).timeout(HEALTH_CHECK_TIMEOUT);
-
-        if self.args.auth_token != "" {
-            request = request.header("Authorization", self.args.auth_token.clone());
+        if self.auth_token != "" {
+            request = request.header("Authorization", self.auth_token.clone());
         }
 
         let response = tokio::select! {
@@ -126,7 +118,7 @@ impl AuthNPlugin {
             _ = ctx.cancelled() => return false,
         };
         let Ok(response) = response else { return false };
-        if let Some(f) = &self.args.close_resp_fn {
+        if let Some(f) = &self.close_resp_fn {
             f(response);
         }
         true

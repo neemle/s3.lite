@@ -27,15 +27,13 @@ pub const ENV_IDENTITY_TLS_SKIP_VERIFY: &str = "S3LITE_IDENTITY_TLS_SKIP_VERIFY"
 
 // Config contains the STS TLS configuration for generating temp.
 // credentials and mapping client certificates to S3 policies.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct Config {
-    #[serde(rename = "enabled")]
     pub enabled: bool,
 
     // InsecureSkipVerify, if set to true, disables the client
     // certificate verification. It should only be set for
     // debugging or testing purposes.
-    #[serde(rename = "skip_verify")]
     pub insecure_skip_verify: bool,
 }
 

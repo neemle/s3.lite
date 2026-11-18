@@ -127,7 +127,7 @@ pub fn get_default_expiration(dsecs: &str) -> Result<Duration> {
         }
 
         default_expiry_duration = Duration::from_secs(expiry_secs as u64);
-    } else if timeout == "" && dsecs == "" {
+    } else if timeout == "" {
         return Ok(Duration::from_secs(3600));
     }
 
