@@ -210,3 +210,64 @@ async fn data_directories_the_metadata_no_longer_names_are_removed_as_abandoned(
     assert!(!abandoned.exists());
     assert_eq!(set.read(BUCKET, "obj").await.unwrap(), body_of(300_000));
 }
+
+fn collecting_healer(names: &std::sync::Arc<parking_lot::Mutex<Vec<String>>>, fail_on: Option<&'static str>) -> HealEntryFn {
+    let names = names.clone();
+    std::sync::Arc::new(move |_bucket: String, entry: MetaCacheEntry, _mode| {
+        let names = names.clone();
+        Box::pin(async move {
+            names.lock().push(entry.name.clone());
+            if fail_on == Some(entry.name.as_str()) { Err(anyhow::anyhow!("the heal of {} failed", entry.name)) } else { Ok(()) }
+        })
+    })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_listing_heal_visits_every_object_below_the_prefix() {
+    let set = DriveSet::start("heal-list").await;
+    for object in ["a", "dir/b", "dir/sub/c"] {
+        set.put(BUCKET, object, &body_of(1000)).await.unwrap();
+    }
+    std::fs::remove_dir_all(object_dir(&set, 0, "dir/b")).unwrap();
+    let ctx = Ctx::background();
+    let listing = |prefix, recursive| HealListing { bucket: BUCKET, prefix, recursive, scan_mode: s3lite_admin_types::HEAL_NORMAL_SCAN };
+
+    let everything = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+    set.set.list_and_heal(&ctx, listing("", true), collecting_healer(&everything, None)).await.expect("listing");
+    let mut seen = everything.lock().clone();
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen, ["a", "dir/b", "dir/sub/c"]);
+
+    let below = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+    set.set.list_and_heal(&ctx, listing("dir/", true), collecting_healer(&below, None)).await.expect("listing");
+    let mut seen = below.lock().clone();
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen, ["dir/b", "dir/sub/c"]);
+
+    let exact = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+    set.set.list_and_heal(&ctx, listing("dir/b", false), collecting_healer(&exact, None)).await.expect("listing");
+    assert!(exact.lock().iter().all(|name| name == "dir/b"));
+    assert!(!exact.lock().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_heal_stops_the_listing_and_a_set_without_drives_cannot_be_listed() {
+    let set = DriveSet::start("heal-list-fail").await;
+    for index in 0..20 {
+        set.put(BUCKET, &format!("obj{index:02}"), &body_of(100)).await.unwrap();
+    }
+    let ctx = Ctx::background();
+    let names = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let listing = HealListing { bucket: BUCKET, prefix: "", recursive: true, scan_mode: s3lite_admin_types::HEAL_NORMAL_SCAN };
+    let result = set.set.list_and_heal(&ctx, listing, collecting_healer(&names, Some("obj03"))).await;
+    assert!(result.is_err() || names.lock().len() < 20 * 4, "the listing ends early: {result:?}");
+
+    for drive in &set.drives {
+        drive.go_offline();
+    }
+    let listing = HealListing { bucket: BUCKET, prefix: "", recursive: true, scan_mode: s3lite_admin_types::HEAL_NORMAL_SCAN };
+    let error = set.set.list_and_heal(&ctx, listing, collecting_healer(&names, None)).await.unwrap_err();
+    assert!(error.to_string().contains("No non-healing drives"), "{error}");
+}

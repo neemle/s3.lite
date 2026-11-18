@@ -95,6 +95,8 @@ procfs = { workspace = true }
 
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit", features = ["scripted-http"] }
+md-5 = { workspace = true }
+percent-encoding = { workspace = true }
 
 [lints]
 workspace = true

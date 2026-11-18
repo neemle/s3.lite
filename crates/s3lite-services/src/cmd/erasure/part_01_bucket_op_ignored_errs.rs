@@ -94,7 +94,7 @@ impl ErasureObjects {
     }
 
     // defaultWQuorum write quorum based on setDriveCount and defaultParityCount
-    pub(crate) fn default_w_quorum(&self) -> usize {
+    pub fn default_w_quorum(&self) -> usize {
         let er = self;
         let data_count = er.set_drive_count - er.default_parity_count;
         if data_count == er.default_parity_count {
@@ -104,7 +104,7 @@ impl ErasureObjects {
     }
 
     // defaultRQuorum read quorum based on setDriveCount and defaultParityCount
-    pub(crate) fn default_r_quorum(&self) -> usize {
+    pub fn default_r_quorum(&self) -> usize {
         let er = self;
         er.set_drive_count - er.default_parity_count
     }

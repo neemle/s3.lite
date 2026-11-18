@@ -19,15 +19,19 @@ struct Fault {
     remaining: Option<usize>,
 }
 
+/// Changes the drive info the drive reports (a drive that is healing, one that is being scanned).
+type InfoTweak = Arc<dyn Fn(&mut DiskInfo) + Send + Sync>;
+
 pub struct FaultyDrive {
     inner: Arc<dyn StorageAPI>,
     faults: Mutex<Vec<Fault>>,
     offline: AtomicBool,
+    info_tweak: Mutex<Option<InfoTweak>>,
 }
 
 impl FaultyDrive {
     pub fn over(inner: Arc<dyn StorageAPI>) -> Arc<FaultyDrive> {
-        Arc::new(FaultyDrive { inner, faults: Mutex::new(Vec::new()), offline: AtomicBool::new(false) })
+        Arc::new(FaultyDrive { inner, faults: Mutex::new(Vec::new()), offline: AtomicBool::new(false), info_tweak: Mutex::new(None) })
     }
 
     /// Every later call of that name fails with the error.
@@ -50,7 +54,13 @@ impl FaultyDrive {
         self.offline.store(true, Ordering::SeqCst);
     }
 
+    /// Every later drive info of this drive passes through the function.
+    pub fn tweak_info(&self, tweak: impl Fn(&mut DiskInfo) + Send + Sync + 'static) {
+        *self.info_tweak.lock() = Some(Arc::new(tweak));
+    }
+
     pub fn clear(&self) {
+        *self.info_tweak.lock() = None;
         self.faults.lock().clear();
         self.offline.store(false, Ordering::SeqCst);
     }
@@ -114,7 +124,11 @@ impl StorageAPI for FaultyDrive {
     }
     async fn disk_info(&self, ctx: &Ctx, options: DiskInfoOptions) -> Result<DiskInfo> {
         self.check("disk_info")?;
-        self.inner.disk_info(ctx, options).await
+        let mut info = self.inner.disk_info(ctx, options).await?;
+        if let Some(tweak) = self.info_tweak.lock().clone() {
+            tweak(&mut info);
+        }
+        Ok(info)
     }
     async fn ns_scanner(&self, ctx: &Ctx, cache: DataUsageCache, options: NSScannerOpts) -> Result<DataUsageCache> {
         self.check("ns_scanner")?;

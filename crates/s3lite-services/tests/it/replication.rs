@@ -1,0 +1,85 @@
+//! Bucket replication end to end: objects of a source bucket on a real object layer are replicated by the replication pool to
+//! a remote S3 endpoint (a scripted in-memory one), and the outcome is read back from the source and from the remote.
+use crate::remote_s3::RemoteS3;
+use crate::support::TestServer;
+use s3lite_admin_types as admin_types;
+use s3lite_ctx::Ctx;
+use s3lite_services::cmd::*;
+use std::time::Duration;
+
+const SOURCE: &str = "src";
+const TARGET: &str = "dst";
+
+const VERSIONING_ENABLED: &str = "<VersioningConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Status>Enabled</Status></VersioningConfiguration>";
+
+fn replication_config(arn: &str) -> String {
+    format!(
+        "<ReplicationConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Role>{arn}</Role><Rule><ID>all</ID><Status>Enabled</Status><Priority>1</Priority><DeleteMarkerReplication><Status>Enabled</Status></DeleteMarkerReplication><DeleteReplication><Status>Enabled</Status></DeleteReplication><Filter><Prefix></Prefix></Filter><Destination><Bucket>{arn}</Bucket></Destination><SourceSelectionCriteria><ReplicaModifications><Status>Enabled</Status></ReplicaModifications></SourceSelectionCriteria><ExistingObjectReplication><Status>Enabled</Status></ExistingObjectReplication></Rule></ReplicationConfiguration>"
+    )
+}
+
+/// A source bucket with versioning, one replication target at the remote endpoint and a rule that replicates everything.
+struct Replication {
+    server: TestServer,
+    remote: RemoteS3,
+    arn: String,
+}
+
+impl Replication {
+    async fn start(tag: &str) -> Replication {
+        let server = TestServer::start(tag).await;
+        server.make_bucket(SOURCE).await;
+        let remote = RemoteS3::start(TARGET).await;
+        let ctx = Ctx::background();
+        let metadata = server.app.buckets.bucket_metadata_sys.read().clone().expect("bucket metadata system");
+        metadata.update(&ctx, SOURCE, "versioning.xml", VERSIONING_ENABLED.as_bytes().to_vec()).await.expect("versioning");
+        let mut target = admin_types::BucketTarget {
+            source_bucket: SOURCE.to_string(),
+            endpoint: remote.endpoint(),
+            credentials: admin_types::Credentials { access_key: "remote-access".to_string(), secret_key: "remote-secret".to_string(), ..Default::default() },
+            target_bucket: TARGET.to_string(),
+            secure: false,
+            type_: admin_types::REPLICATION_SERVICE,
+            region: "us-east-1".to_string(),
+            ..Default::default()
+        };
+        let targets = server.app.repl.bucket_target_sys.read().clone().expect("bucket target system");
+        let (arn, _) = targets.get_remote_arn(SOURCE, Some(&target), "deployment");
+        target.arn = arn.clone();
+        targets.set_target(&ctx, SOURCE, &target, false).await.expect("the remote bucket is reachable and versioned");
+        metadata.update(&ctx, SOURCE, "replication.xml", replication_config(&arn).into_bytes()).await.expect("replication config");
+        Replication { server, remote, arn }
+    }
+
+    /// Stores an object and hands it to the replication the way a PUT request does.
+    async fn put(&self, object: &str, data: &[u8]) -> ObjectInfo {
+        let ctx = Ctx::background();
+        let info = self.server.put_object(SOURCE, object, data).await;
+        let options = MustReplicateOptions { op_type: s3lite_services::internal::bucket::replication::OBJECT_REPLICATION_TYPE, ..Default::default() };
+        let decision = must_replicate(self.server.app, &ctx, SOURCE, object, options).await;
+        assert!(decision.replicate_any(), "the rule selects {object}");
+        schedule_replication(self.server.app, &ctx, info.clone(), decision, s3lite_services::internal::bucket::replication::OBJECT_REPLICATION_TYPE).await;
+        info
+    }
+}
+
+/// Polls until the condition holds, at most twenty seconds.
+async fn eventually(what: &str, mut condition: impl FnMut() -> bool) {
+    for _ in 0..400 {
+        if condition() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("timed out waiting for {what}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_object_put_in_the_source_bucket_appears_on_the_remote_with_its_data() {
+    let replication = Replication::start("repl-put").await;
+    let body = vec![7u8; 5000];
+    replication.put("dir/object", &body).await;
+    eventually("the object on the remote", || replication.remote.latest("dir/object").is_some()).await;
+    assert_eq!(replication.remote.latest("dir/object").unwrap().data, body);
+    let _ = &replication.arn;
+}
