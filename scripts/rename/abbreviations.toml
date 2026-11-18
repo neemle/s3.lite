@@ -1,0 +1,100 @@
+# Reviewed abbreviation dictionary of the naming codemod (owner rule: names are meaningful words, spec e33e3ca3).
+#
+# Applied by `rename-tool run --abbrev scripts/rename/abbreviations.toml` as a separate phase of the same run (omit the flag to
+# switch it off).  Scope: parameters, local bindings, closure parameters and (`[field]`) private fields.  Never touched: serde / wire
+# names (fields of types that derive Serialize / Deserialize keep their name, the codemod pins them), public API names,
+# names of items.  An expansion is skipped when it would collide with another binding of the same function, with any identifier
+# used in that function (a function or constant of that name) or with a keyword; skipped cases are listed in abbrev-skipped.tsv.
+#
+#   [word]    name = "expansion"                 for every binding of that name (parameters, locals, closure parameters)
+#   [typed]   name = { Type = "expansion", ..}   for parameters only; Type is the last identifier of the declared type
+#             (references stripped; a generic parameter is its own name).  "@type" expands to the snake case spelling of the
+#             type name (`fi: FileInfo` -> `file_info`).  "*" matches any type.
+#   [field]   name = "expansion"                 private fields only, when every field of that name in the workspace is private
+#             and none of them is in a serde type (the name is global: `.name` of foreign types would be renamed too)
+#   [keep]    names = [..]                       reviewed names that stay (well known Rust spellings and trivial loop indices)
+
+[keep]
+names = [
+  "ctx",   # the Ctx of s3lite-ctx (`ctx: Ctx` is the established spelling; other types of `ctx` fall under [typed])
+  "f",     # fmt::Formatter in every Display / Debug impl
+  "i", "j", "x", "y", "n",   # loop and arithmetic indices of a few lines
+  "ok", "id", "arn", "url", "uri", "dn", "ip",
+  "args", "app", "got", "tls", "tag", "kv", "kvs",
+]
+
+[word]
+err = "error"
+opts = "options"
+req = "request"
+resp = "response"
+cfg = "config"
+cx = "context"
+buf = "buffer"
+bts = "bytes"
+msg = "message"
+srv = "server"
+dst = "destination"
+src = "source"
+addr = "address"
+idx = "index"
+dir = "directory"
+rx = "receiver"
+tx = "sender"
+cred = "credentials"
+obj = "object"
+tok = "token"
+sz = "size"
+ep = "endpoint"
+st = "state"
+rt = "runtime"
+rd = "reader"
+fi = "file_info"
+oi = "object_info"
+bkt = "bucket_name"
+vid = "version_id"
+conn = "connection"
+meta = "metadata"
+sig = "signal"
+repl = "replication"
+param = "parameter"
+params = "parameters"
+attr = "attribute"
+attrs = "attributes"
+elem = "element"
+val = "value"
+vals = "values"
+tmp = "temporary"
+prev = "previous"
+cur = "current"
+num = "count"
+cnt = "count"
+
+[typed]
+c = { AdminCall = "call", Call = "call" }
+r = { ReqHead = "request_head", RestReq = "rest_request", R = "reader", Request = "request" }
+e = { Error = "error", E = "error" }
+v = { Value = "value" }
+s = { str = "text", String = "text" }
+b = { Vec = "bytes", "[]" = "bytes", u8 = "byte" }
+p = { StoragePath = "path", str = "path", String = "path" }
+m = { HashMap = "map", BTreeMap = "map" }
+d = { Duration = "duration", D = "deserializer", Decoder = "decoder" }
+t = { Timestamp = "timestamp", Time = "timestamp", SystemTime = "time" }
+h = { HeaderMap = "headers" }
+w = { W = "writer", Write = "writer" }
+k = { str = "key", String = "key" }
+o = { ObjectInfo = "object_info" }
+a = { ApplyArgs = "apply_args" }
+er = { "*" = "@type" }
+z = { "*" = "@type" }
+res = { Result = "result", Response = "response", "*" = "@skip" }
+ctx = { Context = "context", C = "context", "*" = "@keep" }
+sys = { SysDirs = "sys_dirs" }
+lc = { Lifecycle = "lifecycle", LockContext = "lock_context" }
+
+[field]
+bts = "bytes"
+fi = "file_info"
+oi = "object_info"
+er = "erasure_objects"

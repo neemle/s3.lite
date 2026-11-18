@@ -1,0 +1,23 @@
+# Hand decisions of the naming codemod that cannot be derived from the sources.  Applied by `rename-tool run --overrides`.
+#
+#   [rename.<group>]   Old = "new"      group: fn field var mod lifetime macro const type
+#                                       a global spelling for that name (wins over the converter and the collision resolver)
+#   [[patch]]          file / old / new text patch applied to the RENAMED text of that file (first occurrence;
+#                                       the tool reports a patch whose text is not found)
+
+[[patch]]
+# `w.write(..)` now resolves to io::Write::write(&mut self) through the wrapper instead of the Go style inherent `Write(&self)`
+file = "crates/s3lite-kernel/tests/it/ioutil.rs"
+old = "let (r, w) = wait_pipe();\n    let closer = std::thread::spawn(move || r.close_with_error(Some(anyhow!(\"reader done\"))));"
+new = "let (r, mut w) = wait_pipe();\n    let closer = std::thread::spawn(move || r.close_with_error(Some(anyhow!(\"reader done\"))));"
+
+[[patch]]
+file = "crates/s3lite-kernel/tests/it/ioutil.rs"
+old = "let (r, w) = wait_pipe();\n    // Close is the io_PipeReader method"
+new = "let (r, mut w) = wait_pipe();\n    // Close is the io_PipeReader method"
+
+[[patch]]
+# `pub use self::peerS3Client as PeerS3Client;` became the redundant alias `PeerS3Client as PeerS3Client`
+file = "crates/s3lite-ports/src/ports/cluster.rs"
+old = "/// Port-side name of [`peerS3Client`].\npub use self::PeerS3Client as PeerS3Client;"
+new = ""
