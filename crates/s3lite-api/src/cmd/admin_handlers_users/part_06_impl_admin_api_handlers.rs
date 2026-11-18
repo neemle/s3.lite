@@ -45,7 +45,7 @@ impl AdminAPIHandlers {
     /// Whether the request asks for all users, and the users it names (the caller alone without any), after the checks of what
     /// the caller may list.
     async fn bulk_requested_users(&self, call: &AdminCall, cred: &auth::Credentials, owner: bool) -> Failable<(bool, Vec<String>)> {
-        let mut users = call.r.form_values("users");
+        let mut users = call.request.form_values("users");
         let is_all = call.form("all") == "true";
         // This should be checked on client side, so return generic error
         if is_all && !users.is_empty() {

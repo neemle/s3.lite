@@ -97,8 +97,8 @@ impl StsErrorCodeMap {
 // error code to STSError structure, these fields carry respective
 // descriptions for all the error responses.
 pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
-    let mut m: HashMap<STSErrorCode, STSError> = HashMap::new();
-    m.insert(
+    let mut table: HashMap<STSErrorCode, STSError> = HashMap::new();
+    table.insert(
         ERR_STS_ACCESS_DENIED,
         STSError {
             code: "AccessDenied".to_string(),
@@ -106,7 +106,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 403,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STS_MISSING_PARAMETER,
         STSError {
             code: "MissingParameter".to_string(),
@@ -114,7 +114,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 400,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STS_INVALID_PARAMETER_VALUE,
         STSError {
             code: "InvalidParameterValue".to_string(),
@@ -122,7 +122,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 400,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STS_WEB_IDENTITY_EXPIRED_TOKEN,
         STSError {
             code: "ExpiredToken".to_string(),
@@ -130,7 +130,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 400,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STS_CLIENT_GRANTS_EXPIRED_TOKEN,
         STSError {
             code: "ExpiredToken".to_string(),
@@ -138,7 +138,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 400,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STS_INVALID_CLIENT_GRANTS_TOKEN,
         STSError {
             code: "InvalidClientGrantsToken".to_string(),
@@ -146,7 +146,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 400,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STS_MALFORMED_POLICY_DOCUMENT,
         STSError {
             code: "MalformedPolicyDocument".to_string(),
@@ -154,7 +154,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 400,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STS_INSECURE_CONNECTION,
         STSError {
             code: "InsecureConnection".to_string(),
@@ -162,7 +162,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 400,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STS_INVALID_CLIENT_CERTIFICATE,
         STSError {
             code: "InvalidClientCertificate".to_string(),
@@ -170,7 +170,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 400,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STS_TOO_MANY_INTERMEDIATE_C_AS,
         STSError {
             code: "TooManyIntermediateCAs".to_string(),
@@ -178,7 +178,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 400,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STS_NOT_INITIALIZED,
         STSError {
             code: "STSNotInitialized".to_string(),
@@ -186,7 +186,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 503,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STSIAM_NOT_INITIALIZED,
         STSError {
             code: "STSIAMNotInitialized".to_string(),
@@ -194,7 +194,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 503,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STS_UPSTREAM_ERROR,
         STSError {
             code: "InternalError".to_string(),
@@ -202,7 +202,7 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 500,
         },
     );
-    m.insert(
+    table.insert(
         ERR_STS_INTERNAL_ERROR,
         STSError {
             code: "InternalError".to_string(),
@@ -210,5 +210,5 @@ pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
             http_status_code: 500,
         },
     );
-    StsErrorCodeMap(m)
+    StsErrorCodeMap(table)
 });

@@ -86,8 +86,8 @@ impl AdminAPIHandlers {
     pub(crate) async fn info_access_key(&self, call: AdminCall) -> AdminResult {
         let (cred, owner) = call.signed().await?;
         let access_key = Some(call.var("accessKey")).filter(|k| !k.is_empty()).unwrap_or_else(|| cred.access_key.clone());
-        let (u, ok) = self.app.iam.iam_sys.get_user(&call.ctx, &access_key).await;
-        let target_cred = u.credentials.clone();
+        let (user_identity, ok) = self.app.iam.iam_sys.get_user(&call.ctx, &access_key).await;
+        let target_cred = user_identity.credentials.clone();
         let request_user = if cred.parent_user != "" { &cred.parent_user } else { &cred.access_key };
         let is_self = ok && target_cred.parent_user != "" && *request_user == target_cred.parent_user;
         let args = policy::Args {
@@ -192,7 +192,7 @@ fn infer_token_revoke_type(call: &AdminCall, cred: &auth::Credentials, requested
         return Ok(requested);
     }
     // Infer token revoke type from the request if requestor is STS.
-    let inferred = cred.is_temp().then(|| cred.claims.get(TOKEN_REVOKE_TYPE_CLAIM).and_then(|v| v.as_str()).unwrap_or_default().to_string()).unwrap_or_default();
+    let inferred = cred.is_temp().then(|| cred.claims.get(TOKEN_REVOKE_TYPE_CLAIM).and_then(|claim| claim.as_str()).unwrap_or_default().to_string()).unwrap_or_default();
     if inferred.is_empty() {
         return Err(call.fail(ERR_NO_TOKEN_REVOKE_TYPE));
     }

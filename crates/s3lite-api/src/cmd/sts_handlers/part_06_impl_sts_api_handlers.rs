@@ -43,7 +43,7 @@ impl StsAPIHandlers {
     /// and the client must provide exactly one client certificate, otherwise we don't have a certificate to verify or the policy
     /// lookup would be ambiguous.
     fn client_cert(&self, call: &AdminCall) -> std::result::Result<s3lite_tlskit::CertSummary, AdminErr> {
-        let Some(tls) = &call.r.tls else {
+        let Some(tls) = &call.request.tls else {
             return Err(call.sts_fail_msg(ERR_STS_INSECURE_CONNECTION, "No TLS connection attempt"));
         };
         // A client may send a certificate chain such that we end up with multiple peer certificates. However, we can only

@@ -23,110 +23,145 @@ use crate::prelude::*;
 //
 //	for another instance. Log an error to console.
 pub async fn init_federator_backend(app: &'static AppState, buckets: Vec<String>, _obj_layer: Arc<dyn ObjectLayer>) {
-    if buckets.len() == 0 {
+    if buckets.is_empty() {
         return;
     }
+    BucketFederation { app, buckets }.register().await;
+}
 
-    // Get buckets in the DNS
-    let (dns_buckets, error) = match app.cfg.dns_config.list_all().await {
-        Ok(v) => (Some(v), None),
-        Err(e) => (None, Some(e)),
-    };
-    if error.is_some() && !is_err_ignored(error.as_ref().unwrap(), &[&dns::DnsError::NoEntriesFound, &dns::DnsError::NotImplemented, &dns::DnsError::DomainMissing]) {
-        dns_log_if(&GLOBAL_CONTEXT, error.unwrap(), &[]);
-        return;
+/// How a local bucket stands with the DNS store.
+enum DnsRegistration {
+    /// No entry, or an entry whose addresses differ from the local ones: the entry is (re)written.
+    Update,
+    /// An entry that matches this server.
+    Unchanged,
+    /// An entry of another deployment.
+    Conflict,
+}
+
+/// The buckets to write to the DNS store and the buckets whose names another deployment holds.
+#[derive(Default)]
+struct RegistrationPlan {
+    to_update: Vec<String>,
+    in_conflict: Vec<String>,
+}
+
+/// The registration of the buckets of this server in the DNS store of the deployment, and the removal of the entries of
+/// buckets that are gone.
+struct BucketFederation {
+    app: &'static AppState,
+    buckets: Vec<String>,
+}
+
+impl BucketFederation {
+    async fn register(&self) {
+        // Get buckets in the DNS
+        let (dns_buckets, error) = match self.app.cfg.dns_config.list_all().await {
+            Ok(listed) => (Some(listed), None),
+            Err(error) => (None, Some(error)),
+        };
+        // This means that domain is updated, we should update
+        // all bucket entries with new domain name.
+        let domain_missing = error.as_ref().is_some_and(|error| s3lite_errkit::has(error, &dns::DnsError::DomainMissing));
+        if let Some(error) = error
+            && !is_err_ignored(&error, &[&dns::DnsError::NoEntriesFound, &dns::DnsError::NotImplemented, &dns::DnsError::DomainMissing])
+        {
+            dns_log_if(&GLOBAL_CONTEXT, error, &[]);
+            return;
+        }
+        let plan = dns_buckets.as_ref().map(|records| self.plan(records, domain_missing)).unwrap_or_default();
+        // Add/update buckets that are not registered with the DNS
+        if !self.put_entries(&plan.to_update).await {
+            return;
+        }
+        self.log_conflicts(&plan.in_conflict);
+        // Remove buckets that are in DNS for this server, but aren't local
+        if let Some(dns_buckets) = &dns_buckets {
+            self.remove_stale_entries(dns_buckets).await;
+        }
     }
 
-    let mut buckets_set = set::new_string_set();
-    let mut buckets_to_be_updated = set::new_string_set();
-    let mut buckets_in_conflict = set::new_string_set();
-
-    // This means that domain is updated, we should update
-    // all bucket entries with new domain name.
-    let domain_missing = match &error { Some(e) => s3lite_errkit::has(e, &dns::DnsError::DomainMissing), None => false };
-    if let Some(dns_buckets) = &dns_buckets {
-        for bucket in buckets.iter() {
-            buckets_set.add_entry(bucket.clone());
-            let r = dns_buckets.get(bucket);
-            if r.is_none() {
-                buckets_to_be_updated.add_entry(bucket.clone());
-                continue;
-            }
-            let r = r.unwrap();
-            if !app.rt.domain_i_ps.read().intersection(set::create_string_set(get_hosts_slice(r))).is_blank() {
-                if app.rt.domain_i_ps.read().difference(set::create_string_set(get_hosts_slice(r))).is_blank() && !domain_missing {
-                    // No difference in terms of domainIPs and nothing
-                    // has changed so we don't change anything on the etcd.
-                    //
-                    // Additionally also check if domain is updated/missing with more
-                    // entries, if that is the case we should update the
-                    // new domain entries as well.
-                    continue;
-                }
-
-                // if domain IPs intersect then it won't be an empty set.
-                // such an intersection means that bucket exists on etcd.
-                // but if we do see a difference with local domain IPs with
-                // hostSlice from etcd then we should update with newer
-                // domainIPs, we proceed to do that here.
-                buckets_to_be_updated.add_entry(bucket.clone());
-                continue;
-            }
-
+    fn registration_of(&self, records: Option<&Vec<dns::SrvRecord>>, domain_missing: bool) -> DnsRegistration {
+        let Some(records) = records else {
+            return DnsRegistration::Update;
+        };
+        let domain_ips = self.app.rt.domain_i_ps.read();
+        if domain_ips.intersection(set::create_string_set(get_hosts_slice(records))).is_blank() {
             // No IPs seem to intersect, this means that bucket exists but has
             // different IP addresses perhaps from a different deployment.
             // bucket names are globally unique in federation at a given
             // path prefix, name collision is not allowed. We simply log
             // an error and continue.
-            buckets_in_conflict.add_entry(bucket.clone());
+            return DnsRegistration::Conflict;
+        }
+        if domain_ips.difference(set::create_string_set(get_hosts_slice(records))).is_blank() && !domain_missing {
+            // No difference in terms of domainIPs and nothing
+            // has changed so we don't change anything on the etcd.
+            //
+            // Additionally also check if domain is updated/missing with more
+            // entries, if that is the case we should update the
+            // new domain entries as well.
+            return DnsRegistration::Unchanged;
+        }
+        // if domain IPs intersect then it won't be an empty set.
+        // such an intersection means that bucket exists on etcd.
+        // but if we do see a difference with local domain IPs with
+        // hostSlice from etcd then we should update with newer
+        // domainIPs, we proceed to do that here.
+        DnsRegistration::Update
+    }
+
+    fn plan(&self, dns_buckets: &HashMap<String, Vec<dns::SrvRecord>>, domain_missing: bool) -> RegistrationPlan {
+        let mut plan = RegistrationPlan::default();
+        for bucket in self.buckets.iter() {
+            match self.registration_of(dns_buckets.get(bucket), domain_missing) {
+                DnsRegistration::Update => plan.to_update.push(bucket.clone()),
+                DnsRegistration::Conflict => plan.in_conflict.push(bucket.clone()),
+                DnsRegistration::Unchanged => {}
+            }
+        }
+        plan
+    }
+
+    /// Writes the entries; false when one failed (it is logged, the rest of the start-up registration is skipped).
+    async fn put_entries(&self, to_update: &[String]) -> bool {
+        let group = errgroup::with_n_errs(to_update.len()).with_concurrency(50);
+        for (index, bucket) in to_update.iter().cloned().enumerate() {
+            let app = self.app;
+            group.go(async move { app.cfg.dns_config.put(&bucket).await }, index);
+        }
+        let Some(error) = group.wait().await.into_iter().flatten().next() else {
+            return true;
+        };
+        dns_log_if(&GLOBAL_CONTEXT, error, &[]);
+        false
+    }
+
+    fn log_conflicts(&self, in_conflict: &[String]) {
+        for bucket in in_conflict {
+            dns_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to add bucket DNS entry for bucket {}, an entry exists for the same bucket by a different tenant. This local bucket will be ignored. Bucket names are globally unique in federated deployments. Use path style requests on following addresses '{:?}' to access this bucket", bucket, self.app.rt.domain_i_ps.read().to_slice()), &[]);
         }
     }
 
-    // Add/update buckets that are not registered with the DNS
-    let buckets_to_be_updated_slice = buckets_to_be_updated.to_slice();
-    let g = errgroup::with_n_errs(buckets_to_be_updated_slice.len()).with_concurrency(50);
-
-    for index in 0..buckets_to_be_updated_slice.len() {
-        let buckets_to_be_updated_slice = buckets_to_be_updated_slice.clone();
-        g.go(async move {
-            return app.cfg.dns_config.put(&buckets_to_be_updated_slice[index]).await;
-        }, index);
-    }
-
-    let ctx = GLOBAL_CONTEXT.clone();
-    for error in g.wait().await.into_iter().flatten() {
-        dns_log_if(&ctx, error, &[]);
-        return;
-    }
-
-    for bucket in buckets_in_conflict.to_slice() {
-        dns_log_if(&ctx, anyhow!("Unable to add bucket DNS entry for bucket {}, an entry exists for the same bucket by a different tenant. This local bucket will be ignored. Bucket names are globally unique in federated deployments. Use path style requests on following addresses '{:?}' to access this bucket", bucket, app.rt.domain_i_ps.read().to_slice()), &[]);
-    }
-
-    let tasks = tokio_util::task::TaskTracker::new();
-    // Remove buckets that are in DNS for this server, but aren't local
-    if let Some(dns_buckets) = &dns_buckets {
+    async fn remove_stale_entries(&self, dns_buckets: &HashMap<String, Vec<dns::SrvRecord>>) {
+        let local: HashSet<&str> = self.buckets.iter().map(String::as_str).collect();
+        let tasks = tokio_util::task::TaskTracker::new();
         for (bucket, records) in dns_buckets.iter() {
-            if buckets_set.includes(bucket) {
+            // not for our server, or still a local bucket: nothing to remove
+            if local.contains(bucket.as_str()) || self.app.rt.domain_i_ps.read().intersection(set::create_string_set(get_hosts_slice(records))).is_blank() {
                 continue;
             }
+            tasks.spawn(Self::delete_entry(self.app, bucket.clone()));
+        }
+        tasks.close();
+        tasks.wait().await;
+    }
 
-            if app.rt.domain_i_ps.read().intersection(set::create_string_set(get_hosts_slice(records))).is_blank() {
-                // This is not for our server, so we can continue
-                continue;
-            }
-
-            let bucket = bucket.clone();
-            tasks.spawn(async move {
-                // We go to here, so we know the bucket no longer exists,
-                // but is registered in DNS to this server
-                if let Err(error) = app.cfg.dns_config.delete(&bucket).await {
-                    dns_log_if(&GLOBAL_CONTEXT, anyhow!("Failed to remove DNS entry for {} due to {}",
-                        bucket, error), &[]);
-                }
-            });
+    async fn delete_entry(app: &'static AppState, bucket: String) {
+        // We go to here, so we know the bucket no longer exists,
+        // but is registered in DNS to this server
+        if let Err(error) = app.cfg.dns_config.delete(&bucket).await {
+            dns_log_if(&GLOBAL_CONTEXT, anyhow!("Failed to remove DNS entry for {} due to {}", bucket, error), &[]);
         }
     }
-    tasks.close();
-    tasks.wait().await;
 }

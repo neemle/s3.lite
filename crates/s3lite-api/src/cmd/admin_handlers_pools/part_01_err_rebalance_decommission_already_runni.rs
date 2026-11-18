@@ -20,12 +20,12 @@ impl AdminAPIHandlers {
     }
 
     /// The index of the pool a call names: `pool` is its index with `by-id=true`, else its command line argument.
-    fn pool_index(&self, v: &str, by_id: bool) -> i32 {
+    fn pool_index(&self, pool: &str, by_id: bool) -> i32 {
         let endpoints = self.app.rt.endpoints.read();
         if !by_id {
-            return endpoints.get_pool_idx(v) as i32;
+            return endpoints.get_pool_idx(pool) as i32;
         }
-        v.parse::<i32>().ok().filter(|&i| i >= 0 && (i as usize) < endpoints.len()).unwrap_or(-1)
+        pool.parse::<i32>().ok().filter(|&i| i >= 0 && (i as usize) < endpoints.len()).unwrap_or(-1)
     }
 
     /// The pool indices of the comma separated `pool` of a decommission call.
@@ -82,12 +82,12 @@ impl AdminAPIHandlers {
     pub(crate) async fn status_pool(&self, call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth([policy::SERVER_INFO_ADMIN_ACTION, policy::DECOMMISSION_ADMIN_ACTION]).await?;
         let pools = self.erasure_pools(&call, &object_api)?;
-        let v = call.form("pool");
-        let index = self.pool_index(&v, call.form("by-id") == "true");
+        let pool = call.form("pool");
+        let index = self.pool_index(&pool, call.form("by-id") == "true");
         if index == -1 {
             // We didn't find any matching pools, invalid input
             let mut api_err = to_admin_api_err(&call.ctx, anyhow::Error::new(RequestError::InvalidArgument));
-            api_err.description = format!("specified pool '{}' not found, please specify a valid pool", v);
+            api_err.description = format!("specified pool '{}' not found, please specify a valid pool", pool);
             return Err(call.fail_api(api_err));
         }
         call.ok_json(&pools.status(&call.ctx, index).await.map_err(|err| call.fail_err(&err))?)

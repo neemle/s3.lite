@@ -29,23 +29,23 @@ struct GridSyncConn(std::sync::Mutex<xhttp::Conn>);
 
 impl tokio::io::AsyncRead for GridSyncConn {
     fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
-        let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        tokio::io::AsyncRead::poll_read(std::pin::Pin::new(&mut **g), cx, buffer)
+        let mut guard = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        tokio::io::AsyncRead::poll_read(std::pin::Pin::new(&mut **guard), cx, buffer)
     }
 }
 
 impl tokio::io::AsyncWrite for GridSyncConn {
     fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
-        let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        tokio::io::AsyncWrite::poll_write(std::pin::Pin::new(&mut **g), cx, buffer)
+        let mut guard = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        tokio::io::AsyncWrite::poll_write(std::pin::Pin::new(&mut **guard), cx, buffer)
     }
     fn poll_flush(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
-        let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        tokio::io::AsyncWrite::poll_flush(std::pin::Pin::new(&mut **g), cx)
+        let mut guard = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        tokio::io::AsyncWrite::poll_flush(std::pin::Pin::new(&mut **guard), cx)
     }
     fn poll_shutdown(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
-        let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        tokio::io::AsyncWrite::poll_shutdown(std::pin::Pin::new(&mut **g), cx)
+        let mut guard = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        tokio::io::AsyncWrite::poll_shutdown(std::pin::Pin::new(&mut **guard), cx)
     }
 }
 
@@ -89,7 +89,7 @@ pub async fn init_global_grid(app: &'static AppState, ctx: &Ctx, eps: &EndpointS
     let ctx: Ctx = ctx.clone();
     let (hosts, local) = eps.grid_hosts();
     let auth_fn: grid::AuthFn = Arc::from(new_cached_auth_token(&app.iam));
-    let g = grid::new_manager(ctx, grid::ManagerOptions {
+    let manager = grid::new_manager(ctx, grid::ManagerOptions {
         // Pass Dialer for websocket grid, make sure we do not
         // provide any DriveOPTimeout() function, as that is not
         // useful over persistent connections.
@@ -110,7 +110,7 @@ pub async fn init_global_grid(app: &'static AppState, ctx: &Ctx, eps: &EndpointS
         route_path: grid::ROUTE_PATH.to_string(),
         single_request_timeout: None,
     })?;
-    app.infra.grid.store(Some(g));
+    app.infra.grid.store(Some(manager));
     Ok(())
 }
 
@@ -118,7 +118,7 @@ pub async fn init_global_lock_grid(app: &'static AppState, ctx: &Ctx, eps: &Endp
     let ctx: Ctx = ctx.clone();
     let (hosts, local) = eps.grid_hosts();
     let auth_fn: grid::AuthFn = Arc::from(new_cached_auth_token(&app.iam));
-    let g = grid::new_manager(ctx, grid::ManagerOptions {
+    let manager = grid::new_manager(ctx, grid::ManagerOptions {
         // Pass Dialer for websocket grid, make sure we do not
         // provide any DriveOPTimeout() function, as that is not
         // useful over persistent connections.
@@ -139,7 +139,7 @@ pub async fn init_global_lock_grid(app: &'static AppState, ctx: &Ctx, eps: &Endp
         route_path: grid::ROUTE_LOCK_PATH.to_string(),
         single_request_timeout: None,
     })?;
-    app.infra.lock_grid.store(Some(g));
+    app.infra.lock_grid.store(Some(manager));
     Ok(())
 }
 

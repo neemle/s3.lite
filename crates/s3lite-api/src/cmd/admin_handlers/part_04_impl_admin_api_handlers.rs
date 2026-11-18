@@ -84,17 +84,17 @@ pub fn parse_profile_duration(dstr: &str) -> Option<Duration> {
         return Some(Duration::from_secs(60));
     }
     // Go takes a negative duration as it is; as std duration it is "no time", like zero
-    s3lite_time::parse_signed_duration(dstr).ok().map(|d| d.to_std())
+    s3lite_time::parse_signed_duration(dstr).ok().map(|duration| duration.to_std())
 }
 
 /// Stops the local profilers of the given types (all when `types` is `None`).
 fn stop_profilers(app: &AppState, types: Option<&[String]>) {
     let _guard = app.tele.profiler_mu.lock();
     let mut running = app.tele.profiler.lock();
-    let keys: Vec<String> = running.keys().filter(|k| types.is_none_or(|t| t.contains(k))).cloned().collect();
+    let keys: Vec<String> = running.keys().filter(|k| types.is_none_or(|wanted| wanted.contains(k))).cloned().collect();
     for k in keys {
-        if let Some(v) = running.remove(&k) {
-            let _ = v.stop(); // Go ignores the returned error
+        if let Some(running_profile) = running.remove(&k) {
+            let _ = running_profile.stop(); // Go ignores the returned error
         }
     }
 }

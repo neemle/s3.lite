@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 macro_rules! n {
     ($app:expr, $api:expr, $name:ident, $name_label:literal) => {{
         let api = $api;
-        rest_kit::native_checked($app, concat!("adminAPIHandlers.", $name_label), move |c| Box::pin(async move { api.$name(c).await }))
+        rest_kit::native_checked($app, concat!("adminAPIHandlers.", $name_label), move |call| Box::pin(async move { api.$name(call).await }))
     }};
 }
 
@@ -16,7 +16,7 @@ macro_rules! n {
 macro_rules! na {
     ($app:expr, $api:expr, $name:ident, $name_label:literal) => {{
         let api = $api;
-        rest_kit::native($app, concat!("adminAPIHandlers.", $name_label), move |c| Box::pin(async move { api.$name(c).await }))
+        rest_kit::native($app, concat!("adminAPIHandlers.", $name_label), move |call| Box::pin(async move { api.$name(call).await }))
     }};
 }
 

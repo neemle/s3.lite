@@ -92,7 +92,7 @@ fn custom_token_claims(claims: &mut StsClaims, success: &idplugin::AuthNSuccessR
     claims.insert(SUB_CLAIM.to_string(), serde_json::json!(parent_user));
     claims.insert(ROLE_ARN_CLAIM.to_string(), serde_json::json!(role_arn.string()));
     claims.insert(PARENT_CLAIM.to_string(), serde_json::json!(parent_user));
-    for (k, v) in &success.claims {
-        claims.entry(k.clone()).or_insert_with(|| v.clone());
+    for (k, value) in &success.claims {
+        claims.entry(k.clone()).or_insert_with(|| value.clone());
     }
 }

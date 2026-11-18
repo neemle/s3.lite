@@ -27,8 +27,8 @@ impl AdminAPIHandlers {
         let (credentials, owner) = call.signed().await?;
         let mut create_req = self.read_create_request(call).await?;
         // If the request did not set a TargetUser, the service account is created for the request sender.
-        let target_user = Some(create_req.target_user.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| credentials.access_key.clone());
-        let description = Some(create_req.description.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| create_req.comment.clone());
+        let target_user = Some(create_req.target_user.clone()).filter(|name| !name.is_empty()).unwrap_or_else(|| credentials.access_key.clone());
+        let description = Some(create_req.description.clone()).filter(|text| !text.is_empty()).unwrap_or_else(|| create_req.comment.clone());
         self.authorize_create(call, (&credentials, owner), (&create_req, &target_user), ldap).await?;
         let options = NewServiceAccountOpts {
             access_key: create_req.access_key.clone(),
@@ -153,11 +153,11 @@ impl AdminAPIHandlers {
         }
         // In case of LDAP/OIDC the claims associate the credential with the LDAP/OIDC user properly. The new credential's
         // policy comes from the request, not the caller.
-        for (k, v) in &cred.claims {
+        for (k, value) in &cred.claims {
             if k == EXP_CLAIM || k == policy::SESSION_POLICY_NAME || *k == *SESSION_POLICY_NAME_EXTRACTED || *k == iam_policy_claim_name_sa() {
                 continue;
             }
-            options.claims.insert(k.clone(), v.clone());
+            options.claims.insert(k.clone(), value.clone());
         }
         Ok(cred.groups.clone())
     }

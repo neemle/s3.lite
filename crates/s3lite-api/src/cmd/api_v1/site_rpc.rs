@@ -131,9 +131,9 @@ impl SiteBackend for SiteRpc {
 
     async fn net_perf(&self, request: pb::NetPerfRequest) -> Reply<pb::NetPerfReply> {
         let duration = Duration::from_nanos(u64::try_from(request.duration_nanos).unwrap_or(0)).max(GLOBAL_NET_PERF_MIN_DURATION);
-        let r = site_netperf(self.app, &GLOBAL_CONTEXT, duration).await;
-        let nanos = |d: Duration| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX);
-        Ok(pb::NetPerfReply { tx: r.tx, tx_total_duration_nanos: nanos(r.tx_total_duration), rx: r.rx, rx_total_duration_nanos: nanos(r.rx_total_duration), total_conn: r.total_conn, error: r.error })
+        let report = site_netperf(self.app, &GLOBAL_CONTEXT, duration).await;
+        let nanos = |duration: Duration| i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX);
+        Ok(pb::NetPerfReply { tx: report.tx, tx_total_duration_nanos: nanos(report.tx_total_duration), rx: report.rx, rx_total_duration_nanos: nanos(report.rx_total_duration), total_conn: report.total_conn, error: report.error })
     }
 
     async fn dev_null(&self, mut body: tonic::Streaming<pb::Chunk>) -> Reply<()> {

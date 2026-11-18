@@ -39,7 +39,7 @@ impl AdminCall {
 /// The reply of another node as a response.
 fn buffered_reply(reply: ProxiedReply) -> Response {
     let mut resp = Response::new(Body::from(reply.body));
-    *resp.status_mut() = u16::try_from(reply.status).ok().and_then(|c| StatusCode::from_u16(c).ok()).unwrap_or(StatusCode::BAD_GATEWAY);
+    *resp.status_mut() = u16::try_from(reply.status).ok().and_then(|status| StatusCode::from_u16(status).ok()).unwrap_or(StatusCode::BAD_GATEWAY);
     resp.headers_mut().extend(reply.headers);
     resp
 }

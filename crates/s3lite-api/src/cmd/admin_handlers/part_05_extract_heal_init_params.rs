@@ -176,7 +176,7 @@ impl AdminAPIHandlers {
             () = call.ctx.cancelled() => Err(call.fail(ERR_CLIENT_DISCONNECTED)),
             _ = ticker.tick() => {
                 // Start writing response to client: 200 OK, as an event stream
-                let state = HealStream { rx: receiver, ticker, ctx: call.ctx.clone(), path: call.r.uri.path().to_string(), deployment_id: call.app.rt.deployment_id(), first: true, done: false };
+                let state = HealStream { rx: receiver, ticker, ctx: call.ctx.clone(), path: call.request.uri.path().to_string(), deployment_id: call.app.rt.deployment_id(), first: true, done: false };
                 let stream = futures::stream::unfold(state, HealStream::next);
                 let mut resp = axum::response::Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream)));
                 for (name, value) in [("content-type", "text/event-stream"), ("cache-control", "no-cache"), ("x-accel-buffering", "no")] {
@@ -208,7 +208,7 @@ impl AdminAPIHandlers {
     pub async fn heal_handler(&self, mut call: AdminCall) -> AdminResult {
         let (object_api, _) = call.auth(policy::HEAL_ADMIN_ACTION).await?;
         let body = call.body(MAX_HEAL_BODY_SIZE).await?;
-        let mut hip = extract_heal_init_params(&call.vars, &call.r, &body, object_api.sys_dirs()).map_err(|code| call.fail(code))?;
+        let mut hip = extract_heal_init_params(&call.vars, &call.request, &body, object_api.sys_dirs()).map_err(|code| call.fail(code))?;
         // Analyze the heal token and route the request accordingly
         let (token, proxied) = call.proxy_by_token(&hip.client_token, body, false).await;
         if let Some(response) = proxied {
@@ -230,9 +230,9 @@ impl AdminAPIHandlers {
 
 // getAggregatedBackgroundHealState returns the heal state of disks.
 // If no ObjectLayer is provided no set status is returned.
-pub(crate) async fn get_aggregated_background_heal_state(app: &'static AppState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, Result<()>) {
+pub(crate) async fn get_aggregated_background_heal_state(app: &'static AppState, ctx: &Ctx, object_api: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, Result<()>) {
     // Get local heal status first
-    let (mut bg_heal_states, ok) = get_local_background_heal_status(&app.heal, &app.infra.drives, &app.rt, ctx, o).await;
+    let (mut bg_heal_states, ok) = get_local_background_heal_status(&app.heal, &app.infra.drives, &app.rt, ctx, object_api).await;
     if !ok {
         return (bg_heal_states, Err(anyhow::Error::new(PeerError::ServerNotInitialized)));
     }
@@ -242,8 +242,8 @@ pub(crate) async fn get_aggregated_background_heal_state(app: &'static AppState,
         let (peers_heal_states, nerrs) = app.notify.notification_sys.background_heal_status(ctx).await;
         let mut err_count = 0;
         for nerr in nerrs.iter() {
-            if let Some(e) = &nerr.err {
-                admin_log_if(ctx, e, &[]);
+            if let Some(error) = &nerr.err {
+                admin_log_if(ctx, error, &[]);
                 err_count += 1;
             }
         }

@@ -71,7 +71,7 @@ impl PeerRESTServer {
         }
 
         let user_type = match mss.get_value(PEER_REST_USER_TYPE).parse::<isize>() {
-            Ok(v) => v,
+            Ok(user_type) => user_type,
             Err(err) => {
                 return (np, grid::new_remote_err(Some(&anyhow!("user-type `{}` is invalid: {}", mss.get_value(PEER_REST_USER_TYPE), err))));
             }
@@ -169,7 +169,7 @@ impl PeerRESTServer {
         }
 
         let temp = match crate::domain::kernel::parse::parse_bool(&mss.get_value(PEER_REST_USER_TEMP)) {
-            Ok(v) => v,
+            Ok(parsed) => parsed,
             Err(err) => {
                 return (np, grid::new_remote_err(Some(&anyhow::Error::from(err))));
             }
@@ -220,7 +220,7 @@ impl PeerRESTServer {
         let obj_layer = obj_layer.unwrap();
 
         let metrics = match crate::domain::kernel::parse::parse_bool(&mss.get_value(PEER_REST_METRICS)) {
-            Ok(v) => v,
+            Ok(metrics) => metrics,
             Err(err) => {
                 return (ADMIN_TYPES_STORAGE_INFO.new_json(), grid::new_remote_err(Some(&anyhow::Error::from(err))));
             }
@@ -233,7 +233,7 @@ impl PeerRESTServer {
     pub async fn server_info_handler(&self, parameters: &mut grid::MSS) -> (grid::JSON<admin_types::ServerProperties>, Option<grid::RemoteErr>) {
         let host = self.app.rt.local_node_name.read().clone();
         let metrics = match crate::domain::kernel::parse::parse_bool(&parameters.get_value(PEER_REST_METRICS)) {
-            Ok(v) => v,
+            Ok(metrics) => metrics,
             Err(err) => {
                 return (ADMIN_TYPES_SERVER_PROPERTIES.new_json(), grid::new_remote_err(Some(&anyhow::Error::from(err))));
             }
@@ -279,12 +279,12 @@ impl PeerRESTServer {
     }
 
     // GetMetricsHandler - returns server metrics.
-    pub(crate) async fn get_metrics_handler(&self, v: &mut grid::URLValues) -> (grid::JSON<RealtimeMetrics>, Option<grid::RemoteErr>) {
-        let values = v.get_all_values();
+    pub(crate) async fn get_metrics_handler(&self, parameters: &mut grid::URLValues) -> (grid::JSON<RealtimeMetrics>, Option<grid::RemoteErr>) {
+        let values = parameters.get_all_values();
         let types: admin_types::MetricType;
-        let t = values.get_value(PEER_REST_METRICS_TYPES).parse::<u64>().unwrap_or(0);
-        if t != 0 {
-            types = admin_types::MetricType(t);
+        let requested = values.get_value(PEER_REST_METRICS_TYPES).parse::<u64>().unwrap_or(0);
+        if requested != 0 {
+            types = admin_types::MetricType(requested);
         } else {
             types = admin_types::METRICS_ALL;
         }

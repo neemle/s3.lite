@@ -71,8 +71,8 @@ impl AdminAPIHandlers {
         let sub_sys = idp_sub_sys(&idp_cfg_type);
         let cfg_target = idp_target(&call, &idp_cfg_type)?;
         // Check that this is a valid Create vs Update API call.
-        let s = self.app.cfg.server_config.read().clone().unwrap_or_default();
-        let api_err_code = handle_create_update_validation(&self.app.iam, &s, sub_sys, &cfg_target, is_update);
+        let server_config = self.app.cfg.server_config.read().clone().unwrap_or_default();
+        let api_err_code = handle_create_update_validation(&self.app.iam, &server_config, sub_sys, &cfg_target, is_update);
         if api_err_code != ERR_NONE {
             return Err(call.fail(api_err_code));
         }
@@ -102,10 +102,10 @@ impl AdminAPIHandlers {
     }
 }
 
-pub fn handle_create_update_validation(iam: &IamState, s: &config::Config, sub_sys: &str, cfg_target: &str, is_update: bool) -> APIErrorCode {
+pub fn handle_create_update_validation(iam: &IamState, server_config: &config::Config, sub_sys: &str, cfg_target: &str, is_update: bool) -> APIErrorCode {
     if cfg_target != admin_types::DEFAULT {
         // This cannot give an error at this point.
-        let sub_sys_targets = s.get_available_targets(sub_sys).unwrap_or_default();
+        let sub_sys_targets = server_config.get_available_targets(sub_sys).unwrap_or_default();
         let sub_sys_targets_set = set::create_string_set(sub_sys_targets);
         if is_update && !sub_sys_targets_set.includes(cfg_target) {
             return ERR_ADMIN_CONFIG_IDP_CFG_NAME_DOES_NOT_EXIST;
@@ -123,8 +123,8 @@ pub fn handle_create_update_validation(iam: &IamState, s: &config::Config, sub_s
 
     // This cannot really error (FIXME: improve the type for GetConfigInfo)
     let cfg_infos: Vec<admin_types::IDPCfgInfo> = match sub_sys {
-        admin_types::IDENTITY_OPEN_ID_SUB_SYS => iam.iam_sys.open_id_config.read().get_config_info(s, cfg_target).unwrap_or_default(),
-        admin_types::IDENTITY_LDAP_SUB_SYS => iam.iam_sys.ldap_config.read().get_config_info(s, cfg_target).unwrap_or_default(),
+        admin_types::IDENTITY_OPEN_ID_SUB_SYS => iam.iam_sys.open_id_config.read().get_config_info(server_config, cfg_target).unwrap_or_default(),
+        admin_types::IDENTITY_LDAP_SUB_SYS => iam.iam_sys.ldap_config.read().get_config_info(server_config, cfg_target).unwrap_or_default(),
         _ => Vec::new(),
     };
 

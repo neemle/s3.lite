@@ -9,13 +9,13 @@ use std::sync::atomic::Ordering::SeqCst;
 macro_rules! checked {
     ($app:expr_2021, $api:expr_2021, $name:ident, $name_label:literal) => {{
         let api = $api;
-        native_checked($app, concat!("adminAPIHandlers.", $name_label), move |c| Box::pin(async move { api.$name(c).await }))
+        native_checked($app, concat!("adminAPIHandlers.", $name_label), move |call| Box::pin(async move { api.$name(call).await }))
     }};
 }
 macro_rules! open {
     ($app:expr_2021, $api:expr_2021, $name:ident, $name_label:literal) => {{
         let api = $api;
-        native($app, concat!("adminAPIHandlers.", $name_label), move |c| Box::pin(async move { api.$name(c).await }))
+        native($app, concat!("adminAPIHandlers.", $name_label), move |call| Box::pin(async move { api.$name(call).await }))
     }};
 }
 

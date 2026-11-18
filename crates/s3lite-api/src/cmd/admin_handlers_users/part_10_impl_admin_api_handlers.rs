@@ -54,10 +54,10 @@ impl AdminAPIHandlers {
         self.app.iam.iam_sys.store().load_users(ctx, REG_USER, &mut user_identities).await?;
         Ok(user_identities
             .iter()
-            .map(|(u, uid)| {
+            .map(|(user, uid)| {
                 // Export current credential status
                 let status = if uid.credentials.status == auth::ACCOUNT_OFF { admin_types::ACCOUNT_DISABLED } else { admin_types::ACCOUNT_ENABLED };
-                (u.clone(), admin_types::AddOrUpdateUserReq { secret_key: uid.credentials.secret_key.clone(), status: status, ..Default::default() })
+                (user.clone(), admin_types::AddOrUpdateUserReq { secret_key: uid.credentials.secret_key.clone(), status: status, ..Default::default() })
             })
             .collect())
     }

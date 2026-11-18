@@ -8,7 +8,7 @@ use crate::pkg::policy;
 
 /// The body of a config call (kv text, at most `maxEConfigJSONSize` bytes).
 pub async fn config_body(call: &mut AdminCall) -> std::result::Result<bytes::Bytes, AdminErr> {
-    if call.r.content_length() > MAX_E_CONFIG_JSON_SIZE as i64 || call.r.content_length() == -1 {
+    if call.request.content_length() > MAX_E_CONFIG_JSON_SIZE as i64 || call.request.content_length() == -1 {
         return Err(call.fail(ERR_ADMIN_CONFIG_TOO_LARGE));
     }
     call.body(MAX_E_CONFIG_JSON_SIZE).await

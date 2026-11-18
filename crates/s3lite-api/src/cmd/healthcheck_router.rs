@@ -27,7 +27,7 @@ async fn liveness(State(app): State<&'static AppState>, req: Request) -> Respons
 
 /// The router of the health endpoints (HEAD is answered by the GET handlers, which look at the method).
 pub fn health_check_router(app: &'static AppState) -> axum::Router {
-    let path = |p: &str| format!("{HEALTH_CHECK_PATH_PREFIX}{p}");
+    let path = |suffix: &str| format!("{HEALTH_CHECK_PATH_PREFIX}{suffix}");
     axum::Router::new()
         .route(&path(HEALTH_CHECK_CLUSTER_PATH), get(cluster))
         .route(&path(HEALTH_CHECK_CLUSTER_READ_PATH), get(cluster_read))

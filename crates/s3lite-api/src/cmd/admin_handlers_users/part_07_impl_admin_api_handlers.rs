@@ -67,7 +67,7 @@ impl AdminAPIHandlers {
             //
             // In the latter case, we let the UI render everything, but individual
             // actions would fail if not permitted by the external authZ service.
-            return Ok(policy::DEFAULT_POLICIES.iter().find(|p| p.name == "consoleAdmin").map(|p| p.definition.clone()).unwrap_or_default());
+            return Ok(policy::DEFAULT_POLICIES.iter().find(|default_policy| default_policy.name == "consoleAdmin").map(|default_policy| default_policy.definition.clone()).unwrap_or_default());
         }
         let role_arn = policy::Args { claims: cred.claims.clone(), ..Default::default() }.get_role_arn();
         let (policy_set_from_claims, has_policy_claim) = policy::get_policies_from_claims(&cred.claims, &iam.iam_sys.iam_policy_claim_name_open_id());
@@ -133,7 +133,7 @@ impl AdminAPIHandlers {
             versioning: buckets.bucket_versioning_sys.enabled(bucket).await,
             versioning_suspended: buckets.bucket_versioning_sys.suspended(bucket).await,
             replication: rcfg.is_some(),
-            locking: lcfg.is_some_and(|l| l.lock_enabled),
+            locking: lcfg.is_some_and(|lock_config| lock_config.lock_enabled),
             quota: quota,
             tagging: tcfg,
             ..Default::default()
@@ -180,12 +180,12 @@ impl AdminAPIHandlers {
     async fn list_policies_reply(&self, call: &AdminCall, bucket: &str) -> AdminResult {
         let policies = self.app.iam.iam_sys.list_policies(&call.ctx, bucket).await.map_err(|err| call.fail_err(&err))?;
         let mut new_policies: HashMap<String, policy::Policy> = HashMap::new();
-        for (name, p) in policies.iter() {
-            if let Err(err) = serde_json::to_vec(p) {
+        for (name, definition) in policies.iter() {
+            if let Err(err) = serde_json::to_vec(definition) {
                 admin_log_if(&call.ctx, &anyhow::Error::from(err), &[]);
                 continue;
             }
-            new_policies.insert(name.clone(), p.clone());
+            new_policies.insert(name.clone(), definition.clone());
         }
         call.ok_bytes(encode_json_line(&new_policies).map_err(fail_with(call))?)
     }
@@ -199,11 +199,11 @@ fn account_cond_values(iam: &IamState, call: &AdminCall, cred: &auth::Credential
 /// The buckets of the DNS federation, sorted by name.
 async fn federated_buckets(call: &AdminCall, dns_config: &dyn dns::Store) -> std::result::Result<Vec<BucketInfo>, AdminErr> {
     let dns_buckets = match dns_config.list_all().await {
-        Ok(v) => v,
+        Ok(policy_names) => policy_names,
         Err(error) if is_err_ignored(&error, &[&dns::DnsError::NoEntriesFound, &dns::DnsError::DomainMissing]) => Default::default(),
         Err(error) => return Err(call.fail_err(&error)),
     };
     let mut buckets: Vec<BucketInfo> = dns_buckets.values().map(|rec| BucketInfo { name: rec[0].key.clone(), created: rec[0].creation_date.clone(), ..Default::default() }).collect();
-    buckets.sort_by(|a, b| a.name.cmp(&b.name));
+    buckets.sort_by(|left, right| left.name.cmp(&right.name));
     Ok(buckets)
 }

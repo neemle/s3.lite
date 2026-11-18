@@ -55,7 +55,7 @@ impl AdminCall {
 
     /// The request body, at most `limit` bytes: a declared length above that is refused as too large.
     pub(crate) async fn body_within(&mut self, limit: usize) -> std::result::Result<bytes::Bytes, AdminErr> {
-        if self.r.content_length() > i64::try_from(limit).unwrap_or(i64::MAX) {
+        if self.request.content_length() > i64::try_from(limit).unwrap_or(i64::MAX) {
             return Err(self.fail(ERR_ADMIN_CONFIG_TOO_LARGE));
         }
         self.body(limit).await

@@ -12,24 +12,13 @@ use super::*;
 impl StorageRESTServer {
 
     // RenamePartHandler - rename a multipart part from source to destination
-    pub async fn rename_part_handler(&self, p: Box<RenamePartHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        if !self.check_id(&p.disk_id) {
+    pub async fn rename_part_handler(&self, params: Box<RenamePartHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+        if !self.check_id(&params.disk_id) {
             return grid::new_np_err(Some(&anyhow::Error::new(StorageError::DiskNotFound)));
         }
-        let res = self.get_storage()
-                .unwrap()
-                .rename_part(
-                    &Ctx::default(),
-                    p.src_volume.clone(),
-                    p.src_file_path.clone(),
-                    p.dst_volume.clone(),
-                    p.dst_file_path.clone(),
-                    p.meta.clone(),
-                    p.skip_parent.clone(),
-                )
-                .await
-                .err();
-        grid::new_np_err(res.as_ref())
+        let rename = RenameMove { src: StoragePath::new(params.src_volume.clone(), params.src_file_path.clone()), dst: StoragePath::new(params.dst_volume.clone(), params.dst_file_path.clone()) };
+        let result = self.get_storage().unwrap().rename_part(&Ctx::default(), rename, params.meta.clone(), params.skip_parent.clone()).await.err();
+        grid::new_np_err(result.as_ref())
     }
 
 }
@@ -54,30 +43,30 @@ impl AsyncRead for CloseNotifier {
     // func (c *closeNotifier) Read(p []byte) (n int, err error)
     fn poll_read(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let before = buffer.filled().len();
-        let r = Pin::new(&mut self.rc).poll_read(cx, buffer);
-        match &r {
+        let polled = Pin::new(&mut self.rc).poll_read(cx, buffer);
+        match &polled {
             Poll::Ready(Ok(())) => {
                 // io.EOF is also an error in Go terms
                 if buffer.filled().len() == before && buffer.remaining() > 0
-                    && let Some(d) = self.done.take() {
-                        d.cancel(); // xioutil.SafeClose(c.done)
+                    && let Some(done) = self.done.take() {
+                        done.cancel(); // xioutil.SafeClose(c.done)
                     }
             }
             Poll::Ready(Err(_)) => {
-                if let Some(d) = self.done.take() {
-                    d.cancel();
+                if let Some(done) = self.done.take() {
+                    done.cancel();
                 }
             }
             Poll::Pending => {}
         }
-        r
+        polled
     }
 }
 
 impl CloseNotifier {
     pub fn close(&mut self) -> Result<()> {
-        if let Some(d) = self.done.take() {
-            d.cancel(); // xioutil.SafeClose(c.done)
+        if let Some(done) = self.done.take() {
+            done.cancel(); // xioutil.SafeClose(c.done)
         }
         Ok(()) // c.rc.Close() -- dropped with the notifier
     }

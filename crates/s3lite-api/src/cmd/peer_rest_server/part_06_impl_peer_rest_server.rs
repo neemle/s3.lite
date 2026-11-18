@@ -24,7 +24,7 @@ impl PeerRESTServer {
             deleted: bucket_deleted,
             ..Default::default()
         }, &self.app.rt.sys_dirs()).await {
-            Ok(v) => v,
+            Ok(bucket_info) => bucket_info,
             Err(err) => {
                 return (info, grid::new_remote_err(Some(&err)));
             }
@@ -79,98 +79,123 @@ impl PeerRESTServer {
     }
 }
 
-// registerPeerRESTHandlers - register peer rest router.
-/// Registers the grid calls of the peer server and returns the router of its HTTP calls.
-pub(crate) fn register_peer_rest_handlers(app: &'static AppState, gm: &grid::Manager) -> axum::Router {
-    let server = Arc::new(PeerRESTServer { app });
-
-    // Register a Req -> Resp handler (grid handlers are sync closures, see peerBlockOn).
-    macro_rules! reg {
-        ($rpc:expr_2021, $m:ident) => {{
-            let s = server.clone();
-            logger::fatal_if(
-                $rpc.register_handler(gm, Arc::new(move |p: &mut _| peer_block_on(s.$m(p))), &[]).err().as_ref(),
-                "unable to register handler",
-                &[],
-            );
-        }};
-    }
-
-    {
-        let s = server.clone();
-        let mut hnd = grid::StreamTypeHandler::clone(&*CONSOLE_LOG_RPC);
+/// Registers a request/response grid call of the peer server (grid handlers are sync closures, see peerBlockOn).
+macro_rules! register_peer_call {
+    ($registration:expr, $rpc:expr_2021, $method:ident) => {{
+        let server = $registration.server.clone();
         logger::fatal_if(
-            hnd.register_no_input(gm, Arc::new(move |ctx: grid::Ctx, parameters: grid::MSS, out: mpsc::Sender<grid::Bytes>| {
-                let s = s.clone();
-                async move { s.console_log_handler(ctx, parameters, out).await }.boxed()
-            }), &[]).err().as_ref(),
+            $rpc.register_handler($registration.manager, Arc::new(move |params: &mut _| peer_block_on(server.$method(params))), &[]).err().as_ref(),
             "unable to register handler",
             &[],
         );
-    }
-    reg!(DELETE_BUCKET_METADATA_RPC, delete_bucket_metadata_handler);
-    reg!(DELETE_BUCKET_RPC, delete_bucket_handler);
-    reg!(DELETE_POLICY_RPC, delete_policy_handler);
-    reg!(DELETE_SVC_ACT_RPC, delete_service_account_handler);
-    reg!(DELETE_USER_RPC, delete_user_handler);
-    reg!(GET_ALL_BUCKET_STATS_RPC, get_all_bucket_stats_handler);
-    reg!(GET_BACKGROUND_HEAL_STATUS_RPC, background_heal_status_handler);
-    reg!(GET_BANDWIDTH_RPC, get_bandwidth);
-    reg!(GET_BUCKET_STATS_RPC, get_bucket_stats_handler);
-    reg!(GET_CP_US_HANDLER, get_cp_us_handler);
-    reg!(GET_LAST_DAY_TIER_STATS_RPC, get_last_day_tier_stats_handler);
-    reg!(GET_LOCKS_RPC, get_locks_handler);
-    reg!(GET_MEM_INFO_RPC, get_mem_info_handler);
-    reg!(GET_METACACHE_LISTING_RPC, get_metacache_listing_handler);
-    reg!(GET_METRICS_RPC, get_metrics_handler);
-    reg!(GET_NET_INFO_RPC, get_net_info_handler);
-    reg!(GET_OS_INFO_RPC, get_os_info_handler);
-    reg!(GET_PARTITIONS_RPC, get_partitions_handler);
-    reg!(GET_PEER_BUCKET_METRICS_RPC, get_peer_bucket_metrics);
-    reg!(GET_PEER_METRICS_RPC, get_peer_metrics);
-    reg!(GET_PROC_INFO_RPC, get_proc_info_handler);
-    reg!(GET_RESOURCE_METRICS_RPC, get_resource_metrics);
-    reg!(GET_SR_METRICS_RPC, get_sr_metrics_handler);
-    reg!(GET_SYS_CONFIG_RPC, get_sys_config_handler);
-    reg!(GET_SYS_ERRORS_RPC, get_sys_errors_handler);
-    reg!(GET_SYS_SERVICES_RPC, get_sys_services_handler);
-    reg!(HEAD_BUCKET_RPC, head_bucket_handler);
-    reg!(HEAL_BUCKET_RPC, heal_bucket_handler);
-    reg!(LIST_BUCKETS_RPC, list_buckets_handler);
-    reg!(LOAD_BUCKET_METADATA_RPC, load_bucket_metadata_handler);
-    reg!(LOAD_GROUP_RPC, load_group_handler);
-    reg!(LOAD_POLICY_MAPPING_RPC, load_policy_mapping_handler);
-    reg!(LOAD_POLICY_RPC, load_policy_handler);
-    reg!(LOAD_REBALANCE_META_RPC, load_rebalance_meta_handler);
-    reg!(LOAD_SVC_ACT_RPC, load_service_account_handler);
-    reg!(LOAD_TRANSITION_TIER_CONFIG_RPC, load_transition_tier_config_handler);
-    reg!(LOAD_USER_RPC, load_user_handler);
-    reg!(LOCAL_STORAGE_INFO_RPC, local_storage_info_handler);
-    reg!(MAKE_BUCKET_RPC, make_bucket_handler);
-    reg!(RELOAD_POOL_META_RPC, reload_pool_meta_handler);
-    reg!(RELOAD_SITE_REPLICATION_CONFIG_RPC, reload_site_replication_config_handler);
-    reg!(SERVER_INFO_RPC, server_info_handler);
-    reg!(SIGNAL_SERVICE_RPC, signal_service_handler);
-    reg!(STOP_REBALANCE_RPC, stop_rebalance_handler);
-    reg!(UPDATE_METACACHE_LISTING_RPC, update_metacache_listing_handler);
-    reg!(CLEANUP_UPLOAD_ID_CACHE_META_RPC, handler_clear_upload_id);
-    logger::fatal_if(
-        RESTORE_CAPABILITY_RPC.register_handler(gm, Arc::new(|p: &mut grid::MSS| restore_capability_handler(p)), &[]).err().as_ref(),
-        "unable to register handler",
-        &[],
-    );
+    }};
+}
 
-    {
-        let s = server.clone();
-        logger::fatal_if(gm.register_streaming_handler(grid::HANDLER_TRACE, grid::StreamHandler {
-            handle: Arc::new(move |ctx: grid::Ctx, payload: Vec<u8>, in_: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>| {
-                let s = s.clone();
-                async move { s.trace_handler(ctx, payload, in_, out).await }.boxed()
+/// The registration of the grid calls of the peer server.
+struct PeerRegistration<'a> {
+    server: Arc<PeerRESTServer>,
+    manager: &'a grid::Manager,
+}
+
+impl PeerRegistration<'_> {
+    fn register_all(&self) {
+        self.register_iam_calls();
+        self.register_bucket_calls();
+        self.register_pool_calls();
+        self.register_information_calls();
+        self.register_streams();
+    }
+
+    fn register_iam_calls(&self) {
+        register_peer_call!(self, DELETE_POLICY_RPC, delete_policy_handler);
+        register_peer_call!(self, DELETE_SVC_ACT_RPC, delete_service_account_handler);
+        register_peer_call!(self, DELETE_USER_RPC, delete_user_handler);
+        register_peer_call!(self, LOAD_GROUP_RPC, load_group_handler);
+        register_peer_call!(self, LOAD_POLICY_MAPPING_RPC, load_policy_mapping_handler);
+        register_peer_call!(self, LOAD_POLICY_RPC, load_policy_handler);
+        register_peer_call!(self, LOAD_SVC_ACT_RPC, load_service_account_handler);
+        register_peer_call!(self, LOAD_USER_RPC, load_user_handler);
+    }
+
+    fn register_bucket_calls(&self) {
+        register_peer_call!(self, DELETE_BUCKET_METADATA_RPC, delete_bucket_metadata_handler);
+        register_peer_call!(self, DELETE_BUCKET_RPC, delete_bucket_handler);
+        register_peer_call!(self, GET_ALL_BUCKET_STATS_RPC, get_all_bucket_stats_handler);
+        register_peer_call!(self, GET_BUCKET_STATS_RPC, get_bucket_stats_handler);
+        register_peer_call!(self, GET_METACACHE_LISTING_RPC, get_metacache_listing_handler);
+        register_peer_call!(self, HEAD_BUCKET_RPC, head_bucket_handler);
+        register_peer_call!(self, HEAL_BUCKET_RPC, heal_bucket_handler);
+        register_peer_call!(self, LIST_BUCKETS_RPC, list_buckets_handler);
+        register_peer_call!(self, LOAD_BUCKET_METADATA_RPC, load_bucket_metadata_handler);
+        register_peer_call!(self, MAKE_BUCKET_RPC, make_bucket_handler);
+        register_peer_call!(self, UPDATE_METACACHE_LISTING_RPC, update_metacache_listing_handler);
+        register_peer_call!(self, CLEANUP_UPLOAD_ID_CACHE_META_RPC, handler_clear_upload_id);
+    }
+
+    fn register_pool_calls(&self) {
+        register_peer_call!(self, LOAD_REBALANCE_META_RPC, load_rebalance_meta_handler);
+        register_peer_call!(self, LOAD_TRANSITION_TIER_CONFIG_RPC, load_transition_tier_config_handler);
+        register_peer_call!(self, RELOAD_POOL_META_RPC, reload_pool_meta_handler);
+        register_peer_call!(self, RELOAD_SITE_REPLICATION_CONFIG_RPC, reload_site_replication_config_handler);
+        register_peer_call!(self, STOP_REBALANCE_RPC, stop_rebalance_handler);
+        register_peer_call!(self, SIGNAL_SERVICE_RPC, signal_service_handler);
+    }
+
+    fn register_information_calls(&self) {
+        register_peer_call!(self, GET_BACKGROUND_HEAL_STATUS_RPC, background_heal_status_handler);
+        register_peer_call!(self, GET_BANDWIDTH_RPC, get_bandwidth);
+        register_peer_call!(self, GET_CP_US_HANDLER, get_cp_us_handler);
+        register_peer_call!(self, GET_LAST_DAY_TIER_STATS_RPC, get_last_day_tier_stats_handler);
+        register_peer_call!(self, GET_LOCKS_RPC, get_locks_handler);
+        register_peer_call!(self, GET_MEM_INFO_RPC, get_mem_info_handler);
+        register_peer_call!(self, GET_METRICS_RPC, get_metrics_handler);
+        register_peer_call!(self, GET_NET_INFO_RPC, get_net_info_handler);
+        register_peer_call!(self, GET_OS_INFO_RPC, get_os_info_handler);
+        register_peer_call!(self, GET_PARTITIONS_RPC, get_partitions_handler);
+        register_peer_call!(self, GET_PEER_BUCKET_METRICS_RPC, get_peer_bucket_metrics);
+        register_peer_call!(self, GET_PEER_METRICS_RPC, get_peer_metrics);
+        register_peer_call!(self, GET_PROC_INFO_RPC, get_proc_info_handler);
+        register_peer_call!(self, GET_RESOURCE_METRICS_RPC, get_resource_metrics);
+        register_peer_call!(self, GET_SR_METRICS_RPC, get_sr_metrics_handler);
+        register_peer_call!(self, GET_SYS_CONFIG_RPC, get_sys_config_handler);
+        register_peer_call!(self, GET_SYS_ERRORS_RPC, get_sys_errors_handler);
+        register_peer_call!(self, GET_SYS_SERVICES_RPC, get_sys_services_handler);
+        register_peer_call!(self, LOCAL_STORAGE_INFO_RPC, local_storage_info_handler);
+        register_peer_call!(self, SERVER_INFO_RPC, server_info_handler);
+    }
+
+    /// The calls that stream (console log, trace) and the one that needs no server.
+    fn register_streams(&self) {
+        let mut console_log = grid::StreamTypeHandler::clone(&*CONSOLE_LOG_RPC);
+        let server = self.server.clone();
+        let console_log_handler = Arc::new(move |ctx: grid::Ctx, parameters: grid::MSS, out: mpsc::Sender<grid::Bytes>| {
+            let server = server.clone();
+            async move { server.console_log_handler(ctx, parameters, out).await }.boxed()
+        });
+        logger::fatal_if(console_log.register_no_input(self.manager, console_log_handler, &[]).err().as_ref(), "unable to register handler", &[]);
+        logger::fatal_if(
+            RESTORE_CAPABILITY_RPC.register_handler(self.manager, Arc::new(|params: &mut grid::MSS| restore_capability_handler(params)), &[]).err().as_ref(),
+            "unable to register handler",
+            &[],
+        );
+        let server = self.server.clone();
+        let trace = grid::StreamHandler {
+            handle: Arc::new(move |ctx: grid::Ctx, payload: Vec<u8>, input: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>| {
+                let server = server.clone();
+                async move { server.trace_handler(ctx, payload, input, out).await }.boxed()
             }),
             subroute: "".to_string(),
             out_capacity: 100000,
             in_capacity: 0,
-        }).err().as_ref(), "unable to register handler", &[]);
+        };
+        logger::fatal_if(self.manager.register_streaming_handler(grid::HANDLER_TRACE, trace).err().as_ref(), "unable to register handler", &[]);
     }
+}
+
+// registerPeerRESTHandlers - register peer rest router.
+/// Registers the grid calls of the peer server and returns the router of its HTTP calls.
+pub(crate) fn register_peer_rest_handlers(app: &'static AppState, manager: &grid::Manager) -> axum::Router {
+    let server = Arc::new(PeerRESTServer { app });
+    PeerRegistration { server: server.clone(), manager }.register_all();
     peer_http_router(server)
 }

@@ -11,17 +11,17 @@ use crate::internal::grid;
 use crate::internal::logger;
 
 // context.WithTimeout(context.Background(), d): returns the ctx and a guard that cancels it when dropped (defer cancel()).
-fn context_with_timeout(d: Duration) -> (CancellationToken, tokio_util::sync::DropGuard) {
+fn context_with_timeout(timeout: Duration) -> (CancellationToken, tokio_util::sync::DropGuard) {
     let ctx = CancellationToken::new();
-    let t = ctx.clone();
+    let token = ctx.clone();
     tokio::spawn(async move {
         tokio::select! {
-            _ = tokio::time::sleep(d) => { t.cancel(); }
-            _ = t.cancelled() => {}
+            _ = tokio::time::sleep(timeout) => { token.cancel(); }
+            _ = token.cancelled() => {}
         }
     });
-    let g = ctx.clone().drop_guard();
-    (ctx, g)
+    let guard = ctx.clone().drop_guard();
+    (ctx, guard)
 }
 
 // To abstract a node over network.
@@ -51,20 +51,20 @@ impl LockRESTServer {
         // Add a timeout similar to what we expect upstream.
         let (ctx, _cancel) = context_with_timeout(dsync::DEFAULT_TIMEOUTS.acquire);
         let response = LOCK_RPC_LOCK.new_response();
-        let r = self.ll.lock_exclusive(ctx, args.clone()).await;
-        if let Ok(false) = r {
+        let result = self.ll.lock_exclusive(ctx, args.clone()).await;
+        if let Ok(false) = result {
             return self.make_resp(response, Some(LockError::Conflict.into()));
         }
-        self.make_resp(response, r.err())
+        self.make_resp(response, result.err())
     }
 
     // UnlockHandler - releases the acquired lock.
     pub(crate) async fn unlock_handler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         let response = LOCK_RPC_UNLOCK.new_response();
-        let r = self.ll.unlock_exclusive(CancellationToken::new(), args.clone()).await;
+        let result = self.ll.unlock_exclusive(CancellationToken::new(), args.clone()).await;
         // Ignore the Unlock() "reply" return value because if err == nil, "reply" is always true
         // Consequently, if err != nil, reply is always false
-        self.make_resp(response, r.err())
+        self.make_resp(response, result.err())
     }
 
     // RLockHandler - Acquires an RLock.
@@ -79,7 +79,7 @@ impl LockRESTServer {
                     err = Some(LockError::Conflict.into());
                 }
             }
-            Err(e) => err = Some(e),
+            Err(error) => err = Some(error),
         }
         self.make_resp(response, err)
     }
@@ -90,16 +90,16 @@ impl LockRESTServer {
 
         // Ignore the RUnlock() "reply" return value because if err == nil, "reply" is always true.
         // Consequently, if err != nil, reply is always false
-        let r = self.ll.r_unlock(CancellationToken::new(), args.clone()).await;
-        self.make_resp(response, r.err())
+        let result = self.ll.r_unlock(CancellationToken::new(), args.clone()).await;
+        self.make_resp(response, result.err())
     }
 
     // ForceUnlockHandler - query expired lock status.
     pub async fn force_unlock_handler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         let response = LOCK_RPC_FORCE_UNLOCK.new_response();
 
-        let r = self.ll.force_unlock(CancellationToken::new(), args.clone()).await;
-        self.make_resp(response, r.err())
+        let result = self.ll.force_unlock(CancellationToken::new(), args.clone()).await;
+        self.make_resp(response, result.err())
     }
 }
 

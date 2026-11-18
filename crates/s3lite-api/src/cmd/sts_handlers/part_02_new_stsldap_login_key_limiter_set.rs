@@ -24,7 +24,7 @@ impl StsLDAPLoginRateLimiter {
         let reservation = self.reserve(source_ip);
         let mut reservation = match reservation {
             None => return false,
-            Some(r) => r,
+            Some(limiter) => limiter,
         };
         reservation.commit();
         true
@@ -48,7 +48,7 @@ impl StsLDAPLoginReservation {
         // r == nil || r.source == nil
         let source = match self.source.take() {
             None => return,
-            Some(s) => s,
+            Some(reservation) => reservation,
         };
         let mut source = source;
         source.commit_at(utc_now());
@@ -57,7 +57,7 @@ impl StsLDAPLoginReservation {
     pub fn cancel(&mut self) {
         let source = match self.source.take() {
             None => return,
-            Some(s) => s,
+            Some(reservation) => reservation,
         };
         let mut source = source;
         source.cancel_at(utc_now());
@@ -165,7 +165,7 @@ impl StsLDAPLoginKeyReservation {
         }
 
         let mut entry = match inner.entries.get(&self.entry) {
-            Some(e) => e.clone(),
+            Some(entry) => entry.clone(),
             None => return,
         };
         self.set.refill_locked(now, &mut entry);

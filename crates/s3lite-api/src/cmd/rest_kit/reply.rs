@@ -11,14 +11,14 @@ pub fn empty_reply() -> Response {
 }
 
 /// A 200 reply with the given body (Content-Length is set from it).
-pub fn bytes_reply(b: impl Into<Bytes>) -> Response {
-    Response::new(Body::from(b.into()))
+pub fn bytes_reply(body: impl Into<Bytes>) -> Response {
+    Response::new(Body::from(body.into()))
 }
 
 /// A 200 reply with the gob encoding of `v`.
-pub fn gob_reply<T: serde::Serialize>(v: &T) -> Result<Response, PeerErr> {
+pub fn gob_reply<T: serde::Serialize>(value: &T) -> Result<Response, PeerErr> {
     let mut buffer = Vec::new();
-    s3lite_rpc_client::gob::new_encoder(&mut buffer).encode_value(v)?;
+    s3lite_rpc_client::gob::new_encoder(&mut buffer).encode_value(value)?;
     Ok(bytes_reply(buffer))
 }
 
@@ -38,15 +38,15 @@ impl<E: Into<anyhow::Error>> From<E> for StorageErr {
 
 impl StorageErr {
     pub fn status(&self) -> StatusCode {
-        use super::super::{AuthTokenError as A, StorageError as S};
+        use super::super::{AuthTokenError, StorageError};
         let error = unwrap_all(&self.0);
         let es = error.to_string();
-        let is = |e: &dyn std::fmt::Display| es == e.to_string();
-        if is(&S::DiskStale) {
+        let is = |displayed: &dyn std::fmt::Display| es == displayed.to_string();
+        if is(&StorageError::DiskStale) {
             StatusCode::PRECONDITION_FAILED
-        } else if is(&S::FileNotFound) || is(&S::FileVersionNotFound) {
+        } else if is(&StorageError::FileNotFound) || is(&StorageError::FileVersionNotFound) {
             StatusCode::NOT_FOUND
-        } else if [A::InvalidAccessKeyID, A::AccessKeyDisabled, A::NoAuthToken, A::MalformedAuth, A::Authentication, A::SkewedAuthTime].iter().any(|e| is(e)) {
+        } else if [AuthTokenError::InvalidAccessKeyID, AuthTokenError::AccessKeyDisabled, AuthTokenError::NoAuthToken, AuthTokenError::MalformedAuth, AuthTokenError::Authentication, AuthTokenError::SkewedAuthTime].iter().any(|error| is(error)) {
             StatusCode::UNAUTHORIZED
         } else if es == "context canceled" || es == "context deadline exceeded" {
             StatusCode::from_u16(499).unwrap_or(StatusCode::FORBIDDEN)
@@ -85,15 +85,15 @@ pub fn status_reply(status: u16) -> Response {
 
 /// Sets a header of a reply (an invalid name or value is skipped).
 pub fn set_header(resp: &mut Response, name: &str, value: &str) {
-    if let (Ok(n), Ok(v)) = (http::HeaderName::from_bytes(name.as_bytes()), http::HeaderValue::from_str(value)) {
-        resp.headers_mut().insert(n, v);
+    if let (Ok(header_name), Ok(header_value)) = (http::HeaderName::from_bytes(name.as_bytes()), http::HeaderValue::from_str(value)) {
+        resp.headers_mut().insert(header_name, header_value);
     }
 }
 
 /// The error reply of the non-S3 endpoints: the status of the error and the body `{"error":"<message>"}`. The S3 endpoints
 /// answer in XML, administration does not.
 pub fn json_error(_ctx: &s3lite_ctx::Ctx, error: APIError, _resource: &str) -> Response {
-    let status = u16::try_from(error.http_status_code).ok().filter(|s| (100..=999).contains(s)).unwrap_or(500);
+    let status = u16::try_from(error.http_status_code).ok().filter(|status| (100..=999).contains(status)).unwrap_or(500);
     let retry = status == 503 || status == 429;
     let body = serde_json::json!({ "error": error.description }).to_string();
     let mut resp = (StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), body).into_response();

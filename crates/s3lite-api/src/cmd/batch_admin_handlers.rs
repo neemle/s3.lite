@@ -18,12 +18,12 @@ fn job_id_of(call: &AdminCall) -> std::result::Result<String, AdminErr> {
 pub fn batch_request_of_id(job_id: &str) -> Result<BatchJobRequest> {
     let mut request = BatchJobRequest { id: job_id.to_string(), ..Default::default() };
     let Some(i) = job_id.find('-').filter(|&i| i > 0) else { return Ok(request) };
-    let t = admin_types::BatchJobType::from(job_id[..i].to_string());
-    if t == admin_types::BATCH_JOB_REPLICATE {
+    let job_type = admin_types::BatchJobType::from(job_id[..i].to_string());
+    if job_type == admin_types::BATCH_JOB_REPLICATE {
         request.replicate = Some(BatchJobReplicateV1::default());
-    } else if t == admin_types::BATCH_JOB_KEY_ROTATE {
+    } else if job_type == admin_types::BATCH_JOB_KEY_ROTATE {
         request.key_rotate = Some(BatchJobKeyRotateV1::default());
-    } else if t == admin_types::BATCH_JOB_EXPIRE {
+    } else if job_type == admin_types::BATCH_JOB_EXPIRE {
         request.expire = Some(BatchJobExpire::default());
     } else {
         return Err(anyhow!("job ID format unrecognized"));
@@ -124,7 +124,7 @@ impl AdminAPIHandlers {
         //  Validate the incoming job request
         job.ensure_valid(self.app, &call.ctx, &object_api).await.map_err(|error| call.fail_s3(&error))?;
         job.id = format!("{}-{}{}{}", job.type_(), crate::domain::kernel::ids::short_uuid(), get_key_separator(), get_proxy_endpoint_local_index(&self.app.rt.proxy_endpoints.read()));
-        job.user = Some(creds.parent_user.clone()).filter(|u| !u.is_empty()).unwrap_or_else(|| creds.access_key.clone());
+        job.user = Some(creds.parent_user.clone()).filter(|user| !user.is_empty()).unwrap_or_else(|| creds.access_key.clone());
         job.started = Timestamp::now();
         job.save(self.app, &call.ctx, &object_api).await.map_err(|error| call.fail_s3(&error))?;
         self.queue_batch_job(&call, &object_api, &job).await?;

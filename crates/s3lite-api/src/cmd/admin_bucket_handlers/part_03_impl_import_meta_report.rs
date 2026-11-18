@@ -7,42 +7,27 @@ use super::*;
 impl ImportMetaReport {
     pub fn set_status(&mut self, bucket: &str, fname: &str, err: Option<&Error>) {
         let mut state = self.buckets.get(bucket).cloned().unwrap_or_default();
-        let mut err_msg = String::new();
-        if let Some(err) = err {
-            err_msg = err.to_string();
-        }
-        match fname {
-            BUCKET_POLICY_CONFIG => {
-                state.policy = admin_types::MetaStatus { is_set: true, err: err_msg };
-            }
-            BUCKET_NOTIFICATION_CONFIG => {
-                state.notification = admin_types::MetaStatus { is_set: true, err: err_msg };
-            }
-            BUCKET_LIFECYCLE_CONFIG => {
-                state.lifecycle = admin_types::MetaStatus { is_set: true, err: err_msg };
-            }
-            BUCKET_SSE_CONFIG => {
-                state.sse_config = admin_types::MetaStatus { is_set: true, err: err_msg };
-            }
-            BUCKET_TAGGING_CONFIG => {
-                state.tagging = admin_types::MetaStatus { is_set: true, err: err_msg };
-            }
-            BUCKET_QUOTA_CONFIG_FILE => {
-                state.quota = admin_types::MetaStatus { is_set: true, err: err_msg };
-            }
-            BUCKET_CORS_CONFIG => {
-                state.cors = admin_types::MetaStatus { is_set: true, err: err_msg };
-            }
-            OBJECT_LOCK_CONFIG => {
-                state.object_lock = admin_types::MetaStatus { is_set: true, err: err_msg };
-            }
-            BUCKET_VERSIONING_CONFIG => {
-                state.versioning = admin_types::MetaStatus { is_set: true, err: err_msg };
-            }
-            _ => {
-                state.err = err_msg;
-            }
+        let message = err.map(ToString::to_string).unwrap_or_default();
+        match Self::status_of_config(&mut state, fname) {
+            Some(status) => *status = admin_types::MetaStatus { is_set: true, err: message },
+            None => state.err = message,
         }
         self.buckets.insert(bucket.to_string(), state);
+    }
+
+    /// The status slot of a config file; None for the bucket itself (an entry that is no config file).
+    fn status_of_config<'a>(state: &'a mut admin_types::BucketStatus, config_file: &str) -> Option<&'a mut admin_types::MetaStatus> {
+        Some(match config_file {
+            BUCKET_POLICY_CONFIG => &mut state.policy,
+            BUCKET_NOTIFICATION_CONFIG => &mut state.notification,
+            BUCKET_LIFECYCLE_CONFIG => &mut state.lifecycle,
+            BUCKET_SSE_CONFIG => &mut state.sse_config,
+            BUCKET_TAGGING_CONFIG => &mut state.tagging,
+            BUCKET_QUOTA_CONFIG_FILE => &mut state.quota,
+            BUCKET_CORS_CONFIG => &mut state.cors,
+            OBJECT_LOCK_CONFIG => &mut state.object_lock,
+            BUCKET_VERSIONING_CONFIG => &mut state.versioning,
+            _ => return None,
+        })
     }
 }

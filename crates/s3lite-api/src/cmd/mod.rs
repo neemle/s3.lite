@@ -105,7 +105,7 @@ where
     let err = match res {
         Ok(true) => None,
         Ok(false) => Some(anyhow::Error::new(s3lite_errkit::StreamEnd)),
-        Err(e) => Some(e.into()),
+        Err(error) => Some(error.into()),
     };
     (copied as i64, err)
 }

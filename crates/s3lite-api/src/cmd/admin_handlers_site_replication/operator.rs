@@ -112,7 +112,7 @@ mod tests {
     use super::*;
 
     fn query(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> String {
-        move |key| pairs.iter().find(|(k, _)| *k == key).map(|(_, v)| v.to_string()).unwrap_or_default()
+        move |key| pairs.iter().find(|(k, _)| *k == key).map(|(_, value)| value.to_string()).unwrap_or_default()
     }
 
     #[test]

@@ -2,409 +2,399 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
+use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use s3lite_urlkit as url;
 use crate::admin_types;
 use super::*;
 
-pub(crate) fn fetch_health_info(app: &'static AppState, health_ctx: Ctx, object_api: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<admin_types::HealthInfo>, admin_types::HealthInfo)) {
-    let (health_info_ch, health_info) = out;
-    let host_anonymizer = create_host_anonymizer(app);
+/// Server start command regex groups:
+/// 1 - s3lite server (or the legacy s3.lite command)
+/// 2 - flags e.g. `--address :9000 --certs-dir /etc/s3.lite/certs`
+/// 3 - pool args e.g. `https://node{01...16}.domain/data/disk{001...204} https://node{17...32}.domain/data/disk{001...204}`
+static SERVER_COMMAND: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(r"^(.*s3lite\s+server\s+|.*silo\s+server\s+|.*minio\s+server\s+)(--[^\s]+\s+[^\s]+\s+)*(.*)").unwrap());
 
-    let anon_param = query.get_value(ANONYMIZE_PARAM);
-    // anonAddr - Anonymizes hosts in given input string
-    // (only if the anonymize param is set to srict).
-    let anon_addr = {
-        let anon_param = anon_param.clone();
-        let host_anonymizer = host_anonymizer.clone();
-        move |address: &str| -> String {
-            if anon_param != ANONYMIZE_STRICT {
-                return address.to_string();
-            }
-            if let Some(new_addr) = host_anonymizer.get(address) {
-                return new_addr.clone();
-            }
+/// Ellipses pattern in pool args. Regex groups:
+/// 1 - server prefix
+/// 2 - number sequence for servers
+/// 3 - server suffix
+/// 4 - drive prefix (starting with /)
+/// 5 - number sequence for drives
+/// 6 - drive suffix
+// TODO(port): Go RE2 pattern; `...` in the Go regex is three any-chars
+static POOL_ARGUMENT: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(r"([^\s^{]*)(\{\d+...\d+\})?([^\s^{^/]*)(/[^\s^{]*)(\{\d+...\d+\})?([^\s]*)").unwrap());
 
-            // If we reach here, it means that the given addr doesn't contain any of the hosts.
-            // Return it as is. Can happen for drive paths in non-distributed mode
-            address.to_string()
-        }
-    };
+/// What the health report shows instead of the hosts, when the request asks for the `strict` anonymization.
+struct ReportAnonymizer {
+    strict: bool,
+    hosts: HostAnonymizer,
+    distributed: bool,
+    local_node_name: String,
+}
 
-    // anonymizedAddr - Updated the addr of the node info with anonymized one
-    let anonymize_addr = {
-        let anon_addr = anon_addr.clone();
-        move |info: &mut dyn admin_types::NodeInfo| {
-            info.set_addr(&anon_addr(&info.get_addr()));
-        }
-    };
-
-    // partialWrite
-    async fn partial_write(health_info_ch: &mpsc::Sender<admin_types::HealthInfo>, health_ctx: &Ctx, oinfo: admin_types::HealthInfo) {
-        tokio::select! {
-            _ = health_info_ch.send(oinfo) => {}
-            _ = health_ctx.cancelled() => {}
+impl ReportAnonymizer {
+    fn new(app: &'static AppState, query: &url::Values) -> ReportAnonymizer {
+        ReportAnonymizer {
+            strict: query.get_value(ANONYMIZE_PARAM) == ANONYMIZE_STRICT,
+            hosts: HostAnonymizer::of_deployment(app),
+            distributed: app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst),
+            local_node_name: app.rt.local_node_name.read().clone(),
         }
     }
 
-    // collect all realtime metrics except disk
-    // disk metrics are already included under drive info of each server
-    // getRealtimeMetrics
-    let get_realtime_metrics = {
-        let health_ctx = health_ctx.clone();
-        let anon_addr = anon_addr.clone();
-        move || {
-            let health_ctx = health_ctx.clone();
-            let anon_addr = anon_addr.clone();
-            async move {
-                let mut m = RealtimeMetrics::default();
-                let types = admin_types::MetricType(admin_types::METRICS_ALL.0 & !admin_types::METRICS_DISK.0);
-                let m_local = collect_local_metrics(app, types.clone(), &CollectMetricsOpts::default()).await;
-                m.merge(Some(&m_local));
-                let cctx = health_ctx.with_timeout(Duration::from_secs(1) / 2);
-                let m_remote = collect_remote_metrics(app, &cctx, types.clone(), &CollectMetricsOpts::default()).await;
-                cctx.cancel();
-                m.merge(Some(&m_remote));
-                for idx in 0..m.realtime_metrics.hosts.len() {
-                    m.realtime_metrics.hosts[idx] = anon_addr(&m.realtime_metrics.hosts[idx]);
-                }
-                let hosts: Vec<String> = m.by_host.keys().cloned().collect();
-                for host in hosts {
-                    let metrics = m.by_host.remove(&host).unwrap();
-                    m.by_host.insert(anon_addr(&host), metrics);
-                }
-                
-                m.legacy()
+    // anonAddr - Anonymizes hosts in given input string
+    // (only if the anonymize param is set to strict).
+    fn address(&self, address: &str) -> String {
+        if !self.strict {
+            return address.to_string();
+        }
+        // If the given addr doesn't contain any of the hosts it is returned as is. Can happen for drive paths in
+        // non-distributed mode
+        self.hosts.get(address).cloned().unwrap_or_else(|| address.to_string())
+    }
+
+    // anonymizedAddr - Updated the addr of the node info with anonymized one
+    fn node(&self, info: &mut dyn admin_types::NodeInfo) {
+        info.set_addr(&self.address(&info.get_addr()));
+    }
+
+    /// Adds the nodes to the list of a section of the report, with their addresses anonymized.
+    fn collect<T: admin_types::NodeInfo>(&self, section: &mut Vec<T>, nodes: impl IntoIterator<Item = T>) {
+        for mut node in nodes {
+            self.node(&mut node);
+            section.push(node);
+        }
+    }
+
+    fn process(&self, info: &mut admin_types::ProcInfo) {
+        info.cmd_line = self.cmd_line(&info.cmd_line);
+        self.node(info);
+    }
+
+    fn cmd_line(&self, cmd_line: &str) -> String {
+        if !self.strict {
+            return cmd_line.to_string();
+        }
+        if !self.distributed {
+            // FS mode - single server - hard code to `server1`
+            return cmd_line.replace(self.local_node_name.as_str(), "server1");
+        }
+        // stays unchanged in the anonymized version
+        let cmd_line_without_pools = SERVER_COMMAND.replace_all(cmd_line, "${1}${2}").to_string();
+        // to be anonymized
+        let pools_args = SERVER_COMMAND.replace_all(cmd_line, "${3}").to_string();
+        let anon_pools = if pools_args.contains('{') && pools_args.contains('}') { Self::ellipses_pools(&pools_args) } else { self.plain_pools(&pools_args) };
+        cmd_line_without_pools + &anon_pools.join(" ")
+    }
+
+    /// No ellipses pattern. Anonymize host name from every pool arg
+    fn plain_pools(&self, pools_args: &str) -> Vec<String> {
+        pools_args.split_whitespace().map(|pool| self.address(pool)).collect()
+    }
+
+    /// Replaces the server prefix/suffix with anonymized ones.
+    fn ellipses_pools(pools_args: &str) -> Vec<String> {
+        POOL_ARGUMENT
+            .captures_iter(pools_args)
+            .map(|captures| Self::anonymize_pool_groups(captures.iter().map(|group| group.map_or(String::new(), |group| group.as_str().to_string())).collect()))
+            .collect()
+    }
+
+    /// The groups of one pool argument with the server prefix and suffix hashed, joined without the whole match.
+    fn anonymize_pool_groups(mut groups: Vec<String>) -> String {
+        for (index, label) in [(1, "spfx"), (3, "ssfx")] {
+            if !groups[index].is_empty() {
+                groups[index] = format!("{}{}", label, crc32fast::hash(groups[index].as_bytes()));
             }
         }
-    };
+        // Remove the original pools args present at index 0
+        groups[1..].join("")
+    }
 
-    let anonymize_cmd_line = {
-        let anon_param = anon_param.clone();
-        let anon_addr = anon_addr.clone();
-        move |cmd_line: &str| -> String {
-            if anon_param != ANONYMIZE_STRICT {
-                return cmd_line.to_string();
-            }
+    fn network(&self, network: &HashMap<String, String>) -> HashMap<String, String> {
+        network.iter().map(|(endpoint, status)| (self.address(endpoint), status.clone())).collect()
+    }
 
-            if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                // FS mode - single server - hard code to `server1`
-                let anon_cmd_line = cmd_line.replace(app.rt.local_node_name.read().as_str(), "server1");
-                return anon_cmd_line;
-            }
+    fn drives(&self, drives: &[admin_types::Disk]) -> Vec<admin_types::Disk> {
+        drives.iter().map(|drive| admin_types::Disk { endpoint: self.address(&drive.endpoint), ..drive.clone() }).collect()
+    }
 
-            // Server start command regex groups:
-            // 1 - s3lite server (or the legacy s3.lite command)
-            // 2 - flags e.g. `--address :9000 --certs-dir /etc/s3.lite/certs`
-            // 3 - pool args e.g. `https://node{01...16}.domain/data/disk{001...204} https://node{17...32}.domain/data/disk{001...204}`
-            let re = regex::Regex::new(r"^(.*s3lite\s+server\s+|.*silo\s+server\s+|.*minio\s+server\s+)(--[^\s]+\s+[^\s]+\s+)*(.*)").unwrap();
-
-            // stays unchanged in the anonymized version
-            let cmd_line_without_pools = re.replace_all(cmd_line, "${1}${2}").to_string();
-
-            // to be anonymized
-            let pools_args = re.replace_all(cmd_line, "${3}").to_string();
-            let mut anon_pools: Vec<String>;
-
-            if !pools_args.contains("{") || !pools_args.contains("}") {
-                // No ellipses pattern. Anonymize host name from every pool arg
-                let pools: Vec<&str> = pools_args.split_whitespace().collect();
-                anon_pools = vec![String::new(); pools.len()];
-                for (index, arg) in pools.iter().enumerate() {
-                    anon_pools[index] = anon_addr(arg);
-                }
-                return cmd_line_without_pools + &anon_pools.join(" ");
-            }
-
-            // Ellipses pattern in pool args. Regex groups:
-            // 1 - server prefix
-            // 2 - number sequence for servers
-            // 3 - server suffix
-            // 4 - drive prefix (starting with /)
-            // 5 - number sequence for drives
-            // 6 - drive suffix
-            // TODO(port): Go RE2 pattern; `...` in the Go regex is three any-chars
-            let re = regex::Regex::new(r"([^\s^{]*)(\{\d+...\d+\})?([^\s^{^/]*)(/[^\s^{]*)(\{\d+...\d+\})?([^\s]*)").unwrap();
-            let pools_matches: Vec<Vec<String>> = re.captures_iter(&pools_args)
-                .map(|c| c.iter().map(|m| m.map_or(String::new(), |m| m.as_str().to_string())).collect())
-                .collect();
-
-            anon_pools = vec![String::new(); pools_matches.len()];
-            let idx_map: HashMap<usize, &str> = HashMap::from([
-                (1, "spfx"),
-                (3, "ssfx"),
-            ]);
-            for (pi, pools_match) in pools_matches.iter().enumerate() {
-                let mut pools_match = pools_match.clone();
-                // Replace the server prefix/suffix with anonymized ones
-                for (idx, lbl) in idx_map.iter() {
-                    if pools_match[*idx].len() > 0 {
-                        pools_match[*idx] = format!("{}{}", lbl, crc32fast::hash(pools_match[*idx].as_bytes()));
-                    }
-                }
-
-                // Remove the original pools args present at index 0
-                anon_pools[pi] = pools_match[1..].join("");
-            }
-            cmd_line_without_pools + &anon_pools.join(" ")
+    fn server(&self, server: &admin_types::ServerProperties) -> admin_types::ServerInfo {
+        admin_types::ServerInfo {
+            state: server.state.clone(),
+            endpoint: self.address(&server.endpoint),
+            uptime: server.uptime,
+            version: server.version.clone(),
+            commit_id: server.commit_id.clone(),
+            network: self.network(&server.network),
+            drives: self.drives(&server.disks),
+            // i64::MAX indicates that the pool number is unset.
+            pool_number: match server.pool_numbers[..] {
+                [only] => only,
+                _ => i64::MAX,
+            },
+            pool_numbers: server.pool_numbers.clone(),
+            mem_stats: admin_types::MemStats {
+                alloc: server.mem_stats.alloc,
+                total_alloc: server.mem_stats.total_alloc,
+                mallocs: server.mem_stats.mallocs,
+                frees: server.mem_stats.frees,
+                heap_alloc: server.mem_stats.heap_alloc,
+            },
+            go_max_procs: server.go_max_procs,
+            num_cpu: server.num_cpu,
+            runtime_version: server.runtime_version.clone(),
+            gc_stats: server.gc_stats.clone(),
+            srv_env_vars: server.srv_env_vars.clone(),
+            ..Default::default()
         }
-    };
+    }
+}
 
-    let anonymize_proc_info = {
-        let anonymize_cmd_line = anonymize_cmd_line.clone();
-        let anonymize_addr = anonymize_addr.clone();
-        move |p: &mut admin_types::ProcInfo| {
-            p.cmd_line = anonymize_cmd_line(&p.cmd_line);
-            anonymize_addr(p);
+/// The gathering of the health report: a section at a time, this node and its peers, and the report written to the
+/// stream every time it has grown.
+struct HealthCollector {
+    app: &'static AppState,
+    ctx: Ctx,
+    object_api: Arc<dyn ObjectLayer>,
+    query: url::Values,
+    anonymizer: ReportAnonymizer,
+    // Snapshot of the node name so no (non-Send) lock guard is held across await points.
+    local_node_name: String,
+    info: admin_types::HealthInfo,
+    stream: mpsc::Sender<admin_types::HealthInfo>,
+}
+
+impl HealthCollector {
+    /// Gathers what the query asks for and writes the report to the stream; the stream closes when this ends.
+    async fn run(mut self) {
+        // Write first message with only version and deployment id populated
+        self.publish().await;
+        self.hardware_sections().await;
+        self.service_sections().await;
+    }
+
+    async fn hardware_sections(&mut self) {
+        self.platform_info().await;
+        self.cpus().await;
+        self.partitions().await;
+        self.net_info().await;
+        self.os_info().await;
+        self.mem_info().await;
+        self.proc_info().await;
+    }
+
+    async fn service_sections(&mut self) {
+        self.server_config().await;
+        self.sys_errors().await;
+        self.sys_services().await;
+        self.sys_config().await;
+        self.server_info().await;
+    }
+
+    // partialWrite
+    async fn publish(&self) {
+        tokio::select! {
+            _ = self.stream.send(self.info.clone()) => {}
+            _ = self.ctx.cancelled() => {}
         }
-    };
+    }
 
-    let anonymize_network = {
-        let anon_addr = anon_addr.clone();
-        move |network: &HashMap<String, String>| -> HashMap<String, String> {
-            let mut anon_network: HashMap<String, String> = HashMap::new();
-            for (endpoint, status) in network.iter() {
-                let anon_endpoint = anon_addr(endpoint);
-                anon_network.insert(anon_endpoint, status.clone());
-            }
-            anon_network
-        }
-    };
+    fn asked_for(&self, key: &str) -> bool {
+        self.query.get_value(key) == "true"
+    }
 
-    let anonymize_drives = {
-        let anon_addr = anon_addr.clone();
-        move |drives: &[admin_types::Disk]| -> Vec<admin_types::Disk> {
-            let mut anon_drives: Vec<admin_types::Disk> = Vec::new();
-            for drive in drives.iter() {
-                let mut drive = drive.clone();
-                drive.endpoint = anon_addr(&drive.endpoint);
-                anon_drives.push(drive);
-            }
-            anon_drives
-        }
-    };
-
-    // TODO(port): the Go getAndWrite* closures mutate the shared healthInfo; they are inlined
-    // below (in the same call order) inside the spawned task that owns healthInfo.
-    tokio::spawn(async move {
-        let mut health_info = health_info;
-        // Snapshot the node name so no (non-Send) lock guard is held across await points.
-        let local_node_name = app.rt.local_node_name.read().clone();
-        // defer xioutil.SafeClose(healthInfoCh) -- channel is closed when the sender is dropped at task end
-
-        partial_write(&health_info_ch, &health_ctx, health_info.clone()).await; // Write first message with only version and deployment id populated
-
-        // getAndWritePlatformInfo
+    // getAndWritePlatformInfo
+    async fn platform_info(&mut self) {
         if is_kubernetes() {
-            health_info.sys.kubernetes_info = get_kubernetes_info(&health_ctx).await;
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
+            self.info.sys.kubernetes_info = get_kubernetes_info(&self.ctx).await;
+            self.publish().await;
         }
+    }
 
-        // getAndWriteCPUs
-        if query.get_value("syscpu") == "true" {
-            let mut local_cpu_info = admin_types::get_cp_us(&health_ctx, &local_node_name).await;
-            anonymize_addr(&mut local_cpu_info);
-            health_info.sys.cpu_info.push(local_cpu_info);
-
-            let peer_cpu_info = app.notify.notification_sys.get_cp_us(&health_ctx).await;
-            for mut cpu_info in peer_cpu_info {
-                anonymize_addr(&mut cpu_info);
-                health_info.sys.cpu_info.push(cpu_info);
-            }
-
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
+    // getAndWriteCPUs
+    async fn cpus(&mut self) {
+        if !self.asked_for("syscpu") {
+            return;
         }
+        let local = admin_types::get_cp_us(&self.ctx, &self.local_node_name).await;
+        let peers = self.app.notify.notification_sys.get_cp_us(&self.ctx).await;
+        self.anonymizer.collect(&mut self.info.sys.cpu_info, std::iter::once(local).chain(peers));
+        self.publish().await;
+    }
 
-        // getAndWritePartitions
-        if query.get_value("sysdrivehw") == "true" {
-            let mut local_partitions = admin_types::get_partitions(&health_ctx, &local_node_name).await;
-            anonymize_addr(&mut local_partitions);
-            health_info.sys.partitions.push(local_partitions);
-
-            let peer_partitions = app.notify.notification_sys.get_partitions(&health_ctx).await;
-            for mut p in peer_partitions {
-                anonymize_addr(&mut p);
-                health_info.sys.partitions.push(p);
-            }
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
+    // getAndWritePartitions
+    async fn partitions(&mut self) {
+        if !self.asked_for("sysdrivehw") {
+            return;
         }
+        let local = admin_types::get_partitions(&self.ctx, &self.local_node_name).await;
+        let peers = self.app.notify.notification_sys.get_partitions(&self.ctx).await;
+        self.anonymizer.collect(&mut self.info.sys.partitions, std::iter::once(local).chain(peers));
+        self.publish().await;
+    }
 
-        // getAndWriteNetInfo
-        if query.get_value(&admin_types::HEALTH_DATA_TYPE_SYS_NET.to_string()) == "true" {
-            let local_net_info = admin_types::get_net_info(&local_node_name, &app.infra.internode_interface.read());
-            health_info.sys.net_info.push(local_net_info);
-
-            let peer_net_infos = app.notify.notification_sys.get_net_info(&health_ctx).await;
-            for mut n in peer_net_infos {
-                anonymize_addr(&mut n);
-                health_info.sys.net_info.push(n);
-            }
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
+    // getAndWriteNetInfo
+    async fn net_info(&mut self) {
+        if !self.asked_for(&admin_types::HEALTH_DATA_TYPE_SYS_NET.to_string()) {
+            return;
         }
+        // This node's own interfaces are not anonymized.
+        self.info.sys.net_info.push(admin_types::get_net_info(&self.local_node_name, &self.app.infra.internode_interface.read()));
+        let peers = self.app.notify.notification_sys.get_net_info(&self.ctx).await;
+        self.anonymizer.collect(&mut self.info.sys.net_info, peers);
+        self.publish().await;
+    }
 
-        // getAndWriteOSInfo
-        if query.get_value("sysosinfo") == "true" {
-            let mut local_os_info = admin_types::get_os_info(&health_ctx, &local_node_name).await;
-            anonymize_addr(&mut local_os_info);
-            health_info.sys.os_info.push(local_os_info);
-
-            let peer_os_infos = app.notify.notification_sys.get_os_info(&health_ctx).await;
-            for mut o in peer_os_infos {
-                anonymize_addr(&mut o);
-                health_info.sys.os_info.push(o);
-            }
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
+    // getAndWriteOSInfo
+    async fn os_info(&mut self) {
+        if !self.asked_for("sysosinfo") {
+            return;
         }
+        let local = admin_types::get_os_info(&self.ctx, &self.local_node_name).await;
+        let peers = self.app.notify.notification_sys.get_os_info(&self.ctx).await;
+        self.anonymizer.collect(&mut self.info.sys.os_info, std::iter::once(local).chain(peers));
+        self.publish().await;
+    }
 
-        // getAndWriteMemInfo
-        if query.get_value("sysmem") == "true" {
-            let mut local_mem_info = admin_types::get_mem_info(&health_ctx, &local_node_name).await;
-            anonymize_addr(&mut local_mem_info);
-            health_info.sys.mem_info.push(local_mem_info);
-
-            let peer_mem_infos = app.notify.notification_sys.get_mem_info(&health_ctx).await;
-            for mut m in peer_mem_infos {
-                anonymize_addr(&mut m);
-                health_info.sys.mem_info.push(m);
-            }
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
+    // getAndWriteMemInfo
+    async fn mem_info(&mut self) {
+        if !self.asked_for("sysmem") {
+            return;
         }
+        let local = admin_types::get_mem_info(&self.ctx, &self.local_node_name).await;
+        let peers = self.app.notify.notification_sys.get_mem_info(&self.ctx).await;
+        self.anonymizer.collect(&mut self.info.sys.mem_info, std::iter::once(local).chain(peers));
+        self.publish().await;
+    }
 
-        // getAndWriteProcInfo
-        if query.get_value("sysprocess") == "true" {
-            let mut local_proc_info = admin_types::get_proc_info(&health_ctx, &local_node_name).await;
-            anonymize_proc_info(&mut local_proc_info);
-            health_info.sys.proc_info.push(local_proc_info);
-            let peer_proc_infos = app.notify.notification_sys.get_proc_info(&health_ctx).await;
-            for mut p in peer_proc_infos {
-                anonymize_proc_info(&mut p);
-                health_info.sys.proc_info.push(p);
-            }
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
+    // getAndWriteProcInfo
+    async fn proc_info(&mut self) {
+        if !self.asked_for("sysprocess") {
+            return;
         }
-
-        // getAndWriteSrvConfig
-        if query.get_value("minioconfig") == "true" {
-            match read_server_config_with(app, &health_ctx, &*object_api, &[]).await {
-                Err(err) => {
-                    health_info.srv.config = admin_types::SrvConfig {
-                        error: err.to_string(),
-                        ..Default::default()
-                    };
-                }
-                Ok(config) => {
-                    health_info.srv.config = admin_types::SrvConfig {
-                        config: serde_json::to_value(config.redact_sensitive_info()).unwrap_or_default(),
-                        ..Default::default()
-                    };
-                }
-            }
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
+        let mut processes = vec![admin_types::get_proc_info(&self.ctx, &self.local_node_name).await];
+        processes.extend(self.app.notify.notification_sys.get_proc_info(&self.ctx).await);
+        for mut process in processes {
+            self.anonymizer.process(&mut process);
+            self.info.sys.proc_info.push(process);
         }
+        self.publish().await;
+    }
 
-        // getAndWriteSysErrors
-        if query.get_value(&admin_types::HEALTH_DATA_TYPE_SYS_ERRORS.to_string()) == "true" {
-            let mut local_sys_errors = admin_types::get_sys_errors(&health_ctx, &local_node_name).await;
-            anonymize_addr(&mut local_sys_errors);
-            health_info.sys.sys_errs.push(local_sys_errors);
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
-
-            let peer_sys_errs = app.notify.notification_sys.get_sys_errors(&health_ctx).await;
-            for mut se in peer_sys_errs {
-                anonymize_addr(&mut se);
-                health_info.sys.sys_errs.push(se);
-            }
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
+    // getAndWriteSrvConfig
+    async fn server_config(&mut self) {
+        if !self.asked_for("minioconfig") {
+            return;
         }
+        self.info.srv.config = match read_server_config_with(self.app, &self.ctx, &*self.object_api, &[]).await {
+            Err(err) => admin_types::SrvConfig { error: err.to_string(), ..Default::default() },
+            Ok(config) => admin_types::SrvConfig { config: serde_json::to_value(config.redact_sensitive_info()).unwrap_or_default(), ..Default::default() },
+        };
+        self.publish().await;
+    }
 
-        // getAndWriteSysServices
-        if query.get_value(&admin_types::HEALTH_DATA_TYPE_SYS_SERVICES.to_string()) == "true" {
-            let mut local_sys_services = admin_types::get_sys_services(&health_ctx, &local_node_name).await;
-            anonymize_addr(&mut local_sys_services);
-            health_info.sys.sys_services.push(local_sys_services);
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
-
-            let peer_sys_services = app.notify.notification_sys.get_sys_services(&health_ctx).await;
-            for mut ss in peer_sys_services {
-                anonymize_addr(&mut ss);
-                health_info.sys.sys_services.push(ss);
-            }
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
+    // getAndWriteSysErrors
+    async fn sys_errors(&mut self) {
+        if !self.asked_for(&admin_types::HEALTH_DATA_TYPE_SYS_ERRORS.to_string()) {
+            return;
         }
+        let local = admin_types::get_sys_errors(&self.ctx, &self.local_node_name).await;
+        self.anonymizer.collect(&mut self.info.sys.sys_errs, [local]);
+        self.publish().await;
+        let peers = self.app.notify.notification_sys.get_sys_errors(&self.ctx).await;
+        self.anonymizer.collect(&mut self.info.sys.sys_errs, peers);
+        self.publish().await;
+    }
 
-        // getAndWriteSysConfig
-        if query.get_value(&admin_types::HEALTH_DATA_TYPE_SYS_CONFIG.to_string()) == "true" {
-            let mut local_sys_config = admin_types::get_sys_config(&health_ctx, &local_node_name).await;
-            anonymize_addr(&mut local_sys_config);
-            health_info.sys.sys_config.push(local_sys_config);
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
-
-            let peer_sys_config = app.notify.notification_sys.get_sys_config(&health_ctx).await;
-            for mut sc in peer_sys_config {
-                anonymize_addr(&mut sc);
-                health_info.sys.sys_config.push(sc);
-            }
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
+    // getAndWriteSysServices
+    async fn sys_services(&mut self) {
+        if !self.asked_for(&admin_types::HEALTH_DATA_TYPE_SYS_SERVICES.to_string()) {
+            return;
         }
+        let local = admin_types::get_sys_services(&self.ctx, &self.local_node_name).await;
+        self.anonymizer.collect(&mut self.info.sys.sys_services, [local]);
+        self.publish().await;
+        let peers = self.app.notify.notification_sys.get_sys_services(&self.ctx).await;
+        self.anonymizer.collect(&mut self.info.sys.sys_services, peers);
+        self.publish().await;
+    }
 
-        if query.get_value("minioinfo") == "true" {
-            let info_message = get_server_info(app, &health_ctx, false, true, None).await;
-            let mut servers: Vec<admin_types::ServerInfo> = Vec::with_capacity(info_message.servers.len());
-            for server in info_message.servers.iter() {
-                let anon_endpoint = anon_addr(&server.endpoint);
-                servers.push(admin_types::ServerInfo {
-                    state: server.state.clone(),
-                    endpoint: anon_endpoint,
-                    uptime: server.uptime,
-                    version: server.version.clone(),
-                    commit_id: server.commit_id.clone(),
-                    network: anonymize_network(&server.network),
-                    drives: anonymize_drives(&server.disks),
-                    pool_number: (|| {
-                        if server.pool_numbers.len() == 1 {
-                            return server.pool_numbers[0];
-                        }
-                        i64::MAX // this indicates that its unset.
-                    })(),
-                    pool_numbers: server.pool_numbers.clone(),
-                    mem_stats: admin_types::MemStats {
-                        alloc: server.mem_stats.alloc,
-                        total_alloc: server.mem_stats.total_alloc,
-                        mallocs: server.mem_stats.mallocs,
-                        frees: server.mem_stats.frees,
-                        heap_alloc: server.mem_stats.heap_alloc,
-                    },
-                    go_max_procs: server.go_max_procs,
-                    num_cpu: server.num_cpu,
-                    runtime_version: server.runtime_version.clone(),
-                    gc_stats: server.gc_stats.clone(),
-                    srv_env_vars: server.srv_env_vars.clone(),
-                    ..Default::default()
-                });
-            }
-
-            let tls = get_tls_info(app);
-            let is_k8s = is_kubernetes();
-            let is_docker = is_docker();
-            health_info.srv.info = admin_types::SrvInfo {
-                mode: info_message.mode.clone(),
-                domain: info_message.domain.clone(),
-                region: info_message.region.clone(),
-                sqsarn: info_message.sqsarn.clone(),
-                deployment_id: info_message.deployment_id.clone(),
-                buckets: info_message.buckets.clone(),
-                objects: info_message.objects.clone(),
-                usage: info_message.usage.clone(),
-                services: info_message.services.clone(),
-                backend: info_message.backend.clone(),
-                servers: servers,
-                tls: Some(tls),
-                is_kubernetes: Some(is_k8s),
-                is_docker: Some(is_docker),
-                metrics: Some(get_realtime_metrics().await),
-                ..Default::default()
-            };
-            partial_write(&health_info_ch, &health_ctx, health_info.clone()).await;
+    // getAndWriteSysConfig
+    async fn sys_config(&mut self) {
+        if !self.asked_for(&admin_types::HEALTH_DATA_TYPE_SYS_CONFIG.to_string()) {
+            return;
         }
-    });
+        let local = admin_types::get_sys_config(&self.ctx, &self.local_node_name).await;
+        self.anonymizer.collect(&mut self.info.sys.sys_config, [local]);
+        self.publish().await;
+        let peers = self.app.notify.notification_sys.get_sys_config(&self.ctx).await;
+        self.anonymizer.collect(&mut self.info.sys.sys_config, peers);
+        self.publish().await;
+    }
+
+    async fn server_info(&mut self) {
+        if !self.asked_for("minioinfo") {
+            return;
+        }
+        let info_message = get_server_info(self.app, &self.ctx, false, true, None).await;
+        self.info.srv.info = admin_types::SrvInfo {
+            mode: info_message.mode.clone(),
+            domain: info_message.domain.clone(),
+            region: info_message.region.clone(),
+            sqsarn: info_message.sqsarn.clone(),
+            deployment_id: info_message.deployment_id.clone(),
+            buckets: info_message.buckets.clone(),
+            objects: info_message.objects.clone(),
+            usage: info_message.usage.clone(),
+            services: info_message.services.clone(),
+            backend: info_message.backend.clone(),
+            servers: info_message.servers.iter().map(|server| self.anonymizer.server(server)).collect(),
+            tls: Some(get_tls_info(self.app)),
+            is_kubernetes: Some(is_kubernetes()),
+            is_docker: Some(is_docker()),
+            metrics: Some(self.realtime_metrics().await),
+            ..Default::default()
+        };
+        self.publish().await;
+    }
+
+    // getRealtimeMetrics: all realtime metrics except disk
+    // disk metrics are already included under drive info of each server
+    async fn realtime_metrics(&self) -> admin_types::RealtimeMetrics {
+        let mut metrics = RealtimeMetrics::default();
+        let types = admin_types::MetricType(admin_types::METRICS_ALL.0 & !admin_types::METRICS_DISK.0);
+        let local = collect_local_metrics(self.app, types.clone(), &CollectMetricsOpts::default()).await;
+        metrics.merge(Some(&local));
+        let remote_ctx = self.ctx.with_timeout(Duration::from_secs(1) / 2);
+        let remote = collect_remote_metrics(self.app, &remote_ctx, types.clone(), &CollectMetricsOpts::default()).await;
+        remote_ctx.cancel();
+        metrics.merge(Some(&remote));
+        for host in metrics.realtime_metrics.hosts.iter_mut() {
+            *host = self.anonymizer.address(host);
+        }
+        let hosts: Vec<String> = metrics.by_host.keys().cloned().collect();
+        for host in hosts {
+            let host_metrics = metrics.by_host.remove(&host).unwrap();
+            metrics.by_host.insert(self.anonymizer.address(&host), host_metrics);
+        }
+        metrics.legacy()
+    }
+}
+
+pub(crate) fn fetch_health_info(app: &'static AppState, health_ctx: Ctx, object_api: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<admin_types::HealthInfo>, admin_types::HealthInfo)) {
+    let (stream, info) = out;
+    let collector = HealthCollector {
+        app,
+        ctx: health_ctx,
+        object_api,
+        anonymizer: ReportAnonymizer::new(app, &query),
+        query,
+        local_node_name: app.rt.local_node_name.read().clone(),
+        info,
+        stream,
+    };
+    tokio::spawn(collector.run());
 }

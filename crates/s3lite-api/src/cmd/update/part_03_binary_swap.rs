@@ -36,12 +36,12 @@ pub(crate) fn check_binary_permissions() -> Result<()> {
 /// Verifies `data` against the minisign `signature` file text with the base64 public key (a `.pub` file with its
 /// "untrusted comment" line is accepted as well).
 pub(crate) fn verify_minisign(pubkey: &str, signature: &[u8], data: &[u8]) -> Result<()> {
-    let is_key_line = |l: &&str| !l.is_empty() && !l.starts_with("untrusted comment:");
+    let is_key_line = |line: &&str| !line.is_empty() && !line.starts_with("untrusted comment:");
     let line = pubkey.lines().map(str::trim).find(is_key_line).unwrap_or("");
-    let key = minisign_verify::PublicKey::from_base64(line).map_err(|e| anyhow!("invalid minisign public key: {}", e))?;
+    let key = minisign_verify::PublicKey::from_base64(line).map_err(|error| anyhow!("invalid minisign public key: {}", error))?;
     let signal = std::str::from_utf8(signature).map_err(|_| anyhow!("invalid minisign signature file"))?;
-    let signal = minisign_verify::Signature::decode(signal).map_err(|e| anyhow!("invalid minisign signature: {}", e))?;
-    key.verify(data, &signal, true).map_err(|e| anyhow!("signature verification failed: {}", e))
+    let signal = minisign_verify::Signature::decode(signal).map_err(|error| anyhow!("invalid minisign signature: {}", error))?;
+    key.verify(data, &signal, true).map_err(|error| anyhow!("signature verification failed: {}", error))
 }
 
 /// Downloads the minisign signature file.
@@ -70,10 +70,10 @@ pub(crate) fn stage_binary(mut update: impl Read, sha256: &[u8], signature: Opti
     }
     let staged = staged_path(&current_exe_path()?);
     let mut fp = create_staged(&staged)?;
-    if let Err(e) = fp.write_all(&data) {
+    if let Err(error) = fp.write_all(&data) {
         drop(fp);
         let _ = std::fs::remove_file(&staged);
-        return Err(e.into());
+        return Err(error.into());
     }
     Ok(())
 }
@@ -105,9 +105,9 @@ mod tests {
         let mut blob = if prehashed { b"ED".to_vec() } else { b"Ed".to_vec() };
         blob.extend_from_slice(&key_id);
         blob.extend_from_slice(&signal.to_bytes());
-        let mut g = signal.to_bytes().to_vec();
-        g.extend_from_slice(trusted.as_bytes());
-        let global = sk.sign(&g);
+        let mut bytes = signal.to_bytes().to_vec();
+        bytes.extend_from_slice(trusted.as_bytes());
+        let global = sk.sign(&bytes);
         let file = format!("untrusted comment: signature from minisign secret key\n{}\ntrusted comment: {}\n{}\n", B64.encode(blob), trusted, B64.encode(global.to_bytes()));
         (B64.encode(pk), file)
     }

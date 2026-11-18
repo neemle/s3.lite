@@ -112,8 +112,8 @@ struct Outcome {
     ttfb: Duration,
 }
 
-fn proto_name(v: ::http::Version) -> &'static str {
-    match v {
+fn proto_name(version: ::http::Version) -> &'static str {
+    match version {
         ::http::Version::HTTP_10 => "HTTP/1.0",
         ::http::Version::HTTP_2 => "HTTP/2.0",
         _ => "HTTP/1.1",
@@ -132,8 +132,8 @@ impl Call {
             path: uri.path().to_string(),
             raw_query: uri.query().map(redact_ldap_pwd).unwrap_or_default(),
             proto: proto_name(req.version()),
-            host: req.headers().get(::http::header::HOST).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string(),
-            client: req.extensions().get::<ConnMeta>().map(|m| m.remote.clone()).unwrap_or_default(),
+            host: req.headers().get(::http::header::HOST).and_then(|value| value.to_str().ok()).unwrap_or_default().to_string(),
+            client: req.extensions().get::<ConnMeta>().map(|meta| meta.remote.clone()).unwrap_or_default(),
             req_headers: if traced { req.headers().clone() } else { ::http::HeaderMap::new() },
             traced,
         }
@@ -151,34 +151,34 @@ impl Call {
     }
 
     /// Called when the reply is complete: the statistics and the trace event.
-    fn finish(self, o: Outcome) {
+    fn finish(self, outcome: Outcome) {
         let tele = &self.cfg.app.tele;
         if self.cfg.internode {
-            tele.conn_stats.inc_internode_input_bytes(o.in_bytes as i64);
-            tele.conn_stats.inc_internode_output_bytes(o.out_bytes as i64);
+            tele.conn_stats.inc_internode_input_bytes(outcome.in_bytes as i64);
+            tele.conn_stats.inc_internode_output_bytes(outcome.out_bytes as i64);
         }
         if self.traced && tele.trace.num_subscribers(admin_types::TRACE_INTERNAL) > 0 {
-            tele.trace.publish(self.trace_info(o));
+            tele.trace.publish(self.trace_info(outcome));
         }
     }
 
-    fn trace_info(self, o: Outcome) -> admin_types::TraceInfo {
+    fn trace_info(self, outcome: Outcome) -> admin_types::TraceInfo {
         let latency = self.clock.elapsed();
         let mut req_headers = self.req_headers.clone();
         if let Ok(host) = ::http::HeaderValue::from_str(&self.host) {
             req_headers.insert(::http::header::HOST, host);
         }
-        let input = o.in_bytes as isize + req_headers.iter().map(|(k, v)| (k.as_str().len() + v.len()) as isize).sum::<isize>();
-        let stats = admin_types::TraceCallStats { latency: latency, input_bytes: input, output_bytes: o.out_bytes as isize, time_to_first_byte: o.ttfb };
+        let input = outcome.in_bytes as isize + req_headers.iter().map(|(k, value)| (k.as_str().len() + value.len()) as isize).sum::<isize>();
+        let stats = admin_types::TraceCallStats { latency: latency, input_bytes: input, output_bytes: outcome.out_bytes as isize, time_to_first_byte: outcome.ttfb };
         admin_types::TraceInfo {
             trace_type: admin_types::TRACE_INTERNAL,
-            func_name: if o.op.is_empty() { "<unknown>" } else { o.op }.to_string(),
+            func_name: if outcome.op.is_empty() { "<unknown>" } else { outcome.op }.to_string(),
             node_name: self.node_name(),
             time: self.start,
             duration: latency,
             path: self.path.clone(),
-            bytes: input as i64 + o.out_bytes as i64,
-            http: Some(admin_types::TraceHTTPStats { req_info: self.request_info(req_headers), resp_info: response_info(&o), call_stats: stats }),
+            bytes: input as i64 + outcome.out_bytes as i64,
+            http: Some(admin_types::TraceHTTPStats { req_info: self.request_info(req_headers), resp_info: response_info(&outcome), call_stats: stats }),
             ..Default::default()
         }
     }
@@ -197,8 +197,8 @@ impl Call {
     }
 }
 
-fn response_info(o: &Outcome) -> admin_types::TraceResponseInfo {
-    admin_types::TraceResponseInfo { time: Timestamp::now(), headers: o.headers.clone(), status_code: i32::from(o.status), ..Default::default() }
+fn response_info(outcome: &Outcome) -> admin_types::TraceResponseInfo {
+    admin_types::TraceResponseInfo { time: Timestamp::now(), headers: outcome.headers.clone(), status_code: i32::from(outcome.status), ..Default::default() }
 }
 
 /// The layer: `Router::layer(axum::middleware::from_fn_with_state(cfg, trace_layer))`.
@@ -218,7 +218,7 @@ where
     let req = Request::from_parts(parts, CountBody::wrap(body, in_bytes.clone(), None));
     let resp = serve(req).await;
     let ttfb = call.clock.elapsed();
-    let op = resp.extensions().get::<OpName>().map_or("", |o| o.0);
+    let op = resp.extensions().get::<OpName>().map_or("", |outcome| outcome.0);
     let headers = if call.traced { resp.headers().clone() } else { ::http::HeaderMap::new() };
     let status = resp.status().as_u16();
     let out_bytes = Arc::new(AtomicU64::new(0));

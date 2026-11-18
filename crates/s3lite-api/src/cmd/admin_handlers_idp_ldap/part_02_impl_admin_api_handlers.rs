@@ -65,7 +65,7 @@ impl AdminAPIHandlers {
     /// Whether the request asks for all users, and the user DNs it names (the caller alone without any), after the checks of
     /// what the caller may list.
     async fn ldap_bulk_requested(&self, call: &AdminCall, cred: &auth::Credentials, owner: bool) -> Failable<(bool, Vec<String>)> {
-        let mut dn_list = call.r.form_values("userDNs");
+        let mut dn_list = call.request.form_values("userDNs");
         let is_all = call.form("all") == "true";
         // This should be checked on client side, so return generic error
         if is_all && !dn_list.is_empty() {

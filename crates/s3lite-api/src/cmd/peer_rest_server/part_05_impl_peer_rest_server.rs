@@ -8,6 +8,24 @@ use crate::admin_types::logger::log;
 use crate::internal::bucket::bandwidth;
 use crate::internal::grid;
 use super::*;
+use std::ops::ControlFlow;
+
+/// Sends a console log entry as a line of JSON; `Break` ends the stream with the answer to the peer.
+async fn send_log_line(entry: &log::Info, mask: isize, buffer: &mut Vec<u8>, out: &mpsc::Sender<grid::Bytes>) -> ControlFlow<Option<grid::RemoteErr>> {
+    if !entry.send_log("", admin_types::LogMask(mask as _)) {
+        return ControlFlow::Continue(());
+    }
+    buffer.clear();
+    // enc.Encode appends a trailing newline
+    if let Err(err) = serde_json::to_writer(&mut *buffer, entry) {
+        return ControlFlow::Break(grid::new_remote_err(Some(&Error::from(err))));
+    }
+    buffer.push(b'\n');
+    if out.send(grid::new_bytes_with_copy_of(Some(buffer))).await.is_err() {
+        return ControlFlow::Break(None);
+    }
+    ControlFlow::Continue(())
+}
 
 impl PeerRESTServer {
 
@@ -33,34 +51,21 @@ impl PeerRESTServer {
 
     // ConsoleLogHandler sends console logs of this node back to peer rest client
     pub(crate) async fn console_log_handler(&self, ctx: grid::Ctx, parameters: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
-        let mask = match parameters.get_value(PEER_REST_LOG_MASK).parse::<isize>() {
-            Ok(v) => v,
-            Err(_) => admin_types::LOG_MASK_ALL.0 as i64 as isize,
-        };
-        let (ch_tx, mut ch) = mpsc::channel::<log::Info>(1000);
-        let err = self.app.tele.console_sys.as_ref().unwrap().subscribe(ch_tx, ctx.to_token().clone(), "", 0, admin_types::LogMask(mask as _), None).await;
-        if let Err(err) = err {
+        let mask = parameters.get_value(PEER_REST_LOG_MASK).parse::<isize>().unwrap_or(admin_types::LOG_MASK_ALL.0 as i64 as isize);
+        let (entries_sender, mut entries) = mpsc::channel::<log::Info>(1000);
+        let subscribed = self.app.tele.console_sys.as_ref().unwrap().subscribe(entries_sender, ctx.to_token().clone(), "", 0, admin_types::LogMask(mask as _), None).await;
+        if let Err(err) = subscribed {
             return grid::new_remote_err(Some(&err));
         }
         let mut buffer: Vec<u8> = Vec::new();
         loop {
             tokio::select! {
-                entry = ch.recv() => {
-                    let entry = match entry {
-                        Some(e) => e,
-                        None => return grid::new_remote_err_string("console log channel closed"),
+                entry = entries.recv() => {
+                    let Some(entry) = entry else {
+                        return grid::new_remote_err_string("console log channel closed");
                     };
-                    if !entry.send_log("", admin_types::LogMask(mask as _)) {
-                        continue;
-                    }
-                    buffer.clear();
-                    // enc.Encode appends a trailing newline
-                    if let Err(err) = serde_json::to_writer(&mut buffer, &entry) {
-                        return grid::new_remote_err(Some(&Error::from(err)));
-                    }
-                    buffer.push(b'\n');
-                    if out.send(grid::new_bytes_with_copy_of(Some(&buffer))).await.is_err() {
-                        return None;
+                    if let ControlFlow::Break(answer) = send_log_line(&entry, mask, &mut buffer, &out).await {
+                        return answer;
                     }
                 }
                 _ = ctx.cancelled() => {
@@ -80,9 +85,9 @@ impl PeerRESTServer {
     pub async fn get_resource_metrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
         let groups = self.app.tele.resource_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
-        populate_and_publish(&groups, |mut m: MetricV2| {
-            m.variable_labels.insert(SERVER_NAME.to_string(), self.app.rt.local_node_name.read().clone());
-            res.push(m);
+        populate_and_publish(&groups, |mut metric: MetricV2| {
+            metric.variable_labels.insert(SERVER_NAME.to_string(), self.app.rt.local_node_name.read().clone());
+            res.push(metric);
             std::future::ready(true)
         }).await;
         (AO_METRICS_GROUP.new_with(res), None)
@@ -92,9 +97,9 @@ impl PeerRESTServer {
     pub async fn get_peer_metrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
         let groups = self.app.tele.peer_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
-        populate_and_publish(&groups, |mut m: MetricV2| {
-            m.variable_labels.insert(SERVER_NAME.to_string(), self.app.rt.local_node_name.read().clone());
-            res.push(m);
+        populate_and_publish(&groups, |mut metric: MetricV2| {
+            metric.variable_labels.insert(SERVER_NAME.to_string(), self.app.rt.local_node_name.read().clone());
+            res.push(metric);
             std::future::ready(true)
         }).await;
         (AO_METRICS_GROUP.new_with(res), None)
@@ -104,9 +109,9 @@ impl PeerRESTServer {
     pub async fn get_peer_bucket_metrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
         let groups = self.app.tele.bucket_peer_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
-        populate_and_publish(&groups, |mut m: MetricV2| {
-            m.variable_labels.insert(SERVER_NAME.to_string(), self.app.rt.local_node_name.read().clone());
-            res.push(m);
+        populate_and_publish(&groups, |mut metric: MetricV2| {
+            metric.variable_labels.insert(SERVER_NAME.to_string(), self.app.rt.local_node_name.read().clone());
+            res.push(metric);
             std::future::ready(true)
         }).await;
         (AO_METRICS_GROUP.new_with(res), None)
@@ -137,7 +142,7 @@ impl PeerRESTServer {
             dry_run: dry_run,
             ..Default::default()
         }, &self.app.rt.sys_dirs()).await {
-            Ok(v) => v,
+            Ok(healed) => healed,
             Err(err) => {
                 return (np, grid::new_remote_err(Some(&err)));
             }
@@ -148,7 +153,7 @@ impl PeerRESTServer {
 
     pub(crate) async fn list_buckets_handler(&self, options: &mut BucketOptions) -> (grid::Array<BucketInfo>, Option<grid::RemoteErr>) {
         let buckets = match list_buckets_local(&self.app.infra.drives, &Ctx::background(), options.clone(), &self.app.rt.sys_dirs()).await {
-            Ok(v) => v,
+            Ok(buckets_info) => buckets_info,
             Err(error) => {
                 return (AO_BUCKET_INFO.new(), grid::new_remote_err(Some(&error)));
             }

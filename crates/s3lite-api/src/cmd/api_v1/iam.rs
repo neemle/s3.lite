@@ -8,7 +8,7 @@ use ::http::Method;
 macro_rules! n {
     ($app:expr_2021, $api:expr_2021, $name:ident, $name_label:literal) => {{
         let api = $api;
-        super::super::rest_kit::native_checked($app, concat!("adminAPIHandlers.", $name_label), move |c| Box::pin(async move { api.$name(c).await }))
+        super::super::rest_kit::native_checked($app, concat!("adminAPIHandlers.", $name_label), move |call| Box::pin(async move { api.$name(call).await }))
     }};
 }
 

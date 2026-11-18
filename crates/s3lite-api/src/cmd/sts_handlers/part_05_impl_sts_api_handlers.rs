@@ -30,7 +30,7 @@ impl StsAPIHandlers {
     /// user and its groups. A bind that fails because of the user or the password counts as an attempt, one that fails
     /// because of the server does not.
     async fn ldap_bind(&self, call: &AdminCall, username: &str, password: &str) -> std::result::Result<(xldap::DNSearchResult, Vec<String>), AdminErr> {
-        let Some(login_reservation) = reserve_stsldap_login(self.ldap_login_limiter, &self.app.iam, &call.r) else {
+        let Some(login_reservation) = reserve_stsldap_login(self.ldap_login_limiter, &self.app.iam, &call.request) else {
             return Err(call.sts_throttled());
         };
         // defer loginReservation.Cancel()

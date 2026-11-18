@@ -45,10 +45,10 @@ pub struct Entry {
 
 /// A query value template of the old routers: a literal, or `{name:regex}`.
 fn query_pattern(key: &str, template: &str) -> QueryPattern {
-    let (capture, re) = match template.strip_prefix('{').and_then(|t| t.strip_suffix('}')) {
-        Some(t) => match t.split_once(':') {
+    let (capture, re) = match template.strip_prefix('{').and_then(|inner| inner.strip_suffix('}')) {
+        Some(inner) => match inner.split_once(':') {
             Some((name, re)) => (Some(name.to_string()), re.to_string()),
-            None => (Some(t.to_string()), ".*".to_string()),
+            None => (Some(inner.to_string()), ".*".to_string()),
         },
         None => (None, regex::escape(template)),
     };
@@ -70,8 +70,8 @@ impl Entry {
     }
 
     /// The handler of the route, written for axum types (see `rest_kit::native`).
-    pub fn native(&mut self, h: Native) -> &mut Entry {
-        self.native = Some(h);
+    pub fn native(&mut self, handler: Native) -> &mut Entry {
+        self.native = Some(handler);
         self
     }
 
@@ -84,9 +84,9 @@ impl Entry {
     /// The variables the queries capture when all patterns match.
     fn match_queries(&self, query: &[(String, String)]) -> Option<HashMap<String, String>> {
         let mut vars = HashMap::new();
-        for p in &self.queries {
-            let value = query.iter().find(|(k, v)| *k == p.key && p.value.is_match(v)).map(|(_, v)| v)?;
-            if let Some(name) = &p.capture {
+        for pattern in &self.queries {
+            let value = query.iter().find(|(k, text)| *k == pattern.key && pattern.value.is_match(text)).map(|(_, text)| text)?;
+            if let Some(name) = &pattern.capture {
                 vars.insert(name.clone(), value.clone());
             }
         }
@@ -94,7 +94,7 @@ impl Entry {
     }
 
     fn matches_head(&self, request: &RouteReq, query: &[(String, String)]) -> Option<HashMap<String, String>> {
-        (self.methods.contains(request.method) && self.matchers.iter().all(|m| m(request))).then(|| self.match_queries(query)).flatten()
+        (self.methods.contains(request.method) && self.matchers.iter().all(|matcher| matcher(request))).then(|| self.match_queries(query)).flatten()
     }
 }
 
@@ -106,7 +106,7 @@ pub(crate) struct RouteTable {
 }
 
 fn decoded_query(uri: &Uri) -> Vec<(String, String)> {
-    uri.query().map(|q| url::form_urlencoded::parse(q.as_bytes()).into_owned().collect()).unwrap_or_default()
+    uri.query().map(|query| url::form_urlencoded::parse(query.as_bytes()).into_owned().collect()).unwrap_or_default()
 }
 
 impl RouteTable {
@@ -147,11 +147,11 @@ impl RouteTable {
     /// The axum router of the routes only (to be merged into a router that has the fallback).
     pub(crate) fn into_routes(self) -> axum::Router {
         let trace = self.trace;
-        let paths: Vec<Vec<String>> = self.entries.iter().map(|e| self.axum_paths(&e.path)).collect();
+        let paths: Vec<Vec<String>> = self.entries.iter().map(|entry| self.axum_paths(&entry.path)).collect();
         let groups = group_by_path(self.entries, paths);
         let mut router = axum::Router::new();
         for (path, entries) in groups {
-            let compress = entries.iter().all(|e| e.compress);
+            let compress = entries.iter().all(|entry| entry.compress);
             let group = Arc::new(Group { entries, trace });
             let route = axum::routing::any(dispatch).with_state(group);
             router = router.route(&path, if compress { route.layer(compression()) } else { route });
@@ -163,11 +163,11 @@ impl RouteTable {
 /// The entries by axum path, in the order the paths first appear (an entry with two paths is in both).
 fn group_by_path(entries: Vec<Entry>, paths: Vec<Vec<String>>) -> Vec<(String, Vec<Entry>)> {
     let mut groups: Vec<(String, Vec<Entry>)> = Vec::new();
-    for (e, axum_paths) in entries.into_iter().zip(paths) {
-        for p in axum_paths {
-            match groups.iter_mut().find(|(path, _)| *path == p) {
-                Some((_, group)) => group.push(e.shared()),
-                None => groups.push((p, vec![e.shared()])),
+    for (entry, axum_paths) in entries.into_iter().zip(paths) {
+        for axum_path in axum_paths {
+            match groups.iter_mut().find(|(path, _)| *path == axum_path) {
+                Some((_, group)) => group.push(entry.shared()),
+                None => groups.push((axum_path, vec![entry.shared()])),
             }
         }
     }
@@ -183,7 +183,7 @@ pub struct Claim {
 impl Claim {
     pub fn matches(&self, request: &RouteReq) -> bool {
         let query = decoded_query(request.uri);
-        self.entries.iter().any(|e| e.path == request.uri.path() && e.matches_head(request, &query).is_some())
+        self.entries.iter().any(|entry| entry.path == request.uri.path() && entry.matches_head(request, &query).is_some())
     }
 }
 
@@ -193,7 +193,7 @@ impl Entry {
         Entry {
             methods: self.methods.clone(),
             path: self.path.clone(),
-            queries: self.queries.iter().map(|q| QueryPattern { key: q.key.clone(), value: q.value.clone(), capture: q.capture.clone() }).collect(),
+            queries: self.queries.iter().map(|pattern| QueryPattern { key: pattern.key.clone(), value: pattern.value.clone(), capture: pattern.capture.clone() }).collect(),
             matchers: self.matchers.clone(),
             native: self.native.clone(),
             compress: self.compress,
@@ -220,11 +220,11 @@ async fn dispatch(State(group): State<Arc<Group>>, parameters: RawPathParams, re
     let query = decoded_query(req.uri());
     let head = RouteReq { method: req.method(), uri: req.uri(), headers: req.headers() };
     let mut method_mismatch = false;
-    for e in &group.entries {
-        method_mismatch |= !e.methods.contains(req.method());
-        let Some(mut vars) = e.matches_head(&head, &query) else { continue };
-        vars.extend(parameters.iter().map(|(k, v)| (k.to_string(), v.to_string())));
-        if let Some(native) = &e.native {
+    for entry in &group.entries {
+        method_mismatch |= !entry.methods.contains(req.method());
+        let Some(mut vars) = entry.matches_head(&head, &query) else { continue };
+        vars.extend(parameters.iter().map(|(k, value)| (k.to_string(), value.to_string())));
+        if let Some(native) = &entry.native {
             let run = |req: Request| native(RestReq::new(req), vars);
             return match group.trace {
                 Some(config) => traced(config, req, run).await,

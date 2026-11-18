@@ -32,16 +32,16 @@ impl RestReq {
     pub fn new(req: axum::extract::Request) -> RestReq {
         let (parts, body) = req.into_parts();
         let metadata = parts.extensions.get::<ConnMeta>().cloned();
-        let query = parts.uri.query().map(|q| url::form_urlencoded::parse(q.as_bytes()).into_owned().collect()).unwrap_or_default();
+        let query = parts.uri.query().map(|query| url::form_urlencoded::parse(query.as_bytes()).into_owned().collect()).unwrap_or_default();
         let content_length = declared_length(&parts.headers, &body);
         RestReq {
             method: parts.method,
             uri: parts.uri,
             headers: parts.headers,
-            ctx: metadata.as_ref().map_or_else(Ctx::background, |m| m.req_ctx.clone()),
-            remote: metadata.as_ref().map(|m| m.remote.clone()).unwrap_or_default(),
-            source_trust: metadata.as_ref().map(|m| m.source_trust.clone()).unwrap_or_default(),
-            tls: metadata.and_then(|m| m.tls),
+            ctx: metadata.as_ref().map_or_else(Ctx::background, |meta| meta.req_ctx.clone()),
+            remote: metadata.as_ref().map(|meta| meta.remote.clone()).unwrap_or_default(),
+            source_trust: metadata.as_ref().map(|meta| meta.source_trust.clone()).unwrap_or_default(),
+            tls: metadata.and_then(|meta| meta.tls),
             query,
             content_length,
             body: std::sync::Mutex::new(Some(body)),
@@ -50,12 +50,12 @@ impl RestReq {
 
     /// The first value of a query parameter, or "".
     pub fn form(&self, key: &str) -> String {
-        self.query.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()).unwrap_or_default()
+        self.query.iter().find(|(k, _)| k == key).map(|(_, value)| value.clone()).unwrap_or_default()
     }
 
     /// All values of a query parameter, in request order.
     pub(crate) fn form_values(&self, key: &str) -> Vec<String> {
-        self.query.iter().filter(|(k, _)| k == key).map(|(_, v)| v.clone()).collect()
+        self.query.iter().filter(|(k, _)| k == key).map(|(_, value)| value.clone()).collect()
     }
 
     pub(crate) fn has_form(&self, key: &str) -> bool {
@@ -64,7 +64,7 @@ impl RestReq {
 
     /// A header value as text ("" when absent or not text).
     pub fn header(&self, name: &str) -> &str {
-        self.headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or("")
+        self.headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or("")
     }
 
     /// The declared body length: the Content-Length value, 0 for a request without body, -1 when the length is unknown
@@ -94,7 +94,7 @@ impl RestReq {
 /// Go's `Request.ContentLength` for a server request.
 fn declared_length(headers: &::http::HeaderMap, body: &Body) -> i64 {
     use hyper::body::Body as _;
-    if let Some(n) = headers.get(::http::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<i64>().ok()) {
+    if let Some(n) = headers.get(::http::header::CONTENT_LENGTH).and_then(|value| value.to_str().ok()).and_then(|value| value.trim().parse::<i64>().ok()) {
         return n;
     }
     if body.is_end_stream() {

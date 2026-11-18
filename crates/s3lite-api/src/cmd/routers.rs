@@ -13,8 +13,8 @@ use ::http::StatusCode;
 
 // gridAuthReq adapts storageRequestValidate to the grid manager's AuthReqFn.
 fn grid_auth_req(app: &'static AppState) -> grid::AuthReqFn {
-    Arc::new(move |r: &grid::HttpRequest| -> Result<()> {
-        let header = |name: &str| r.header.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str()).unwrap_or_default();
+    Arc::new(move |request: &grid::HttpRequest| -> Result<()> {
+        let header = |name: &str| request.header.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str()).unwrap_or_default();
         storage_request_validate(&app.iam, header("authorization"), header("x-minio-time"))
     })
 }
@@ -23,9 +23,9 @@ fn grid_auth_req(app: &'static AppState) -> grid::AuthReqFn {
 fn canonical_header_key(key: &str) -> String {
     let mut upper = true;
     key.chars()
-        .map(|c| {
-            let out = if upper { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() };
-            upper = c == '-';
+        .map(|character| {
+            let out = if upper { character.to_ascii_uppercase() } else { character.to_ascii_lowercase() };
+            upper = character == '-';
             out
         })
         .collect()
@@ -37,6 +37,67 @@ struct GridRoute {
     handler: grid::HttpHandlerFunc,
 }
 
+/// The one reply that the HTTP request of a grid connection gets: the 101 of the protocol switch, or the status the
+/// grid refused the request with. Whoever takes the sender first answers.
+#[derive(Clone)]
+struct HandshakeReply {
+    sender: Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<Response>>>>,
+}
+
+impl HandshakeReply {
+    fn new() -> (HandshakeReply, tokio::sync::oneshot::Receiver<Response>) {
+        let (sender, receiver) = tokio::sync::oneshot::channel::<Response>();
+        (HandshakeReply { sender: Arc::new(parking_lot::Mutex::new(Some(sender))) }, receiver)
+    }
+
+    fn take(&self) -> Option<tokio::sync::oneshot::Sender<Response>> {
+        self.sender.lock().take()
+    }
+
+    fn response(status: u16, headers: &[(String, String)]) -> Response {
+        let mut response = rest_kit::status_reply(status);
+        for (name, value) in headers {
+            rest_kit::set_header(&mut response, name, value);
+        }
+        response
+    }
+
+    /// The protocol switch of the grid: answers the request with the 101 and hands the raw connection over.
+    fn upgrade(&self, metadata: &xhttp::ConnMeta) -> grid::UpgradeFn {
+        let (reply, connection_meta) = (self.clone(), metadata.clone());
+        Box::new(move |headers: Vec<(String, String)>| {
+            let armed = connection_meta.take_upgrade();
+            if let (Ok(_), Some(sender)) = (&armed, reply.take()) {
+                let _ = sender.send(Self::response(101, &headers));
+            }
+            Box::pin(async move {
+                let upgraded = armed?.await.map_err(|_| anyhow!("http: connection closed before the upgrade completed"))?;
+                Ok(Box::new(grid::PrefixedConn::new(upgraded.buffered, upgraded.io)) as grid::NetConn)
+            })
+        })
+    }
+
+    /// The request as the grid manager reads it, with the headers in Go's canonical spelling.
+    fn grid_request(&self, request: &RestReq, metadata: &xhttp::ConnMeta) -> grid::HttpRequest {
+        let mut header: HashMap<String, String> = HashMap::new();
+        for (name, value) in request.headers.iter() {
+            let value = String::from_utf8_lossy(value.as_bytes()).to_string();
+            header.entry(canonical_header_key(name.as_str())).and_modify(|old| *old = format!("{old}, {value}")).or_insert(value);
+        }
+        grid::HttpRequest {
+            method: request.method.to_string(),
+            url: request.uri.path_and_query().map(|path| path.as_str().to_string()).unwrap_or_default(),
+            remote_addr: request.remote.clone(),
+            header,
+            ctx: metadata.conn_ctx.clone(),
+            proto_major: 1,
+            proto_minor: 1,
+            host: request.header("host").to_string(),
+            upgrade: parking_lot::Mutex::new(Some(self.upgrade(metadata))),
+        }
+    }
+}
+
 /// The handshake and the 101 reply of a grid connection. The grid manager's handler drives the whole connection: it
 /// validates the request, asks for the protocol switch (`upgrade`, which hands the 101 reply to the server) and then
 /// runs the grid on the raw connection for as long as it lives.
@@ -44,55 +105,19 @@ async fn grid_upgrade(State(route): State<GridRoute>, req: axum::extract::Reques
     let Some(metadata) = req.extensions().get::<xhttp::ConnMeta>().cloned() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
-    let r = RestReq::new(req);
-    let mut header: HashMap<String, String> = HashMap::new();
-    for (k, v) in r.headers.iter() {
-        let v = String::from_utf8_lossy(v.as_bytes()).to_string();
-        header.entry(canonical_header_key(k.as_str())).and_modify(|old| *old = format!("{old}, {v}")).or_insert(v);
-    }
-    let upgrade_meta = metadata.clone();
-    let (head_tx, head_rx) = tokio::sync::oneshot::channel::<Response>();
-    let head_slot = Arc::new(parking_lot::Mutex::new(Some(head_tx)));
-    let upgrade_slot = head_slot.clone();
-    let upgrade: grid::UpgradeFn = Box::new(move |hdrs: Vec<(String, String)>| {
-        let armed = upgrade_meta.take_upgrade();
-        if let (Ok(_), Some(sender)) = (&armed, upgrade_slot.lock().take()) {
-            let mut resp = rest_kit::status_reply(101);
-            for (k, v) in &hdrs {
-                rest_kit::set_header(&mut resp, k, v);
-            }
-            let _ = sender.send(resp);
-        }
-        Box::pin(async move {
-            let up = armed?.await.map_err(|_| anyhow!("http: connection closed before the upgrade completed"))?;
-            Ok(Box::new(grid::PrefixedConn::new(up.buffered, up.io)) as grid::NetConn)
-        })
-    });
-    let greq = grid::HttpRequest {
-        method: r.method.to_string(),
-        url: r.uri.path_and_query().map(|p| p.as_str().to_string()).unwrap_or_default(),
-        remote_addr: r.remote.clone(),
-        header: header,
-        ctx: metadata.conn_ctx.clone(),
-        proto_major: 1,
-        proto_minor: 1,
-        host: r.header("host").to_string(),
-        upgrade: parking_lot::Mutex::new(Some(upgrade)),
-    };
+    let request = RestReq::new(req);
+    let (reply, head) = HandshakeReply::new();
+    let grid_request = reply.grid_request(&request, &metadata);
     let handler = route.handler.clone();
     tokio::spawn(async move {
-        let answer = handler(greq).await;
+        let answer = handler(grid_request).await;
         // A request the grid refused is answered with the status it chose; an upgraded connection already got its 101.
-        if let Some(sender) = head_slot.lock().take() {
-            let mut resp = rest_kit::status_reply(answer.status);
-            for (k, v) in &answer.header {
-                rest_kit::set_header(&mut resp, k, v);
-            }
-            let _ = sender.send(resp);
+        if let Some(sender) = reply.take() {
+            let _ = sender.send(HandshakeReply::response(answer.status, &answer.header));
         }
     });
-    let resp = head_rx.await.unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
-    rest_kit::named("grid.Upgrade", resp)
+    let response = head.await.unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+    rest_kit::named("grid.Upgrade", response)
 }
 
 fn grid_route(path: &str, handler: grid::HttpHandlerFunc) -> axum::Router {

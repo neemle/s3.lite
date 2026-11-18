@@ -28,14 +28,14 @@ where
     F: Fn(AdminCall) -> BoxFuture<'static, StsOut> + Send + Sync + 'static,
 {
     let f = Arc::new(f);
-    Arc::new(move |r: RestReq, vars: StdHashMap<String, String>| {
+    Arc::new(move |request: RestReq, vars: StdHashMap<String, String>| {
         let f = f.clone();
         Box::pin(async move {
             let (started, clock) = (Timestamp::now(), Instant::now());
             let request_id = must_get_request_id(started);
-            let ctx = request_context(app, api, &r, &vars, &request_id);
-            let head = r.head();
-            let call = AdminCall::new(app, api, r, (ctx.clone(), vars));
+            let ctx = request_context(app, api, &request, &vars, &request_id);
+            let head = request.head();
+            let call = AdminCall::new(app, api, request, (ctx.clone(), vars));
             let (result, claims) = f(call).await;
             let mut response = match result {
                 Ok(response) | Err(AdminErr(response)) => response,
@@ -59,15 +59,15 @@ pub fn sts_form_values(raw_query: &str, content_type: &str, body: &[u8]) -> Resu
     let mut form = url::Values::new();
     let mut error = None;
     if is_form_content_type(content_type) {
-        let (post, e) = url::parse_query_partial(&String::from_utf8_lossy(body));
+        let (post, extra) = url::parse_query_partial(&String::from_utf8_lossy(body));
         form.0.extend(post.0);
-        error = e;
+        error = extra;
     }
-    let (query, e) = url::parse_query_partial(raw_query);
+    let (query, extra) = url::parse_query_partial(raw_query);
     for (key, values) in query.0 {
         form.0.entry(key).or_default().extend(values);
     }
-    match error.or(e) {
+    match error.or(extra) {
         Some(error) => Err(error),
         None => Ok(form),
     }
@@ -84,16 +84,16 @@ fn xml_reply(status: u16, body: Vec<u8>) -> Response {
 impl AdminCall {
     /// The body of a form post (empty for another content type), at most the limit of the STS requests.
     pub async fn sts_body(&mut self) -> Result<Bytes> {
-        if !is_form_content_type(self.r.header("content-type")) {
+        if !is_form_content_type(self.request.header("content-type")) {
             return Ok(Bytes::new());
         }
         let limit = usize::try_from(STS_REQUEST_BODY_LIMIT).unwrap_or(usize::MAX);
-        self.r.body_bytes(limit).await.map_err(|error| if error.to_string().contains("length limit") { anyhow!("http: POST too large") } else { error })
+        self.request.body_bytes(limit).await.map_err(|error| if error.to_string().contains("length limit") { anyhow!("http: POST too large") } else { error })
     }
 
     /// The form of the request: its query and the body that `sts_body` read.
     pub(crate) fn sts_form(&self, body: &[u8]) -> Result<url::Values> {
-        sts_form_values(self.r.uri.query().unwrap_or_default(), self.r.header("content-type"), body)
+        sts_form_values(self.request.uri.query().unwrap_or_default(), self.request.header("content-type"), body)
     }
 
     /// Reads the body and parses the form, or the reply of the failure.

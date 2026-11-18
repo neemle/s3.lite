@@ -142,14 +142,14 @@ impl AdminAPIHandlers {
         // Check authorization.
         call.auth([policy::LIST_GROUPS_ADMIN_ACTION, policy::LIST_USERS_ADMIN_ACTION, policy::LIST_USER_POLICIES_ADMIN_ACTION]).await?;
         // Validate API arguments.
-        let q = admin_types::PolicyEntitiesQuery {
-            users: call.r.form_values("user"),
-            groups: call.r.form_values("group"),
-            policy: call.r.form_values("policy"),
+        let query = admin_types::PolicyEntitiesQuery {
+            users: call.request.form_values("user"),
+            groups: call.request.form_values("group"),
+            policy: call.request.form_values("policy"),
             ..Default::default()
         };
         // Query IAM
-        let res = self.app.iam.iam_sys.query_policy_entities(&call.ctx, q).await.map_err(|error| call.fail_err(&error))?;
+        let res = self.app.iam.iam_sys.query_policy_entities(&call.ctx, query).await.map_err(|error| call.fail_err(&error))?;
         call.ok_json(&res)
     }
 }
@@ -157,7 +157,7 @@ impl AdminAPIHandlers {
 /// The body of a policy upload: its length must be declared and within the policy limit.
 async fn read_policy_body(call: &mut AdminCall) -> std::result::Result<Vec<u8>, AdminErr> {
     // Error out if Content-Length is missing.
-    let length = call.r.content_length();
+    let length = call.request.content_length();
     if length <= 0 {
         return Err(call.fail(ERR_MISSING_CONTENT_LENGTH));
     }

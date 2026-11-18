@@ -12,8 +12,8 @@ use crate::pkg::policy;
 pub fn add_expiration_to_cond_values(exp: &Option<Timestamp>, cond_values: &mut HashMap<String, Vec<String>>) -> Result<()> {
     match exp {
         None => return Ok(()),
-        Some(e) => {
-            if timestamp_is_zero(e) || *e == *TIME_SENTINEL {
+        Some(expiry) => {
+            if timestamp_is_zero(expiry) || *expiry == *TIME_SENTINEL {
                 return Ok(());
             }
         }
@@ -62,11 +62,11 @@ pub(crate) fn can_manage_root_credentials(iam: &IamState, cred: &auth::Credentia
 pub(crate) async fn is_allowed_service_account_action(iam: &IamState, cred: &auth::Credentials, args: policy::Args) -> bool {
     if args.deny_only && !args.is_owner && !cred.is_temp() && !cred.is_service_account() && iam.authz_plugin().is_none() {
         let policies = match iam.iam_sys.policy_db_get(&args.account_name, &args.groups).await {
-            Ok(v) => v,
+            Ok(policy_document) => policy_document,
             Err(_) => return false,
         };
         let combined = match iam.iam_sys.get_combined_policy(&policies).await {
-            Ok(v) => v,
+            Ok(combined_policy) => combined_policy,
             Err(error) => {
                 iam_log_if(&GLOBAL_CONTEXT, &error, &[]);
                 return false;
@@ -88,10 +88,10 @@ pub fn fail_with<E: Into<Error>>(call: &AdminCall) -> impl Fn(E) -> AdminErr + '
 }
 
 /// The JSON encoding of a value and a newline: what `json.NewEncoder(w).Encode(v)` writes.
-pub fn encode_json_line<T: Serialize>(v: &T) -> Result<Vec<u8>> {
-    let mut b = serde_json::to_vec(v)?;
-    b.push(b'\n');
-    Ok(b)
+pub fn encode_json_line<T: Serialize>(value: &T) -> Result<Vec<u8>> {
+    let mut line = serde_json::to_vec(value)?;
+    line.push(b'\n');
+    Ok(line)
 }
 
 // setReqInfoPolicyName will set the given policyName as a tag on the context's request info,
@@ -103,11 +103,11 @@ pub(crate) fn set_req_info_policy_name(ctx: &Ctx, policy_name: &str) {
 
 // ---- local stand-ins for Go std helpers used above (private to this file) ----
 
-pub(super) fn json_marshal_indent<T: Serialize>(v: &T, _prefix: &str, indent: &str) -> Result<Vec<u8>> {
+pub(super) fn json_marshal_indent<T: Serialize>(value: &T, _prefix: &str, indent: &str) -> Result<Vec<u8>> {
     let mut buffer = Vec::new();
     let f = serde_json::ser::PrettyFormatter::with_indent(indent.as_bytes());
     let mut ser = serde_json::Serializer::with_formatter(&mut buffer, f);
-    v.serialize(&mut ser)?;
+    value.serialize(&mut ser)?;
     Ok(buffer)
 }
 
@@ -127,11 +127,11 @@ pub(super) fn utf8_valid_string(_s: &str) -> bool {
 }
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
 
 // errors.Is(err, os.ErrNotExist)
 pub(super) fn os_err_not_exist_is(err: &Error) -> bool {
-    s3lite_errkit::find::<_, std::io::Error>(&err).map(|e| e.kind() == std::io::ErrorKind::NotFound).unwrap_or(false)
+    s3lite_errkit::find::<_, std::io::Error>(&err).map(|error| error.kind() == std::io::ErrorKind::NotFound).unwrap_or(false)
 }

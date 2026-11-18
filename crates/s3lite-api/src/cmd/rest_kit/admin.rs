@@ -37,7 +37,7 @@ pub struct AdminCall {
     pub app: &'static AppState,
     /// The name of the API in logs and traces (`KMSStatus`).
     pub api: &'static str,
-    pub r: RestReq,
+    pub request: RestReq,
     /// The request context, with the request info the loggers read.
     pub ctx: Ctx,
     /// Path and query variables captured by the route.
@@ -49,12 +49,12 @@ pub struct AdminCall {
 impl AdminCall {
     pub fn new(app: &'static AppState, api: &'static str, rest_request: RestReq, (ctx, vars): (Ctx, StdHashMap<String, String>)) -> AdminCall {
         let head = rest_request.head();
-        AdminCall { app, api, r: rest_request, ctx, vars, head }
+        AdminCall { app, api, request: rest_request, ctx, vars, head }
     }
 
     /// A query parameter (first value), else the route variable of that name, else "".
     pub fn form(&self, key: &str) -> String {
-        Some(self.r.form(key)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.var(key))
+        Some(self.request.form(key)).filter(|value| !value.is_empty()).unwrap_or_else(|| self.var(key))
     }
 
     /// A route variable or "".
@@ -74,7 +74,7 @@ impl AdminCall {
 
     /// Reads the request body, at most `limit` bytes.
     pub async fn body(&mut self, limit: usize) -> std::result::Result<bytes::Bytes, AdminErr> {
-        self.r.body_bytes(limit).await.map_err(|error| self.fail_text(ERR_INVALID_REQUEST, &error.to_string()))
+        self.request.body_bytes(limit).await.map_err(|error| self.fail_text(ERR_INVALID_REQUEST, &error.to_string()))
     }
 
     /// Authenticates the request (SigV4) for one of the actions and returns the object layer and the credentials of the
@@ -107,7 +107,7 @@ impl AdminCall {
     }
 
     pub(crate) fn fail_api(&self, error: APIError) -> AdminErr {
-        AdminErr(json_error(&self.ctx, error, self.r.uri.path()))
+        AdminErr(json_error(&self.ctx, error, self.request.uri.path()))
     }
 
     /// An API error code with a message of its own.
@@ -130,8 +130,8 @@ impl AdminCall {
     }
 
     /// 200 with the JSON encoding of the value.
-    pub(crate) fn ok_json<T: serde::Serialize>(&self, v: &T) -> AdminResult {
-        match serde_json::to_vec(v) {
+    pub(crate) fn ok_json<T: serde::Serialize>(&self, value: &T) -> AdminResult {
+        match serde_json::to_vec(value) {
             Ok(body) => self.ok_bytes(body),
             Err(error) => Err(self.fail_text(ERR_INTERNAL_ERROR, &error.to_string())),
         }
@@ -163,7 +163,7 @@ pub(super) fn standard_headers(resp: &mut Response, app: &AppState, request_id: 
 
 /// The audit entry of a finished call: the claims of the call with the keys to leave out, and when the call started.
 pub(super) fn audit(ctx: &Ctx, head: &ReqHead, (claims, filter): (HashMap<String, serde_json::Value>, &[&str]), resp: &Response, (started, clock): (Timestamp, Instant)) {
-    let output = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
+    let output = resp.headers().get("content-length").and_then(|header| header.to_str().ok()).and_then(|header| header.parse::<i64>().ok()).unwrap_or(-1);
     let info = logger::ResponseInfo { status_code: resp.status().as_u16(), output_bytes: output, header_bytes: 0, start_time: started, ttfb: clock.elapsed() };
     logger::audit_log_with(ctx, Some((head, resp.headers())), (claims, filter), Some(info));
 }
@@ -174,11 +174,11 @@ pub fn native_checked<F>(app: &'static AppState, name: &'static str, f: F) -> Na
 where
     F: Fn(AdminCall) -> BoxFuture<'static, AdminResult> + Send + Sync + 'static,
 {
-    native(app, name, move |c: AdminCall| -> BoxFuture<'static, AdminResult> {
-        if c.app.infra.object_layer().is_none() || c.app.notify.notification_sys.is_none() {
-            return Box::pin(std::future::ready(Err(c.fail(ERR_SERVER_NOT_INITIALIZED))));
+    native(app, name, move |call: AdminCall| -> BoxFuture<'static, AdminResult> {
+        if call.app.infra.object_layer().is_none() || call.app.notify.notification_sys.is_none() {
+            return Box::pin(std::future::ready(Err(call.fail(ERR_SERVER_NOT_INITIALIZED))));
         }
-        f(c)
+        f(call)
     })
 }
 
@@ -189,16 +189,16 @@ where
     F: Fn(AdminCall) -> BoxFuture<'static, AdminResult> + Send + Sync + 'static,
 {
     let f = Arc::new(f);
-    Arc::new(move |r: RestReq, vars: StdHashMap<String, String>| {
+    Arc::new(move |request: RestReq, vars: StdHashMap<String, String>| {
         let f = f.clone();
         Box::pin(async move {
             let (started, clock) = (Timestamp::now(), Instant::now());
             let request_id = must_get_request_id(started);
             let api = name.rsplit('.').next().unwrap_or(name);
             let api = api.strip_suffix("Handler").unwrap_or(api);
-            let ctx = request_context(app, api, &r, &vars, &request_id);
-            let head = r.head();
-            let call = AdminCall::new(app, api, r, (ctx.clone(), vars));
+            let ctx = request_context(app, api, &request, &vars, &request_id);
+            let head = request.head();
+            let call = AdminCall::new(app, api, request, (ctx.clone(), vars));
             let claims = must_get_claims_from_head_with(&AuthCtx::of(app), &call.head);
             let mut response = match f(call).await {
                 Ok(response) | Err(AdminErr(response)) => response,

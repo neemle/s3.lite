@@ -34,96 +34,80 @@ pub struct ServerSystemConfig {
 }
 
 // helper for Go's %v formatting of a string slice
-fn fmt_slice(v: &[String]) -> String {
-    format!("[{}]", v.join(" "))
+fn fmt_slice(items: &[String]) -> String {
+    format!("[{}]", items.join(" "))
 }
 
 // helper for Go's %s formatting of an error slice
-fn fmt_err_slice(v: &[Error]) -> String {
-    format!("[{}]", v.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))
+fn fmt_err_slice(items: &[Error]) -> String {
+    format!("[{}]", items.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))
 }
 
 impl ServerSystemConfig {
     // Diff - returns error on first difference found in two configs.
-    pub fn diff(&self, s2: &ServerSystemConfig) -> Result<()> {
-        let s1 = self;
-        if s1.checksum != s2.checksum {
-            return Err(anyhow!("Expected s3.lite binary checksum: {}, seen: {}", s1.checksum, s2.checksum));
+    pub fn diff(&self, other: &ServerSystemConfig) -> Result<()> {
+        if self.checksum != other.checksum {
+            return Err(anyhow!("Expected s3.lite binary checksum: {}, seen: {}", self.checksum, other.checksum));
         }
-
-        let ns1 = s1.n_endpoints;
-        let ns2 = s2.n_endpoints;
-        if ns1 != ns2 {
-            return Err(anyhow!("Expected number of endpoints {}, seen {}", ns1, ns2));
+        if self.n_endpoints != other.n_endpoints {
+            return Err(anyhow!("Expected number of endpoints {}, seen {}", self.n_endpoints, other.n_endpoints));
         }
-
-        for (i, cmd_line) in s1.cmd_lines.iter().enumerate() {
-            if *cmd_line != s2.cmd_lines[i] {
-                return Err(anyhow!("Expected command line argument {}, seen {}", cmd_line, s2.cmd_lines[i]));
+        for (index, cmd_line) in self.cmd_lines.iter().enumerate() {
+            if *cmd_line != other.cmd_lines[index] {
+                return Err(anyhow!("Expected command line argument {}, seen {}", cmd_line, other.cmd_lines[index]));
             }
         }
-
-        if s1.srv_env == s2.srv_env {
+        if self.srv_env == other.srv_env {
             return Ok(());
         }
+        Err(anyhow!("{}", self.env_difference(other)))
+    }
 
-        // Report differences in environment variables.
+    /// The report of the differences in environment variables.
+    fn env_difference(&self, other: &ServerSystemConfig) -> String {
         let mut missing: Vec<String> = Vec::new();
         let mut mismatching: Vec<String> = Vec::new();
-        for (k, v) in s1.srv_env.iter() {
-            match s2.srv_env.get(k) {
-                None => missing.push(k.clone()),
-                Some(ev) => {
-                    if v != ev {
-                        mismatching.push(k.clone());
-                    }
-                }
+        for (name, value) in self.srv_env.iter() {
+            match other.srv_env.get(name) {
+                None => missing.push(name.clone()),
+                Some(other_value) if value != other_value => mismatching.push(name.clone()),
+                Some(_) => {}
             }
         }
-        let mut extra: Vec<String> = Vec::new();
-        for k in s2.srv_env.keys() {
-            if !s1.srv_env.contains_key(k) {
-                extra.push(k.clone());
-            }
-        }
+        let extra: Vec<String> = other.srv_env.keys().filter(|name| !self.srv_env.contains_key(*name)).cloned().collect();
         let mut message = String::from("Expected environment names and values across all servers to be same: ");
-        if missing.len() > 0 {
-            message += &format!("Missing environment values: {}. ", fmt_slice(&missing));
+        for (kind, names) in [("Missing", &missing), ("Mismatching", &mismatching), ("Extra", &extra)] {
+            if !names.is_empty() {
+                message += &format!("{kind} environment values: {}. ", fmt_slice(names));
+            }
         }
-        if mismatching.len() > 0 {
-            message += &format!("Mismatching environment values: {}. ", fmt_slice(&mismatching));
-        }
-        if extra.len() > 0 {
-            message += &format!("Extra environment values: {}. ", fmt_slice(&extra));
-        }
-
-        Err(anyhow!("{}", message.trim()))
+        message.trim().to_string()
     }
 }
 
 // skipEnvs lists the variables (primary spelling) that are not compared between the nodes: credentials, per-node settings
 // and the variables that only s3.lite knows (a Go peer never sends them, so comparing them would reject every Go peer).
 pub static SKIP_ENVS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
-    let mut m = HashSet::new();
-    m.insert("S3LITE_OPTS");
-    m.insert("S3LITE_CERT_PASSWD");
-    m.insert("S3LITE_SERVER_DEBUG");
-    m.insert("S3LITE_DSYNC_TRACE");
-    m.insert("S3LITE_ROOT_USER");
-    m.insert("S3LITE_ROOT_PASSWORD");
-    m.insert("S3LITE_ACCESS_KEY");
-    m.insert("S3LITE_SECRET_KEY");
-    m.insert("S3LITE_OPERATOR_VERSION");
-    m.insert("S3LITE_VSPHERE_PLUGIN_VERSION");
-    m.insert("S3LITE_CI_CD");
-    m.insert(BOOTSTRAP_GO_CHECKSUM_ENV);
-    m.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR); // travels under its own name, see getServerSystemCfg
-    m.insert(s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX); // likewise
-    m.insert("S3LITE_S3CLIENT_TRACE");
-    m.insert("S3LITE_DEFAULT_BUCKETS");
-    m.insert("S3LITE_DEFAULT_ACCESS_KEY");
-    m.insert("S3LITE_DEFAULT_SECRET_KEY");
-    m
+    let mut names = HashSet::new();
+    names.insert("S3LITE_OPTS");
+    names.insert("S3LITE_CERT_PASSWD");
+    names.insert("S3LITE_SERVER_DEBUG");
+    names.insert("S3LITE_DSYNC_TRACE");
+    names.insert("S3LITE_ROOT_USER");
+    names.insert("S3LITE_ROOT_PASSWORD");
+    names.insert("S3LITE_ACCESS_KEY");
+    names.insert("S3LITE_SECRET_KEY");
+    names.insert("S3LITE_OPERATOR_VERSION");
+    names.insert("S3LITE_VSPHERE_PLUGIN_VERSION");
+    names.insert("S3LITE_CI_CD");
+    names.insert(BOOTSTRAP_GO_CHECKSUM_ENV);
+    names.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR); // travels under its own name, see getServerSystemCfg
+    names.insert(s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX); // likewise
+    names.insert("S3LITE_S3CLIENT_TRACE");
+    names.insert("S3LITE_DEFAULT_BUCKETS");
+    names.insert("S3LITE_DEFAULT_ACCESS_KEY");
+    names.insert("S3LITE_DEFAULT_SECRET_KEY");
+    names
 });
 
 /// Adds the settings that all nodes of a cluster must share to the compared environment map (the existing map: no wire
@@ -202,7 +186,7 @@ impl BootstrapRESTClient {
         }
 
         let recv_cfg = SERVER_VERIFY_HANDLER
-            .call(ctx.clone(), self.grid_conn.as_ref().map(|c| &**c as &dyn grid::Requester), grid::new_mss())
+            .call(ctx.clone(), self.grid_conn.as_ref().map(|connection| &**connection as &dyn grid::Requester), grid::new_mss())
             .await?;
         // We do not need the response after returning.
         let res = src_cfg.diff(&recv_cfg);
@@ -238,29 +222,29 @@ pub(crate) static BINARY_CHECKSUM: LazyLock<String> = LazyLock::new(|| declared_
 
 // declaredBinaryChecksum returns the MD5 declared by bootstrapGoChecksumEnv (32 hex digits, lower-cased) or None.
 pub fn declared_binary_checksum() -> Option<String> {
-    let v = std::env::var(BOOTSTRAP_GO_CHECKSUM_ENV).ok()?;
-    let v = v.trim().to_ascii_lowercase();
-    if v.is_empty() {
+    let raw = std::env::var(BOOTSTRAP_GO_CHECKSUM_ENV).ok()?;
+    let checksum = raw.trim().to_ascii_lowercase();
+    if checksum.is_empty() {
         return None;
     }
-    if v.len() != 32 || !v.bytes().all(|c| c.is_ascii_hexdigit()) {
-        logger::error(&format!("{} must be the 32 hex digit MD5 of the Go binary, ignoring {:?}", BOOTSTRAP_GO_CHECKSUM_ENV, v), &[]);
+    if checksum.len() != 32 || !checksum.bytes().all(|character| character.is_ascii_hexdigit()) {
+        logger::error(&format!("{} must be the 32 hex digit MD5 of the Go binary, ignoring {:?}", BOOTSTRAP_GO_CHECKSUM_ENV, checksum), &[]);
         return None;
     }
-    logger::info(&format!("{} is set: reporting the declared binary checksum {} to peers (mixed Go/Rust deployment)", BOOTSTRAP_GO_CHECKSUM_ENV, v), &[]);
-    Some(v)
+    logger::info(&format!("{} is set: reporting the declared binary checksum {} to peers (mixed Go/Rust deployment)", BOOTSTRAP_GO_CHECKSUM_ENV, checksum), &[]);
+    Some(checksum)
 }
 
 pub(crate) fn get_binary_checksum() -> String {
     let mut mw = md5::Md5::new();
     let bin_path = match std::env::current_exe() {
-        Ok(p) => p,
+        Ok(path) => path,
         Err(err) => {
             logger::error(&format!("Calculating checksum failed: {}", err), &[]);
             return "00000000000000000000000000000000".to_string();
         }
     };
-    let mut b = match std::fs::File::open(&bin_path) {
+    let mut binary = match std::fs::File::open(&bin_path) {
         Ok(f) => f,
         Err(err) => {
             logger::error(&format!("Calculating checksum failed: {}", err), &[]);
@@ -270,7 +254,7 @@ pub(crate) fn get_binary_checksum() -> String {
 
     // defer b.Close()
     let mut chunk = [0u8; 64 * 1024];
-    while let Ok(n) = std::io::Read::read(&mut b, &mut chunk) {
+    while let Ok(n) = std::io::Read::read(&mut binary, &mut chunk) {
         if n == 0 {
             break;
         }
@@ -280,79 +264,100 @@ pub(crate) fn get_binary_checksum() -> String {
 }
 
 pub async fn verify_server_system_config(app: &AppState, ctx: &Ctx, endpoint_server_pools: &EndpointServerPools, gm: &grid::Manager) -> Result<()> {
-    let src_cfg = get_server_system_cfg(endpoint_server_pools, &app.rt.sys_dirs(), app.rt.meta_prefix());
-    let clnts = new_bootstrap_rest_clients(endpoint_server_pools, gm);
-    struct State {
-        online_servers: usize,
-        offline_endpoints: Vec<Error>,
-        incorrect_configs: Vec<Error>,
-    }
-    let mut retries: i32 = 0;
-    // mu protects the shared state below
-    let mu = parking_lot::Mutex::new(State { online_servers: 0, offline_endpoints: Vec::new(), incorrect_configs: Vec::new() });
-    while mu.lock().online_servers < clnts.len() / 2 {
-        mu.lock().online_servers = 0;
-        let mut futs = Vec::new();
-        for clnt in clnts.iter() {
-            let src_cfg = &src_cfg;
-            let mu = &mu;
-            futs.push(async move {
-                // defer wg.Done()
+    PeerVerification::new(app, ctx, endpoint_server_pools, gm).run().await
+}
 
-                if clnt.grid_conn.as_ref().unwrap().state() != grid::STATE_CONNECTED {
-                    mu.lock().offline_endpoints.push(anyhow!("{} is unreachable: {}", clnt, *grid::ERR_DISCONNECTED));
-                    return;
-                }
+/// What the rounds of a verification have found out about the peers.
+struct VerificationFindings {
+    online_servers: usize,
+    offline_endpoints: Vec<Error>,
+    incorrect_configs: Vec<Error>,
+}
 
-                let ctx = ctx.with_timeout(Duration::from_secs(2));
+/// The check of the server configuration against the peers at start-up: it asks them in rounds until at least half of
+/// them are online with a configuration that matches.
+struct PeerVerification<'a> {
+    app: &'a AppState,
+    ctx: &'a Ctx,
+    config: ServerSystemConfig,
+    clients: Vec<BootstrapRESTClient>,
+    // the findings are shared by the concurrent checks of a round
+    findings: parking_lot::Mutex<VerificationFindings>,
+}
 
-                let err = clnt.verify(app, &ctx, src_cfg).await;
-                ctx.cancel();
-                let mut st = mu.lock();
-                match err {
-                    Err(err) => {
-                        bootstrap_trace_msg(app, &format!("bootstrapVerify: {}, endpoint: {}", err, clnt));
-                        if !is_network_error(Some(&err)) {
-                            boot_log_once_if(&Ctx::background(), &anyhow!("{} has incorrect configuration: {}", clnt, err), &format!("incorrect_{}", clnt.string()), &[]);
-                            st.incorrect_configs.push(anyhow!("{} has incorrect configuration: {}", clnt, err));
-                        } else {
-                            st.offline_endpoints.push(anyhow!("{} is unreachable: {}", clnt, err));
-                        }
-                    }
-                    Ok(()) => {
-                        st.online_servers += 1;
-                    }
-                }
-            });
+impl<'a> PeerVerification<'a> {
+    /// After this many rounds without success the waiting is logged.
+    const ROUNDS_BEFORE_LOGGING: i32 = 20;
+
+    fn new(app: &'a AppState, ctx: &'a Ctx, endpoint_server_pools: &EndpointServerPools, gm: &grid::Manager) -> Self {
+        PeerVerification {
+            app,
+            ctx,
+            config: get_server_system_cfg(endpoint_server_pools, &app.rt.sys_dirs(), app.rt.meta_prefix()),
+            clients: new_bootstrap_rest_clients(endpoint_server_pools, gm),
+            findings: parking_lot::Mutex::new(VerificationFindings { online_servers: 0, offline_endpoints: Vec::new(), incorrect_configs: Vec::new() }),
         }
-        futures::future::join_all(futs).await;
+    }
 
-        // select { case <-ctx.Done(): return ctx.Err() default: ... }
-        if let Some(err) = ctx.err() {
-            return Err(err.into());
-        } else {
+    async fn run(&self) -> Result<()> {
+        let mut rounds: i32 = 0;
+        while self.findings.lock().online_servers < self.clients.len() / 2 {
+            self.findings.lock().online_servers = 0;
+            futures::future::join_all(self.clients.iter().map(|client| self.check(client))).await;
+            // select { case <-ctx.Done(): return ctx.Err() default: ... }
+            if let Some(error) = self.ctx.err() {
+                return Err(error.into());
+            }
             // Sleep and stagger to avoid blocked CPU and thundering
             // herd upon start up sequence.
             let jitter = Duration::from_nanos(rand::rng().random_range(0..Duration::from_millis(100).as_nanos() as u64));
             tokio::time::sleep(Duration::from_millis(25) + jitter).await;
-            retries += 1;
-            let mut st = mu.lock();
-            // after 20 retries start logging that servers are not reachable yet
-            if retries >= 20 {
-                logger::info(&format!("Waiting for at least {} remote servers with valid configuration to be online", clnts.len() / 2), &[]);
-                if st.offline_endpoints.len() > 0 {
-                    logger::info(&format!("Following servers are currently offline or unreachable {}", fmt_err_slice(&st.offline_endpoints)), &[]);
-                }
-                if st.incorrect_configs.len() > 0 {
-                    logger::info(&format!("Following servers have mismatching configuration {}", fmt_err_slice(&st.incorrect_configs)), &[]);
-                }
-                retries = 0; // reset to log again after 20 retries.
+            rounds += 1;
+            let mut findings = self.findings.lock();
+            // after 20 rounds start logging that servers are not reachable yet
+            if rounds >= Self::ROUNDS_BEFORE_LOGGING {
+                self.log_waiting(&findings);
+                rounds = 0; // reset to log again after 20 rounds.
             }
-            st.offline_endpoints = Vec::new();
-            st.incorrect_configs = Vec::new();
+            findings.offline_endpoints = Vec::new();
+            findings.incorrect_configs = Vec::new();
+        }
+        Ok(())
+    }
+
+    fn log_waiting(&self, findings: &VerificationFindings) {
+        logger::info(&format!("Waiting for at least {} remote servers with valid configuration to be online", self.clients.len() / 2), &[]);
+        if !findings.offline_endpoints.is_empty() {
+            logger::info(&format!("Following servers are currently offline or unreachable {}", fmt_err_slice(&findings.offline_endpoints)), &[]);
+        }
+        if !findings.incorrect_configs.is_empty() {
+            logger::info(&format!("Following servers have mismatching configuration {}", fmt_err_slice(&findings.incorrect_configs)), &[]);
         }
     }
-    Ok(())
+
+    /// Verifies the configuration of one peer and notes what came out.
+    async fn check(&self, client: &BootstrapRESTClient) {
+        if client.grid_conn.as_ref().unwrap().state() != grid::STATE_CONNECTED {
+            self.findings.lock().offline_endpoints.push(anyhow!("{} is unreachable: {}", client, *grid::ERR_DISCONNECTED));
+            return;
+        }
+        let ctx = self.ctx.with_timeout(Duration::from_secs(2));
+        let verified = client.verify(self.app, &ctx, &self.config).await;
+        ctx.cancel();
+        let mut findings = self.findings.lock();
+        match verified {
+            Err(error) => {
+                bootstrap_trace_msg(self.app, &format!("bootstrapVerify: {}, endpoint: {}", error, client));
+                if is_network_error(Some(&error)) {
+                    findings.offline_endpoints.push(anyhow!("{} is unreachable: {}", client, error));
+                } else {
+                    boot_log_once_if(&Ctx::background(), &anyhow!("{} has incorrect configuration: {}", client, error), &format!("incorrect_{}", client.string()), &[]);
+                    findings.incorrect_configs.push(anyhow!("{} has incorrect configuration: {}", client, error));
+                }
+            }
+            Ok(()) => findings.online_servers += 1,
+        }
+    }
 }
 
 pub(crate) fn new_bootstrap_rest_clients(endpoint_server_pools: &EndpointServerPools, gm: &grid::Manager) -> Vec<BootstrapRESTClient> {

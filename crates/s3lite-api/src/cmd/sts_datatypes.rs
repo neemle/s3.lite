@@ -33,18 +33,18 @@ pub(crate) mod xmlcreds {
         Timestamp::default()
     }
 
-    pub fn serialize<S: Serializer>(c: &auth::Credentials, s: S) -> Result<S::Ok, S::Error> {
-        View { access_key_id: c.access_key.clone(), secret_access_key: c.secret_key.clone(), session_token: c.session_token.clone(), expiration: c.expiration }.serialize(s)
+    pub fn serialize<S: Serializer>(credentials: &auth::Credentials, serializer: S) -> Result<S::Ok, S::Error> {
+        View { access_key_id: credentials.access_key.clone(), secret_access_key: credentials.secret_key.clone(), session_token: credentials.session_token.clone(), expiration: credentials.expiration }.serialize(serializer)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<auth::Credentials, D::Error> {
-        let v = View::deserialize(deserializer)?;
-        Ok(auth::Credentials { access_key: v.access_key_id, secret_key: v.secret_access_key, session_token: v.session_token, expiration: v.expiration, ..Default::default() })
+        let view = View::deserialize(deserializer)?;
+        Ok(auth::Credentials { access_key: view.access_key_id, secret_key: view.secret_access_key, session_token: view.session_token, expiration: view.expiration, ..Default::default() })
     }
 }
 
-fn sts_is_zero_int(v: &isize) -> bool {
-    *v == 0
+fn sts_is_zero_int(value: &isize) -> bool {
+    *value == 0
 }
 
 // AssumedRoleUser - The identifiers for the temporary security credentials that

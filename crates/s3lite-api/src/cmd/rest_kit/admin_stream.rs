@@ -48,15 +48,15 @@ impl StreamOut {
 }
 
 /// The JSON encoding of a value followed by a newline (one line of a stream).
-pub fn json_line<T: serde::Serialize>(v: &T) -> Option<Vec<u8>> {
-    let mut line = serde_json::to_vec(v).ok()?;
+pub fn json_line<T: serde::Serialize>(value: &T) -> Option<Vec<u8>> {
+    let mut line = serde_json::to_vec(value).ok()?;
     line.push(b'\n');
     Some(line)
 }
 
 /// 200 with the JSON encoding of the value and a newline (a reply that is not streamed).
-pub fn ok_json_line<T: serde::Serialize>(call: &AdminCall, v: &T) -> AdminResult {
-    match json_line(v) {
+pub fn ok_json_line<T: serde::Serialize>(call: &AdminCall, value: &T) -> AdminResult {
+    match json_line(value) {
         Some(line) => call.ok_bytes(line),
         None => Err(call.fail(ERR_INTERNAL_ERROR)),
     }
@@ -92,7 +92,7 @@ where
         run(StreamOut { tx: sender }, task_ctx).await;
     });
     let feed = Feed { rx: receiver, _gone: CancelOnDrop(ctx) };
-    let body = futures::stream::unfold(feed, |mut feed| async move { feed.rx.recv().await.map(|b| (Ok::<_, std::io::Error>(b), feed)) });
+    let body = futures::stream::unfold(feed, |mut feed| async move { feed.rx.recv().await.map(|chunk| (Ok::<_, std::io::Error>(chunk), feed)) });
     let mut resp = Response::new(Body::from_stream(futures::StreamExt::fuse(body)));
     set_stream_headers(&mut resp, kind);
     resp
@@ -165,17 +165,17 @@ mod tests {
 
     #[tokio::test]
     async fn pump_forwards_items_and_ends_with_the_channel() {
-        let (o, mut body) = out();
+        let (output, mut body) = out();
         let (sender, receiver) = mpsc::channel::<u8>(4);
         sender.send(1).await.unwrap();
         sender.send(2).await.unwrap();
         drop(sender);
-        pump(&o, &Ctx::background(), receiver, Duration::from_secs(60), |f| match f {
+        pump(&output, &Ctx::background(), receiver, Duration::from_secs(60), |f| match f {
             Frame::Item(n) => Some(Bytes::from(vec![n])),
             Frame::Idle => None,
         })
         .await;
-        drop(o);
+        drop(output);
         assert_eq!(body.recv().await.unwrap().as_ref(), [1]);
         assert_eq!(body.recv().await.unwrap().as_ref(), [2]);
         assert!(body.recv().await.is_none());
@@ -192,10 +192,10 @@ mod tests {
 
     #[tokio::test]
     async fn pump_stops_when_the_context_is_cancelled() {
-        let (o, _body) = out();
+        let (output, _body) = out();
         let (_tx, receiver) = mpsc::channel::<u8>(4);
         let ctx = Ctx::background().child();
         ctx.cancel();
-        pump(&o, &ctx, receiver, Duration::from_secs(60), |_| None).await;
+        pump(&output, &ctx, receiver, Duration::from_secs(60), |_| None).await;
     }
 }

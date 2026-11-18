@@ -48,15 +48,21 @@ impl AdminAPIHandlers {
         // The archive is written whole: a failing config gives an error reply, not a broken zip.
         let mut zip = ZipBuf::new();
         for name in &names {
-            for cfg_file in EXPORTED_CONFIG_FILES {
-                let doc = self.exported_config(&call.ctx, name, cfg_file).await.map_err(|error| export_failure(&call, error, cfg_file, name))?;
-                let Some(doc) = doc else { continue };
-                if let Err(error) = zip.add(&path_join(&[name, cfg_file]), 0o600, Timestamp::now(), &doc) {
-                    admin_log_if(&call.ctx, &error, &[]);
-                }
-            }
+            self.add_bucket_exports(&call, &mut zip, name).await?;
         }
         zip.into_reply().map_err(|error| call.fail_api(export_error(&call.ctx, &error, "bucket metadata", "")))
+    }
+
+    /// Adds the config files of a bucket to the archive.
+    async fn add_bucket_exports(&self, call: &AdminCall, zip: &mut ZipBuf, bucket: &str) -> std::result::Result<(), AdminErr> {
+        for config_file in EXPORTED_CONFIG_FILES {
+            let document = self.exported_config(&call.ctx, bucket, config_file).await.map_err(|error| export_failure(call, error, config_file, bucket))?;
+            let Some(document) = document else { continue };
+            if let Err(error) = zip.add(&path_join(&[bucket, config_file]), 0o600, Timestamp::now(), &document) {
+                admin_log_if(&call.ctx, &error, &[]);
+            }
+        }
+        Ok(())
     }
 
     /// The document of one config file of a bucket, None when the bucket has no such config.
@@ -69,6 +75,13 @@ impl AdminAPIHandlers {
             BUCKET_TAGGING_CONFIG => self.export_tagging(bucket).await,
             // The stored document verbatim: the archive round-trips the bytes that were PUT.
             BUCKET_CORS_CONFIG => self.export_cors(bucket).await,
+            _ => self.exported_other_config(ctx, bucket, cfg_file).await,
+        }
+    }
+
+    /// The document of a config file of a bucket that is not one of the first group of `exported_config`.
+    async fn exported_other_config(&self, ctx: &Ctx, bucket: &str, cfg_file: &str) -> Result<Option<Vec<u8>>> {
+        match cfg_file {
             BUCKET_QUOTA_CONFIG_FILE => self.export_quota(ctx, bucket).await,
             OBJECT_LOCK_CONFIG => self.export_object_lock(bucket).await,
             BUCKET_VERSIONING_CONFIG => self.export_versioning(bucket).await,
@@ -139,7 +152,7 @@ impl AdminAPIHandlers {
 
     async fn export_versioning(&self, bucket: &str) -> Result<Option<Vec<u8>>> {
         let (config, _) = self.app.buckets.bucket_metadata_sys.get_versioning_config(bucket).await?;
-        let config = config.map(|c| (*c).clone()).unwrap_or_default();
+        let config = config.map(|shared| (*shared).clone()).unwrap_or_default();
         // empty versioning configs are not exported
         if config.status != versioning::ENABLED && config.status != versioning::SUSPENDED {
             return Ok(None);
@@ -186,42 +199,39 @@ impl std::ops::DerefMut for ImportMetaReport {
 }
 
 // type importMetadataFields map[string]struct{}
+/// The config files of one bucket that the import has set.
 #[derive(Default, Clone)]
-pub(crate) struct ImportMetadataFields(pub HashMap<String, ()>);
+pub(crate) struct ImportMetadataFields(std::collections::HashSet<String>);
 
 impl ImportMetadataFields {
     pub fn add(&mut self, config_file: &str) {
-        self.0.insert(config_file.to_string(), ());
+        self.0.insert(config_file.to_string());
+    }
+
+    pub fn has(&self, config_file: &str) -> bool {
+        self.0.contains(config_file)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 }
 
 pub(crate) fn apply_imported_bucket_metadata(destination: &mut BucketMetadata, source: &BucketMetadata, fields: &ImportMetadataFields) {
-    for config_file in fields.0.keys() {
+    macro_rules! copy_config {
+        ($document:ident, $updated_at:ident) => {{
+            destination.$document = source.$document.clone();
+            destination.$updated_at = source.$updated_at;
+        }};
+    }
+    for config_file in fields.0.iter() {
         match config_file.as_str() {
-            BUCKET_POLICY_CONFIG => {
-                destination.policy_config_json = source.policy_config_json.clone();
-                destination.policy_config_updated_at = source.policy_config_updated_at;
-            }
-            BUCKET_NOTIFICATION_CONFIG => {
-                destination.notification_config_xml = source.notification_config_xml.clone();
-                destination.notification_config_updated_at = source.notification_config_updated_at;
-            }
-            BUCKET_LIFECYCLE_CONFIG => {
-                destination.lifecycle_config_xml = source.lifecycle_config_xml.clone();
-                destination.lifecycle_config_updated_at = source.lifecycle_config_updated_at;
-            }
-            BUCKET_SSE_CONFIG => {
-                destination.encryption_config_xml = source.encryption_config_xml.clone();
-                destination.encryption_config_updated_at = source.encryption_config_updated_at;
-            }
-            BUCKET_TAGGING_CONFIG => {
-                destination.tagging_config_xml = source.tagging_config_xml.clone();
-                destination.tagging_config_updated_at = source.tagging_config_updated_at;
-            }
-            BUCKET_QUOTA_CONFIG_FILE => {
-                destination.quota_config_json = source.quota_config_json.clone();
-                destination.quota_config_updated_at = source.quota_config_updated_at;
-            }
+            BUCKET_POLICY_CONFIG => copy_config!(policy_config_json, policy_config_updated_at),
+            BUCKET_NOTIFICATION_CONFIG => copy_config!(notification_config_xml, notification_config_updated_at),
+            BUCKET_LIFECYCLE_CONFIG => copy_config!(lifecycle_config_xml, lifecycle_config_updated_at),
+            BUCKET_SSE_CONFIG => copy_config!(encryption_config_xml, encryption_config_updated_at),
+            BUCKET_TAGGING_CONFIG => copy_config!(tagging_config_xml, tagging_config_updated_at),
+            BUCKET_QUOTA_CONFIG_FILE => copy_config!(quota_config_json, quota_config_updated_at),
             BUCKET_CORS_CONFIG => {
                 // The import stamps its fields before creating any missing bucket,
                 // and a CORS event stamped before bucket creation is discarded as
@@ -230,14 +240,8 @@ pub(crate) fn apply_imported_bucket_metadata(destination: &mut BucketMetadata, s
                 destination.cors_config_updated_at = local_cors_updated_at(destination, source.cors_config_updated_at);
                 destination.cors_config_xml = source.cors_config_xml.clone();
             }
-            OBJECT_LOCK_CONFIG => {
-                destination.object_lock_config_xml = source.object_lock_config_xml.clone();
-                destination.object_lock_config_updated_at = source.object_lock_config_updated_at;
-            }
-            BUCKET_VERSIONING_CONFIG => {
-                destination.versioning_config_xml = source.versioning_config_xml.clone();
-                destination.versioning_config_updated_at = source.versioning_config_updated_at;
-            }
+            OBJECT_LOCK_CONFIG => copy_config!(object_lock_config_xml, object_lock_config_updated_at),
+            BUCKET_VERSIONING_CONFIG => copy_config!(versioning_config_xml, versioning_config_updated_at),
             _ => {}
         }
     }

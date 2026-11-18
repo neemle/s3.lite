@@ -19,8 +19,8 @@ pub(crate) const MAX_READ_FILE_LENGTH_ENV: &str = "S3LITE_STORAGE_READ_FILE_MAX"
 /// The ceiling in force: the environment value when it parses to a positive number, else `maxReadFileLength`.
 pub fn configured_max_read_file_length() -> i64 {
     static MAX: LazyLock<i64> = LazyLock::new(|| {
-        let set = std::env::var(MAX_READ_FILE_LENGTH_ENV).ok().and_then(|v| v.trim().parse::<i64>().ok());
-        set.filter(|v| *v > 0).unwrap_or(MAX_READ_FILE_LENGTH)
+        let set = std::env::var(MAX_READ_FILE_LENGTH_ENV).ok().and_then(|value| value.trim().parse::<i64>().ok());
+        set.filter(|value| *value > 0).unwrap_or(MAX_READ_FILE_LENGTH)
     });
     *MAX
 }
@@ -57,7 +57,7 @@ pub(crate) async fn reserve_read_file_buffer(state: &GuardedStorage, ctx: &Ctx, 
         return Ok(Vec::new());
     }
     let stat = state.stat_info_file(ctx, range.volume.clone(), range.path.clone(), false).await;
-    let size = match stat.as_ref().ok().and_then(|infos| infos.first()).filter(|i| !i.dir) {
+    let size = match stat.as_ref().ok().and_then(|infos| infos.first()).filter(|info| !info.dir) {
         Some(info) => info.size,
         None => return Err(explain_unreadable(state, ctx, range, stat.err()).await),
     };
@@ -67,7 +67,7 @@ pub(crate) async fn reserve_read_file_buffer(state: &GuardedStorage, ctx: &Ctx, 
 // The file cannot be sized (missing, a directory, no access): an empty read gives the error `ReadFile` itself would
 // have answered (FileNotFound, IsNotRegular, ...), so peers see the same typed error as before.
 async fn explain_unreadable(state: &GuardedStorage, ctx: &Ctx, range: &ReadRange, stat_err: Option<anyhow::Error>) -> anyhow::Error {
-    let probe = state.read_file(ctx, range.volume.clone(), range.path.clone(), range.offset, &mut [], None).await;
+    let probe = state.read_file(ctx, StoragePath::new(range.volume.clone(), range.path.clone()), FileSlice { offset: range.offset, buf: &mut [] }, None).await;
     match probe {
         Err(err) => err,
         Ok(_) => stat_err.unwrap_or_else(|| StorageError::PathNotFound.into()),

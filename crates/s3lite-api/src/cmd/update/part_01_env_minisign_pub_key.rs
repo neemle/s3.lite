@@ -52,7 +52,7 @@ pub(crate) fn release_tag_to_release_time(release_tag: &str) -> Result<Timestamp
 pub fn get_mod_time(path: &str) -> Result<Timestamp> {
     // Convert to absolute path
     let abs_path = match std::path::absolute(path) {
-        Ok(p) => p.to_string_lossy().to_string(),
+        Ok(absolute) => absolute.to_string_lossy().to_string(),
         Err(error) => return Err(anyhow!("Unable to get absolute path of {}. {}", path, error)),
     };
 

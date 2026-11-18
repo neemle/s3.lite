@@ -30,7 +30,7 @@ pub async fn keepalive_response(work: KeepAlive, ctx: Ctx, body_read: Option<Can
         // The reply starts once the request body is read: an answer sent earlier makes the peer stop sending.
         let _ = ready_rx.await;
     }
-    let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|b| (Ok::<_, std::io::Error>(b), receiver)) });
+    let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|chunk| (Ok::<_, std::io::Error>(chunk), receiver)) });
     Response::new(Body::from_stream(futures::StreamExt::fuse(stream)))
 }
 
@@ -41,8 +41,8 @@ struct Feed {
 }
 
 impl Feed {
-    async fn put(&mut self, b: Bytes) {
-        if self.ok && self.tx.send(b).await.is_err() {
+    async fn put(&mut self, chunk: Bytes) {
+        if self.ok && self.tx.send(chunk).await.is_err() {
             self.ok = false;
         }
     }
@@ -67,7 +67,7 @@ impl Feed {
 /// Waits until the request body is read (or the request ends); the result when the operation ended first.
 async fn until_body_read(work: &mut KeepAlive, ctx: &Ctx, read: CancellationToken) -> Option<anyhow::Result<Vec<u8>>> {
     tokio::select! {
-        r = &mut *work => Some(r),
+        result = &mut *work => Some(result),
         () = ctx.cancelled() => None,
         () = read.cancelled() => None,
     }
@@ -79,13 +79,13 @@ async fn feed(mut out: Feed, mut work: KeepAlive, ctx: Ctx, body_read: Option<Ca
         None => None,
     };
     let _ = ready.send(());
-    if let Some(r) = early {
-        return out.finish(r).await;
+    if let Some(result) = early {
+        return out.finish(result).await;
     }
     let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + TICK, TICK);
     loop {
         tokio::select! {
-            r = &mut work => return out.finish(r).await,
+            result = &mut work => return out.finish(result).await,
             _ = ticker.tick() => out.put(Bytes::from_static(b" ")).await,
         }
     }

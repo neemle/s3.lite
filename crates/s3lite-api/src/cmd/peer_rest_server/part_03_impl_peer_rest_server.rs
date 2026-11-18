@@ -54,9 +54,9 @@ impl PeerRESTServer {
     pub(crate) async fn get_all_bucket_stats_handler(&self, _mss: &mut grid::MSS) -> (BucketStatsMap, Option<grid::RemoteErr>) {
         let replication_stats = current_replication_stats(&self.app.repl).get_all();
         let mut bucket_stats_map: HashMap<String, BucketStats> = HashMap::with_capacity(replication_stats.len());
-        for (k, v) in replication_stats.iter() {
+        for (k, stats) in replication_stats.iter() {
             bucket_stats_map.insert(k.clone(), BucketStats {
-                replication_stats: v.clone(),
+                replication_stats: stats.clone(),
                 proxy_stats: current_replication_stats(&self.app.repl).get_proxy_stats(k),
                 ..Default::default()
             });
@@ -111,7 +111,7 @@ impl PeerRESTServer {
         let obj_api = obj_api.unwrap();
 
         let metadata = match load_bucket_metadata(self.app, &Ctx::background(), &obj_api, &bucket_name).await {
-            Ok(m) => m,
+            Ok(metadata) => metadata,
             Err(err) => {
                 return (np, grid::new_remote_err(Some(&err)));
             }
@@ -148,7 +148,7 @@ impl PeerRESTServer {
 
     pub(crate) async fn update_metacache_listing_handler(&self, request: &mut Metacache) -> (Metacache, Option<grid::RemoteErr>) {
         let cache = match self.app.infra.metacache().update_cache_entry(request.clone()).await {
-            Ok(c) => c,
+            Ok(cache) => cache,
             Err(error) => {
                 return (Metacache::default(), grid::new_remote_err(Some(&error)));
             }
@@ -159,37 +159,21 @@ impl PeerRESTServer {
 }
 
 pub(crate) async fn waiting_drives_node(infra: &InfraState) -> HashMap<String, admin_types::DiskMetrics> {
-    let local_drives = infra.drives.snapshot();
-
-    let mut errs: Vec<Option<Error>> = (0..local_drives.len()).map(|_| None).collect();
-    let mut infos: Vec<DiskInfo> = (0..local_drives.len()).map(|_| DiskInfo::default()).collect();
-    for (i, drive) in local_drives.iter().enumerate() {
-        let drive = match drive {
-            Some(d) => d,
-            None => {
-                errs[i] = Some(anyhow::Error::new(StorageError::DiskNotFound));
-                continue;
-            }
+    let mut waiting = HashMap::new();
+    for drive in infra.drives.snapshot().iter() {
+        let (info, error) = match drive {
+            None => (DiskInfo::default(), Some(anyhow::Error::new(StorageError::DiskNotFound))),
+            Some(drive) => match drive.disk_info(&GLOBAL_CONTEXT, DiskInfoOptions::default()).await {
+                Ok(info) => (info, None),
+                Err(error) => (DiskInfo::default(), Some(error)),
+            },
         };
-        match drive.disk_info(&GLOBAL_CONTEXT, DiskInfoOptions::default()).await {
-            Ok(v) => {
-                infos[i] = v;
-            }
-            Err(e) => {
-                errs[i] = Some(e);
-            }
+        let faulty = error.as_ref().is_some_and(|error| s3lite_errkit::has(error, &StorageError::FaultyDisk));
+        if info.metrics.total_waiting >= 1 && faulty {
+            waiting.insert(info.endpoint.clone(), admin_types::DiskMetrics { total_waiting: info.metrics.total_waiting, ..Default::default() });
         }
     }
-    let mut info_maps: HashMap<String, admin_types::DiskMetrics> = HashMap::new();
-    for i in 0..infos.len() {
-        if infos[i].metrics.total_waiting >= 1 && errs[i].as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FaultyDisk)) {
-            info_maps.insert(infos[i].endpoint.clone(), admin_types::DiskMetrics {
-                total_waiting: infos[i].metrics.total_waiting,
-                ..Default::default()
-            });
-        }
-    }
-    info_maps
+    waiting
 }
 
 // Signal service failures.

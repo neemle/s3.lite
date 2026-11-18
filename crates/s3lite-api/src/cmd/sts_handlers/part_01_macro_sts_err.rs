@@ -15,10 +15,10 @@ use super::*;
 macro_rules! sn {
     ($app:expr_2021, $api:expr_2021, $name:ident, $name_label:literal, $label:expr_2021, $filter:expr_2021) => {{
         let api = $api;
-        rest_kit::sts_native($app, concat!("stsAPIHandlers.", $name_label), $label, $filter, move |c| {
+        rest_kit::sts_native($app, concat!("stsAPIHandlers.", $name_label), $label, $filter, move |call| {
             Box::pin(async move {
                 let mut claims = StsClaims::default();
-                let result = api.$name(c, &mut claims).await;
+                let result = api.$name(call, &mut claims).await;
                 (result, claims.0)
             })
         })
@@ -92,8 +92,8 @@ pub(super) fn time_zero() -> Timestamp {
 }
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+pub(super) fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
 
 #[derive(Debug, Clone, Default)]
@@ -115,7 +115,7 @@ impl std::ops::DerefMut for StsClaims {
 impl StsClaims {
     // helper: auth.GetNewCredentialsWithMetadata takes a serde_json::Map
     pub(crate) fn to_map(&self) -> serde_json::Map<String, serde_json::Value> {
-        self.0.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+        self.0.iter().map(|(k, value)| (k.clone(), value.clone())).collect()
     }
 
     pub(crate) fn populate_session_policy(&mut self, form: &url::Values) -> Result<()> {
@@ -187,13 +187,13 @@ impl StsAPIHandlers {
 
 /// A form post without query parameters (the AssumeRole family that reads its parameters from the body).
 fn form_post_without_query(request: &RouteReq) -> bool {
-    let header = |name: ::http::header::HeaderName| request.headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    let header = |name: ::http::header::HeaderName| request.headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default().to_string();
     wildcard::match_simple("application/x-www-form-urlencoded*", &header(::http::header::CONTENT_TYPE)) && request.uri.query().is_none_or(str::is_empty)
 }
 
 /// A request signed with SigV4.
 fn signed_v4(request: &RouteReq) -> bool {
-    let auth = request.headers.get(::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let auth = request.headers.get(::http::header::AUTHORIZATION).and_then(|value| value.to_str().ok()).unwrap_or_default();
     wildcard::match_simple(&format!("{}*", SIGN_V4_ALGORITHM), auth)
 }
 
@@ -206,7 +206,7 @@ pub fn sts_routes(app: &'static AppState) -> (axum::Router, rest_kit::routes::Cl
     let post = [Method::POST];
 
     // Assume roles with no JWT, handles AssumeRole.
-    sts_router.route(&post, "/").matcher(|r| form_post_without_query(r) && signed_v4(r)).native(sn!(app, sts, assume_role, "AssumeRole", "AssumeRole", &[]));
+    sts_router.route(&post, "/").matcher(|request| form_post_without_query(request) && signed_v4(request)).native(sn!(app, sts, assume_role, "AssumeRole", "AssumeRole", &[]));
     // Assume roles with JWT handler, handles both ClientGrants and WebIdentity (and LDAP, which is a form post too).
     sts_router.route(&post, "/").matcher(form_post_without_query).native(sn!(app, sts, assume_role_with_sso, "AssumeRoleWithSSO", "AssumeRoleSSOCommon", &[STS_LDAP_PASSWORD]));
     sts_router.route(&post, "/").native(sn!(app, sts, assume_role_with_client_grants, "AssumeRoleWithClientGrants", "AssumeRoleSSOCommon", &[STS_LDAP_PASSWORD]))

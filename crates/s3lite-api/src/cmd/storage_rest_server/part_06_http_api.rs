@@ -77,8 +77,8 @@ impl StorageRESTServer {
         // The reservation follows the declared length only up to a bound (see maxAppendFilePrealloc): the declaration is
         // a header the caller writes.
         let mut body: Vec<u8> = Vec::with_capacity(length.min(MAX_APPEND_FILE_PREALLOC) as usize);
-        let n = rest_request.body_reader().take(length as u64).read_to_end(&mut body).await?;
-        if n as i64 != length {
+        let received = rest_request.body_reader().take(length as u64).read_to_end(&mut body).await?;
+        if received as i64 != length {
             return Err(anyhow!("unexpected EOF").into());
         }
         storage.append_file(&rest_request.ctx, volume, file_path, body).await?;
@@ -93,9 +93,9 @@ impl StorageRESTServer {
         let mut body = CloseNotifier { rc: Box::new(rest_request.body_reader()), done: Some(read.clone()) };
         let ctx = rest_request.ctx.clone();
         let work = async move {
-            let res = storage.create_file(&ctx, origvolume, volume, file_path, file_size as i64, &mut body).await;
+            let result = storage.create_file(&ctx, origvolume, StoragePath::new(volume, file_path), FileSource { size: file_size as i64, reader: &mut body }).await;
             let _ = body.close();
-            res.map(|_| Vec::new())
+            result.map(|_| Vec::new())
         };
         Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), Some(read)).await)
     }
@@ -104,26 +104,30 @@ impl StorageRESTServer {
         let storage = self.valid(&rest_request)?;
         let healing = strconv_parse_bool(&rest_request.form(STORAGE_REST_HEALING))?;
         let incl_free_versions = strconv_parse_bool(&rest_request.form(STORAGE_REST_INCL_FREE_VERSIONS))?;
-        let options = ReadOptions { incl_free_versions: incl_free_versions, read_data: true, healing: healing, ..Default::default() };
-        let (orig, volume) = (rest_request.form(STORAGE_REST_ORIG_VOLUME), rest_request.form(STORAGE_REST_VOLUME));
-        let file_info = storage.read_version(&rest_request.ctx, orig, volume, rest_request.form(STORAGE_REST_FILE_PATH), rest_request.form(STORAGE_REST_VERSION_ID), options).await?;
+        let options = ReadOptions { incl_free_versions, read_data: true, healing, ..Default::default() };
+        let location = VersionLoc {
+            origvolume: rest_request.form(STORAGE_REST_ORIG_VOLUME),
+            path: StoragePath::new(rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH)),
+            version_id: rest_request.form(STORAGE_REST_VERSION_ID),
+        };
+        let file_info = storage.read_version(&rest_request.ctx, location, options).await?;
         Ok(bytes_reply(msgp_marshal(&file_info)?))
     }
 
     async fn read_xl(self: Arc<Self>, rest_request: RestReq) -> Reply {
         let storage = self.valid(&rest_request)?;
-        let rf = storage.read_xl(&rest_request.ctx, rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH), true).await?;
-        Ok(bytes_reply(msgp_marshal(&rf)?))
+        let raw_file_info = storage.read_xl(&rest_request.ctx, rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH), true).await?;
+        Ok(bytes_reply(msgp_marshal(&raw_file_info)?))
     }
 
     async fn read_parts(self: Arc<Self>, mut rest_request: RestReq) -> Reply {
         let storage = self.valid(&rest_request)?;
         let volume = rest_request.form(STORAGE_REST_VOLUME);
-        let preq: ReadPartsReq = msgp_decode_bytes(&rest_request.body_bytes(MAX_META_BODY).await?)?;
+        let parts_request: ReadPartsReq = msgp_decode_bytes(&rest_request.body_bytes(MAX_META_BODY).await?)?;
         let ctx = rest_request.ctx.clone();
         let work = async move {
-            let infos = storage.read_parts(&ctx, volume, preq.paths).await?;
-            msgp_marshal(&ReadPartsResp { infos: infos })
+            let infos = storage.read_parts(&ctx, volume, parts_request.paths).await?;
+            msgp_marshal(&ReadPartsResp { infos })
         };
         Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
@@ -145,7 +149,8 @@ impl StorageRESTServer {
         // the file and stays under the configurable ceiling (see storage_rest_read_plan.rs).
         let range = ReadRange { volume: volume.clone(), path: file_path.clone(), offset: offset as i64, length: length as i64 };
         let mut buffer = reserve_read_file_buffer(&storage, &rest_request.ctx, &range).await?;
-        if let Err(error) = storage.read_file(&rest_request.ctx, volume, file_path, offset as i64, &mut buffer, verifier.as_mut()).await {
+        let destination = FileSlice { offset: offset as i64, buf: &mut buffer };
+        if let Err(error) = storage.read_file(&rest_request.ctx, StoragePath::new(volume, file_path), destination, verifier.as_mut()).await {
             meta_data_pool_put(buffer);
             return Err(error.into());
         }
@@ -157,10 +162,10 @@ impl StorageRESTServer {
         let (volume, file_path) = (rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH));
         let offset = rest_request.form(STORAGE_REST_OFFSET).parse::<i64>()?;
         let length = rest_request.form(STORAGE_REST_LENGTH).parse::<i64>()?;
-        let rc = storage.read_file_stream(&rest_request.ctx, volume, file_path, offset, length).await?;
+        let reader = storage.read_file_stream(&rest_request.ctx, StoragePath::new(volume, file_path), offset, length).await?;
         let ctx = rest_request.ctx.clone();
-        let stream = tokio_util::io::ReaderStream::with_capacity(rc, 128 * 1024).inspect_err(move |e| {
-            let err = anyhow::Error::new(std::io::Error::new(e.kind(), e.to_string()));
+        let stream = tokio_util::io::ReaderStream::with_capacity(reader, 128 * 1024).inspect_err(move |stream_error| {
+            let err = anyhow::Error::new(std::io::Error::new(stream_error.kind(), stream_error.to_string()));
             // do not need to log disconnected clients
             if !xnet::is_network_or_host_down(&err, true) {
                 storage_log_if(&ctx, &err, &[]);
@@ -188,9 +193,7 @@ impl StorageRESTServer {
             let errs = storage.delete_versions(&ctx, volume, versions.clone(), DeleteOptions::default()).await;
             let mut response = DeleteVersionsErrsResp { errs: vec![String::new(); versions.len()] };
             for (slot, error) in response.errs.iter_mut().zip(errs.iter()) {
-                if let Some(e) = error {
-                    *slot = e.to_string();
-                }
+                *slot = error.as_ref().map(ToString::to_string).unwrap_or_default();
             }
             Ok(response.marshal_msg(Vec::new()).unwrap_or_default())
         };
@@ -218,7 +221,7 @@ impl StorageRESTServer {
         let ctx = rest_request.ctx.clone();
         let work = async move {
             let stats = storage.stat_info_file(&ctx, volume, file_path, glob).await?;
-            Ok(stats.iter().filter_map(|si| si.marshal_msg(Vec::new()).ok()).flatten().collect())
+            Ok(stats.iter().filter_map(|stat| stat.marshal_msg(Vec::new()).ok()).flatten().collect())
         };
         Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
@@ -246,19 +249,19 @@ impl StorageRESTServer {
 
 /// Method, path suffix, trace name and handler of every HTTP call.
 const ROUTES: [(Method, &str, &str, Handler); 13] = [
-    (Method::POST, STORAGE_REST_METHOD_HEALTH, "storageR.Health", |s, r| s.health(r).boxed()),
-    (Method::POST, STORAGE_REST_METHOD_APPEND_FILE, "storageR.AppendFile", |s, r| s.append_file(r).boxed()),
-    (Method::POST, STORAGE_REST_METHOD_CREATE_FILE, "storageR.CreateFile", |s, r| s.create_file(r).boxed()),
-    (Method::POST, STORAGE_REST_METHOD_DELETE_VERSIONS, "storageR.DeleteVersions", |s, r| s.delete_versions(r).boxed()),
-    (Method::POST, STORAGE_REST_METHOD_VERIFY_FILE, "storageR.VerifyFile", |s, r| s.verify_file(r).boxed()),
-    (Method::POST, STORAGE_REST_METHOD_STAT_INFO_FILE, "storageR.StatInfoFile", |s, r| s.stat_info_file(r).boxed()),
-    (Method::POST, STORAGE_REST_METHOD_CLEAN_ABANDONED, "storageR.CleanAbandonedData", |s, r| s.clean_abandoned(r).boxed()),
-    (Method::POST, STORAGE_REST_METHOD_DELETE_BULK, "storageR.DeleteBulk", |s, r| s.delete_bulk(r).boxed()),
-    (Method::POST, STORAGE_REST_METHOD_READ_PARTS, "storageR.ReadParts", |s, r| s.read_parts(r).boxed()),
-    (Method::GET, STORAGE_REST_METHOD_READ_FILE_STREAM, "storageR.ReadFileStream", |s, r| s.read_file_stream(r).boxed()),
-    (Method::GET, STORAGE_REST_METHOD_READ_VERSION, "storageR.ReadVersion", |s, r| s.read_version(r).boxed()),
-    (Method::GET, STORAGE_REST_METHOD_READ_XL, "storageR.ReadXL", |s, r| s.read_xl(r).boxed()),
-    (Method::GET, STORAGE_REST_METHOD_READ_FILE, "storageR.ReadFile", |s, r| s.read_file(r).boxed()),
+    (Method::POST, STORAGE_REST_METHOD_HEALTH, "storageR.Health", |server, request| server.health(request).boxed()),
+    (Method::POST, STORAGE_REST_METHOD_APPEND_FILE, "storageR.AppendFile", |server, request| server.append_file(request).boxed()),
+    (Method::POST, STORAGE_REST_METHOD_CREATE_FILE, "storageR.CreateFile", |server, request| server.create_file(request).boxed()),
+    (Method::POST, STORAGE_REST_METHOD_DELETE_VERSIONS, "storageR.DeleteVersions", |server, request| server.delete_versions(request).boxed()),
+    (Method::POST, STORAGE_REST_METHOD_VERIFY_FILE, "storageR.VerifyFile", |server, request| server.verify_file(request).boxed()),
+    (Method::POST, STORAGE_REST_METHOD_STAT_INFO_FILE, "storageR.StatInfoFile", |server, request| server.stat_info_file(request).boxed()),
+    (Method::POST, STORAGE_REST_METHOD_CLEAN_ABANDONED, "storageR.CleanAbandonedData", |server, request| server.clean_abandoned(request).boxed()),
+    (Method::POST, STORAGE_REST_METHOD_DELETE_BULK, "storageR.DeleteBulk", |server, request| server.delete_bulk(request).boxed()),
+    (Method::POST, STORAGE_REST_METHOD_READ_PARTS, "storageR.ReadParts", |server, request| server.read_parts(request).boxed()),
+    (Method::GET, STORAGE_REST_METHOD_READ_FILE_STREAM, "storageR.ReadFileStream", |server, request| server.read_file_stream(request).boxed()),
+    (Method::GET, STORAGE_REST_METHOD_READ_VERSION, "storageR.ReadVersion", |server, request| server.read_version(request).boxed()),
+    (Method::GET, STORAGE_REST_METHOD_READ_XL, "storageR.ReadXL", |server, request| server.read_xl(request).boxed()),
+    (Method::GET, STORAGE_REST_METHOD_READ_FILE, "storageR.ReadFile", |server, request| server.read_file(request).boxed()),
 ];
 
 impl StorageHttp {
@@ -276,7 +279,7 @@ async fn storage_dispatch(State(routes): State<Arc<StorageHttp>>, req: axum::ext
     let Some((server, call)) = routes.resolve(&path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let Some((_, _, name, handler)) = ROUTES.iter().find(|(m, suffix, _, _)| m == req.method() && *suffix == call) else {
+    let Some((_, _, name, handler)) = ROUTES.iter().find(|(route_method, suffix, _, _)| route_method == req.method() && *suffix == call) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let reply = handler(server.clone(), RestReq::new(req)).await;

@@ -97,19 +97,19 @@ impl AdminAPIHandlers {
 
     /// Makes sure the cluster has the room for the test; the bucket of the test is created when the caller named none.
     /// Returns whether the bucket has to be removed when the test is over, and whether the test may tune its concurrency.
-    async fn prepare_object_speed_test(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>, p: &mut ObjectSpeedParams) -> std::result::Result<bool, AdminErr> {
+    async fn prepare_object_speed_test(&self, call: &AdminCall, object_api: &Arc<dyn ObjectLayer>, params: &mut ObjectSpeedParams) -> std::result::Result<bool, AdminErr> {
         let storage_info = object_api.storage_info(&call.ctx, false).await;
-        let (sufficient_capacity, can_autotune, capacity_err_msg) = validate_obj_perf_options(&call.ctx, &storage_info, p.concurrent, p.size, p.autotune);
+        let (sufficient_capacity, can_autotune, capacity_err_msg) = validate_obj_perf_options(&call.ctx, &storage_info, params.concurrent, params.size, params.autotune);
         if !sufficient_capacity {
             return Err(call.fail_err(&anyhow::Error::from(AdminError { code: "XMinioSpeedtestInsufficientCapacity".to_string(), message: capacity_err_msg, status_code: STATUS_INSUFFICIENT_STORAGE })));
         }
-        p.autotune &= can_autotune;
-        if !p.bucket.is_empty() {
+        params.autotune &= can_autotune;
+        if !params.bucket.is_empty() {
             return Ok(false);
         }
-        p.bucket = GLOBAL_OBJECT_PERF_BUCKET.to_string();
-        let bucket_exists = make_object_perf_bucket(self.app, &call.ctx, &**object_api, &p.bucket).await.map_err(|err| call.fail_api(to_api_error(&call.ctx, err)))?;
-        Ok(!p.no_clear && !bucket_exists)
+        params.bucket = GLOBAL_OBJECT_PERF_BUCKET.to_string();
+        let bucket_exists = make_object_perf_bucket(self.app, &call.ctx, &**object_api, &params.bucket).await.map_err(|err| call.fail_api(to_api_error(&call.ctx, err)))?;
+        Ok(!params.no_clear && !bucket_exists)
     }
 
     // ObjectSpeedTestHandler - reports maximum speed of a cluster by performing PUT and
@@ -119,30 +119,30 @@ impl AdminAPIHandlers {
     pub(crate) async fn object_speed_test_handler(&self, call: AdminCall) -> AdminResult {
         let (object_api, creds) = call.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
         self.check_perf_bucket_access(&call, &creds).await?;
-        let mut p = ObjectSpeedParams::parse(|key| call.form(key));
-        let drop_perf_bucket = self.prepare_object_speed_test(&call, &object_api, &mut p).await?;
+        let mut params = ObjectSpeedParams::parse(|key| call.form(key));
+        let drop_perf_bucket = self.prepare_object_speed_test(&call, &object_api, &mut params).await?;
         let (api, app) = (*self, self.app);
-        let cleanup = scopeguard::guard((object_api, p.bucket.clone(), p.no_clear), move |(object_api, bucket, no_clear)| {
+        let cleanup = scopeguard::guard((object_api, params.bucket.clone(), params.no_clear), move |(object_api, bucket, no_clear)| {
             tokio::spawn(cleanup_object_perf_bucket(app, object_api, bucket, no_clear, drop_perf_bucket));
         });
         Ok(stream_reply(&call, StreamKind::JsonLines, move |out, ctx| async move {
             let _cleanup = cleanup;
-            api.run_object_speed_test(&out, &ctx, p, creds).await;
+            api.run_object_speed_test(&out, &ctx, params, creds).await;
         }))
     }
 
     /// Freezes the S3 API and streams the results of the object speed test.
-    async fn run_object_speed_test(&self, out: &StreamOut, ctx: &Ctx, p: ObjectSpeedParams, creds: auth::Credentials) {
+    async fn run_object_speed_test(&self, out: &StreamOut, ctx: &Ctx, params: ObjectSpeedParams, creds: auth::Credentials) {
         self.freeze_s3(ctx).await;
         let results = object_speed_test(self.app, ctx, SpeedTestOpts {
-            object_size: p.size as isize,
-            concurrency_start: p.concurrent as isize,
-            duration: p.duration,
-            autotune: p.autotune,
-            storage_class: p.storage_class,
-            bucket_name: p.bucket,
-            enable_sha256: p.enable_sha256,
-            enable_multipart: p.enable_multipart,
+            object_size: params.size as isize,
+            concurrency_start: params.concurrent as isize,
+            duration: params.duration,
+            autotune: params.autotune,
+            storage_class: params.storage_class,
+            bucket_name: params.bucket,
+            enable_sha256: params.enable_sha256,
+            enable_multipart: params.enable_multipart,
             creds,
             ..Default::default()
         });
@@ -275,33 +275,33 @@ mod tests {
     use std::collections::HashMap;
 
     fn form(pairs: &[(&str, &str)]) -> impl Fn(&str) -> String {
-        let map: HashMap<String, String> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let map: HashMap<String, String> = pairs.iter().map(|(k, value)| (k.to_string(), value.to_string())).collect();
         move |key| map.get(key).cloned().unwrap_or_default()
     }
 
     #[test]
     fn object_speed_params_default_when_missing_or_not_numbers() {
-        let p = ObjectSpeedParams::parse(form(&[("size", "x"), ("concurrent", "")]));
-        assert_eq!((p.size, p.concurrent, p.duration), (64 * units::MIB, 32, Duration::from_secs(10)));
-        assert!(!p.autotune && !p.no_clear && !p.enable_sha256 && !p.enable_multipart);
-        assert!(p.bucket.is_empty() && p.storage_class.is_empty());
+        let params = ObjectSpeedParams::parse(form(&[("size", "x"), ("concurrent", "")]));
+        assert_eq!((params.size, params.concurrent, params.duration), (64 * units::MIB, 32, Duration::from_secs(10)));
+        assert!(!params.autotune && !params.no_clear && !params.enable_sha256 && !params.enable_multipart);
+        assert!(params.bucket.is_empty() && params.storage_class.is_empty());
     }
 
     #[test]
     fn object_speed_params_read_the_query() {
-        let q = [("size", "1024"), ("concurrent", "4"), ("duration", "30s"), ("storage-class", " REDUCED_REDUNDANCY "), ("bucket", " b "), ("autotune", "true"), ("noclear", "true"), ("enableSha256", "true"), ("enableMultipart", "true")];
-        let p = ObjectSpeedParams::parse(form(&q));
-        assert_eq!((p.size, p.concurrent, p.duration), (1024, 4, Duration::from_secs(30)));
-        assert_eq!((p.storage_class.as_str(), p.bucket.as_str()), ("REDUCED_REDUNDANCY", "b"), "trimmed");
-        assert!(p.autotune && p.no_clear && p.enable_sha256 && p.enable_multipart);
+        let pairs = [("size", "1024"), ("concurrent", "4"), ("duration", "30s"), ("storage-class", " REDUCED_REDUNDANCY "), ("bucket", " b "), ("autotune", "true"), ("noclear", "true"), ("enableSha256", "true"), ("enableMultipart", "true")];
+        let params = ObjectSpeedParams::parse(form(&pairs));
+        assert_eq!((params.size, params.concurrent, params.duration), (1024, 4, Duration::from_secs(30)));
+        assert_eq!((params.storage_class.as_str(), params.bucket.as_str()), ("REDUCED_REDUNDANCY", "b"), "trimmed");
+        assert!(params.autotune && params.no_clear && params.enable_sha256 && params.enable_multipart);
     }
 
     #[test]
     fn drive_speed_opts_default_and_parse() {
-        let d = drive_speed_test_opts(form(&[]));
-        assert_eq!((d.serial, d.block_size, d.file_size), (false, 4 * units::MIB as u64, units::GIB as u64));
-        let d = drive_speed_test_opts(form(&[("serial", "true"), ("blocksize", "512"), ("filesize", "2048")]));
-        assert_eq!((d.serial, d.block_size, d.file_size), (true, 512, 2048));
+        let drive_options = drive_speed_test_opts(form(&[]));
+        assert_eq!((drive_options.serial, drive_options.block_size, drive_options.file_size), (false, 4 * units::MIB as u64, units::GIB as u64));
+        let options = drive_speed_test_opts(form(&[("serial", "true"), ("blocksize", "512"), ("filesize", "2048")]));
+        assert_eq!((options.serial, options.block_size, options.file_size), (true, 512, 2048));
     }
 
     #[test]

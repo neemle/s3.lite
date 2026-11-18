@@ -54,19 +54,19 @@ fn exposition(body: Vec<u8>, name: &'static str) -> Response {
 
 /// A v2 scrape: authorization, then the samples of the source.
 async fn scrape(state: &MetricsState, req: Request, source: ScrapeSource) -> Response {
-    let r = RestReq::new(req);
-    if let Some(denied) = state.authorize(&r).await {
+    let request = RestReq::new(req);
+    if let Some(denied) = state.authorize(&request).await {
         return named("handler.MetricsAuth", denied);
     }
     match source.scrape().await {
         Ok(body) => exposition(body, source.func_name),
-        Err(error) => named(source.func_name, json_error(&r.ctx, error, r.uri.path())),
+        Err(error) => named(source.func_name, json_error(&request.ctx, error, request.uri.path())),
     }
 }
 
 async fn legacy(State(state): Metrics, req: Request) -> Response {
-    let r = RestReq::new(req);
-    if let Some(denied) = state.authorize(&r).await {
+    let request = RestReq::new(req);
+    if let Some(denied) = state.authorize(&request).await {
         return named("handler.MetricsAuth", denied);
     }
     match metrics_legacy_scrape() {
@@ -96,19 +96,19 @@ async fn resource(State(state): Metrics, req: Request) -> Response {
 }
 
 async fn v3(State(state): Metrics, req: Request) -> Response {
-    let r = RestReq::new(req);
-    if let Some(denied) = state.authorize(&r).await {
+    let request = RestReq::new(req);
+    if let Some(denied) = state.authorize(&request).await {
         return named("handler.MetricsAuth", denied);
     }
-    let comps = r.uri.path().strip_prefix(&format!("{SYS_RESERVED_BUCKET_PATH}{METRICS_V3_PATH}")).unwrap_or_default().to_string();
-    named("handler.MetricsV3", state.v3.serve(&r, &comps))
+    let comps = request.uri.path().strip_prefix(&format!("{SYS_RESERVED_BUCKET_PATH}{METRICS_V3_PATH}")).unwrap_or_default().to_string();
+    named("handler.MetricsV3", state.v3.serve(&request, &comps))
 }
 
 /// The router of the metrics endpoints.
 pub(crate) fn metrics_router(app: &'static AppState) -> axum::Router {
     let auth_type: PrometheusAuthType = env::get_value(ENV_PROMETHEUS_AUTH_TYPE, PROMETHEUS_JWT).to_lowercase();
     let state = Arc::new(MetricsState { tele: &app.tele, app, auth: auth_type != PROMETHEUS_PUBLIC, v3: new_metrics_v3_server(app) });
-    let path = |p: &str| format!("{SYS_RESERVED_BUCKET_PATH}{p}");
+    let path = |suffix: &str| format!("{SYS_RESERVED_BUCKET_PATH}{suffix}");
     axum::Router::new()
         .route(&path(PROMETHEUS_METRICS_PATH_LEGACY), any(legacy))
         .route(&path(PROMETHEUS_METRICS_V2_CLUSTER_PATH), any(cluster))

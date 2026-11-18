@@ -65,7 +65,7 @@ fn cluster_headers(resp: &mut Response, quorum_header: &str, quorum: i32, using_
 // ClusterCheckHandler returns if the server is ready for requests.
 pub(crate) async fn cluster_check_handler(app: &AppState, rest_request: RestReq) -> Response {
     let obj_layer = match check_health(app) {
-        Ok(o) => o,
+        Ok(object_layer) => object_layer,
         Err(resp) => return named("health.Cluster", resp),
     };
     let ctx = rest_request.ctx.with_timeout(app.cfg.api_config.get_cluster_deadline());
@@ -80,7 +80,7 @@ pub(crate) async fn cluster_check_handler(app: &AppState, rest_request: RestReq)
 // ClusterReadCheckHandler returns if the server is ready for read requests.
 pub(crate) async fn cluster_read_check_handler(app: &AppState, rest_request: RestReq) -> Response {
     let obj_layer = match check_health(app) {
-        Ok(o) => o,
+        Ok(object_layer) => object_layer,
         Err(resp) => return named("health.ClusterRead", resp),
     };
     let ctx = rest_request.ctx.with_timeout(app.cfg.api_config.get_cluster_deadline());

@@ -35,11 +35,11 @@ impl AdminAPIHandlers {
         let config = self.app.cfg.server_config.read().clone().unwrap_or_default();
         let (sub_sys, target) = split_sub_sys_key(&call.form("key"));
         let sub_sys_configs = config.get_subsys_info(&sub_sys, &target, true).map_err(|error| call.fail_err(&error))?;
-        let mut s = String::new();
+        let mut text = String::new();
         for sub_sys_config in sub_sys_configs.iter() {
-            sub_sys_config.write_to(&mut s, false);
+            sub_sys_config.write_to(&mut text, false);
         }
-        call.ok_text(s)
+        call.ok_text(text)
     }
 
     // ClearConfigHistoryKVHandler - DELETE /api/v1/config/history/{restoreId} (`all` clears the whole history)
@@ -88,7 +88,7 @@ impl AdminAPIHandlers {
     // HelpConfigKVHandler - GET /api/v1/config/help?subSys={subSys}&key={key}
     pub(crate) async fn help_config_kv_handler(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
-        let reader = get_help(&call.form("subSys"), &call.form("key"), call.r.has_form("env")).map_err(|error| call.fail_err(&error))?;
+        let reader = get_help(&call.form("subSys"), &call.form("key"), call.request.has_form("env")).map_err(|error| call.fail_err(&error))?;
         call.ok_json(&reader)
     }
 
@@ -113,15 +113,15 @@ impl AdminAPIHandlers {
     pub(crate) async fn get_config_handler(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
         let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
-        let mut s = String::new();
+        let mut text = String::new();
         let hkvs = config::HELP_SUB_SYS_MAP.read().get("").cloned().unwrap_or_default();
         for hkv in hkvs.iter() {
             // We ignore the error below, as we cannot get one.
             for item in cfg.get_subsys_info(&hkv.key, "", false).unwrap_or_default().iter() {
-                item.write_to(&mut s, self.sub_sys_off(&hkv.key, item));
+                item.write_to(&mut text, self.sub_sys_off(&hkv.key, item));
             }
         }
-        call.ok_text(s)
+        call.ok_text(text)
     }
 
     /// Whether a subsystem target is switched off in the exported config.

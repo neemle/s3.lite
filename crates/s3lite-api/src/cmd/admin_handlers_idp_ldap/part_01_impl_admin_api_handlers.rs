@@ -15,13 +15,13 @@ impl AdminAPIHandlers {
     // all policies are returned.
     pub(crate) async fn list_ldap_policy_mapping_entities(&self, call: AdminCall) -> AdminResult {
         call.auth([policy::LIST_GROUPS_ADMIN_ACTION, policy::LIST_USERS_ADMIN_ACTION, policy::LIST_USER_POLICIES_ADMIN_ACTION]).await?;
-        let q = admin_types::PolicyEntitiesQuery {
-            users: call.r.form_values("user"),
-            groups: call.r.form_values("group"),
-            policy: call.r.form_values("policy"),
+        let query = admin_types::PolicyEntitiesQuery {
+            users: call.request.form_values("user"),
+            groups: call.request.form_values("group"),
+            policy: call.request.form_values("policy"),
             ..Default::default()
         };
-        let res = call.or_fail(self.app.iam.iam_sys.query_ldap_policy_entities(&call.ctx, q).await)?;
+        let res = call.or_fail(self.app.iam.iam_sys.query_ldap_policy_entities(&call.ctx, query).await)?;
         call.ok_json(&res)
     }
 

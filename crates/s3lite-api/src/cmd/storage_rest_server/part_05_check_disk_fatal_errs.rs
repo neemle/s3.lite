@@ -20,89 +20,109 @@ use super::*;
 // now, need to revisit the overall erroring structure here.
 // Do not like it :-(
 pub fn log_fatal_errs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
-    if storage_errors_is(err, &StorageError::XLBackend) {
-        logger::log_fatal(&anyhow::Error::from(config::err_invalid_xl_value(Some(err))), "Unable to initialize backend", &[]);
-    } else if storage_errors_is(err, &StorageError::UnsupportedDisk) {
-        let hint: String;
-        if !endpoint.url.path.is_empty() || !endpoint.url.host.is_empty() {
-            hint = format!(
-                "Drive '{}' does not support O_DIRECT flags, s3.lite erasure coding requires filesystems with O_DIRECT support",
-                endpoint.path
-            );
-        } else {
-            hint = "Drives do not support O_DIRECT flags, s3.lite erasure coding requires filesystems with O_DIRECT support".to_string();
-        }
-        logger::log_fatal(&anyhow::Error::from(config::err_unsupported_backend(Some(err)).hint(hint.clone())), "Unable to initialize backend", &[]);
-    } else if storage_errors_is(err, &StorageError::DiskNotDir) {
-        let hint: String;
-        if !endpoint.url.path.is_empty() || !endpoint.url.host.is_empty() {
-            hint = format!("Drive '{}' is not a directory, s3.lite erasure coding needs a directory", endpoint.path);
-        } else {
-            hint = "Drives are not directories, s3.lite erasure coding needs directories".to_string();
-        }
-        logger::log_fatal(&anyhow::Error::from(config::err_unable_to_write_in_backend(Some(err)).hint(hint.clone())), "Unable to initialize backend", &[]);
-    } else if storage_errors_is(err, &StorageError::DiskAccessDenied) {
-        // Show a descriptive error with a hint about how to fix it.
-        // TODO(port): os/user.Current() -> environment lookup
-        let username: String = match std::env::var("USER").or_else(|_| std::env::var("USERNAME")) {
-            Ok(u) => u,
-            Err(_) => "<your-username>".to_string(),
-        };
-        let hint: String;
-        if !endpoint.url.path.is_empty() || !endpoint.url.host.is_empty() {
-            hint = format!(
-                "Run the following command to add write permissions: `sudo chown -R {} {} && sudo chmod u+rxw {}`",
-                username, endpoint.path, endpoint.path
-            );
-        } else {
-            hint = format!(
-                "Run the following command to add write permissions: `sudo chown -R {}. <path> && sudo chmod u+rxw <path>`",
-                username
-            );
-        }
-        if !exit {
-            storage_log_once_if(&GLOBAL_CONTEXT, &anyhow::anyhow!("Drive is not writable {}, {}", endpoint.string(), hint), "log-fatal-errs", &[]);
-        } else {
-            logger::log_fatal(&anyhow::Error::from(config::err_unable_to_write_in_backend(Some(err)).hint(hint.clone())), "Unable to initialize backend", &[]);
-        }
-    } else if storage_errors_is(err, &StorageError::FaultyDisk) {
-        if !exit {
-            storage_log_once_if(
-                &GLOBAL_CONTEXT,
-                &anyhow::anyhow!("Drive is faulty at {}, please replace the drive - drive will be offline", endpoint.string()),
-                "log-fatal-errs", &[],
-            );
-        } else {
-            logger::log_fatal(err, "Unable to initialize backend", &[]);
-        }
-    } else if storage_errors_is(err, &StorageError::DiskFull) {
-        if !exit {
-            storage_log_once_if(
-                &GLOBAL_CONTEXT,
-                &anyhow::anyhow!("Drive is already full at {}, incoming I/O will fail - drive will be offline", endpoint.string()),
-                "log-fatal-errs", &[],
-            );
-        } else {
-            logger::log_fatal(err, "Unable to initialize backend", &[]);
-        }
-    } else if storage_errors_is(err, &StorageError::InconsistentDisk) {
-        if exit {
-            logger::log_fatal(err, "Unable to initialize backend", &[]);
-        }
-    } else if !exit {
-        storage_log_once_if(
-            &GLOBAL_CONTEXT,
-            &anyhow::anyhow!("Drive {} returned an unexpected error: {}, please investigate - drive will be offline", endpoint.string(), err),
-            "log-fatal-errs", &[],
-        );
-    } else {
-        logger::log_fatal(err, "Unable to initialize backend", &[]);
+    DriveErrorReport { error: err, endpoint, exit }.log();
+}
+
+/// What a drive error is when it is reported at start-up.
+enum DriveFault {
+    XlBackend,
+    UnsupportedDisk,
+    DiskNotDir,
+    DiskAccessDenied,
+    FaultyDisk,
+    DiskFull,
+    InconsistentDisk,
+    Unexpected,
+}
+
+impl DriveFault {
+    fn of(error: &anyhow::Error) -> DriveFault {
+        let kinds = [
+            (StorageError::XLBackend, DriveFault::XlBackend),
+            (StorageError::UnsupportedDisk, DriveFault::UnsupportedDisk),
+            (StorageError::DiskNotDir, DriveFault::DiskNotDir),
+            (StorageError::DiskAccessDenied, DriveFault::DiskAccessDenied),
+            (StorageError::FaultyDisk, DriveFault::FaultyDisk),
+            (StorageError::DiskFull, DriveFault::DiskFull),
+            (StorageError::InconsistentDisk, DriveFault::InconsistentDisk),
+        ];
+        kinds.into_iter().find(|(kind, _)| storage_errors_is(error, kind)).map_or(DriveFault::Unexpected, |(_, fault)| fault)
     }
 }
 
-impl StorageRESTServer {
+/// One drive error of the start-up: it is fatal when `exit` is set, else logged once with a hint.
+struct DriveErrorReport<'a> {
+    error: &'a anyhow::Error,
+    endpoint: &'a Endpoint,
+    exit: bool,
 }
 
+impl DriveErrorReport<'_> {
+    const BACKEND_FAILURE: &'static str = "Unable to initialize backend";
+
+    fn log(&self) {
+        match DriveFault::of(self.error) {
+            DriveFault::XlBackend => logger::log_fatal(&anyhow::Error::from(config::err_invalid_xl_value(Some(self.error))), Self::BACKEND_FAILURE, &[]),
+            DriveFault::UnsupportedDisk => self.fatal_with_hint(
+                config::err_unsupported_backend(Some(self.error)),
+                self.hint_for_drive(
+                    format!("Drive '{}' does not support O_DIRECT flags, s3.lite erasure coding requires filesystems with O_DIRECT support", self.endpoint.path),
+                    "Drives do not support O_DIRECT flags, s3.lite erasure coding requires filesystems with O_DIRECT support".to_string(),
+                ),
+            ),
+            DriveFault::DiskNotDir => self.fatal_with_hint(
+                config::err_unable_to_write_in_backend(Some(self.error)),
+                self.hint_for_drive(
+                    format!("Drive '{}' is not a directory, s3.lite erasure coding needs a directory", self.endpoint.path),
+                    "Drives are not directories, s3.lite erasure coding needs directories".to_string(),
+                ),
+            ),
+            DriveFault::DiskAccessDenied => self.access_denied(),
+            DriveFault::FaultyDisk => self.logged_once_or_fatal(format!("Drive is faulty at {}, please replace the drive - drive will be offline", self.endpoint.string())),
+            DriveFault::DiskFull => self.logged_once_or_fatal(format!("Drive is already full at {}, incoming I/O will fail - drive will be offline", self.endpoint.string())),
+            DriveFault::InconsistentDisk => {
+                if self.exit {
+                    logger::log_fatal(self.error, Self::BACKEND_FAILURE, &[]);
+                }
+            }
+            DriveFault::Unexpected => self.logged_once_or_fatal(format!("Drive {} returned an unexpected error: {}, please investigate - drive will be offline", self.endpoint.string(), self.error)),
+        }
+    }
+
+    /// The hint for an endpoint that names a drive, else the general one.
+    fn hint_for_drive(&self, for_drive: String, general: String) -> String {
+        if !self.endpoint.url.path.is_empty() || !self.endpoint.url.host.is_empty() { for_drive } else { general }
+    }
+
+    fn fatal_with_hint(&self, error: config::Err, hint: String) {
+        logger::log_fatal(&anyhow::Error::from(error.hint(hint)), Self::BACKEND_FAILURE, &[]);
+    }
+
+    /// Without `exit` the message is logged once; with it the error ends the process.
+    fn logged_once_or_fatal(&self, message: String) {
+        if self.exit {
+            logger::log_fatal(self.error, Self::BACKEND_FAILURE, &[]);
+        } else {
+            storage_log_once_if(&GLOBAL_CONTEXT, &anyhow::anyhow!(message), "log-fatal-errs", &[]);
+        }
+    }
+
+    /// Show a descriptive error with a hint about how to fix it.
+    fn access_denied(&self) {
+        // TODO(port): os/user.Current() -> environment lookup
+        let username = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_else(|_| "<your-username>".to_string());
+        let path = &self.endpoint.path;
+        let hint = self.hint_for_drive(
+            format!("Run the following command to add write permissions: `sudo chown -R {username} {path} && sudo chmod u+rxw {path}`"),
+            format!("Run the following command to add write permissions: `sudo chown -R {username}. <path> && sudo chmod u+rxw <path>`"),
+        );
+        if self.exit {
+            self.fatal_with_hint(config::err_unable_to_write_in_backend(Some(self.error)), hint);
+        } else {
+            storage_log_once_if(&GLOBAL_CONTEXT, &anyhow::anyhow!("Drive is not writable {}, {}", self.endpoint.string(), hint), "log-fatal-errs", &[]);
+        }
+    }
+}
 
 // Converts the response shape of the async storage handlers into the grid response type.
 pub trait GridResp<Resp> {
@@ -115,7 +135,7 @@ impl GridResp<grid::NoPayload> for grid::NoPayload {
 }
 impl<R: Default> GridResp<R> for Option<Box<R>> {
     fn into_grid_resp(self) -> R {
-        self.map(|b| *b).unwrap_or_default()
+        self.map(|boxed| *boxed).unwrap_or_default()
     }
 }
 
@@ -127,8 +147,8 @@ where
     R: GridResp<Resp>,
     F: Fn(Box<Req>) -> BoxFuture<'static, (R, Option<grid::RemoteErr>)> + Send + Sync + 'static,
 {
-    Arc::new(move |p: &mut Req| {
-        let request = Box::new(std::mem::take(p));
+    Arc::new(move |request_slot: &mut Req| {
+        let request = Box::new(std::mem::take(request_slot));
         let (response, error) = s3lite_rt::block_on(f(request));
         (response.into_grid_resp(), error)
     })
@@ -142,152 +162,185 @@ where
     Resp: Send + 'static,
     F: Fn(grid::Ctx, Box<Payload>, mpsc::Sender<Box<Resp>>) -> BoxFuture<'static, Option<grid::RemoteErr>> + Send + Sync + 'static,
 {
-    Arc::new(move |ctx: grid::Ctx, p: Payload, out: mpsc::Sender<Resp>| {
-        let (sender, mut receiver) = mpsc::channel::<Box<Resp>>(1);
-        let fut = f(ctx, Box::new(p), sender);
+    Arc::new(move |ctx: grid::Ctx, payload: Payload, out: mpsc::Sender<Resp>| {
+        let (sender, receiver) = mpsc::channel::<Box<Resp>>(1);
+        let handled = f(ctx, Box::new(payload), sender);
         Box::pin(async move {
-            let fwd = tokio::spawn(async move {
-                while let Some(b) = receiver.recv().await {
-                    if out.send(*b).await.is_err() {
-                        break;
-                    }
-                }
-            });
-            let r = fut.await;
-            let _ = fwd.await;
-            r
+            let forwarder = tokio::spawn(forward_responses(receiver, out));
+            let result = handled.await;
+            let _ = forwarder.await;
+            result
         })
     })
 }
 
+/// Moves the boxed responses of a handler onto the unboxed grid channel until either end closes.
+async fn forward_responses<Resp: Send + 'static>(mut receiver: mpsc::Receiver<Box<Resp>>, out: mpsc::Sender<Resp>) {
+    while let Some(response) = receiver.recv().await {
+        if out.send(*response).await.is_err() {
+            break;
+        }
+    }
+}
+
+// The grid handler adapters of a drive's server: unary (req) -> (resp, err) and streaming (ctx, req, out) -> err.
+macro_rules! unary_handler {
+    ($server:expr, $method:ident) => {{
+        let server = $server.clone();
+        grid_single(move |params| -> BoxFuture<'static, _> {
+            let server = server.clone();
+            Box::pin(async move { server.$method(params).await })
+        })
+    }};
+}
+macro_rules! streaming_handler {
+    ($server:expr, $method:ident) => {{
+        let server = $server.clone();
+        grid_stream(move |ctx, params, out| -> BoxFuture<'static, _> {
+            let server = server.clone();
+            Box::pin(async move { server.$method(ctx, params, out).await })
+        })
+    }};
+}
+
+/// Registers the grid calls of one local drive's server.
+struct GridRegistration<'a> {
+    manager: &'a grid::Manager,
+    server: Arc<StorageRESTServer>,
+}
+
+impl GridRegistration<'_> {
+    fn register_all(&self) {
+        self.register_file_calls();
+        self.register_metadata_calls();
+        self.register_scan_calls();
+    }
+
+    fn subroute(&self) -> [&str; 1] {
+        [self.server.endpoint.path.as_str()]
+    }
+
+    fn registered(result: Result<()>) {
+        logger::fatal_if(result, "unable to register handler", &[]);
+    }
+
+    fn register_file_calls(&self) {
+        let (manager, subroute) = (self.manager, self.subroute());
+        Self::registered(STORAGE_LIST_DIR_RPC.clone().register_no_input(manager, streaming_handler!(self.server, list_dir_handler), &subroute));
+        Self::registered(STORAGE_READ_ALL_RPC.register_handler(manager, unary_handler!(self.server, read_all_handler), &subroute));
+        Self::registered(STORAGE_WRITE_ALL_RPC.register_handler(manager, unary_handler!(self.server, write_all_handler), &subroute));
+        Self::registered(STORAGE_RENAME_FILE_RPC.register_handler(manager, unary_handler!(self.server, rename_file_handler), &subroute));
+        Self::registered(STORAGE_RENAME_PART_RPC.register_handler(manager, unary_handler!(self.server, rename_part_handler), &subroute));
+        Self::registered(STORAGE_RENAME_DATA_RPC.register_handler(manager, self.rename_data_adapter(), &subroute));
+        Self::registered(STORAGE_RENAME_DATA_INLINE_RPC.register_handler(manager, unary_handler!(self.server, rename_data_inline_handler), &subroute));
+        Self::registered(STORAGE_DELETE_FILE_RPC.register_handler(manager, unary_handler!(self.server, delete_file_handler), &subroute));
+        Self::registered(STORAGE_CHECK_PARTS_RPC.clone().register_no_input(manager, streaming_handler!(self.server, check_parts_handler), &subroute));
+    }
+
+    fn register_metadata_calls(&self) {
+        let (manager, subroute) = (self.manager, self.subroute());
+        Self::registered(STORAGE_READ_VERSION_RPC.register_handler(manager, unary_handler!(self.server, read_version_handler_ws), &subroute));
+        Self::registered(STORAGE_WRITE_METADATA_RPC.register_handler(manager, unary_handler!(self.server, write_metadata_handler), &subroute));
+        Self::registered(STORAGE_UPDATE_METADATA_RPC.register_handler(manager, unary_handler!(self.server, update_metadata_handler), &subroute));
+        Self::registered(STORAGE_DELETE_VERSION_RPC.register_handler(manager, unary_handler!(self.server, delete_version_handler), &subroute));
+        Self::registered(STORAGE_READ_XLRPC.register_handler(manager, unary_handler!(self.server, read_xl_handler_ws), &subroute));
+    }
+
+    fn register_scan_calls(&self) {
+        let (manager, subroute) = (self.manager, self.subroute());
+        Self::registered(STORAGE_NS_SCANNER_RPC.clone().register_no_input(manager, streaming_handler!(self.server, ns_scanner_handler), &subroute));
+        Self::registered(STORAGE_DISK_INFO_RPC.register_handler(manager, unary_handler!(self.server, disk_info_handler), &subroute));
+        Self::registered(STORAGE_STAT_VOL_RPC.register_handler(manager, unary_handler!(self.server, stat_vol_handler), &subroute));
+        Self::registered(self.manager.register_streaming_handler(grid::HANDLER_WALK_DIR, self.walk_dir_handler()));
+    }
+
+    /// The rename of data takes its parameters by reference, unlike the other unary calls.
+    fn rename_data_adapter(&self) -> Arc<dyn Fn(&mut RenameDataHandlerParams) -> (RenameDataResp, Option<grid::RemoteErr>) + Send + Sync> {
+        let server = self.server.clone();
+        grid_single(move |params: Box<RenameDataHandlerParams>| -> BoxFuture<'static, _> {
+            let server = server.clone();
+            Box::pin(async move { server.rename_data_handler(&params).await })
+        })
+    }
+
+    fn walk_dir_handler(&self) -> grid::StreamHandler {
+        let server = self.server.clone();
+        grid::StreamHandler {
+            subroute: self.server.endpoint.path.clone(),
+            handle: Arc::new(move |ctx, payload, input, out| -> BoxFuture<'static, _> {
+                let server = server.clone();
+                Box::pin(async move { server.walk_dir_handler(ctx, payload, input, out).await })
+            }),
+            out_capacity: 1,
+            in_capacity: 0,
+        }
+    }
+}
+
+/// Brings up the storage of one local drive: the first attempt runs at registration, the retries (the drive may not be
+/// ready yet) in a background task.
+struct DriveStarter {
+    endpoint: Endpoint,
+    drives: Arc<LocalDrives>,
+    host: RootXlStorageHost,
+    sys_dirs: SysDirs,
+}
+
+impl DriveStarter {
+    // NOTE(port): createStorage is async (storage layer is async); first attempt is blocking-run.
+    fn start_with_retries(self) {
+        if s3lite_rt::block_on(self.create_storage()) {
+            return;
+        }
+        tokio::spawn(self.retry_until_created());
+    }
+
+    async fn retry_until_created(self) {
+        loop {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            if self.create_storage().await {
+                return;
+            }
+        }
+    }
+
+    async fn create_storage(&self) -> bool {
+        let xl = match new_xl_storage(self.endpoint.clone(), false, Arc::new(self.host), self.sys_dirs.clone()) {
+            Ok(xl) => xl,
+            Err(error) => {
+                // if supported errors don't fail, we proceed to
+                // printing message and moving forward.
+                // TODO(compile): Go also decorates StorageError::DriveIsRoot with xl.major/xl.minor; newXLStorage returns no xl on error here.
+                log_fatal_errs(&error, &self.endpoint, false);
+                return false;
+            }
+        };
+        let storage = new_xl_storage_disk_id_check(xl.clone(), true);
+        storage.set_disk_id(xl.r_lock().disk_id.clone());
+        // We do not have to do SetFormatData() since 'xl'
+        // already captures formatData cached.
+
+        let storage: Arc<dyn StorageAPI> = storage;
+        self.drives.register_endpoint(&self.endpoint, &storage);
+        true
+    }
+}
+
 // registerStorageRESTHandlers - register storage rpc router.
 /// Registers the grid calls of the local drives and returns the router of their HTTP calls.
-pub(crate) fn register_storage_rest_handlers(app: &'static AppState, endpoint_server_pools: EndpointServerPools, gm: &grid::Manager) -> axum::Router {
-    let _tele = &app.tele;
+pub(crate) fn register_storage_rest_handlers(app: &'static AppState, endpoint_server_pools: EndpointServerPools, manager: &grid::Manager) -> axum::Router {
     let drives: &Arc<LocalDrives> = &app.infra.drives;
     let host = RootXlStorageHost::of(app);
-    let sys = app.rt.sys_dirs();
+    let sys_dirs = app.rt.sys_dirs();
     let mut servers = HashMap::new();
 
-    drives.reset(&endpoint_server_pools.iter().map(|p| (p.set_count, p.drives_per_set)).collect::<Vec<_>>());
-    for server_pool in endpoint_server_pools.iter() {
-        for endpoint in server_pool.endpoints.iter() {
-            if !endpoint.is_local {
-                continue;
-            }
-
-            let server = Arc::new(StorageRESTServer { endpoint: endpoint.clone(), drives: drives.clone(), meta: app.rt.meta_prefix(), app });
-
-            servers.insert(path_join(&[STORAGE_REST_PREFIX, endpoint.path.as_str()]), server.clone());
-
-            // grid handler adapters: unary (req) -> (resp, err)
-            macro_rules! gh {
-                ($m:ident) => {{
-                    let s = server.clone();
-                    grid_single(move |p| -> BoxFuture<'static, _> {
-                        let s = s.clone();
-                        Box::pin(async move { s.$m(p).await })
-                    })
-                }};
-            }
-            // grid handler adapters: streaming (ctx, req, out) -> err
-            macro_rules! gs {
-                ($m:ident) => {{
-                    let s = server.clone();
-                    grid_stream(move |ctx, p, out| -> BoxFuture<'static, _> {
-                        let s = s.clone();
-                        Box::pin(async move { s.$m(ctx, p, out).await })
-                    })
-                }};
-            }
-
-            logger::fatal_if(STORAGE_LIST_DIR_RPC.clone().register_no_input(gm, gs!(list_dir_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_READ_ALL_RPC.register_handler(gm, gh!(read_all_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_WRITE_ALL_RPC.register_handler(gm, gh!(write_all_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_RENAME_FILE_RPC.register_handler(gm, gh!(rename_file_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_RENAME_PART_RPC.register_handler(gm, gh!(rename_part_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(
-                STORAGE_RENAME_DATA_RPC.register_handler(
-                    gm,
-                    {
-                        let s = server.clone();
-                        grid_single(move |p: Box<RenameDataHandlerParams>| -> BoxFuture<'static, _> {
-                            let s = s.clone();
-                            Box::pin(async move { s.rename_data_handler(&p).await })
-                        })
-                    },
-                    &[endpoint.path.as_str()],
-                ),
-                "unable to register handler", &[],
-            );
-            logger::fatal_if(STORAGE_RENAME_DATA_INLINE_RPC.register_handler(gm, gh!(rename_data_inline_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_DELETE_FILE_RPC.register_handler(gm, gh!(delete_file_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_CHECK_PARTS_RPC.clone().register_no_input(gm, gs!(check_parts_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_READ_VERSION_RPC.register_handler(gm, gh!(read_version_handler_ws), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_WRITE_METADATA_RPC.register_handler(gm, gh!(write_metadata_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_UPDATE_METADATA_RPC.register_handler(gm, gh!(update_metadata_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_DELETE_VERSION_RPC.register_handler(gm, gh!(delete_version_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_READ_XLRPC.register_handler(gm, gh!(read_xl_handler_ws), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_NS_SCANNER_RPC.clone().register_no_input(gm, gs!(ns_scanner_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_DISK_INFO_RPC.register_handler(gm, gh!(disk_info_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(STORAGE_STAT_VOL_RPC.register_handler(gm, gh!(stat_vol_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
-            logger::fatal_if(
-                gm.register_streaming_handler(
-                    grid::HANDLER_WALK_DIR,
-                    grid::StreamHandler {
-                        subroute: endpoint.path.clone(),
-                        handle: Arc::new({
-                            let s = server.clone();
-                            move |ctx, payload, inp, out| -> BoxFuture<'static, _> {
-                                let s = s.clone();
-                                Box::pin(async move { s.walk_dir_handler(ctx, payload, inp, out).await })
-                            }
-                        }),
-                        out_capacity: 1,
-                        in_capacity: 0,
-                    },
-                ),
-                "unable to register handler", &[],
-            );
-
-            async fn create_storage(endpoint: Endpoint, drives: Arc<LocalDrives>, host: RootXlStorageHost, sys_dirs: SysDirs) -> bool {
-                let xl = new_xl_storage(endpoint.clone(), false, Arc::new(host), sys_dirs);
-                if let Err(error) = &xl {
-                    // if supported errors don't fail, we proceed to
-                    // printing message and moving forward.
-                    // TODO(compile): Go also decorates StorageError::DriveIsRoot with xl.major/xl.minor; newXLStorage returns no xl on error here.
-                    log_fatal_errs(error, &endpoint, false);
-                    return false;
-                }
-                let xl = xl.unwrap();
-                let storage = new_xl_storage_disk_id_check(xl.clone(), true);
-                storage.set_disk_id(xl.r_lock().disk_id.clone());
-                // We do not have to do SetFormatData() since 'xl'
-                // already captures formatData cached.
-
-                let storage: Arc<dyn StorageAPI> = storage;
-                drives.register_endpoint(&endpoint, &storage);
-                true
-            }
-
-            // NOTE(port): createStorage is async (storage layer is async); first attempt is blocking-run.
-            if s3lite_rt::block_on(create_storage(endpoint.clone(), drives.clone(), host, sys.clone())) {
-                continue;
-            }
-
-            // Start async goroutine to create storage.
-            let endpoint = endpoint.clone();
-            let drives = drives.clone();
-            let sys = sys.clone();
-            tokio::spawn(async move {
-                loop {
-                    tokio::time::sleep(Duration::from_secs(3)).await;
-                    if create_storage(endpoint.clone(), drives.clone(), host, sys.clone()).await {
-                        return;
-                    }
-                }
-            });
-        }
+    drives.reset(&endpoint_server_pools.iter().map(|pool| (pool.set_count, pool.drives_per_set)).collect::<Vec<_>>());
+    let local_endpoints = endpoint_server_pools.iter().flat_map(|pool| pool.endpoints.iter()).filter(|endpoint| endpoint.is_local);
+    for endpoint in local_endpoints {
+        let server = Arc::new(StorageRESTServer { endpoint: endpoint.clone(), drives: drives.clone(), meta: app.rt.meta_prefix(), app });
+        servers.insert(path_join(&[STORAGE_REST_PREFIX, endpoint.path.as_str()]), server.clone());
+        GridRegistration { manager, server }.register_all();
+        DriveStarter { endpoint: endpoint.clone(), drives: drives.clone(), host, sys_dirs: sys_dirs.clone() }.start_with_retries();
     }
     storage_http_router(StorageHttp { servers })
 }

@@ -60,20 +60,20 @@ impl Mapping {
 }
 
 impl IamImport {
-    fn skipped_names(&mut self, m: Mapping) -> &mut Vec<String> {
-        if m.is_group() { &mut self.skipped.groups } else { &mut self.skipped.users }
+    fn skipped_names(&mut self, mapping: Mapping) -> &mut Vec<String> {
+        if mapping.is_group() { &mut self.skipped.groups } else { &mut self.skipped.users }
     }
 
-    fn added_mappings(&mut self, m: Mapping) -> &mut Vec<HashMap<String, Vec<String>>> {
-        match m {
+    fn added_mappings(&mut self, mapping: Mapping) -> &mut Vec<HashMap<String, Vec<String>>> {
+        match mapping {
             Mapping::User => &mut self.added.user_policies,
             Mapping::Group => &mut self.added.group_policies,
             Mapping::Sts => &mut self.added.sts_policies,
         }
     }
 
-    fn failed_mappings(&mut self, m: Mapping) -> &mut Vec<admin_types::IAMErrPolicyEntity> {
-        match m {
+    fn failed_mappings(&mut self, mapping: Mapping) -> &mut Vec<admin_types::IAMErrPolicyEntity> {
+        match mapping {
             Mapping::User => &mut self.failed.user_policies,
             Mapping::Group => &mut self.failed.group_policies,
             Mapping::Sts => &mut self.failed.sts_policies,

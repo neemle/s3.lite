@@ -11,7 +11,7 @@ const MAX_TARGET_BODY_SIZE: usize = 1 << 20;
 
 /// The query of the request as values (the update operations of a remote target are query keys).
 pub fn query_values(call: &AdminCall) -> s3lite_urlkit::Values {
-    s3lite_urlkit::parse_query_partial(call.r.uri.query().unwrap_or("")).0
+    s3lite_urlkit::parse_query_partial(call.request.uri.query().unwrap_or("")).0
 }
 
 /// Overlays the operation `op` of an update of a remote target on the stored target `stored`.

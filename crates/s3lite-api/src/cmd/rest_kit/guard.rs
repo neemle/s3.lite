@@ -14,7 +14,7 @@ fn is_bad(req: &Request) -> bool {
     }
     let query = req.uri().query().unwrap_or_default();
     // delimiters are allowed to have `.` or `..`
-    url::form_urlencoded::parse(query.as_bytes()).any(|(k, v)| k != "delimiter" && has_bad_path_component(&v))
+    url::form_urlencoded::parse(query.as_bytes()).any(|(k, value)| k != "delimiter" && has_bad_path_component(&value))
 }
 
 /// Rejects a request whose path or query value has a bad path component (`.` or `..`).

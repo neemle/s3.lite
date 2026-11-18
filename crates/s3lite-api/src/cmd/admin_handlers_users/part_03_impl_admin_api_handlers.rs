@@ -13,8 +13,8 @@ impl AdminAPIHandlers {
         let (group, status) = (call.var("group"), call.form("status"));
         call.auth(set_group_status_admin_action(&status)).await?;
         let enabled = match status.as_str() {
-            s if s == STATUS_ENABLED => true,
-            s if s == STATUS_DISABLED => false,
+            status if status == STATUS_ENABLED => true,
+            status if status == STATUS_DISABLED => false,
             _ => return Err(call.fail_err(&Error::new(RequestError::InvalidArgument))),
         };
         let updated_at = call.or_fail(self.app.iam.iam_sys.set_group_status(&call.ctx, &group, enabled).await)?;

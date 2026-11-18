@@ -38,7 +38,7 @@ pub fn parse_metrics_params(form: impl Fn(&str) -> String) -> MetricsParams {
     let n = form("n").parse::<i64>().ok().filter(|n| *n > 0).unwrap_or(i64::from(i32::MAX));
     let types = match form("types").parse::<u64>().unwrap_or(0) {
         0 => admin_types::METRICS_ALL,
-        t => admin_types::MetricType(t),
+        bits => admin_types::MetricType(bits),
     };
     let options = CollectMetricsOpts { hosts: comma_set(&form("hosts")), disks: comma_set(&form("disks")), job_id: form("by-jobID"), dep_id: form("by-depID") };
     MetricsParams {
@@ -55,7 +55,7 @@ pub fn parse_metrics_params(form: impl Fn(&str) -> String) -> MetricsParams {
 struct MetricsStream {
     app: &'static AppState,
     ctx: Ctx,
-    p: MetricsParams,
+    params: MetricsParams,
     ticker: tokio::time::Interval,
     left: i64,
     first: bool,
@@ -64,22 +64,22 @@ struct MetricsStream {
 impl MetricsStream {
     /// Collects one report from this node and the others.
     async fn report(&self) -> RealtimeMetrics {
-        let mut m = RealtimeMetrics::default();
-        let m_local = collect_local_metrics(self.app, self.p.types.clone(), &self.p.opts).await;
-        m.merge(Some(&m_local));
+        let mut metrics = RealtimeMetrics::default();
+        let m_local = collect_local_metrics(self.app, self.params.types.clone(), &self.params.opts).await;
+        metrics.merge(Some(&m_local));
         // Allow half the interval for collecting remote...
-        let cctx = self.ctx.with_timeout(self.p.interval / 2);
-        let m_remote = collect_remote_metrics(self.app, &cctx, self.p.types.clone(), &self.p.opts).await;
+        let cctx = self.ctx.with_timeout(self.params.interval / 2);
+        let m_remote = collect_remote_metrics(self.app, &cctx, self.params.types.clone(), &self.params.opts).await;
         cctx.cancel();
-        m.merge(Some(&m_remote));
-        if !self.p.by_host {
-            m.by_host = Default::default();
+        metrics.merge(Some(&m_remote));
+        if !self.params.by_host {
+            metrics.by_host = Default::default();
         }
-        if !self.p.by_disk {
-            m.realtime_metrics.by_disk = Default::default();
+        if !self.params.by_disk {
+            metrics.realtime_metrics.by_disk = Default::default();
         }
-        m.realtime_metrics.final_ = self.left <= 1;
-        m
+        metrics.realtime_metrics.final_ = self.left <= 1;
+        metrics
     }
 
     /// The next report as a line of JSON; `None` once the stream is over.
@@ -123,10 +123,10 @@ impl AdminAPIHandlers {
     // Get realtime server metrics
     pub(crate) async fn metrics_handler(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::SERVER_INFO_ADMIN_ACTION).await?;
-        let p = parse_metrics_params(|key| call.form(key));
-        let mut ticker = tokio::time::interval(p.interval);
+        let params = parse_metrics_params(|key| call.form(key));
+        let mut ticker = tokio::time::interval(params.interval);
         ticker.tick().await; // Go's ticker first fires after one interval
-        let state = MetricsStream { app: self.app, ctx: call.ctx.clone(), left: p.n, p, ticker, first: true };
+        let state = MetricsStream { app: self.app, ctx: call.ctx.clone(), left: params.n, params, ticker, first: true };
         let stream = futures::stream::unfold(state, MetricsStream::next);
         let mut resp = axum::response::Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream)));
         super::super::rest_kit::set_header(&mut resp, "content-type", &MIME_JSON.to_string());
@@ -152,59 +152,59 @@ impl AdminAPIHandlers {
     }
 }
 
-pub(crate) fn lri_to_lock_entry(l: &LockRequesterInfo, now: Timestamp, resource: &str, server: &str) -> admin_types::LockEntry {
-    let t = DateTime::<Utc>::from_timestamp_nanos(l.timestamp);
-    let mut entry = admin_types::LockEntry {
-        timestamp: Timestamp(t),
-        elapsed: (now - t).to_std().unwrap_or_default(),
+pub(crate) fn lri_to_lock_entry(lock: &LockRequesterInfo, now: Timestamp, resource: &str, server: &str) -> admin_types::LockEntry {
+    let locked_at = DateTime::<Utc>::from_timestamp_nanos(lock.timestamp);
+    admin_types::LockEntry {
+        timestamp: Timestamp(locked_at),
+        elapsed: (now - locked_at).to_std().unwrap_or_default(),
         resource: resource.to_string(),
         server_list: vec![server.to_string()],
-        source: l.source.clone(),
-        owner: l.owner.clone(),
-        id: l.uid.clone(),
-        quorum: l.quorum,
+        source: lock.source.clone(),
+        owner: lock.owner.clone(),
+        id: lock.uid.clone(),
+        quorum: lock.quorum,
+        type_: if lock.writer { "WRITE" } else { "READ" }.to_string(),
         ..Default::default()
-    };
-    if l.writer {
-        entry.type_ = "WRITE".to_string();
-    } else {
-        entry.type_ = "READ".to_string();
     }
-    entry
 }
 
-pub fn top_lock_entries(peer_locks: &[Option<PeerLocks>], stale: bool) -> admin_types::LockEntries {
-    let now = Timestamp::now();
-    let mut entry_map: HashMap<String, admin_types::LockEntry> = HashMap::new();
-    let to_entry = |lri: &LockRequesterInfo| -> String {
-        format!("{}/{}", lri.name, lri.uid)
-    };
-    for peer_lock in peer_locks.iter() {
-        let peer_lock = match peer_lock {
-            None => continue,
-            Some(p) => p,
-        };
-        for (k, v) in peer_lock.locks.iter() {
-            for lock_req_info in v.iter() {
-                if let Some(value) = entry_map.get_mut(&to_entry(lock_req_info)) {
-                    value.server_list.push(peer_lock.addr.clone());
-                } else {
-                    entry_map.insert(to_entry(lock_req_info), lri_to_lock_entry(lock_req_info, now, k, &peer_lock.addr));
-                }
+/// The locks of all peers by lock (name and uid): a lock held on several peers is one entry that names them all.
+struct LockTable {
+    now: Timestamp,
+    entries: HashMap<String, admin_types::LockEntry>,
+}
+
+impl LockTable {
+    fn add_peer(&mut self, peer_locks: &PeerLocks) {
+        for (resource, requests) in peer_locks.locks.iter() {
+            for request in requests.iter() {
+                self.add_request(resource, request, &peer_locks.addr);
             }
         }
     }
-    let mut lock_entries: admin_types::LockEntries = Default::default();
-    for (_, v) in entry_map.iter() {
-        if stale {
-            lock_entries.push(v.clone());
-            continue;
+
+    fn add_request(&mut self, resource: &str, request: &LockRequesterInfo, server: &str) {
+        let key = format!("{}/{}", request.name, request.uid);
+        match self.entries.get_mut(&key) {
+            Some(entry) => entry.server_list.push(server.to_string()),
+            None => {
+                self.entries.insert(key, lri_to_lock_entry(request, self.now, resource, server));
+            }
         }
-        if v.server_list.len() as i64 >= v.quorum as i64 {
-            lock_entries.push(v.clone());
+    }
+}
+
+pub fn top_lock_entries(peer_locks: &[Option<PeerLocks>], stale: bool) -> admin_types::LockEntries {
+    let mut table = LockTable { now: Timestamp::now(), entries: HashMap::new() };
+    for peer_lock in peer_locks.iter().flatten() {
+        table.add_peer(peer_lock);
+    }
+    let mut lock_entries: admin_types::LockEntries = Default::default();
+    for entry in table.entries.values() {
+        if stale || entry.server_list.len() as i64 >= entry.quorum as i64 {
+            lock_entries.push(entry.clone());
         }
     }
     lock_entries.sort(); // sort.Sort(lockEntries)
     lock_entries
 }
-

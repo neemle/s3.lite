@@ -19,7 +19,7 @@ pub fn health_deadline(raw: &str) -> Result<Duration> {
     if raw.is_empty() {
         return Ok(Duration::from_secs(10));
     }
-    s3lite_time::parse_signed_duration(raw).map(|d| d.to_std())
+    s3lite_time::parse_signed_duration(raw).map(|duration| duration.to_std())
 }
 
 /// The first message of a health report: only the version and the deployment id.
@@ -50,7 +50,7 @@ impl AdminAPIHandlers {
         let ns_lock = object_api.new_ns_lock(object_api.sys_dirs().meta(), &["health-check-in-progress"]);
         // returns a locked lock
         let lkctx = ns_lock.get_lock(&call.ctx, &*new_dynamic_timeout(deadline, deadline)).await.map_err(|error| call.fail_err(&error))?;
-        let query = url::parse_query(call.r.uri.query().unwrap_or_default()).unwrap_or_default();
+        let query = url::parse_query(call.request.uri.query().unwrap_or_default()).unwrap_or_default();
         let app = self.app;
         Ok(stream_reply(&call, StreamKind::Event, move |out, ctx| async move {
             let health_ctx = lkctx.context().with_timeout(deadline);
@@ -75,22 +75,22 @@ pub(crate) fn get_tls_info(app: &'static AppState) -> admin_types::TLSInfo {
 
     if app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
         for der in app.rt.public_certs.read().iter() {
-            let c = match s3lite_tlskit::summarize(der) {
-                Ok(c) => c,
+            let summary = match s3lite_tlskit::summarize(der) {
+                Ok(summary) => summary,
                 Err(_) => continue,
             };
-            let mut check: u64 = xxh3_64(&c.issuer_raw);
+            let mut check: u64 = xxh3_64(&summary.issuer_raw);
             // TODO(compile): the public key info and IP addresses are not part of the hash; the Subject DER is.
-            check ^= xxh3_64(&c.subject_raw);
+            check ^= xxh3_64(&summary.subject_raw);
             // We XOR, so order doesn't matter.
-            for v in c.dns_names.iter().chain(c.email_addresses.iter()).chain(c.uris.iter()) {
-                check ^= xxh3_64(v.as_bytes());
+            for name in summary.dns_names.iter().chain(summary.email_addresses.iter()).chain(summary.uris.iter()) {
+                check ^= xxh3_64(name.as_bytes());
             }
             tls_info.certs.push(admin_types::TLSCert {
-                pub_key_algo: c.public_key_algorithm.clone(),
-                signature_algo: c.signature_algorithm.clone(),
-                not_before: c.not_before,
-                not_after: c.not_after,
+                pub_key_algo: summary.public_key_algorithm.clone(),
+                signature_algo: summary.signature_algorithm.clone(),
+                not_before: summary.not_before,
+                not_after: summary.not_after,
                 checksum: format!("{:x}", check),
                 ..Default::default()
             });
@@ -106,7 +106,7 @@ impl AdminAPIHandlers {
     pub async fn server_info_handler(&self, call: AdminCall) -> AdminResult {
         call.auth_cred(policy::SERVER_INFO_ADMIN_ACTION).await?;
         let metrics = call.form(PEER_REST_METRICS) == "true";
-        call.ok_json(&get_server_info(self.app, &call.ctx, true, metrics, Some(call.r.header("host"))).await)
+        call.ok_json(&get_server_info(self.app, &call.ctx, true, metrics, Some(call.request.header("host"))).await)
     }
 }
 
@@ -130,9 +130,9 @@ pub(crate) fn fetch_lambda_info(app: &'static AppState) -> Vec<HashMap<String, V
     let mut notify: Vec<HashMap<String, Vec<admin_types::TargetIDStatus>>> = vec![HashMap::new(); lambda_map.len()];
     let mut counter = 0;
     for (key, value) in lambda_map.iter() {
-        let mut v: HashMap<String, Vec<admin_types::TargetIDStatus>> = HashMap::new();
-        v.insert(key.clone(), value.clone());
-        notify[counter] = v;
+        let mut statuses: HashMap<String, Vec<admin_types::TargetIDStatus>> = HashMap::new();
+        statuses.insert(key.clone(), value.clone());
+        notify[counter] = statuses;
         counter += 1;
     }
     notify
@@ -146,7 +146,7 @@ pub(crate) async fn fetch_kms_status(app: &'static AppState, ctx: &Ctx) -> Vec<a
 
     let kms = app.cfg.kms.read().clone().unwrap();
     let stat = match kms.status().await {
-        Ok(s) => s,
+        Ok(status) => status,
         Err(error) => {
             kms_log_if(ctx, &error, &["failed to fetch KMS status information"]);
             return Vec::new();
@@ -164,8 +164,8 @@ pub(crate) async fn fetch_kms_status(app: &'static AppState, ctx: &Ctx) -> Vec<a
     stats
 }
 
-pub(crate) async fn target_status(ctx: &Ctx, h: &dyn logger::Target) -> admin_types::Status {
-    if h.is_online(ctx) {
+pub(crate) async fn target_status(ctx: &Ctx, target: &dyn logger::Target) -> admin_types::Status {
+    if target.is_online(ctx) {
         return admin_types::Status { status: admin_types::ITEM_ONLINE.to_string(), ..Default::default() };
     }
     admin_types::Status { status: admin_types::ITEM_OFFLINE.to_string(), ..Default::default() }

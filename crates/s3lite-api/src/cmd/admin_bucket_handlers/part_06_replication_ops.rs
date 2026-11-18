@@ -41,8 +41,8 @@ fn validation_err(call: &AdminCall, err: &Error) -> AdminErr {
 }
 
 /// 200 with the JSON of the value, in the encoding of the original.
-fn json_reply<T: serde::Serialize>(call: &AdminCall, v: &T) -> AdminResult {
-    match gojson::to_vec(v) {
+fn json_reply<T: serde::Serialize>(call: &AdminCall, value: &T) -> AdminResult {
+    match gojson::to_vec(value) {
         Ok(body) => call.ok_bytes(body),
         Err(err) => Err(call.fail_err(&Error::from(err))),
     }
@@ -55,7 +55,7 @@ fn reset_before_date(call: &AdminCall, bucket: &str) -> Step<Timestamp> {
     if duration_str.is_empty() {
         return Ok(utc_now());
     }
-    let d = s3lite_time::parse_signed_duration(&duration_str).map_err(|err| {
+    let duration = s3lite_time::parse_signed_duration(&duration_str).map_err(|err| {
         let err = InvalidArgument {
             bucket: bucket.to_string(),
             err: Some(anyhow!("invalid query parameter older-than {} for {} : {}", duration_str, bucket, err).into()),
@@ -63,7 +63,7 @@ fn reset_before_date(call: &AdminCall, bucket: &str) -> Step<Timestamp> {
         };
         call.fail_api(to_api_error(&call.ctx, anyhow::Error::from(err)))
     })?;
-    Ok(utc_now().add_date(0, 0, -(d.as_nanos() / 24)))
+    Ok(utc_now().add_date(0, 0, -(duration.as_nanos() / 24)))
 }
 
 /// The ARN of the one remote target the reset applies to.

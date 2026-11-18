@@ -51,9 +51,9 @@ impl SharedBuf {
     }
 }
 
-fn gob_bytes<T: serde::Serialize>(v: &T) -> Result<Vec<u8>> {
+fn gob_bytes<T: serde::Serialize>(value: &T) -> Result<Vec<u8>> {
     let mut buffer = Vec::new();
-    gob::new_encoder(&mut buffer).encode_value(v)?;
+    gob::new_encoder(&mut buffer).encode_value(value)?;
     Ok(buffer)
 }
 
@@ -77,7 +77,7 @@ impl PeerRESTServer {
         if rest_request.content_length() < 0 {
             return Err(RequestError::InvalidArgument.into());
         }
-        let u = url::parse_text(&rest_request.form(PEER_RESTURL))?;
+        let release_url = url::parse_text(&rest_request.form(PEER_RESTURL))?;
         let sha256_sum = hex::decode(rest_request.form(PEER_REST_SHA256_SUM))?;
         let release_info = rest_request.form(PEER_REST_RELEASE_INFO);
         let lr_time = release_info_to_release_time(&release_info)?;
@@ -85,7 +85,7 @@ impl PeerRESTServer {
             return Err(anyhow!("server is running the latest version: {}", VERSION).into());
         }
         let zr = zstd::stream::read::Decoder::new(SyncBody(rest_request.body_reader()))?;
-        verify_binary(self.app, &u, (&sha256_sum, &release_info), get_srv_mode(&self.app.rt), zr).await?;
+        verify_binary(self.app, &release_url, (&sha256_sum, &release_info), get_srv_mode(&self.app.rt), zr).await?;
         Ok(empty_reply())
     }
 
@@ -105,9 +105,9 @@ impl PeerRESTServer {
         let _guard = self.app.tele.profiler_mu.lock();
         let mut running = self.app.tele.profiler.lock();
         // Stop profiler of all types if already running
-        for p in &profiles {
-            if let Some(v) = running.remove(*p) {
-                let _ = v.stop();
+        for profiler in &profiles {
+            if let Some(profile) = running.remove(*profiler) {
+                let _ = profile.stop();
             }
         }
         for profiler in profiles {
@@ -126,24 +126,24 @@ impl PeerRESTServer {
         if self.app.infra.object_layer().is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }
-        let (u, uok) = self.app.iam.iam_sys.get_user(&rest_request.ctx, &rest_request.form(PEER_REST_ACCESS_KEY)).await;
+        let (user_identity, uok) = self.app.iam.iam_sys.get_user(&rest_request.ctx, &rest_request.form(PEER_REST_ACCESS_KEY)).await;
         if !uok {
             return Err(AuthTokenError::Authentication.into());
         }
         let options = SpeedTestOpts {
             object_size: rest_request.form(PEER_REST_SIZE).parse::<isize>().unwrap_or((64 * units::MIB) as isize),
             concurrency: rest_request.form(PEER_REST_CONCURRENT).parse::<isize>().unwrap_or(32),
-            duration: s3lite_time::parse_signed_duration(&rest_request.form(PEER_REST_DURATION)).map_or(Duration::from_secs(10), |d| d.to_std()),
+            duration: s3lite_time::parse_signed_duration(&rest_request.form(PEER_REST_DURATION)).map_or(Duration::from_secs(10), |duration| duration.to_std()),
             storage_class: rest_request.form(PEER_REST_STORAGE_CLASS),
             bucket_name: rest_request.form(PEER_REST_BUCKET),
             enable_sha256: rest_request.form(PEER_REST_ENABLE_SHA256) == "true",
             enable_multipart: rest_request.form(PEER_REST_ENABLE_MULTIPART) == "true",
-            creds: u.credentials.clone(),
+            creds: user_identity.credentials.clone(),
             ..Default::default()
         };
         let (app, ctx) = (self.app, rest_request.ctx.clone());
         let work = async move {
-            let result = self_speed_test(app, &ctx, options).await.unwrap_or_else(|e| SpeedTestResult { error: e.to_string(), ..Default::default() });
+            let result = self_speed_test(app, &ctx, options).await.unwrap_or_else(|failure| SpeedTestResult { error: failure.to_string(), ..Default::default() });
             gob_bytes(&result)
         };
         Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
@@ -171,23 +171,10 @@ impl PeerRESTServer {
         let Some(pool) = self.app.repl.replication_pool.get_value().await else {
             return Err(PeerError::ServerNotInitialized.into());
         };
-        let mut mrf = pool.get_mrf(&rest_request.ctx, &bucket_name).await?;
+        let mrf = pool.get_mrf(&rest_request.ctx, &bucket_name).await?;
         let (sender, receiver) = tokio::sync::mpsc::channel::<bytes::Bytes>(8);
-        // One encoder for the whole stream: it sends every type definition once.
-        tokio::spawn(async move {
-            let (buffer, ctx) = (SharedBuf::default(), Ctx::background());
-            let mut enc = gob::new_encoder(buffer.clone());
-            while let Some(m) = mrf.recv().await {
-                if let Err(err) = enc.encode_value(&m) {
-                    peers_log_if(&ctx, Some(&anyhow!("Encoding mrf failed: {}", err)), &[]);
-                    return;
-                }
-                if sender.send(buffer.take().into()).await.is_err() {
-                    return;
-                }
-            }
-        });
-        let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|b| (Ok::<_, std::io::Error>(b), receiver)) });
+        tokio::spawn(encode_mrf_entries(mrf, sender));
+        let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|chunk| (Ok::<_, std::io::Error>(chunk), receiver)) });
         Ok(Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream))))
     }
 
@@ -213,7 +200,7 @@ impl PeerRESTServer {
     async fn net_speed_test(self: Arc<Self>, rest_request: RestReq) -> Reply {
         self.valid(&rest_request)?;
         let duration = match s3lite_time::parse_signed_duration(&rest_request.form(PEER_REST_DURATION)) {
-            Ok(v) if v.as_secs_f64() != 0.0 => v.to_std(),
+            Ok(duration) if duration.as_secs_f64() != 0.0 => duration.to_std(),
             _ => Duration::from_secs(10),
         };
         let result = netperf(self.app, &rest_request.ctx, Duration::from_secs(duration.as_secs_f64().round() as u64)).await;
@@ -223,17 +210,33 @@ impl PeerRESTServer {
 
 /// Method suffix, the query keys the call requires, trace name and handler of every HTTP call.
 const ROUTES: [(&str, &[&str], &str, Handler); 10] = [
-    (PEER_REST_METHOD_HEALTH, &[], "peer.Health", |s, r| s.health(r).boxed()),
-    (PEER_REST_METHOD_VERIFY_BINARY, &[PEER_RESTURL, PEER_REST_SHA256_SUM, PEER_REST_RELEASE_INFO], "peer.VerifyBinary", |s, r| s.verify_binary(r).boxed()),
-    (PEER_REST_METHOD_COMMIT_BINARY, &[], "peer.CommitBinary", |s, r| s.commit_binary(r).boxed()),
-    (PEER_REST_METHOD_GET_REPLICATION_MRF, &[PEER_REST_BUCKET], "peer.GetReplicationMRF", |s, r| s.get_replication_mrf(r).boxed()),
-    (PEER_REST_METHOD_START_PROFILING, &[PEER_REST_PROFILER], "peer.StartProfiling", |s, r| s.start_profiling(r).boxed()),
-    (PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, &[], "peer.DownloadProfilingData", |s, r| s.download_profiling_data(r).boxed()),
-    (PEER_REST_METHOD_SPEED_TEST, &[], "peer.SpeedTest", |s, r| s.speed_test(r).boxed()),
-    (PEER_REST_METHOD_DRIVE_SPEED_TEST, &[], "peer.DriveSpeedTest", |s, r| s.drive_speed_test(r).boxed()),
-    (PEER_REST_METHOD_NETPERF, &[], "peer.Netperf", |s, r| s.net_speed_test(r).boxed()),
-    (PEER_REST_METHOD_DEV_NULL, &[], "peer.DevNull", |s, r| s.dev_null(r).boxed()),
+    (PEER_REST_METHOD_HEALTH, &[], "peer.Health", |server, request| server.health(request).boxed()),
+    (PEER_REST_METHOD_VERIFY_BINARY, &[PEER_RESTURL, PEER_REST_SHA256_SUM, PEER_REST_RELEASE_INFO], "peer.VerifyBinary", |server, request| server.verify_binary(request).boxed()),
+    (PEER_REST_METHOD_COMMIT_BINARY, &[], "peer.CommitBinary", |server, request| server.commit_binary(request).boxed()),
+    (PEER_REST_METHOD_GET_REPLICATION_MRF, &[PEER_REST_BUCKET], "peer.GetReplicationMRF", |server, request| server.get_replication_mrf(request).boxed()),
+    (PEER_REST_METHOD_START_PROFILING, &[PEER_REST_PROFILER], "peer.StartProfiling", |server, request| server.start_profiling(request).boxed()),
+    (PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, &[], "peer.DownloadProfilingData", |server, request| server.download_profiling_data(request).boxed()),
+    (PEER_REST_METHOD_SPEED_TEST, &[], "peer.SpeedTest", |server, request| server.speed_test(request).boxed()),
+    (PEER_REST_METHOD_DRIVE_SPEED_TEST, &[], "peer.DriveSpeedTest", |server, request| server.drive_speed_test(request).boxed()),
+    (PEER_REST_METHOD_NETPERF, &[], "peer.Netperf", |server, request| server.net_speed_test(request).boxed()),
+    (PEER_REST_METHOD_DEV_NULL, &[], "peer.DevNull", |server, request| server.dev_null(request).boxed()),
 ];
+
+/// Encodes the entries of the MRF backlog as gob and feeds the chunks to the body of the reply. One encoder serves the
+/// whole stream: it sends every type definition once.
+async fn encode_mrf_entries(mut mrf: tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>, sender: tokio::sync::mpsc::Sender<bytes::Bytes>) {
+    let (buffer, ctx) = (SharedBuf::default(), Ctx::background());
+    let mut encoder = gob::new_encoder(buffer.clone());
+    while let Some(entry) = mrf.recv().await {
+        if let Err(err) = encoder.encode_value(&entry) {
+            peers_log_if(&ctx, Some(&anyhow!("Encoding mrf failed: {}", err)), &[]);
+            return;
+        }
+        if sender.send(buffer.take().into()).await.is_err() {
+            return;
+        }
+    }
+}
 
 async fn peer_dispatch(State(server): State<Arc<PeerRESTServer>>, req: axum::extract::Request) -> Response {
     let call = req.uri().path().strip_prefix(&format!("{PEER_REST_PREFIX}{PEER_REST_VERSION_PREFIX}")).map(str::to_string);
@@ -241,11 +244,11 @@ async fn peer_dispatch(State(server): State<Arc<PeerRESTServer>>, req: axum::ext
     let Some((_, keys, name, handler)) = route.filter(|_| req.method() == http::Method::POST) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let r = RestReq::new(req);
-    if !keys.iter().all(|k| r.has_form(k)) {
+    let request = RestReq::new(req);
+    if !keys.iter().all(|k| request.has_form(k)) {
         return StatusCode::NOT_FOUND.into_response();
     }
-    named(name, handler(server, r).await.unwrap_or_else(IntoResponse::into_response))
+    named(name, handler(server, request).await.unwrap_or_else(IntoResponse::into_response))
 }
 
 /// The router of the HTTP calls of the peer REST server.

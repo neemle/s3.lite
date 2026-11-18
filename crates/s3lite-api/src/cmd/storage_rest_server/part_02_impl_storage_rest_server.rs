@@ -47,40 +47,39 @@ impl StorageRESTServer {
         if !self.check_id(&parameters.disk_id) {
             return grid::new_remote_err(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
-        let cache = match parameters.cache {
-            None => return grid::new_remote_err_string("NSScannerHandler: provided cache is nil"),
-            Some(c) => c,
+        let Some(cache) = parameters.cache else {
+            return grid::new_remote_err_string("NSScannerHandler: provided cache is nil");
         };
+        let (updates, forwarder) = Self::forward_scan_updates(out.clone());
+        let options = NSScannerOpts { updates: Some(updates), scan_mode: admin_types::HealScanMode(parameters.scan_mode as i32), should_sleep: Box::new(|| false) };
+        let scanned = self.get_storage().unwrap().ns_scanner(&ctx, *cache, options).await;
+        let _ = forwarder.await;
+        let usage = match scanned {
+            Err(err) => return grid::new_remote_err(Some(&err)),
+            Ok(usage) => usage,
+        };
+        // Send final response.
+        let mut response = STORAGE_NS_SCANNER_RPC.new_response();
+        response.final_ = Some(Box::new(usage));
+        response.update = None;
+        let _ = out.send(Box::new(response)).await;
+        None
+    }
 
-        // Collect updates, stream them before the full cache is sent.
+    /// Collects the updates of a scan and streams them to the caller before the full cache is sent.
+    fn forward_scan_updates(out: mpsc::Sender<Box<NsScannerResp>>) -> (mpsc::Sender<DataUsageEntry>, tokio::task::JoinHandle<()>) {
         let (updates, mut updates_rx) = mpsc::channel::<DataUsageEntry>(1);
-        let out2 = out.clone();
-        let wg = tokio::spawn(async move {
+        let forwarder = tokio::spawn(async move {
             while let Some(update) = updates_rx.recv().await {
                 let mut response = STORAGE_NS_SCANNER_RPC.new_response();
                 response.update = Some(Box::new(update));
                 // Pooled responses may carry fields from a previous
                 // scan, always clear the fields not being set.
                 response.final_ = None;
-                let _ = out2.send(Box::new(response)).await;
+                let _ = out.send(Box::new(response)).await;
             }
         });
-        let res = self
-            .get_storage()
-            .unwrap()
-            .ns_scanner(&ctx, *cache, Some(updates), admin_types::HealScanMode(parameters.scan_mode as i32), Box::new(|| false))
-            .await;
-        let _ = wg.await;
-        let ui = match res {
-            Err(err) => return grid::new_remote_err(Some(&err)),
-            Ok(ui) => ui,
-        };
-        // Send final response.
-        let mut response = STORAGE_NS_SCANNER_RPC.new_response();
-        response.final_ = Some(Box::new(ui));
-        response.update = None;
-        let _ = out.send(Box::new(response)).await;
-        None
+        (updates, forwarder)
     }
 
     // StatVolHandler - stat a volume.
@@ -95,21 +94,15 @@ impl StorageRESTServer {
     }
 
     // DeleteVersionHandler delete updated metadata.
-    pub async fn delete_version_handler(&self, p: Box<DeleteVersionHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        if !self.check_id(&p.disk_id) {
-            return (np, grid::new_remote_err(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
+    pub async fn delete_version_handler(&self, params: Box<DeleteVersionHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+        let no_payload = grid::NoPayload::default();
+        if !self.check_id(&params.disk_id) {
+            return (no_payload, grid::new_remote_err(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
-        let volume = p.volume.clone();
-        let file_path = p.file_path.clone();
-        let force_del_marker = p.force_del_marker;
-
-        let err = self
-            .get_storage()
-            .unwrap()
-            .delete_version(&Ctx::default(), volume, file_path, p.fi.clone(), force_del_marker, p.opts.clone())
-            .await;
-        (np, grid::new_remote_err(err.as_ref().err()))
+        let target = StoragePath::new(params.volume.clone(), params.file_path.clone());
+        let delete = DeleteVersionOpts { force_del_marker: params.force_del_marker, opts: params.opts.clone() };
+        let result = self.get_storage().unwrap().delete_version(&Ctx::default(), target, params.fi.clone(), delete).await;
+        (no_payload, grid::new_remote_err(result.as_ref().err()))
     }
 
     // ReadVersionHandlerWS read metadata of versionID
@@ -117,33 +110,21 @@ impl StorageRESTServer {
         if !self.check_id(&parameters.get_value(STORAGE_REST_DISK_ID)) {
             return (None, grid::new_remote_err(Some(&anyhow::Error::from(StorageError::DiskNotFound))));
         }
-        let origvolume = parameters.get_value(STORAGE_REST_ORIG_VOLUME);
-        let volume = parameters.get_value(STORAGE_REST_VOLUME);
-        let file_path = parameters.get_value(STORAGE_REST_FILE_PATH);
-        let version_id = parameters.get_value(STORAGE_REST_VERSION_ID);
-
+        let location = VersionLoc {
+            origvolume: parameters.get_value(STORAGE_REST_ORIG_VOLUME),
+            path: StoragePath::new(parameters.get_value(STORAGE_REST_VOLUME), parameters.get_value(STORAGE_REST_FILE_PATH)),
+            version_id: parameters.get_value(STORAGE_REST_VERSION_ID),
+        };
         let healing = match strconv_parse_bool(&parameters.get_value(STORAGE_REST_HEALING)) {
             Err(err) => return (None, grid::new_remote_err(Some(&err))),
-            Ok(b) => b,
+            Ok(flag) => flag,
         };
-
         let incl_free_versions = match strconv_parse_bool(&parameters.get_value(STORAGE_REST_INCL_FREE_VERSIONS)) {
             Err(err) => return (None, grid::new_remote_err(Some(&err))),
-            Ok(b) => b,
+            Ok(flag) => flag,
         };
-
-        let file_info = self
-            .get_storage()
-            .unwrap()
-            .read_version(
-                &Ctx::default(),
-                origvolume,
-                volume,
-                file_path,
-                version_id,
-                ReadOptions { incl_free_versions: incl_free_versions, read_data: false, healing: healing, ..Default::default() },
-            )
-            .await;
+        let options = ReadOptions { incl_free_versions, read_data: false, healing, ..Default::default() };
+        let file_info = self.get_storage().unwrap().read_version(&Ctx::default(), location, options).await;
         match file_info {
             Err(err) => (None, grid::new_remote_err(Some(&err))),
             Ok(file_info) => (Some(Box::new(file_info)), None),
@@ -151,34 +132,22 @@ impl StorageRESTServer {
     }
 
     // WriteMetadataHandler rpc handler to write new updated metadata.
-    pub async fn write_metadata_handler(&self, p: Box<MetadataHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        if !self.check_id(&p.disk_id) {
+    pub async fn write_metadata_handler(&self, params: Box<MetadataHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+        if !self.check_id(&params.disk_id) {
             return grid::new_np_err(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
-
-        let volume = p.volume.clone();
-        let file_path = p.file_path.clone();
-        let origvolume = p.orig_volume.clone();
-
-        let err = self.get_storage().unwrap().write_metadata(&Ctx::default(), origvolume, volume, file_path, p.fi.clone()).await;
-        (grid::NoPayload::default(), grid::new_remote_err(err.as_ref().err()))
+        let target = StoragePath::new(params.volume.clone(), params.file_path.clone());
+        let result = self.get_storage().unwrap().write_metadata(&Ctx::default(), params.orig_volume.clone(), target, params.fi.clone()).await;
+        (grid::NoPayload::default(), grid::new_remote_err(result.as_ref().err()))
     }
 
     // UpdateMetadataHandler update new updated metadata.
-    pub(crate) async fn update_metadata_handler(&self, p: Box<MetadataHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        if !self.check_id(&p.disk_id) {
+    pub(crate) async fn update_metadata_handler(&self, params: Box<MetadataHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+        if !self.check_id(&params.disk_id) {
             return grid::new_np_err(Some(&anyhow::Error::from(StorageError::DiskNotFound)));
         }
-        let volume = p.volume.clone();
-        let file_path = p.file_path.clone();
-
-        grid::new_np_err(
-            self.get_storage()
-                .unwrap()
-                .update_metadata(&Ctx::default(), volume, file_path, p.fi.clone(), p.update_opts.clone())
-                .await
-                .as_ref()
-                .err(),
-        )
+        let target = StoragePath::new(params.volume.clone(), params.file_path.clone());
+        let result = self.get_storage().unwrap().update_metadata(&Ctx::default(), target, params.fi.clone(), params.update_opts.clone()).await;
+        grid::new_np_err(result.as_ref().err())
     }
 }

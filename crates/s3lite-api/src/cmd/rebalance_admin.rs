@@ -61,8 +61,8 @@ pub(crate) struct RebalanceAdminStatus {
 }
 
 // time.Time.IsZero
-fn time_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+fn time_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
 
 pub(crate) async fn rebalance_status(ctx: &Ctx, erasure_server_pools: &ErasureServerPools) -> Result<RebalanceAdminStatus> {
@@ -71,65 +71,74 @@ pub(crate) async fn rebalance_status(ctx: &Ctx, erasure_server_pools: &ErasureSe
     metadata.load(ctx, erasure_server_pools.server_pools[0].as_ref()).await?;
 
     // Compute disk usage percentage
-    let si = erasure_server_pools.storage_info(ctx, true).await;
-    #[derive(Clone, Default)]
-    struct DiskStat {
-        available_space: u64,
-        total_space: u64,
-    }
-    let mut disk_stats: Vec<DiskStat> = vec![DiskStat::default(); erasure_server_pools.server_pools.len()];
-    for disk in si.disks.iter() {
+    let storage_info = erasure_server_pools.storage_info(ctx, true).await;
+    let mut space = vec![PoolSpace::default(); erasure_server_pools.server_pools.len()];
+    for disk in storage_info.disks.iter() {
         // Ignore invalid.
-        if disk.pool_index < 0 || disk_stats.len() <= disk.pool_index as usize {
+        if disk.pool_index < 0 || space.len() <= disk.pool_index as usize {
             // upstream issue 16500
             continue;
         }
-        disk_stats[disk.pool_index as usize].available_space += disk.available_space;
-        disk_stats[disk.pool_index as usize].total_space += disk.total_space;
+        space[disk.pool_index as usize].available += disk.available_space;
+        space[disk.pool_index as usize].total += disk.total_space;
     }
 
-    let mut stop_time = metadata.stopped_at;
-    let mut r = RebalanceAdminStatus {
-        id: metadata.id.clone(),
-        stopped_at: metadata.stopped_at,
-        pools: vec![RebalancePoolStatus::default(); metadata.pool_stats.len()],
-    };
-    for (i, ps) in metadata.pool_stats.iter().enumerate() {
-        let ps = ps.as_ref().unwrap();
-        r.pools[i] = RebalancePoolStatus {
-            id: i as i64,
-            status: ps.info.status.string(),
-            used: (disk_stats[i].total_space.wrapping_sub(disk_stats[i].available_space)) as f64 / disk_stats[i].total_space as f64,
+    let mut report = RebalanceReport { metadata: &metadata, space, stop_time: metadata.stopped_at };
+    let pools = metadata.pool_stats.iter().enumerate().map(|(index, stats)| report.pool_status(index, stats.as_ref().unwrap())).collect();
+    Ok(RebalanceAdminStatus { id: metadata.id.clone(), stopped_at: metadata.stopped_at, pools })
+}
+
+/// The space of the drives of one pool.
+#[derive(Clone, Default)]
+struct PoolSpace {
+    available: u64,
+    total: u64,
+}
+
+impl PoolSpace {
+    fn used_share(&self) -> f64 {
+        self.total.wrapping_sub(self.available) as f64 / self.total as f64
+    }
+}
+
+/// The status of the pools of one rebalance: the stored metadata of the operation, the space of the pools, and the time
+/// the operation stopped (the end of a pool that finished counts for the pools after it).
+struct RebalanceReport<'a> {
+    metadata: &'a RebalanceMeta,
+    space: Vec<PoolSpace>,
+    stop_time: Timestamp,
+}
+
+impl RebalanceReport<'_> {
+    fn pool_status(&mut self, index: usize, stats: &RebalanceStats) -> RebalancePoolStatus {
+        let status = RebalancePoolStatus {
+            id: index as i64,
+            status: stats.info.status.string(),
+            used: self.space[index].used_share(),
             ..Default::default()
         };
-        if !ps.participating {
-            continue;
+        if !stats.participating {
+            return status;
         }
+        RebalancePoolStatus { progress: self.progress(stats), ..status }
+    }
+
+    fn progress(&mut self, stats: &RebalanceStats) -> RebalPoolProgress {
         // for participating pools, total bytes to be rebalanced by this pool is given by,
         // pf_c = (f_i + x)/c_i,
         // pf_c - percentage free space across pools, f_i - ith pool's free space, c_i - ith pool's capacity
         // i.e. x = c_i*pfc -f_i
-        let total_bytes_to_rebal = ps.init_capacity as f64 * metadata.percent_free_goal - ps.init_free_space as f64;
-        let mut elapsed: i64 = (Timestamp::now() - ps.info.start_time).num_nanoseconds().unwrap_or(0);
-        let mut eta: i64 = go_float_to_duration(total_bytes_to_rebal * elapsed as f64 / ps.bytes as f64);
-        if !time_is_zero(&ps.info.end_time) {
-            stop_time = ps.info.end_time;
+        let total_bytes_to_rebal = stats.init_capacity as f64 * self.metadata.percent_free_goal - stats.init_free_space as f64;
+        let mut elapsed: i64 = (Timestamp::now() - stats.info.start_time).num_nanoseconds().unwrap_or(0);
+        let mut eta: i64 = go_float_to_duration(total_bytes_to_rebal * elapsed as f64 / stats.bytes as f64);
+        if !time_is_zero(&stats.info.end_time) {
+            self.stop_time = stats.info.end_time;
         }
-
-        if !time_is_zero(&stop_time) {
+        if !time_is_zero(&self.stop_time) {
             // rebalance is stopped or completed
-            elapsed = (stop_time - ps.info.start_time).num_nanoseconds().unwrap_or(0);
+            elapsed = (self.stop_time - stats.info.start_time).num_nanoseconds().unwrap_or(0);
             eta = 0;
         }
-
-        r.pools[i].progress = RebalPoolProgress {
-            num_objects: ps.num_objects,
-            num_versions: ps.num_versions,
-            bytes: ps.bytes,
-            elapsed: elapsed,
-            eta: eta,
-            ..Default::default()
-        };
+        RebalPoolProgress { num_objects: stats.num_objects, num_versions: stats.num_versions, bytes: stats.bytes, elapsed, eta, ..Default::default() }
     }
-    Ok(r)
 }

@@ -58,30 +58,31 @@ impl MetricsV3Server {
     /// FIXME: It currently only lists `srv_` prefixed metrics.
     pub(crate) fn list_metrics(&self, path: &str) -> Option<Vec<MetricDisplay>> {
         // First collect all matching MetricsGroup's
-        let mut matching_mg: HashMap<CollectorPath, Arc<MetricsGroup>> = HashMap::new();
-        for coll_path in &self.metrics_data.collector_paths {
-            if coll_path.is_descendant_of(path) {
-                if let Some(v) = self.metrics_data.mg_map.get(coll_path) {
-                    matching_mg.insert(*coll_path, v.clone());
-                } else if let Some(v) = self.metrics_data.bucket_mg_map.get(coll_path) {
-                    matching_mg.insert(*coll_path, v.clone());
-                }
-            }
-        }
-        if matching_mg.is_empty() {
+        let matching: Vec<&Arc<MetricsGroup>> = self
+            .metrics_data
+            .collector_paths
+            .iter()
+            .filter(|collector_path| collector_path.is_descendant_of(path))
+            .filter_map(|collector_path| self.metrics_data.mg_map.get(collector_path).or_else(|| self.metrics_data.bucket_mg_map.get(collector_path)))
+            .collect();
+        if matching.is_empty() {
             return None;
         }
-        let mut metrics: Vec<MetricDisplay> = Vec::new();
-        for collector_path_v in &self.metrics_data.collector_paths {
-            let Some(mg) = matching_mg.get(collector_path_v) else { continue };
-            let common_labels: Vec<String> = mg.extra_labels.keys().cloned().collect();
-            for d in &mg.descriptors {
-                let mut labels = d.variable_labels.clone();
+        Some(matching.into_iter().flat_map(|group| Self::group_metrics(group)).collect())
+    }
+
+    /// The metrics of a group, each with the labels of the group added.
+    fn group_metrics(group: &MetricsGroup) -> Vec<MetricDisplay> {
+        let common_labels: Vec<String> = group.extra_labels.keys().cloned().collect();
+        group
+            .descriptors
+            .iter()
+            .map(|descriptor| {
+                let mut labels = descriptor.variable_labels.clone();
                 labels.extend(common_labels.iter().cloned());
-                metrics.push(MetricDisplay { name: mg.metric_fqn(d.name.clone()), help: d.help.clone(), type_: metric_type_string(d.type_), labels: labels });
-            }
-        }
-        Some(metrics)
+                MetricDisplay { name: group.metric_fqn(descriptor.name.clone()), help: descriptor.help.clone(), type_: metric_type_string(descriptor.type_), labels }
+            })
+            .collect()
     }
 
     /// The answer for a path: all metrics of the collector paths below it. Every group whose collector path is a
@@ -96,22 +97,19 @@ impl MetricsV3Server {
         }
         let mut unlockers: Vec<Box<dyn FnOnce()>> = Vec::new();
         let mut gatherers: Vec<Arc<prom::Registry>> = Vec::new();
-        for collector_path_v in self.metrics_data.collector_paths.iter().filter(|p| p.is_descendant_of(path)) {
+        for collector_path in self.metrics_data.collector_paths.iter().filter(|collector_path| collector_path.is_descendant_of(path)) {
             // For Bucket metrics the buckets are set inside the metric group, so that they affect collection. If no
             // buckets are provided, no bucket metrics are returned.
-            if let Some(bmg) = self.metrics_data.bucket_mg_map.get(collector_path_v) {
-                if buckets.is_empty() {
-                    continue;
-                }
-                unlockers.push(bmg.lock_and_set_buckets(buckets.clone()));
+            let bucket_group = self.metrics_data.bucket_mg_map.get(collector_path);
+            if bucket_group.is_some() && buckets.is_empty() {
+                continue;
             }
-            if let Some(g) = self.metrics_data.mg_gatherers.get(collector_path_v) {
-                gatherers.push(g.clone());
-            }
+            unlockers.extend(bucket_group.map(|group| group.lock_and_set_buckets(buckets.clone())));
+            gatherers.extend(self.metrics_data.mg_gatherers.get(collector_path).cloned());
         }
         // Collecting runs the (blocking) metric loaders; the buckets stay set until it is done.
         let scrape = (!gatherers.is_empty())
-            .then(|| s3lite_rt::blocking(|| prom::encode_text(&prom::merge(gatherers.iter().map(|g| prom::Gather::gather(&**g)).collect()))));
+            .then(|| s3lite_rt::blocking(|| prom::encode_text(&prom::merge(gatherers.iter().map(|gatherer| prom::Gather::gather(&**gatherer)).collect()))));
         for unlock in unlockers.into_iter().rev() {
             unlock();
         }
@@ -157,9 +155,9 @@ fn list_reply(metrics: &[MetricDisplay], json: bool) -> Response {
         return ([(::http::header::CONTENT_TYPE, "application/json")], serde_json::to_vec(metrics).unwrap_or_default()).into_response();
     }
     // If not JSON, return plain text. We format it as a markdown table for readability.
-    let mut b = String::from("| Name | Type | Help | Labels |
+    let mut table = String::from("| Name | Type | Help | Labels |
 | ---- | ---- | ---- | ------ |
 ");
-    b.extend(metrics.iter().map(MetricDisplay::table_row));
-    ([(::http::header::CONTENT_TYPE, "text/plain")], b).into_response()
+    table.extend(metrics.iter().map(MetricDisplay::table_row));
+    ([(::http::header::CONTENT_TYPE, "text/plain")], table).into_response()
 }
