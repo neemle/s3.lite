@@ -2,28 +2,28 @@
 use super::*;
 
 pub const stringEquals: &str = "StringEquals";
-pub const stringNotEquals: &str = "StringNotEquals";
-pub const stringEqualsIgnoreCase: &str = "StringEqualsIgnoreCase";
-pub const stringNotEqualsIgnoreCase: &str = "StringNotEqualsIgnoreCase";
+pub(crate) const stringNotEquals: &str = "StringNotEquals";
+pub(crate) const stringEqualsIgnoreCase: &str = "StringEqualsIgnoreCase";
+pub(crate) const stringNotEqualsIgnoreCase: &str = "StringNotEqualsIgnoreCase";
 pub const stringLike: &str = "StringLike";
-pub const stringNotLike: &str = "StringNotLike";
-pub const binaryEquals: &str = "BinaryEquals";
+pub(crate) const stringNotLike: &str = "StringNotLike";
+pub(crate) const binaryEquals: &str = "BinaryEquals";
 pub const ipAddress: &str = "IpAddress";
-pub const notIPAddress: &str = "NotIpAddress";
+pub(crate) const notIPAddress: &str = "NotIpAddress";
 pub const null: &str = "Null";
 pub const boolean: &str = "Bool";
-pub const numericEquals: &str = "NumericEquals";
-pub const numericNotEquals: &str = "NumericNotEquals";
-pub const numericLessThan: &str = "NumericLessThan";
-pub const numericLessThanEquals: &str = "NumericLessThanEquals";
-pub const numericGreaterThan: &str = "NumericGreaterThan";
-pub const numericGreaterThanIfExists: &str = "NumericGreaterThanIfExists";
-pub const numericGreaterThanEquals: &str = "NumericGreaterThanEquals";
-pub const dateEquals: &str = "DateEquals";
-pub const dateNotEquals: &str = "DateNotEquals";
-pub const dateLessThan: &str = "DateLessThan";
-pub const dateLessThanEquals: &str = "DateLessThanEquals";
-pub const dateGreaterThan: &str = "DateGreaterThan";
+pub(crate) const numericEquals: &str = "NumericEquals";
+pub(crate) const numericNotEquals: &str = "NumericNotEquals";
+pub(crate) const numericLessThan: &str = "NumericLessThan";
+pub(crate) const numericLessThanEquals: &str = "NumericLessThanEquals";
+pub(crate) const numericGreaterThan: &str = "NumericGreaterThan";
+pub(crate) const numericGreaterThanIfExists: &str = "NumericGreaterThanIfExists";
+pub(crate) const numericGreaterThanEquals: &str = "NumericGreaterThanEquals";
+pub(crate) const dateEquals: &str = "DateEquals";
+pub(crate) const dateNotEquals: &str = "DateNotEquals";
+pub(crate) const dateLessThan: &str = "DateLessThan";
+pub(crate) const dateLessThanEquals: &str = "DateLessThanEquals";
+pub(crate) const dateGreaterThan: &str = "DateGreaterThan";
 pub const dateGreaterThanEquals: &str = "DateGreaterThanEquals";
 
 /// refer https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_multi-value-conditions.html

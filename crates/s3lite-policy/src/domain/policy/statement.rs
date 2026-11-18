@@ -262,7 +262,7 @@ impl Statement {
 
     /// isValidStrict applies additional checks for new policies. It rejects admin statements that specify both
     /// Resource and NotResource, enforces that bucket-scoped admin actions have well-formed Resource ARNs, etc.
-    pub fn isValidStrict(&self) -> Result<()> {
+    pub(crate) fn isValidStrict(&self) -> Result<()> {
         self.validate_basics()?;
         self.Resources.ValidateStrict()?;
         self.NotResources.ValidateStrict()?;

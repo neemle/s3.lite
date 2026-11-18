@@ -7,7 +7,7 @@ use super::*;
 pub struct DateFunc {
     pub n: Name,
     pub k: Key,
-    pub value: Rfc3339Time,
+    pub(crate) value: Rfc3339Time,
     pub c: Cond,
 }
 

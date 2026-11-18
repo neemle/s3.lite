@@ -4,7 +4,7 @@ const LAYOUT: &str = "2006-01-02T15:04:05Z07:00";
 
 /// Rfc3339Time - an instant with the UTC offset it was written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Rfc3339Time {
+pub(crate) struct Rfc3339Time {
     pub secs: i64,
     pub nanos: u32,
     pub offset: i32,
@@ -258,7 +258,7 @@ pub fn parse_rfc3339(s: &str) -> std::result::Result<Rfc3339Time, String> {
 }
 
 /// format_rfc3339 - Time.Format(time.RFC3339): the zone offset it was written in, no fractional seconds.
-pub fn format_rfc3339(t: &Rfc3339Time) -> String {
+pub(crate) fn format_rfc3339(t: &Rfc3339Time) -> String {
     let local = t.secs + t.offset as i64;
     let (days, rem) = (local.div_euclid(86400), local.rem_euclid(86400));
     let (y, m, d) = civil_from_days(days);
