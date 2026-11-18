@@ -5,7 +5,7 @@
 use ::http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
 use s3lite_ctx::Ctx;
 use s3lite_s3client::signer::{SignRequest, emptySHA256, signV4};
-use s3lite_services::cmd::sigv4_verify::{Payload, Scope, signed_region, verify_header_v4};
+use s3lite_services::cmd::sigv4_verify::{Payload, Scope, resign_header_v4, signed_region, verify_header_v4};
 use s3lite_services::cmd::*;
 use s3lite_services::internal::auth;
 use s3lite_time::Timestamp;
@@ -170,4 +170,49 @@ fn the_region_of_a_signature_is_read_from_the_header_and_the_presigned_query() {
     let presigned = head_of("GET", "/b/k?X-Amz-Credential=AK123%2F20260101%2Fap-south-1%2Fs3%2Faws4_request", &[]);
     assert_eq!(signed_region(&presigned).as_deref(), Some("ap-south-1"));
     assert_eq!(signed_region(&head_of("GET", "/b/k", &[])), None);
+}
+
+/// A request that signs a header value which is not UTF-8, signed from the specification (the canonical request is built here
+/// from the bytes, apart from the verifier): the head of the request as the server sees it.
+fn raw_value_head(raw: &[u8], secret: &str) -> ReqHead {
+    let date = Sign::admin("/api/v1/info").head(&[]).header("x-amz-date").to_string();
+    let (day, scope) = (&date[..8], "us-east-1/s3/aws4_request");
+    let hash = emptySHA256;
+    let mut canonical = format!("GET\n/api/v1/info\n\nhost:{HOST}\nx-amz-content-sha256:{hash}\nx-amz-date:{date}\nx-amz-meta-bin:").into_bytes();
+    canonical.extend_from_slice(&raw.split(|byte| *byte == b' ').filter(|word| !word.is_empty()).collect::<Vec<_>>().join(&b' '));
+    canonical.extend_from_slice(format!("\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-meta-bin\n{hash}").as_bytes());
+    let to_sign = format!("AWS4-HMAC-SHA256\n{date}\n{day}/{scope}\n{}", hex::encode(sha2::Sha256::digest(&canonical)));
+    let signature = s3s_sigv4::calculate_signature(&to_sign, secret, &s3s_sigv4::AmzDate::parse(&date).unwrap(), "us-east-1", "s3");
+    let authorization = format!("AWS4-HMAC-SHA256 Credential={ACCESS}/{day}/{scope}, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-meta-bin, Signature={signature}");
+    let mut map = HeaderMap::new();
+    map.insert("host", HeaderValue::from_static(HOST));
+    map.insert("x-amz-content-sha256", HeaderValue::from_static(emptySHA256));
+    map.insert("x-amz-date", HeaderValue::from_str(&date).unwrap());
+    map.insert("x-amz-meta-bin", HeaderValue::from_bytes(raw).unwrap());
+    map.insert("authorization", HeaderValue::from_str(&authorization).unwrap());
+    ReqHead::new(&Method::GET, &"/api/v1/info".parse::<Uri>().unwrap(), &map, "10.1.2.3:4567", false)
+}
+
+#[tokio::test]
+async fn a_signed_header_value_that_is_not_utf8_is_signed_as_its_bytes() {
+    let raw = b"\xFF\xFE\xE9\x80ab";
+    assert_eq!(admin(&raw_value_head(raw, SECRET), "").await.2, ErrNone);
+    assert_eq!(admin(&raw_value_head(raw, "not-the-secret-1234"), "").await.2, ErrSignatureDoesNotMatch);
+    // the bytes that differ only where a lossy conversion would make them equal are another value
+    let mut signed_for_other = raw_value_head(b"\xFF\xFE\xE9\x80ab", SECRET);
+    signed_for_other.headers.insert("x-amz-meta-bin", HeaderValue::from_bytes(b"\xFF\xFE\xE9\x81ab").unwrap());
+    assert_eq!(admin(&signed_for_other, "").await.2, ErrSignatureDoesNotMatch);
+    // white space around the value and inside it is normalized as for any other value
+    assert_eq!(admin(&raw_value_head(b"  \xFF\xFE  \xE9\x80ab ", SECRET), "").await.2, ErrNone);
+}
+
+#[tokio::test]
+async fn a_request_signed_again_after_its_header_changed_verifies() {
+    let mut head = raw_value_head(b"\xFF\xFE\xE9\x80ab", SECRET);
+    head.headers.insert("x-amz-meta-bin", HeaderValue::from_static("=?UTF-8?B?aGk=?="));
+    assert_eq!(admin(&head, "").await.2, ErrSignatureDoesNotMatch, "the old signature does not cover the new value");
+    let authorization = resign_header_v4(&head, SECRET).unwrap();
+    head.headers.insert("authorization", HeaderValue::from_str(&authorization).unwrap());
+    assert_eq!(admin(&head, "").await.2, ErrNone);
+    assert!(resign_header_v4(&head_of("GET", "/api/v1/info", &[]), SECRET).is_none(), "an unsigned request has nothing to sign again");
 }

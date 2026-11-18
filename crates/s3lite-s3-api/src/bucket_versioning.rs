@@ -3,14 +3,15 @@
 use crate::convert::non_empty;
 use crate::ctx::Cx;
 use crate::errors::{from_api, from_code};
+use crate::reply::XmlDocument;
 use base64::Engine as _;
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
 use s3lite_services::cmd::{bucketVersioningConfig, getReplicationConfig, replLogIf};
-use s3lite_services::internal::bucket::versioning::Versioning;
+use s3lite_services::internal::bucket::versioning::{ExcludedPrefix, Versioning};
 use s3lite_services::admin_types::{SRBucketMeta, SRBucketMetaTypeVersionConfig};
 use s3lite_types::reloc::api_errors::{APIError, ErrMalformedXML};
 use s3s::dto::{
-    BucketVersioningStatus, GetBucketVersioningInput, GetBucketVersioningOutput, PutBucketVersioningInput,
+    BucketVersioningStatus, ExcludedPrefix as ExcludedPrefixDto, GetBucketVersioningInput, GetBucketVersioningOutput, PutBucketVersioningInput,
     PutBucketVersioningOutput, VersioningConfiguration,
 };
 use s3s::{S3Error, S3Request, S3Response, S3Result};
@@ -23,7 +24,18 @@ pub(crate) async fn get_bucket_versioning(
     cx.objects.GetBucketInfo(&cx.ctx, bucket, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
     let config = cx.state.buckets.bucket_versioning_sys.Get(bucket).await.map_err(|e| cx.fail(&e))?;
     let status = non_empty(&config.Status).map(BucketVersioningStatus::from);
-    Ok(S3Response::new(GetBucketVersioningOutput { status, ..Default::default() }))
+    let mut response = S3Response::new(GetBucketVersioningOutput { status, ..Default::default() });
+    if config.PrefixesExcluded() {
+        // The output type of s3s has no field for the prefixes the server keeps out of versioning; its input type has.
+        let document = VersioningConfiguration {
+            status: non_empty(&config.Status).map(BucketVersioningStatus::from),
+            exclude_folders: config.ExcludeFolders.then_some(true),
+            excluded_prefixes: excluded_prefixes_dto(&config.ExcludedPrefixes),
+            ..Default::default()
+        };
+        response.extensions.insert(XmlDocument(versioning_document(&document).map_err(|e| cx.fail(&e))?));
+    }
+    Ok(response)
 }
 
 pub(crate) async fn put_bucket_versioning(
@@ -37,12 +49,38 @@ pub(crate) async fn put_bucket_versioning(
     Ok(S3Response::new(PutBucketVersioningOutput::default()))
 }
 
-/// The configuration of the request: `Enabled` or `Suspended` (the MFA delete switch is not supported).
+/// The configuration of the request: `Enabled` or `Suspended` with the prefixes and folders it excludes from versioning (the
+/// MFA delete switch is not supported).
 fn parse(dto: &VersioningConfiguration) -> S3Result<Versioning> {
     let status = dto.status.as_ref().map(|s| s.as_str().to_string()).unwrap_or_default();
-    let wanted = Versioning { Status: status, ..Default::default() };
+    let excluded_prefixes = dto
+        .excluded_prefixes
+        .iter()
+        .flatten()
+        .map(|excluded| ExcludedPrefix { Prefix: excluded.prefix.clone().unwrap_or_default() })
+        .collect();
+    let wanted = Versioning {
+        Status: status,
+        ExcludedPrefixes: excluded_prefixes,
+        ExcludeFolders: dto.exclude_folders.unwrap_or_default(),
+        ..Default::default()
+    };
     wanted.Validate().map_err(|_| from_code(ErrMalformedXML))?;
     Ok(wanted)
+}
+
+/// The excluded prefixes of a stored configuration as the DTO list (absent when there are none).
+fn excluded_prefixes_dto(prefixes: &[ExcludedPrefix]) -> Option<Vec<ExcludedPrefixDto>> {
+    (!prefixes.is_empty()).then(|| prefixes.iter().map(|excluded| ExcludedPrefixDto { prefix: Some(excluded.Prefix.clone()) }).collect())
+}
+
+/// The document of the configuration as s3s writes the output of GetBucketVersioning (declaration, namespace).
+fn versioning_document(configuration: &VersioningConfiguration) -> anyhow::Result<Vec<u8>> {
+    let mut document = Vec::new();
+    let mut serializer = s3s::xml::Serializer::new(&mut document);
+    serializer.decl()?;
+    serializer.content_with_ns("VersioningConfiguration", "http://s3.amazonaws.com/doc/2006-03-01/", configuration)?;
+    Ok(document)
 }
 
 fn invalid_state(description: &str) -> S3Error {
@@ -89,4 +127,47 @@ async fn store(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> {
     };
     replLogIf(&cx.ctx, cx.state.repl.site_replication_sys.BucketMetaHook(meta).await, &[]);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn excluded_prefixes_and_folders_survive_the_dto_round_trip() {
+        let dto = VersioningConfiguration {
+            status: Some(BucketVersioningStatus::from_static(BucketVersioningStatus::ENABLED)),
+            excluded_prefixes: Some(vec![
+                ExcludedPrefixDto { prefix: Some("tmp/".into()) },
+                ExcludedPrefixDto { prefix: Some("cache/".into()) },
+            ]),
+            exclude_folders: Some(true),
+            ..Default::default()
+        };
+        let parsed = parse(&dto).unwrap();
+        assert_eq!(parsed.Status, "Enabled");
+        assert!(parsed.ExcludeFolders);
+        assert_eq!(
+            parsed.ExcludedPrefixes.iter().map(|excluded| excluded.Prefix.as_str()).collect::<Vec<_>>(),
+            ["tmp/", "cache/"]
+        );
+        assert!(!parsed.PrefixEnabled("tmp/a"), "an excluded prefix is not versioned");
+        assert_eq!(excluded_prefixes_dto(&parsed.ExcludedPrefixes), dto.excluded_prefixes);
+        assert_eq!(excluded_prefixes_dto(&[]), None);
+        let document = String::from_utf8(versioning_document(&dto).unwrap()).unwrap();
+        assert!(document.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"), "{document}");
+        assert!(document.contains("<ExcludeFolders>true</ExcludeFolders>"), "{document}");
+        assert!(document.contains("<ExcludedPrefixes><Prefix>tmp/</Prefix></ExcludedPrefixes><ExcludedPrefixes><Prefix>cache/</Prefix></ExcludedPrefixes>"), "{document}");
+        assert!(document.contains("<Status>Enabled</Status>"), "{document}");
+    }
+
+    #[test]
+    fn more_than_ten_excluded_prefixes_are_malformed() {
+        let dto = VersioningConfiguration {
+            status: Some(BucketVersioningStatus::from_static(BucketVersioningStatus::ENABLED)),
+            excluded_prefixes: Some((0..11).map(|n| ExcludedPrefixDto { prefix: Some(format!("p{n}/")) }).collect()),
+            ..Default::default()
+        };
+        assert!(parse(&dto).is_err());
+    }
 }

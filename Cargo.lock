@@ -5605,6 +5605,7 @@ dependencies = [
  "s3lite-urlkit",
  "s3lite-xmlio",
  "s3s",
+ "s3s-rfc2047",
  "tokio",
  "tokio-util",
  "tower",

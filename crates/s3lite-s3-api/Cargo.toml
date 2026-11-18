@@ -45,5 +45,8 @@ tower = { workspace = true, features = ["util"] }
 tower-http = { workspace = true, features = ["catch-panic", "cors", "set-header"] }
 uuid = { workspace = true }
 
+[dev-dependencies]
+s3s-rfc2047 = "=0.17.0"
+
 [lints]
 workspace = true

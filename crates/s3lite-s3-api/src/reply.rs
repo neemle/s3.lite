@@ -9,6 +9,11 @@ use s3s::S3Response;
 #[derive(Clone, Copy)]
 pub(crate) struct StatusOverride(pub StatusCode);
 
+/// The XML document a response carries instead of the one s3s wrote from its typed output (for a field of the S3 surface of
+/// this server that the output type has not): the front puts it in the body of the reply.
+#[derive(Clone)]
+pub(crate) struct XmlDocument(pub Vec<u8>);
+
 /// The headers (and the status) the helpers set; nothing is sent from here.
 #[derive(Default)]
 pub(crate) struct Sink {

@@ -4,7 +4,7 @@ presigned URLs (SigV4 and SigV2), SigV2 header requests, a wrong secret, an unkn
 virtual-host style requests (only when the server runs with S3LITE_DOMAIN=<S3_DOMAIN>). Users, policies and service accounts
 are made through the admin REST API (`/api/v1`). Env: EP, AK, SK, optional S3_DOMAIN. Prints PASS/FAIL lines and a SUMMARY."""
 import datetime as dt
-import hashlib, json, os, time, types
+import email.header, hashlib, hmac, json, os, time, types, urllib.parse
 import boto3, requests
 import botocore.auth
 from botocore.auth import SigV4Auth
@@ -291,6 +291,64 @@ def limits():
     res("limits/two-authentication-types", two.status_code == 400 and "<Code>InvalidRequest</Code>" in two.text, (two.status_code, two.text[:200]))
 
 
+def signed_request(method, path, query="", body=b"", headers=None):
+    """A request with a hand made SigV4 signature (header values are bytes: botocore signs str values only and encodes them
+    as UTF-8, which cannot express a user metadata value that is not UTF-8). The payload hash is the one of the body."""
+    host = urllib.parse.urlparse(EP).netloc
+    now = dt.datetime.now(dt.timezone.utc)
+    amz_date, day = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
+    payload_hash = hashlib.sha256(body).hexdigest()
+    values = {"host": host.encode(), "x-amz-content-sha256": payload_hash.encode(), "x-amz-date": amz_date.encode()}
+    values.update({name.lower(): value for name, value in (headers or {}).items()})
+    names = sorted(values)
+    canonical = (method.encode() + b"\n" + path.encode() + b"\n" + query.encode() + b"\n"
+                 + b"".join(name.encode() + b":" + values[name].strip() + b"\n" for name in names) + b"\n"
+                 + ";".join(names).encode() + b"\n" + payload_hash.encode())
+    scope = f"{day}/us-east-1/s3/aws4_request"
+    to_sign = "\n".join(["AWS4-HMAC-SHA256", amz_date, scope, hashlib.sha256(canonical).hexdigest()])
+    key = ("AWS4" + SK).encode()
+    for part in (day, "us-east-1", "s3", "aws4_request"):
+        key = hmac.new(key, part.encode(), hashlib.sha256).digest()
+    signature = hmac.new(key, to_sign.encode(), hashlib.sha256).hexdigest()
+    values["authorization"] = f"AWS4-HMAC-SHA256 Credential={AK}/{scope}, SignedHeaders={';'.join(names)}, Signature={signature}".encode()
+    del values["host"]
+    return requests.request(method, EP + path + ("?" + query if query else ""), data=body, headers=values, timeout=60)
+
+
+def user_metadata_that_is_not_utf8():
+    """A signed PUT with raw bytes in an x-amz-meta header is accepted as by the Go server (200); the value comes back as the
+    RFC 2047 encoded word of the bytes."""
+    raw = b"\xff\xfe\xe9\x80ab"
+    r = signed_request("PUT", f"/{B}/binmeta", body=b"bin", headers={"x-amz-meta-bin": raw, "x-amz-meta-utf": "héllo".encode()})
+    res("binmeta/put", r.status_code == 200, (r.status_code, r.text))
+    got = s3().head_object(Bucket=B, Key="binmeta")["Metadata"]
+    decoded = email.header.decode_header(got.get("bin", ""))
+    res("binmeta/bytes-round-trip", bool(decoded) and decoded[0][0] == raw, got)
+    res("binmeta/utf8-neighbour-kept", got.get("utf") == "héllo", got)
+    # the signature covers the bytes: the same signature over other bytes does not verify
+    good = signed_request("PUT", f"/{B}/binmeta2", body=b"x", headers={"x-amz-meta-bin": raw})
+    res("binmeta/second-put", good.status_code == 200, (good.status_code, good.text))
+    sent = {name: good.request.headers[name] for name in ("authorization", "x-amz-date", "x-amz-content-sha256")}
+    bad = requests.put(f"{EP}/{B}/binmeta3", data=b"x", headers={**sent, "x-amz-meta-bin": b"\xff\xfe\xe9\x81ab"}, timeout=60)
+    res("binmeta/other-bytes-fail-the-signature", bad.status_code == 403, (bad.status_code, bad.text))
+
+
+def versioning_with_excluded_prefixes():
+    """The prefixes a bucket keeps out of versioning (an extension of the server) are kept: PUT then GET ?versioning."""
+    bucket = B + "-xv"
+    s3().create_bucket(Bucket=bucket)
+    document = (b"<VersioningConfiguration><Status>Enabled</Status><ExcludeFolders>true</ExcludeFolders>"
+                b"<ExcludedPrefixes><Prefix>tmp/</Prefix></ExcludedPrefixes><ExcludedPrefixes><Prefix>cache/</Prefix></ExcludedPrefixes>"
+                b"</VersioningConfiguration>")
+    r = signed_request("PUT", f"/{bucket}", "versioning=", document)
+    res("versioning/put-with-excluded-prefixes", r.status_code == 200, (r.status_code, r.text))
+    r = signed_request("GET", f"/{bucket}", "versioning=")
+    want = ["<Status>Enabled</Status>", "<ExcludeFolders>true</ExcludeFolders>", "<ExcludedPrefixes><Prefix>tmp/</Prefix></ExcludedPrefixes>",
+            "<ExcludedPrefixes><Prefix>cache/</Prefix></ExcludedPrefixes>"]
+    res("versioning/get-keeps-excluded-prefixes", r.status_code == 200 and all(part in r.text for part in want), r.text)
+    s3().delete_bucket(Bucket=bucket)
+
+
 def cleanup():
     root = s3()
     for o in root.list_objects_v2(Bucket=B).get("Contents", []):
@@ -301,7 +359,7 @@ def cleanup():
 
 
 for part in (setup, iam_user, sts_credentials, service_account, anonymous, presigned_v4, sigv2, clock_skew, region, virtual_host,
-             error_documents, reply_headers, cors, limits, cleanup):
+             error_documents, reply_headers, cors, limits, user_metadata_that_is_not_utf8, versioning_with_excluded_prefixes, cleanup):
     try:
         part()
     except Exception as e:  # a crash is a failure of the part, the others still run

@@ -1,10 +1,11 @@
 //! The tower stack around the s3s service. From the outside in:
 //! the envelope (call record, identity headers, closing work), the security headers, panic recovery (an S3 `InternalError`
 //! document), the CORS of the bucket rules and of the global policy, the request guard (limits and validity), the API
-//! throttle, and the endpoint that hands the request to s3s.
+//! throttle, the upload forwarding, the admission of user metadata that is not UTF-8 (`raw_metadata`), and the endpoint that
+//! hands the request to s3s.
 use crate::{post_fields, raw_body};
-use crate::reply::StatusOverride;
-use crate::{cors, envelope, errdoc, forward, guard, throttle};
+use crate::reply::{StatusOverride, XmlDocument};
+use crate::{cors, envelope, errdoc, forward, guard, raw_metadata, throttle};
 use axum::body::Body;
 use axum::extract::Request;
 use axum::middleware::{from_fn, from_fn_with_state};
@@ -39,6 +40,7 @@ pub(crate) fn build(state: &'static AppState, service: S3Service) -> Stack {
         .layer(from_fn(guard::guard))
         .layer(from_fn(throttle::throttle))
         .layer(from_fn(forward::forward_uploads))
+        .layer(from_fn(raw_metadata::admit))
         .service(endpoint);
     BoxCloneSyncService::new(stack)
 }
@@ -80,7 +82,13 @@ fn response_of(resp: s3s::HttpResponse) -> Response {
     if let Some(StatusOverride(status)) = parts.extensions.get::<StatusOverride>().copied() {
         parts.status = status;
     }
-    Response::from_parts(parts, Body::new(body))
+    match parts.extensions.remove::<XmlDocument>() {
+        Some(XmlDocument(document)) => {
+            parts.headers.insert(http::header::CONTENT_LENGTH, HeaderValue::from(document.len()));
+            Response::from_parts(parts, Body::from(document))
+        }
+        None => Response::from_parts(parts, Body::new(body)),
+    }
 }
 
 /// s3s failed in a way that has no S3 error (a broken connection while it read the body).

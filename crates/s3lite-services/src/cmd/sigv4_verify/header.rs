@@ -1,5 +1,6 @@
 //! A request signed in its `Authorization` header (SigV4): the check of the header, the scope, the signed headers, the date and
-//! the signature, over the head of the request as plain data.
+//! the signature, over the head of the request as plain data. The values of the signed headers are bytes (a client may sign a
+//! value that is not UTF-8, the canonical request carries it as it is).
 use super::super::*;
 use super::Verdict;
 use super::credentials::check_key_valid;
@@ -80,6 +81,17 @@ fn parse_authorization<'a>(head: &'a ReqHead) -> Verdict<AuthorizationV4<'a>> {
     if authz.algorithm == ALGORITHM { Ok(authz) } else { Err(ErrSignatureVersionNotSupported) }
 }
 
+/// The `Authorization` value of a header-signed request whose headers were changed after it was verified (the signature of the
+/// new headers made with the secret key of the account), `None` when the request is not one the verifier accepts.
+pub fn resign_header_v4(head: &ReqHead, secret_key: &str) -> Option<String> {
+    let payload_hash = payload_hash(head, Payload::Declared).ok()?;
+    let authz = parse_authorization(head).ok()?;
+    let headers = signed_headers(head, &authz.signed_headers).ok()?;
+    let date = request_date(head, &authz.credential).ok()?;
+    let signature = Signed { head, authz: &authz, headers: &headers, payload_hash: &payload_hash, date: &date }.signature(secret_key);
+    Some(head.header("authorization").replacen(authz.signature, &signature, 1))
+}
+
 /// The names (lowercase) of the headers a header-signed SigV4 request signed; None for any other request (a presigned one
 /// included).
 pub fn signed_header_names(head: &ReqHead) -> Option<Vec<String>> {
@@ -107,7 +119,7 @@ fn check_scope(credential: &CredentialV4<'_>, scope: Scope<'_>) -> Verdict<()> {
 
 /// The signed headers with their values, in the order of the list: `host` must be signed, a signed header must be on the
 /// request, and no `x-amz-*` header may be left unsigned (it could change what the signed request does).
-fn signed_headers(head: &ReqHead, names: &[&str]) -> Verdict<Vec<(String, String)>> {
+fn signed_headers(head: &ReqHead, names: &[&str]) -> Verdict<Vec<(String, Vec<u8>)>> {
     let names: Vec<String> = names.iter().map(|name| name.to_ascii_lowercase()).collect();
     if !names.iter().any(|name| name == "host") {
         return Err(ErrUnsignedHeaders);
@@ -125,13 +137,13 @@ fn signed_headers(head: &ReqHead, names: &[&str]) -> Verdict<Vec<(String, String
 
 /// The values of a signed header: the ones on the request, else what the server loop keeps out of the header map (the host,
 /// the length) or an `Expect` it does not pass on.
-fn header_values(head: &ReqHead, name: &str) -> Verdict<Vec<String>> {
-    let present: Vec<String> = head.headers.get_all(name).iter().map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned()).collect();
+fn header_values(head: &ReqHead, name: &str) -> Verdict<Vec<Vec<u8>>> {
+    let present: Vec<Vec<u8>> = head.headers.get_all(name).iter().map(|value| value.as_bytes().to_vec()).collect();
     match (present.is_empty(), name) {
         (false, _) => Ok(present),
-        (true, "host") => Ok(vec![head.host.clone()]),
-        (true, "expect") => Ok(vec!["100-continue".to_string()]),
-        (true, "content-length") => Ok(vec![head.content_length.to_string()]),
+        (true, "host") => Ok(vec![head.host.clone().into_bytes()]),
+        (true, "expect") => Ok(vec![b"100-continue".to_vec()]),
+        (true, "content-length") => Ok(vec![head.content_length.to_string().into_bytes()]),
         (true, _) => Err(ErrUnsignedHeaders),
     }
 }
@@ -156,26 +168,65 @@ fn request_date(head: &ReqHead, credential: &CredentialV4<'_>) -> Verdict<AmzDat
 struct Signed<'a> {
     head: &'a ReqHead,
     authz: &'a AuthorizationV4<'a>,
-    headers: &'a [(String, String)],
+    headers: &'a [(String, Vec<u8>)],
     payload_hash: &'a str,
     date: &'a AmzDate,
 }
 
+/// The delimiter of a placeholder in the text of a canonical request (SOH: no header value can hold it).
+const PLACEHOLDER_MARK: char = '\u{1}';
+/// The length of the hex SHA-256 a string to sign ends with.
+const HASH_LENGTH: usize = 64;
+
 impl Signed<'_> {
     /// The canonical request: the method, the decoded path (encoded again by the canonicalization), the query, the signed
-    /// headers and the payload hash.
-    fn canonical_request(&self) -> String {
+    /// headers and the payload hash. `s3s-sigv4` builds it from text; the value of a header that is not UTF-8 goes through it
+    /// as a placeholder (its index between two marks) that is replaced by the bytes of the value, normalized as the crate
+    /// does (trimmed, runs of white space reduced to one space).
+    fn canonical_request(&self) -> Vec<u8> {
         let path = url::ParseRequestURI(&self.head.target).map(|target| target.Path).unwrap_or_default();
         let query: Vec<(&str, &str)> = self.head.form().0.iter().flat_map(|(key, values)| values.iter().map(move |value| (key.as_str(), value.as_str()))).collect();
-        let headers: Vec<(&str, &str)> = self.headers.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
-        s3s_sigv4::create_canonical_request(self.head.method.as_str(), &path, &query, &headers, s3s_sigv4::Payload::SingleChunk(self.payload_hash))
+        let mut raw_values: Vec<&[u8]> = Vec::new();
+        let texts: Vec<String> = self
+            .headers
+            .iter()
+            .map(|(_, value)| match std::str::from_utf8(value) {
+                Ok(text) => text.to_string(),
+                Err(_) => {
+                    raw_values.push(value);
+                    format!("{PLACEHOLDER_MARK}{}{PLACEHOLDER_MARK}", raw_values.len() - 1)
+                }
+            })
+            .collect();
+        let headers: Vec<(&str, &str)> = self.headers.iter().zip(&texts).map(|((name, _), text)| (name.as_str(), text.as_str())).collect();
+        let text = s3s_sigv4::create_canonical_request(self.head.method.as_str(), &path, &query, &headers, s3s_sigv4::Payload::SingleChunk(self.payload_hash));
+        let mut canonical = Vec::with_capacity(text.len());
+        for (position, piece) in text.split(PLACEHOLDER_MARK).enumerate() {
+            match raw_values.get(piece.parse::<usize>().unwrap_or(usize::MAX)).filter(|_| position % 2 == 1) {
+                Some(raw) => canonical.extend_from_slice(&normalized(raw)),
+                None => canonical.extend_from_slice(piece.as_bytes()),
+            }
+        }
+        canonical
+    }
+
+    /// The signature of the request made with the secret key of the account.
+    fn signature(&self, secret_key: &str) -> String {
+        let CredentialV4 { aws_region: region, aws_service: service, .. } = self.authz.credential;
+        // `create_string_to_sign` hashes a text: the hash of the canonical request (bytes) takes the place of the one of "".
+        let mut to_sign = s3s_sigv4::create_string_to_sign("", self.date, region, service);
+        to_sign.truncate(to_sign.len() - HASH_LENGTH);
+        to_sign.push_str(&hex::encode(Sha256::digest(self.canonical_request())));
+        s3s_sigv4::calculate_signature(&to_sign, secret_key, self.date, region, service)
     }
 
     /// Checks the signature of the header against the secret key of the account.
     fn check(&self, secret_key: &str) -> Verdict<()> {
-        let CredentialV4 { aws_region: region, aws_service: service, .. } = self.authz.credential;
-        let to_sign = s3s_sigv4::create_string_to_sign(&self.canonical_request(), self.date, region, service);
-        let signature = s3s_sigv4::calculate_signature(&to_sign, secret_key, self.date, region, service);
-        if bool::from(signature.as_bytes().ct_eq(self.authz.signature.as_bytes())) { Ok(()) } else { Err(ErrSignatureDoesNotMatch) }
+        if bool::from(self.signature(secret_key).as_bytes().ct_eq(self.authz.signature.as_bytes())) { Ok(()) } else { Err(ErrSignatureDoesNotMatch) }
     }
+}
+
+/// A header value as the canonical request carries it: without the white space around it, runs inside it as one space.
+fn normalized(value: &[u8]) -> Vec<u8> {
+    value.split(u8::is_ascii_whitespace).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(&b' ')
 }
