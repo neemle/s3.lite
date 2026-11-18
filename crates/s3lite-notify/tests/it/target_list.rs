@@ -151,8 +151,12 @@ async fn the_send_workers_drain_the_async_queue_and_stop_with_the_list_context()
     let mut want: Vec<String> = (0..20).map(|i| format!("obj-{i}")).collect();
     want.sort();
     assert_eq!(keys, want, "every queued event was delivered exactly once");
-    wait_for("the queue to be empty", || l.Stats().CurrentQueuedCalls == 0);
-    assert_eq!(l.Stats().TotalEvents, 20);
+    // The list counts an event as sent only after every target finished saving it, and a worker takes the event off the
+    // queue before that: so the last event may still be uncounted when both targets already hold it.
+    wait_for("the queue to be empty and every event to be counted", || {
+        let stats = l.Stats();
+        stats.CurrentQueuedCalls == 0 && stats.TotalEvents == 20
+    });
 
     token.cancel();
     tokio::time::timeout(std::time::Duration::from_secs(10), workers).await.expect("the workers stop when the context is cancelled").unwrap();
