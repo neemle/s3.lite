@@ -17,7 +17,7 @@ impl NotInitialized {
     }
 
     /// Unwind with this error as the panic payload (no message string, so recovery code can recognise it).
-    pub fn raise(self) -> ! {
+    pub(crate) fn raise(self) -> ! {
         std::panic::panic_any(self)
     }
 
