@@ -155,3 +155,71 @@ fn sse_header_entries_are_removed_from_stored_metadata() {
     remove_sensitive_entries(&mut sensitive);
     assert_eq!(sensitive.len(), 1);
 }
+
+#[test]
+fn sse_c_parse_reports_every_missing_or_malformed_entry() {
+    let base = || SSEC.create_metadata(None, &sealed());
+    let cases: [(&str, Option<&str>, &str); 7] = [
+        (META_IV, None, "missing the internal encryption IV"),
+        (META_ALGORITHM, None, "missing the internal seal algorithm"),
+        (META_SEALED_KEY_SSEC, None, "missing the internal sealed key for SSE-C"),
+        (META_IV, Some("%%%"), "encryption IV is malformed"),
+        (META_IV, Some("AAAA"), "encryption IV is malformed"),
+        (META_ALGORITHM, Some("x"), "seal algorithm is invalid"),
+        (META_SEALED_KEY_SSEC, Some("AAAA"), "sealed key for SSE-C is invalid"),
+    ];
+    for (key, value, want) in cases {
+        let mut md = base();
+        match value {
+            None => md.remove(key),
+            Some(v) => md.insert(key.into(), v.into()),
+        };
+        let got = text(&SSEC.parse_metadata(&md).err_of());
+        assert!(got.contains(want), "{key}: wanted `{want}`, got `{got}`");
+    }
+}
+
+#[test]
+fn sse_s3_and_sse_kms_parse_refuse_a_sealed_kms_data_key_that_is_not_base64() {
+    let mut s3 = base_s3();
+    s3.insert(META_DATA_ENCRYPTION_KEY.into(), "%%%".into());
+    assert!(text(&S3.parse_metadata(&s3).err_of()).contains("sealed KMS data key for SSE-S3 is invalid"));
+    let mut kms_md = S3KMS.create_metadata(None, KmsDataKey { key_id: "k", ciphertext: b"d" }, &sealed(), &kms::Context::default());
+    kms_md.insert(META_DATA_ENCRYPTION_KEY.into(), "%%%".into());
+    assert!(text(&S3KMS.parse_metadata(&kms_md).err_of()).contains("sealed KMS data key for SSE-KMS is invalid"));
+}
+
+#[test]
+fn a_context_that_is_not_json_keeps_its_parse_error_as_the_source() {
+    use std::error::Error as _;
+    let mut md = S3KMS.create_metadata(None, KmsDataKey { key_id: "k", ciphertext: b"d" }, &sealed(), &kms::Context::default());
+    md.insert(META_CONTEXT.into(), b64(b"[1]"));
+    let error = S3KMS.parse_metadata(&md).err_of();
+    let crypto_error = s3lite_errkit::find::<_, s3lite_crypto::internal::crypto::Error>(&error).expect("a crypto::Error");
+    assert!(crypto_error.source().expect("the JSON error").to_string().contains("invalid type"), "{}", text(&error));
+    let without_cause = S3.parse_metadata(&meta(&[])).err_of();
+    let plain = s3lite_errkit::find::<_, s3lite_crypto::internal::crypto::Error>(&without_cause);
+    assert!(plain.is_none(), "a missing entry is a typed SseError: {}", text(&without_cause));
+    let bad_ciphertext = SSEC.parse_metadata(&meta(&[(META_IV, &b64(&[0u8; 32])), (META_ALGORITHM, SEAL_ALGORITHM), (META_SEALED_KEY_SSEC, "AAAA")])).err_of();
+    let message_only = s3lite_errkit::find::<_, s3lite_crypto::internal::crypto::Error>(&bad_ciphertext).expect("a crypto::Error");
+    assert!(message_only.source().is_none() && message_only.to_string().contains("sealed key for SSE-C is invalid"));
+}
+
+#[test]
+fn the_detected_type_compares_with_the_type_singletons() {
+    let md_s3 = base_s3();
+    let md_c = SSEC.create_metadata(None, &sealed());
+    let (detected_s3, _) = is_encrypted(&md_s3);
+    let (detected_c, _) = is_encrypted(&md_c);
+    let (nothing, _) = is_encrypted(&HashMap::new());
+    assert!(detected_s3 == S3 && detected_c == SSEC);
+    assert!(detected_s3 != SSEC && detected_s3 != S3KMS && detected_c != S3);
+    assert!(nothing != S3 && nothing != S3KMS && nothing != SSEC, "no type is detected");
+}
+
+#[test]
+fn an_sse_header_alone_marks_the_source_of_a_copy_as_encrypted() {
+    assert!(is_source_encrypted(&meta(&[(xhttp::AMZ_SERVER_SIDE_ENCRYPTION, "AES256")])));
+    assert!(is_source_encrypted(&meta(&[(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, "AES256")])));
+    assert!(!is_source_encrypted(&meta(&[("X-Other", "1")])));
+}

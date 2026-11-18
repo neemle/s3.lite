@@ -147,11 +147,12 @@ impl DEK {
         fn is_zero_u32(value: &u32) -> bool {
             *value == 0
         }
-        Ok(serde_json::to_vec(&JSON {
+        serde_json::to_vec(&JSON {
             key_id: self.key_id.clone(),
             version: self.version as u32,
             ciphertext: self.ciphertext.clone(),
-        })?)
+        })
+        .map_err(anyhow::Error::new)
     }
 
     // UnmarshalText tries to decode text as JSON representation

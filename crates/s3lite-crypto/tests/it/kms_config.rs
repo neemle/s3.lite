@@ -190,3 +190,36 @@ async fn kes_api_listing_failure_is_an_internal_kms_error() {
     let e = s3lite_errkit::find::<_, kms::Error>(&err).expect("a kms::Error");
     assert_eq!((e.code, e.api_code), (500, "kms:InternalError"), "{}", text(&err));
 }
+
+#[test]
+fn an_empty_or_unreadable_key_file_setting_counts_as_absent_or_present_by_what_the_path_is() {
+    assert_eq!(present(&[(SECRET_FILE, "")]), Ok(false), "an empty path counts as absent");
+    let file = temp_file("not-a-dir", "x");
+    let below_a_file = format!("{}/below", file.to_str().unwrap());
+    let result = present(&[(SECRET_FILE, &below_a_file)]);
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(result, Ok(true), "only a missing file counts as absent: a path that cannot be looked up is an explicit setting");
+}
+
+#[tokio::test]
+async fn connect_reports_a_key_file_that_cannot_be_read() {
+    let file = temp_file("below-a-file", "x");
+    let below_a_file = format!("{}/below", file.to_str().unwrap());
+    let _env = env_with(&[(SECRET_FILE, &below_a_file)]);
+    let error = kms::open_connection(CancellationToken::new(), None).await.err().expect("an unreadable key file");
+    std::fs::remove_file(&file).unwrap();
+    assert!(text(&error).to_lowercase().contains("not a directory"), "{}", text(&error));
+}
+
+#[test]
+fn a_client_key_without_its_certificate_is_incomplete() {
+    let pairs = [("S3LITE_KMS_KES_ENDPOINT", "e"), ("S3LITE_KMS_KES_KEY_NAME", "k"), ("S3LITE_KMS_KES_KEY_FILE", "key.pem")];
+    assert!(present(&pairs).unwrap_err().contains("missing 'S3LITE_KMS_KES_CERT_FILE'"));
+}
+
+#[tokio::test]
+async fn connect_passes_on_the_configuration_errors_of_is_present() {
+    let _env = env_with(&[("S3LITE_KMS_KES_ENDPOINT", "e"), (SECRET, "k:v")]);
+    let error = kms::open_connection(CancellationToken::new(), None).await.err().expect("conflicting configuration");
+    assert!(text(&error).contains("both KES and static-key"), "{}", text(&error));
+}

@@ -1,7 +1,9 @@
 //! Integration tests of s3lite-crypto through its public contract (no access to crate internals).
 mod knobs;
+mod legacy_payload;
 mod common;
 pub mod kes;
+mod kes_client;
 mod kms_builtin;
 mod kms_config;
 mod kms_types;

@@ -267,3 +267,6 @@ pub(super) fn b64(data: &[u8]) -> String {
 pub(super) fn unb64(text: &str) -> Result<Vec<u8>> {
     base64::engine::general_purpose::STANDARD.decode(text).map_err(|error| anyhow!("kes: invalid response encoding: {}", error))
 }
+
+#[cfg(test)]
+mod tests;

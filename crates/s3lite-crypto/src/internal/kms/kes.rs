@@ -27,7 +27,6 @@ use crate::internal::admin_types;
 
 // NOTE: context.Context parameters are dropped (see PORTING.md).
 pub(crate) struct KesConn {
-    pub default_key_id: String,
     pub client: Arc<kes::Client>,
 }
 
@@ -135,10 +134,8 @@ impl Conn for KesConn {
     async fn generate_key(&self, request: &GenerateKeyRequest) -> Result<DEK> {
         let aad = request.associated_data.marshal_text()?;
 
-        let mut name = request.name.clone();
-        if name == "" {
-            name = self.default_key_id.clone();
-        }
+        // The KMS wrapper has already replaced an empty key name by its default key.
+        let name = request.name.clone();
 
         let dek = match self.client.generate_key(&name, &aad).await {
             Ok(dek) => dek,

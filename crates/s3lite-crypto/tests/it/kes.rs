@@ -144,6 +144,13 @@ pub async fn start_mock() -> String {
     start_mock_counting().await.endpoint
 }
 
+/// A KMS connected to the KES servers at `endpoints` (comma separated) with an API key; its default key is `my-key`.
+pub async fn connect(endpoints: &str) -> Box<s3lite_crypto::internal::kms::KMS> {
+    use super::common::env_with;
+    let _env = env_with(&[("S3LITE_KMS_KES_ENDPOINT", endpoints), ("S3LITE_KMS_KES_KEY_NAME", "my-key"), ("S3LITE_KMS_KES_API_KEY", &api_key())]);
+    s3lite_crypto::internal::kms::open_connection(tokio_util::sync::CancellationToken::new(), None).await.unwrap()
+}
+
 /// A KES API key whose Ed25519 key derives from `seed_byte`.
 pub fn api_key_from(seed_byte: u8) -> String {
     use ed25519_dalek::SigningKey;

@@ -114,17 +114,7 @@ pub fn decrypt_data(password: &str, mut data: impl Read) -> Result<Vec<u8>> {
     let key = cipher.derive_key(password.as_bytes(), salt);
     let mut dec_reader = cipher.stream(&key).decrypt_reader(data, nonce, None);
     let mut out = Vec::new();
-    dec_reader.read_to_end(&mut out).map_err(decrypt_error)?;
+    // The stream reader reports every failure, a source that fails included, as data that is not authentic.
+    dec_reader.read_to_end(&mut out).map_err(|_| err_malicious_data())?;
     Ok(out)
 }
-
-/// decryptError maps the failure of the decrypting reader: authenticity failures (`InvalidData`) are malicious data,
-/// IO failures of the wrapped source pass through.
-fn decrypt_error(error: std::io::Error) -> Error {
-    if error.kind() == std::io::ErrorKind::InvalidData {
-        err_malicious_data()
-    } else {
-        anyhow::Error::new(error)
-    }
-}
-

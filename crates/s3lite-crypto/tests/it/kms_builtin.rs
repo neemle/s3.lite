@@ -162,3 +162,42 @@ async fn metrics_count_successes_and_defined_errors() {
     let slowest = *m.latency.keys().max().unwrap();
     assert_eq!(m.latency[&slowest], 3, "the cumulative histogram ends with every request");
 }
+
+#[tokio::test]
+async fn an_opening_brace_alone_does_not_make_a_legacy_ciphertext() {
+    let k = builtin();
+    let d = dek(&k, Context::default()).await;
+    let mut starts_like_json = d.ciphertext.clone();
+    starts_like_json[0] = b'{';
+    *starts_like_json.last_mut().unwrap() = b'x';
+    assert_eq!(kms_err(&decrypt(&k, &starts_like_json, Context::default()).await.unwrap_err()), kms::ERR_DECRYPT, "read as a binary ciphertext, which does not authenticate");
+    let mut ends_like_json = d.ciphertext.clone();
+    ends_like_json[0] = b'x';
+    *ends_like_json.last_mut().unwrap() = b'}';
+    assert_eq!(kms_err(&decrypt(&k, &ends_like_json, Context::default()).await.unwrap_err()), kms::ERR_DECRYPT);
+}
+
+#[tokio::test]
+async fn legacy_json_with_an_unusable_member_is_a_decrypt_error() {
+    let k = builtin();
+    let bad_nonce = legacy_json("AES-256-GCM-HMAC-SHA-256", &[0u8; 16], &[0u8; 11], b"x");
+    let not_base64 = br#"{"aead":"ChaCha20Poly1305","iv":"%%%","nonce":"AAAA","bytes":"AAAA"}"#.to_vec();
+    let null_members = br#"{"aead":"ChaCha20Poly1305","iv":null,"nonce":null,"bytes":null}"#.to_vec();
+    let numeric_member = br#"{"aead":"ChaCha20Poly1305","iv":5}"#.to_vec();
+    for ciphertext in [bad_nonce, not_base64, null_members, numeric_member] {
+        let error = decrypt(&k, &ciphertext, Context::default()).await.unwrap_err();
+        assert_eq!(kms_err(&error), kms::ERR_DECRYPT, "{}", String::from_utf8_lossy(&ciphertext));
+    }
+}
+
+#[tokio::test]
+async fn a_legacy_chacha_ciphertext_is_bound_to_its_context() {
+    use chacha20poly1305::ChaCha20Poly1305;
+    let (iv, nonce) = ([5u8; 16], [6u8; 12]);
+    let sealing = chacha20::hchacha::<chacha20::R20>((&KEY).into(), (&iv).into());
+    let aad = ctx(&[("a", "b")]).marshal_text().unwrap();
+    let ct = ChaCha20Poly1305::new_from_slice(sealing.as_slice()).unwrap().encrypt(&chacha20poly1305::Nonce::try_from(&nonce[..]).unwrap(), Payload { msg: &[0x6bu8; 32], aad: &aad }).unwrap();
+    let json = legacy_json("ChaCha20Poly1305", &iv, &nonce, &ct);
+    assert_eq!(decrypt(&builtin(), &json, ctx(&[("a", "b")])).await.unwrap(), vec![0x6bu8; 32]);
+    assert_eq!(kms_err(&decrypt(&builtin(), &json, Context::default()).await.unwrap_err()), kms::ERR_DECRYPT);
+}

@@ -134,3 +134,32 @@ fn a_sealed_etag_needs_the_right_object_key_and_is_tamper_evident() {
     bad[last] ^= 1;
     assert!(fixed_key().unseal_e_tag(&bad).is_err());
 }
+
+#[test]
+fn path_join_and_clean_follow_go_path_semantics() {
+    let joins: [(&[&str], &str); 7] = [
+        (&[], ""),
+        (&["", ""], ""),
+        (&["b", "o"], "b/o"),
+        (&["b", "", "x//y"], "b/x/y"),
+        (&["b", "a/../.."], "."),
+        (&["/b", "../../o"], "/o"),
+        (&["b", "o/"], "b/o"),
+    ];
+    for (parts, want) in joins {
+        assert_eq!(path_join(parts), want, "{parts:?}");
+    }
+    let cleans = [
+        ("", "."),
+        (".", "."),
+        ("a/..", "."),
+        ("../..", "../.."),
+        ("../a/../..", "../.."),
+        ("/..", "/"),
+        ("/a/./b//c/..", "/a/b"),
+        ("a/b/../../..", ".."),
+    ];
+    for (path, want) in cleans {
+        assert_eq!(path_clean(path), want, "{path:?}");
+    }
+}

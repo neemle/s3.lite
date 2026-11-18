@@ -117,3 +117,83 @@ fn sensitive_headers_are_removed() {
     assert!(!h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY) && !h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY));
     assert_eq!(h.get("X-Keep").unwrap(), "1");
 }
+
+/// The three SSE-C key headers of a request and of a copy source, as (is_requested, parse_http) pairs.
+type Parser = fn(&HeaderMap) -> anyhow::Result<[u8; 32]>;
+
+fn customer_key_parsers() -> [(&'static str, [&'static str; 3], Parser, fn(&HeaderMap) -> bool); 2] {
+    [
+        (
+            "SSE-C",
+            [xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5],
+            |headers| SSEC.parse_http(headers),
+            |headers| SSEC.is_requested(headers),
+        ),
+        (
+            "SSE-C copy source",
+            [xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5],
+            |headers| SSE_COPY.parse_http(headers),
+            |headers| SSE_COPY.is_requested(headers),
+        ),
+    ]
+}
+
+#[test]
+fn each_one_of_the_three_customer_key_headers_alone_requests_sse_c() {
+    for (what, names, _, is_requested) in customer_key_parsers() {
+        assert!(!is_requested(&hdr(&[("X-Other", "1")])), "{what}: no key header");
+        for name in names {
+            assert!(is_requested(&hdr(&[(name, "x")])), "{what}: {name}");
+        }
+    }
+}
+
+#[test]
+fn customer_key_headers_of_the_request_and_of_the_copy_source_are_checked_the_same_way() {
+    let key = [3u8; 32];
+    for (what, [algorithm, key_name, md5_name], parse, _) in customer_key_parsers() {
+        let valid = [(algorithm, "AES256".to_string()), (key_name, b64(&key)), (md5_name, md5_b64(&key))];
+        let with = |name: &str, value: Option<String>| {
+            let mut pairs: Vec<(&str, String)> = valid.iter().filter(|(candidate, _)| *candidate != name).cloned().collect();
+            pairs.extend(value.map(|value| (name, value)));
+            let borrowed: Vec<(&str, &str)> = pairs.iter().map(|(name, value)| (*name, value.as_str())).collect();
+            hdr(&borrowed)
+        };
+        assert_eq!(parse(&with(algorithm, Some("AES256".into()))).unwrap(), key, "{what}: the valid headers");
+        let cases = [
+            (with(algorithm, Some("AES128".into())), "algorithm is not supported"),
+            (with(algorithm, None), "algorithm is not supported"),
+            (with(key_name, None), "missing the customer key"),
+            (with(md5_name, None), "missing the customer key MD5"),
+            (with(key_name, Some("!!not base64!!".into())), "client key is invalid"),
+            (with(key_name, Some(b64(&[3u8; 31]))), "client key is invalid"),
+            (with(md5_name, Some("!!not base64!!".into())), "does not match the computed MD5"),
+            (with(md5_name, Some(md5_b64(b"another key"))), "does not match the computed MD5"),
+        ];
+        for (headers, want) in cases {
+            let got = text(&parse(&headers).err_of());
+            assert!(got.contains(want), "{what}: wanted `{want}` in `{got}`");
+        }
+    }
+}
+
+#[test]
+fn sse_kms_context_headers_without_a_readable_value_are_invalid() {
+    let mut headers = hdr(&[(xhttp::AMZ_SERVER_SIDE_ENCRYPTION, "aws:kms")]);
+    headers.insert(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT, http::HeaderValue::from_bytes(&[0xff, 0xfe]).unwrap());
+    let error = S3KMS.parse_http(Some(&headers)).err_of();
+    assert!(text(&error).contains("KMS context must be valid base64-encoded JSON"), "{}", text(&error));
+}
+
+#[test]
+fn every_encryption_request_is_recognised_by_requested() {
+    let requests = [
+        (xhttp::AMZ_SERVER_SIDE_ENCRYPTION, "AES256"),
+        (xhttp::AMZ_SERVER_SIDE_ENCRYPTION, "aws:kms"),
+        (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID, "k"),
+        (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY, "x"),
+    ];
+    for (name, value) in requests {
+        assert!(requested(&hdr(&[(name, value)])), "{name}: {value}");
+    }
+}

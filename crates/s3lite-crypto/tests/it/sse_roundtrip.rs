@@ -116,3 +116,44 @@ fn sse_c_copy_source_unseals_with_the_copy_headers() {
     let md = SSEC.create_metadata(None, &key.seal(&client, generate_iv(None), &SSEC.string(), ObjectPath { bucket: "src", object: "obj" }));
     assert!(SSE_COPY.unseal_object_key(&h, &md, "src", "obj").unwrap() == key);
 }
+
+#[tokio::test]
+async fn sse_kms_without_a_kms_or_with_a_user_context_naming_the_bucket() {
+    let k = builtin();
+    let user = assoc("bucket", "other-object", &[("project", "x")]);
+    let dek = k.generate_key(&mut GenerateKeyRequest { associated_data: user.clone(), ..Default::default() }).await.unwrap();
+    let key = generate_key(&dek.plaintext, None);
+    let sealed = key.seal(&dek.plaintext, generate_iv(None), &S3KMS.string(), ObjectPath { bucket: "bucket", object: "object" });
+    let md = S3KMS.create_metadata(None, KmsDataKey { key_id: &dek.key_id, ciphertext: &dek.ciphertext }, &sealed, &user);
+    assert!(text(&S3KMS.unseal_object_key(None, &md, "bucket", "object").await.err_of()).contains("KMS not configured"));
+    // the user context already names the bucket: its value is kept, so it is the one the data key was generated with
+    assert!(S3KMS.unseal_object_key(Some(&k), &md, "bucket", "object").await.unwrap() == key);
+}
+
+#[tokio::test]
+async fn sse_kms_unseal_refuses_metadata_without_the_sealed_key() {
+    let k = builtin();
+    let error = S3KMS.unseal_object_key(Some(&k), &meta(&[]), "b", "o").await.err_of();
+    assert!(text(&error).contains("missing the internal encryption IV"), "{}", text(&error));
+}
+
+#[tokio::test]
+async fn sse_s3_batch_unseal_notices_a_cancellation_that_happens_during_the_work() {
+    let k = builtin();
+    let (key, md) = seal_s3(&k, "b", "o").await;
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    let error = S3.unseal_object_keys(cancelled.clone(), Some(&k), SealedBatch { metadata: &[], buckets: &[], objects: &[] }).await.err_of();
+    assert!(text(&error).contains("context canceled"), "an empty batch is still cancelled: {}", text(&error));
+    let (buckets, objects) = (vec!["b".to_string()], vec!["o".to_string()]);
+    let before = S3.unseal_object_keys(cancelled, Some(&k), SealedBatch { metadata: &[md.clone()], buckets: &buckets, objects: &objects }).await.err_of();
+    assert!(text(&before).contains("context canceled"));
+    let wrong_count = S3.unseal_object_keys(CancellationToken::new(), Some(&k), SealedBatch { metadata: &[md.clone(), md.clone()], buckets: &buckets, objects: &objects }).await.err_of();
+    assert!(text(&wrong_count).contains("invalid metadata/object count: 2 != 1 != 1"), "{}", text(&wrong_count));
+    let wrong_objects = S3.unseal_object_keys(CancellationToken::new(), Some(&k), SealedBatch { metadata: &[md.clone()], buckets: &buckets, objects: &[] }).await.err_of();
+    assert!(text(&wrong_objects).contains("invalid metadata/object count"));
+    let two = [md.clone(), md];
+    let (buckets, objects) = (vec!["b".to_string(); 2], vec!["o".to_string(); 2]);
+    let both = S3.unseal_object_keys(CancellationToken::new(), Some(&k), SealedBatch { metadata: &two, buckets: &buckets, objects: &objects }).await.unwrap();
+    assert!(both.len() == 2 && both[0] == key && both[1] == key);
+}

@@ -95,3 +95,94 @@ async fn a_custom_kms_implementation_plugs_into_the_kms_wrapper() {
     assert_eq!(k.metrics().await.unwrap().req_ok, 1);
     assert_eq!(k.version().await.unwrap(), "fixed");
 }
+
+#[test]
+fn context_json_escapes_control_and_separator_characters_and_keeps_other_unicode() {
+    assert_eq!(marshal(&[("k", "a\rb")]), r#"{"k":"a\rb"}"#);
+    assert_eq!(marshal(&[("k", "\u{2029}x\u{2028}")]), r#"{"k":"\u2029x\u2028"}"#);
+    assert_eq!(marshal(&[("é€", "ü\u{FFFD}😀")]), "{\"é€\":\"ü\u{FFFD}😀\"}");
+}
+
+#[test]
+fn a_context_is_built_from_a_map_or_an_array_of_pairs() {
+    let from_map = Context::from(meta(&[("a", "1")]));
+    let from_pairs = Context::from([("a".to_string(), "1".to_string())]);
+    assert_eq!(from_map, from_pairs);
+    assert_eq!(from_map.get("a").map(String::as_str), Some("1"));
+}
+
+#[test]
+fn dek_text_form_reads_missing_members_as_empty_and_refuses_bad_base64() {
+    let mut dek = kms::DEK { plaintext: vec![1], ..Default::default() };
+    dek.unmarshal_text(br#"{"keyid":"k","version":2,"ciphertext":null}"#).unwrap();
+    assert_eq!((dek.key_id.as_str(), dek.version, dek.ciphertext.len(), dek.plaintext.len()), ("k", 2, 0, 0));
+    dek.unmarshal_text(b"{}").unwrap();
+    assert_eq!((dek.key_id.as_str(), dek.version, dek.ciphertext.len()), ("", 0, 0));
+    assert!(kms::DEK::default().unmarshal_text(br#"{"ciphertext":"%%%"}"#).is_err());
+    assert!(kms::DEK::default().unmarshal_text(br#"{"ciphertext":5}"#).is_err(), "the ciphertext is a string");
+}
+
+#[test]
+fn error_matches_compares_the_text_of_every_error_in_the_chain() {
+    let error = anyhow::Error::new(std::io::Error::other("disk full")).context("while sealing");
+    assert!(kms::error_matches(&error, &"while sealing"));
+    assert!(kms::error_matches(&error, &"disk full"));
+    assert!(!kms::error_matches(&error, &"disk"));
+    assert!(kms::error_matches(&anyhow::Error::new(kms::ERR_KEY_EXISTS), &kms::ERR_KEY_EXISTS));
+}
+
+#[test]
+fn the_kms_type_names_are_the_display_names_of_the_implementations() {
+    assert_eq!((kms::MIN_KES.string().as_str(), kms::BUILTIN.string().as_str()), ("s3.lite KES", "s3.lite builtin"));
+    assert_ne!(kms::MIN_KES, kms::BUILTIN);
+}
+
+/// A connection whose data key requests fail with an error that is not a `kms::Error`.
+struct Unclassified;
+
+#[async_trait::async_trait]
+impl kms::Kms for Unclassified {
+    async fn version(&self) -> anyhow::Result<String> {
+        Ok(String::new())
+    }
+    async fn ap_is(&self) -> anyhow::Result<Vec<s3lite_admin_types::KMSAPI>> {
+        Ok(Vec::new())
+    }
+    async fn status(&self) -> anyhow::Result<std::collections::HashMap<String, s3lite_admin_types::ItemState>> {
+        Ok(Default::default())
+    }
+    async fn create_key(&self, _: &CreateKeyRequest) -> anyhow::Result<()> {
+        Ok(())
+    }
+    async fn list_keys(&self, _: &ListRequest) -> anyhow::Result<(Vec<s3lite_admin_types::KMSKeyInfo>, String)> {
+        Ok((Vec::new(), String::new()))
+    }
+    async fn generate_key(&self, _: &GenerateKeyRequest) -> anyhow::Result<kms::DEK> {
+        Err(anyhow::anyhow!("socket closed"))
+    }
+    async fn decrypt(&self, _: &DecryptRequest) -> anyhow::Result<Vec<u8>> {
+        Err(anyhow::Error::new(kms::err_key_creation_failed("server error")))
+    }
+    async fn mac(&self, _: &MACRequest) -> anyhow::Result<Vec<u8>> {
+        Err(anyhow::Error::new(kms::ERR_KEY_NOT_FOUND))
+    }
+}
+
+#[tokio::test]
+async fn metrics_count_server_errors_as_failures_and_everything_else_as_defined_errors() {
+    let k = kms::KMS {
+        type_: kms::BUILTIN,
+        default_key: "dflt".into(),
+        conn: Box::new(Unclassified),
+        req_ok: Default::default(),
+        req_err: Default::default(),
+        req_fail: Default::default(),
+        latency_buckets: vec![std::time::Duration::from_millis(10)],
+        latency: vec![Default::default()],
+    };
+    assert!(k.generate_key(&mut GenerateKeyRequest::default()).await.is_err(), "an error of no known kind");
+    assert!(k.decrypt(&DecryptRequest::default()).await.is_err(), "a server error (500)");
+    assert!(k.mac(&mut MACRequest::default()).await.is_err(), "a defined error (404)");
+    let m = k.metrics().await.unwrap();
+    assert_eq!((m.req_ok, m.req_err, m.req_fail), (0, 2, 1));
+}

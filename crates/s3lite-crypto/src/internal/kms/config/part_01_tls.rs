@@ -160,7 +160,7 @@ fn connect_kes(ctx: CancellationToken, options: Option<&ConnectionOptions>) -> R
 
     spawn_kes_default_key_refresh(ctx, client.clone());
 
-    let connection = KesConn { default_key_id: env::get_value(ENV_KES_DEFAULT_KEY, ""), client };
+    let connection = KesConn { client };
     Ok(new_kms(MIN_KES, env::get_value(ENV_KES_DEFAULT_KEY, ""), Box::new(connection)))
 }
 
