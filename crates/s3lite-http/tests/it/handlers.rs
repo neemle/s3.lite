@@ -357,3 +357,69 @@ fn ipv6_zones_are_dropped_from_client_addresses() {
     assert_eq!(handlers::ipv6fix("fe80::1%eth0"), "fe80::1");
     assert_eq!(handlers::ipv6fix("10.0.0.1"), "10.0.0.1");
 }
+
+#[tokio::test]
+async fn a_dead_upstream_without_a_logger_is_still_a_502() {
+    let dead = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap()
+    };
+    let f = h::new_forwarder(h::Forwarder::default());
+    let resp = f.serve_http(proxied(dead, "203.0.113.5:1", &[])).await;
+    assert_eq!(resp.status().as_u16(), 502);
+}
+
+#[tokio::test]
+async fn a_forwarder_given_its_own_client_keeps_it() {
+    let (_srv, address) = serve(upstream()).await;
+    let f = h::new_forwarder(h::Forwarder { round_tripper: Some(reqwest::Client::new()), ..Default::default() });
+    assert_eq!(f.serve_http(proxied(address, "203.0.113.5:4444", &[])).await.status(), 200);
+}
+
+#[tokio::test]
+async fn a_request_without_peer_and_without_host_gets_only_the_headers_it_can_justify() {
+    let (_srv, address) = serve(upstream()).await;
+    let f = h::new_forwarder(h::Forwarder::default());
+    let request = http::Request::builder().method("GET").uri(format!("http://{address}/obj")).body(Bytes::new()).unwrap();
+    let got = lines(&f.serve_http(request).await);
+    assert_eq!(got[2], "X-Real-IP=", "no peer address, no real ip");
+    assert_eq!(got[3], "X-Forwarded-Proto=http");
+}
+
+#[tokio::test]
+async fn a_tls_request_is_forwarded_as_https_and_an_authority_form_target_keeps_its_own() {
+    let (_srv, address) = serve(upstream()).await;
+    let f = h::new_forwarder(h::Forwarder::default());
+    let mut secure = proxied(address, "203.0.113.5:4444", &[]);
+    secure.extensions_mut().insert(h::TlsInfo);
+    let got = lines(&f.serve_http(secure).await);
+    assert_eq!(got[3], "X-Forwarded-Proto=https");
+
+    let mut connect = http::Request::builder().method("CONNECT").uri("example.com:443").body(Bytes::new()).unwrap();
+    connect.extensions_mut().insert(h::RemoteAddr("203.0.113.5:4444".to_string()));
+    let answer = f.serve_http(connect).await;
+    assert_eq!(answer.status().as_u16(), 502, "nothing listens behind an authority-form target");
+}
+
+#[tokio::test]
+async fn the_forwarded_port_follows_the_host_and_the_scheme() {
+    let (_srv, address) = serve(upstream()).await;
+    let f = h::new_forwarder(h::Forwarder { pass_host: true, ..Default::default() });
+    let plain = lines(&f.serve_http(proxied(address, "203.0.113.5:4444", &[("Host", "example.com")])).await);
+    assert_eq!(plain[4], "X-Forwarded-Port=80");
+    assert_eq!(plain[5], "X-Forwarded-Host=example.com");
+    let mut secure = proxied(address, "203.0.113.5:4444", &[("Host", "example.com")]);
+    secure.extensions_mut().insert(h::TlsInfo);
+    assert_eq!(lines(&f.serve_http(secure).await)[4], "X-Forwarded-Port=443");
+    let with_port = lines(&f.serve_http(proxied(address, "203.0.113.5:4444", &[("Host", "example.com:8443")])).await);
+    assert_eq!(with_port[4], "X-Forwarded-Port=8443");
+}
+
+#[test]
+fn host_and_port_splitting_refuses_what_net_split_host_port_refuses() {
+    assert_eq!(h::net_split_host_port("[::1]:9000"), Some(("::1".to_string(), "9000".to_string())));
+    assert_eq!(h::net_split_host_port("host:9000"), Some(("host".to_string(), "9000".to_string())));
+    for bad in ["[::1]", "[::1]9000", "[::1]:90:00", "no-port", "a:b:c", "[a]b:1", "host:[1]", "host]:1"] {
+        assert_eq!(h::net_split_host_port(bad), None, "{bad}");
+    }
+}

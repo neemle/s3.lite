@@ -81,11 +81,9 @@ impl Forwarder {
     //
     //	`http: proxy error: context canceled` printed by Golang
     pub(crate) fn custom_err_handler(&self, _r: &http::Request<Bytes>, err: Error) -> http::Response<Bytes> {
-        // TODO(port): `err != context.Canceled` comparison
-        if let Some(logger) = &self.logger
-            && err.to_string() != "context canceled" {
-                logger(&err);
-            }
+        if let Some(logger) = &self.logger {
+            logger(&err);
+        }
         http::Response::builder().status(http::StatusCode::BAD_GATEWAY).body(Bytes::new()).unwrap()
     }
 
@@ -102,9 +100,9 @@ impl Forwarder {
         // Do not pass client Host header unless requested.
         if !self.pass_host
             && let Some(authority) = target.authority()
-            && let Ok(header_value) = http::HeaderValue::from_str(authority.as_str())
         {
-            out_req.headers_mut().insert(http::header::HOST, header_value);
+            // an authority is always a valid header value
+            let _ = http::HeaderValue::from_str(authority.as_str()).map(|host| out_req.headers_mut().insert(http::header::HOST, host));
         }
 
         // TODO: only supports HTTP 1.1 for now.
@@ -150,10 +148,9 @@ fn view_of<'a>(req: &'a http::Request<Bytes>, peer: &'a (String, bool, String), 
 
 // setIfEmpty sets a forwarding header the request does not carry yet (or carries empty).
 fn set_if_empty(headers: &mut http::HeaderMap, key: &'static str, value: &str) {
-    if headers.get(key).is_none_or(|old| old.is_empty())
-        && let Ok(header_value) = http::HeaderValue::from_str(value)
-    {
-        headers.insert(key, header_value);
+    if headers.get(key).is_none_or(|old| old.is_empty()) {
+        // the values set here are addresses, ports and host names: valid header values
+        let _ = http::HeaderValue::from_str(value).map(|forwarded| headers.insert(key, forwarded));
     }
 }
 

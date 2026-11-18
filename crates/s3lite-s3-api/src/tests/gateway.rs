@@ -50,17 +50,19 @@ pub(crate) struct Setup {
     pub region: &'static str,
     /// The domains of virtual-host style addressing.
     pub domains: &'static [&'static str],
+    /// Objects are compressed (and encrypted objects too).
+    pub compression: bool,
 }
 
 impl Setup {
     /// Everything on: what the shared gateway runs with.
     pub(crate) fn full() -> Setup {
-        Setup { kms: true, tls: true, region: "", domains: &[] }
+        Setup { kms: true, tls: true, region: "", domains: &[], compression: false }
     }
 
     /// A bare server: no KMS, plain HTTP.
     pub(crate) fn bare() -> Setup {
-        Setup { kms: false, tls: false, region: "", domains: &[] }
+        Setup { kms: false, tls: false, region: "", domains: &[], compression: false }
     }
 }
 
@@ -76,6 +78,11 @@ impl Gateway {
         *state.iam.active_cred.write() = auth::Credentials { access_key: ROOT_ACCESS.to_string(), secret_key: ROOT_SECRET.to_string(), ..Default::default() };
         state.rt.is_tls.store(setup.tls, Ordering::SeqCst);
         state.rt.server_ctxt.write().strict_s3_compat = true;
+        {
+            let mut compress = state.cfg.compress_config.write();
+            compress.enabled = setup.compression;
+            compress.allow_encrypted = setup.compression;
+        }
         *state.rt.domain_names.write() = setup.domains.iter().map(|domain| domain.to_string()).collect();
         if setup.kms {
             let secret = format!("gateway-key:{}", base64::engine::general_purpose::STANDARD.encode([7u8; 32]));

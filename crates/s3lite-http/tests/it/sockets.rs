@@ -78,7 +78,8 @@ async fn a_dialer_without_a_time_limit_connects_and_one_with_a_tiny_limit_times_
     assert_eq!(&buffer, b"hi");
 
     let hurried = x::NetDialer { timeout: Duration::from_nanos(1), keep_alive: Duration::from_secs(30), control: None };
-    let error = hurried.dial_context(CancellationToken::new(), "tcp", &address).await.err().expect("times out");
+    let by_name = format!("localhost:{}", address.rsplit(':').next().unwrap());
+    let error = hurried.dial_context(CancellationToken::new(), "tcp", &by_name).await.err().expect("times out");
     assert!(error.to_string().contains("i/o timeout"), "{error}");
 }
 

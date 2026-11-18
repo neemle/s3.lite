@@ -222,40 +222,20 @@ impl std::fmt::Display for RestError {
 
 impl std::error::Error for RestError {}
 
-/// path.Join(a, b) - joins and Cleans.
-pub(super) fn path_join(element: &[&str]) -> String {
-    let joined: Vec<&str> = element.iter().copied().filter(|segment| !segment.is_empty()).collect();
-    if joined.is_empty() {
-        return String::new();
-    }
-    clean_path(&joined.join("/"))
-}
-
-/// path.Clean: resolves `.`, `..` and repeated slashes; an empty result is `.`.
-fn clean_path(path: &str) -> String {
-    let rooted = path.starts_with('/');
-    let mut out: Vec<&str> = Vec::new();
-    for segment in path.split('/') {
+/// The path of an RPC method under the path of the URL (rooted, as a URL path is): `path.Join` of the two, cleaned: `.` and
+/// repeated slashes drop out and `..` removes the segment before it (it stops at the root).
+pub(super) fn join_path(url_path: &str, rpc_method: &str) -> String {
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in url_path.split('/').chain(rpc_method.split('/')) {
         match segment {
             "" | "." => {}
-            ".." => match out.last() {
-                Some(&last) if last != ".." => {
-                    out.pop();
-                }
-                _ if !rooted => out.push(".."),
-                _ => {}
-            },
-            part => out.push(part),
+            ".." => {
+                segments.pop();
+            }
+            part => segments.push(part),
         }
     }
-    let mut cleaned = out.join("/");
-    if rooted {
-        cleaned = format!("/{}", cleaned);
-    }
-    if cleaned.is_empty() {
-        return ".".to_string();
-    }
-    cleaned
+    format!("/{}", segments.join("/"))
 }
 
 /// url.Values.Encode()
@@ -274,11 +254,9 @@ pub(super) fn url_values_encode(values: &HashMap<String, Vec<String>>) -> String
     ser.finish()
 }
 
+/// Nanoseconds since the epoch (the clock of a node is never before it).
 pub(super) fn unix_nano(time: SystemTime) -> i64 {
-    match time.duration_since(std::time::UNIX_EPOCH) {
-        Ok(elapsed) => elapsed.as_nanos() as i64,
-        Err(error) => -(error.duration().as_nanos() as i64),
-    }
+    time.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos() as i64
 }
 
 impl Client {
@@ -314,7 +292,7 @@ impl Client {
         if let Some(auth) = &self.auth {
             request.header.insert("Authorization", format!("Bearer {}", auth()).parse()?);
         }
-        request.header.insert("X-Minio-Time", unix_nano(SystemTime::now()).to_string().parse()?);
+        request.header.insert("X-Minio-Time", http::HeaderValue::from(unix_nano(SystemTime::now())));
 
         // TODO(port): ctx.Value(mcontext.ContextTraceKey).(*mcontext.TraceCtxt) -> req.Header.Set(xhttp.AmzRequestID, tc.AmzReqID)
 

@@ -127,7 +127,7 @@ impl Client {
         // Shallow copy. We don't modify the *UserInfo, if set.
         // All other fields are copied.
         let mut url = self.url.clone();
-        url.set_path(&path_join(&[url.path(), call.rpc_method]));
+        url.set_path(&join_path(url.path(), call.rpc_method));
         let query = url_values_encode(call.values);
         url.set_query(if query.is_empty() { None } else { Some(&query) });
 
@@ -198,20 +198,13 @@ impl Client {
 /// NewClient - returns new REST client.
 /// (Go returns *Client; callers wrap the result in Arc once HealthCheckFn etc. are configured.)
 pub fn new_client(target: &url::Url, round_tripper: Arc<dyn RoundTripper>, auth: Option<Arc<dyn Fn() -> String + Send + Sync>>) -> Client {
-    let target_text = target.to_string();
-    let (parsed_url, connected, parse_error) = match url::Url::parse(&target_text) {
-        Ok(parsed) => (parsed, ONLINE, None),
-        // Mark offline, with no reconnection attempts.
-        Err(error) => (target.clone(), OFFLINE, Some(anyhow!("parse {:?}: {}", target_text, error))),
-    };
-
     // Transport is exactly same as Go default in https://golang.org/pkg/net/http/#RoundTripper
     // except custom DialContext and TLSClientConfig.
-    let client = Client {
+    Client {
         http_client: HttpClient { transport: round_tripper },
-        url: parsed_url,
+        url: target.clone(),
         auth,
-        connected: AtomicI32::new(connected),
+        connected: AtomicI32::new(ONLINE),
         last_conn: AtomicI64::new(unix_nano(SystemTime::now())),
         max_err_response_size: 4096,
         health_check_reconnect_unit: Duration::from_millis(200),
@@ -221,12 +214,7 @@ pub fn new_client(target: &url::Url, round_tripper: Arc<dyn RoundTripper>, auth:
         rw_mutex: parking_lot::RwLock::new(()),
         last_err: parking_lot::Mutex::new(None),
         last_err_time: parking_lot::Mutex::new(SystemTime::UNIX_EPOCH),
-    };
-    if let Some(error) = parse_error {
-        *client.last_err.lock() = Some(error.to_string());
-        *client.last_err_time.lock() = SystemTime::now();
     }
-    client
 }
 
 impl Client {
@@ -237,12 +225,7 @@ impl Client {
 
     /// LastConn returns when the disk was (re-)connected
     pub fn last_conn(&self) -> SystemTime {
-        let n = self.last_conn.load(Ordering::SeqCst);
-        if n >= 0 {
-            std::time::UNIX_EPOCH + Duration::from_nanos(n as u64)
-        } else {
-            std::time::UNIX_EPOCH - Duration::from_nanos((-n) as u64)
-        }
+        std::time::UNIX_EPOCH + Duration::from_nanos(self.last_conn.load(Ordering::SeqCst) as u64)
     }
 
     /// LastError returns previous error
