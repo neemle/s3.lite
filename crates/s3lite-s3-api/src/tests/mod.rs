@@ -6,6 +6,7 @@ mod request;
 
 mod access;
 mod bucket_config;
+mod batch;
 mod buckets;
 mod compression;
 mod depth;

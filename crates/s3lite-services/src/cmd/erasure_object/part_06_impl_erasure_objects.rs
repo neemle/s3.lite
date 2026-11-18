@@ -87,7 +87,8 @@ impl ShardWriters {
     // Shards of small objects stay in memory and travel inside the metadata.
     fn open_inline(&mut self, index: usize, shard_file_size: i64) {
         // TODO(port): grid.GetByteBufferCap / grid.PutByteBuffer pooling is not mirrored
-        let pooled = grid::get_byte_buffer_cap(shard_file_size as usize + 64);
+        // the size of a compressed part is not known (-1)
+        let pooled = grid::get_byte_buffer_cap(usize::try_from(shard_file_size).unwrap_or(0) + 64);
         let buffer = Arc::new(Mutex::new(Vec::with_capacity(pooled.capacity())));
         self.writers[index] = Some(new_streaming_bitrot_writer_buffer(buffer.clone(), self.erasure.shard_size()));
         self.inline_buffers[index] = Some(buffer);

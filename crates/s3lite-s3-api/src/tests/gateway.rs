@@ -78,11 +78,6 @@ impl Gateway {
         *state.iam.active_cred.write() = auth::Credentials { access_key: ROOT_ACCESS.to_string(), secret_key: ROOT_SECRET.to_string(), ..Default::default() };
         state.rt.is_tls.store(setup.tls, Ordering::SeqCst);
         state.rt.server_ctxt.write().strict_s3_compat = true;
-        {
-            let mut compress = state.cfg.compress_config.write();
-            compress.enabled = setup.compression;
-            compress.allow_encrypted = setup.compression;
-        }
         *state.rt.domain_names.write() = setup.domains.iter().map(|domain| domain.to_string()).collect();
         if setup.kms {
             let secret = format!("gateway-key:{}", base64::engine::general_purpose::STANDARD.encode([7u8; 32]));
@@ -95,6 +90,12 @@ impl Gateway {
         let config = state.cfg.config_sys.read().clone().expect("config system");
         config.initialize(Some(&*objects)).await.expect("server config");
         state.cfg.site.write().region = setup.region.to_string();
+        {
+            // the configuration loaded above resets the settings of compression
+            let mut compress = state.cfg.compress_config.write();
+            compress.enabled = setup.compression;
+            compress.allow_encrypted = setup.compression;
+        }
         let bucket_metadata = state.buckets.bucket_metadata_sys.read().clone().expect("bucket metadata system");
         bucket_metadata.initialize(&ctx, Vec::new(), Some(objects.clone())).await.expect("bucket metadata");
         let iam = state.iam.iam_sys.read().clone().expect("iam system");
