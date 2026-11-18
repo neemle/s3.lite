@@ -162,3 +162,18 @@ async fn a_server_whose_iam_did_not_start_refuses_every_login_with_its_reason() 
     *server.app.iam.iam_sys.store.write() = saved;
     assert_eq!(server.send_sts(server.call("POST", "/").body("Action=AssumeRole&Version=2011-06-15").for_service("sts", "application/x-www-form-urlencoded")).await.status, 200);
 }
+
+#[test]
+fn a_clock_that_went_backwards_refills_nothing_and_the_refill_goes_on_from_the_earlier_time() {
+    let limiter = new_stsldap_login_key_limiter_set(std::time::Duration::from_secs(10), 5, std::time::Duration::from_secs(60));
+    let now = s3lite_time::Timestamp::now();
+    let seconds_from = |start: s3lite_time::Timestamp, seconds: i64| s3lite_time::Timestamp(start.0 + chrono::Duration::seconds(seconds));
+    let mut entries = limiter.mu.lock();
+    let entry = limiter.entry_locked(&mut entries, now, "198.51.100.1");
+    entry.tokens = 2.0;
+    let earlier = seconds_from(now, -30);
+    limiter.refill_locked(earlier, entry);
+    assert_eq!((entry.tokens, entry.last_refill), (2.0, earlier), "the time before the last refill adds no tokens");
+    limiter.refill_locked(seconds_from(earlier, 20), entry);
+    assert_eq!(entry.tokens, 4.0, "two refill periods later two tokens are back");
+}

@@ -107,9 +107,9 @@ impl StsAPIHandlers {
         // be in case the user is disabled.
         self.app.iam.iam_sys.policy_db_get(&user.access_key, &user.groups).await.map_err(|err| call.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
 
-        let mut cred = self.new_temp_cred(call, claims)?;
-        cred.parent_user = user.access_key.clone();
-        Ok(cred)
+        // The server signed the request that is answered, so it can sign the credentials of the answer: a failure is the one of the
+        // request.
+        self.new_temp_cred(call, claims).map(|cred| auth::Credentials { parent_user: user.access_key.clone(), ..cred })
     }
 
     pub async fn assume_role_with_sso(&self, mut call: AdminCall, claims: &mut StsClaims) -> AdminResult {
