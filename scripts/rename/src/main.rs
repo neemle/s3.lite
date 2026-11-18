@@ -125,6 +125,22 @@ fn visibility_sets(sh: &mut Shared, files: &[String]) -> BTreeMap<(u8, String), 
             }
         }
     }
+    // `use Enum::*` brings the variants of the enum into the module
+    let mut variants_of: HashMap<String, Vec<String>> = HashMap::new();
+    for ((_, p, n), bits) in &sh.loc {
+        if bits & VARIANT != 0 {
+            variants_of.entry(p.clone()).or_default().push(n.clone());
+        }
+    }
+    for (f, globs) in &sh.globs_of {
+        for p in globs {
+            if let Some(last) = p.last() {
+                if let Some(vs) = variants_of.get(last) {
+                    own.entry((f.clone(), TY)).or_default().extend(vs.iter().cloned());
+                }
+            }
+        }
+    }
     // glob targets per file
     let mut targets: HashMap<String, Vec<String>> = HashMap::new();
     for (f, globs) in &sh.globs_of {
@@ -592,6 +608,21 @@ fn real_main() {
     let resolved = resolve_collisions(&mut sh, &rels);
     lap("resolve", &mut t);
 
+    // modules that glob import a module of another workspace crate (`pub use s3lite_config::internal::config::*;`)
+    {
+        let globs: Vec<(String, Vec<Vec<String>>)> = sh.globs_of.iter().map(|(f, g)| (f.clone(), g.clone())).collect();
+        for (f, gs) in globs {
+            let Some((c, mp)) = visit::module_of_file(&f) else { continue };
+            for g in gs {
+                if g.first().is_some_and(|n| n.starts_with("s3lite_")) {
+                    let (c2, p2) = (g[0].clone(), g[1..].join("::"));
+                    if sh.mod_paths.contains(&(c2.clone(), p2.clone())) {
+                        sh.mod_globs.entry((c.clone(), mp.join("::"))).or_default().push((c2, p2));
+                    }
+                }
+            }
+        }
+    }
     for (c, p) in sh.mod_paths.clone() {
         if let Some(last) = p.rsplit("::").next().filter(|l| !l.is_empty()) {
             sh.mods_named.entry((c.clone(), last.to_string())).or_default().push(p.clone());

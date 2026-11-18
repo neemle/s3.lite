@@ -96,6 +96,10 @@ pub struct Shared {
     pub user_overrides: HashSet<(u8, String)>,
     /// file -> paths of its glob imports (`use a::b::*` -> [a, b]), workspace paths only
     pub enum_names: HashSet<String>,
+    /// crate -> workspace crates any of its files import from
+    pub crate_imports: HashMap<String, HashSet<String>>,
+    /// (crate, module path) -> the (crate, module path) pairs the module glob imports from other crates (`pub use s3lite_x::a::*;`)
+    pub mod_globs: HashMap<(String, String), Vec<(String, String)>>,
     /// abbreviation phase: record parameter types, the identifiers of every function and the private/wire status of fields
     pub abbrev_on: bool,
     pub params: HashMap<(String, String), String>,
@@ -560,8 +564,34 @@ impl<'s> V<'s> {
         for st in stmts {
             pc.visit_stmt(st);
         }
-        self.locals.push(pc.0);
+        let mut set = pc.0;
+        if let Some(outer) = self.locals.last() {
+            set.extend(outer.iter().cloned());
+        }
+        self.locals.push(set);
         self.scopes.push(format!("fn:{}:{start}", self.file));
+    }
+
+    /// The initializer of a static or const may contain closures and blocks with bindings: treat it like a function body.
+    fn with_init_locals(&mut self, e: &Expr, body: impl FnOnce(&mut Self)) {
+        struct P(HashSet<String>);
+        impl<'a> Visit<'a> for P {
+            fn visit_pat_ident(&mut self, p: &'a PatIdent) {
+                self.0.insert(nm(&p.ident));
+                visit::visit_pat_ident(self, p);
+            }
+            fn visit_item_fn(&mut self, _: &'a ItemFn) {}
+        }
+        let mut pc = P(HashSet::new());
+        pc.visit_expr(e);
+        let mut set = pc.0;
+        if let Some(outer) = self.locals.last() {
+            set.extend(outer.iter().cloned());
+        }
+        self.locals.push(set);
+        self.scopes.push(format!("fn:{}:{}", self.file, syn::spanned::Spanned::span(e).byte_range().start));
+        body(self);
+        self.leave_fn();
     }
 
     fn leave_fn(&mut self) {
@@ -677,8 +707,8 @@ impl<'s> V<'s> {
     fn file_mod_target(&self, name: &str) -> Option<(String, String)> {
         if let Some(bm) = self.bind_mods.get(name) {
             for (c, p) in bm {
-                if self.sh.mod_paths.contains(&(c.clone(), p.clone())) {
-                    return Some((c.clone(), p.clone()));
+                if let Some(t) = self.chase_mod(c, p, 0) {
+                    return Some(t);
                 }
             }
         }
@@ -686,6 +716,38 @@ impl<'s> V<'s> {
             for (par, orig, c) in bs {
                 if let Some(t) = self.resolve_mod_chain(c, par, orig, 0) {
                     return Some(t);
+                }
+            }
+        }
+        None
+    }
+
+    /// `crate::internal::config::api` where `internal::config` is a re-export of a module of another crate: the real (crate, path).
+    fn chase_mod(&self, c: &str, p: &str, depth: usize) -> Option<(String, String)> {
+        if self.sh.mod_paths.contains(&(c.to_string(), p.to_string())) {
+            return Some((c.to_string(), p.to_string()));
+        }
+        if depth > 4 {
+            return None;
+        }
+        let segs: Vec<&str> = p.split("::").filter(|x| !x.is_empty()).collect();
+        // a module that glob imports a module of another crate: the child may live there
+        for i in 0..segs.len() {
+            let prefix = segs[..i].join("::");
+            if let Some(ts) = self.sh.mod_globs.get(&(c.to_string(), prefix)) {
+                for (c2, p2) in ts {
+                    let np = p2.split("::").filter(|x| !x.is_empty()).chain(segs[i..].iter().copied()).collect::<Vec<_>>().join("::");
+                    if let Some(t) = self.chase_mod(c2, &np, depth + 1) {
+                        return Some(t);
+                    }
+                }
+            }
+        }
+        for i in 1..segs.len() {
+            if let Some((c2, mp2)) = self.sh.mod_reexp.get(&(c.to_string(), segs[i - 1].to_string())) {
+                if self.sh.mod_paths.contains(&(c2.clone(), mp2.clone())) {
+                    let np = std::iter::once(mp2.as_str()).chain(segs[i..].iter().copied()).collect::<Vec<_>>().join("::");
+                    return self.chase_mod(c2, &np, depth + 1);
                 }
             }
         }
@@ -788,7 +850,7 @@ impl<'s> V<'s> {
         let g16 = g as u16;
         let hit = |m: Option<&u16>| m.is_some_and(|m| m & g16 != 0);
         if std::env::var("RENAME_TRACE").is_ok_and(|t| t == name) {
-            eprintln!("trace-refers {} {name} g={g} prefix={:?} pp={:?}", self.file, self.prefix, self.parent_path());
+            eprintln!("trace-refers {} {name} g={g} prefix={:?} pp={:?} visible={:?} binds={:?}", self.file, self.prefix, self.parent_path(), self.sh.visible.get(&self.file).and_then(|v| v.get(name)), self.binds.get(name));
         }
         if !self.prefix.is_empty() {
             if let Some((c, path)) = self.parent_path() {
@@ -914,7 +976,7 @@ impl<'s> V<'s> {
         if self.in_json && name == "null" {
             return;
         }
-        if !qualified && PRELUDE.contains(&name.as_str()) && !self.binds.contains_key(&name) && !self.sh.items.get(&(self.krate.clone(), name.clone())).is_some_and(|m| *m != 0) {
+        if !qualified && !prefs.contains(&FIELD) && PRELUDE.contains(&name.as_str()) && !self.binds.contains_key(&name) && !self.sh.items.get(&(self.krate.clone(), name.clone())).is_some_and(|m| *m != 0) {
             return;
         }
         // the group is the first one the position can see (conforming definitions count too: a variant `String` and a method
@@ -992,11 +1054,21 @@ impl<'s> V<'s> {
             }
         };
         // a module of that name that defines the next segment (`handlers::handlers` through `use super::*`)
-        let known_mod = if known_mod.is_none() && self.prefix.is_empty() {
+        let known_mod = if known_mod != Some(true) {
             let next = self.next_seg.clone();
+            let mut crates: Vec<String> = vec![self.krate.clone()];
+            crates.extend(self.import_crates.iter().cloned());
+            if let Some(cs) = self.sh.crate_imports.get(&self.krate) {
+                crates.extend(cs.iter().cloned());
+            }
+            if pcrate != self.krate {
+                crates.push(pcrate.to_string());
+            }
             let found = next.is_some_and(|nx| {
-                self.sh.mods_named.get(&(self.krate.clone(), name.clone())).is_some_and(|ps| {
-                    ps.iter().any(|p| self.sh.loc2.contains_key(&(self.krate.clone(), p.clone(), nx.clone())) || self.sh.loc3.contains_key(&(self.krate.clone(), p.clone(), nx.clone())))
+                crates.iter().any(|c| {
+                    self.sh.mods_named.get(&(c.clone(), name.clone())).is_some_and(|ps| {
+                        ps.iter().any(|p| self.sh.loc2.contains_key(&(c.clone(), p.clone(), nx.clone())) || self.sh.loc3.contains_key(&(c.clone(), p.clone(), nx.clone())))
+                    })
                 })
             });
             if found { Some(true) } else { known_mod }
@@ -1145,7 +1217,8 @@ impl<'s> V<'s> {
             if let (TokenTree::Ident(id), Some(TokenTree::Ident(p))) = (t, i.checked_sub(1).and_then(|j| toks.get(j))) {
                 // `let x`, `ref x`, `mut x` (a pattern binding, not the `&mut x` of an expression)
                 let borrow = matches!(i.checked_sub(2).and_then(|j| toks.get(j)), Some(TokenTree::Punct(q)) if q.as_char() == '&');
-                if matches!(p.to_string().as_str(), "let" | "ref") || (p == "mut" && !borrow) {
+                let for_in = p == "for" && matches!(toks.get(i + 1), Some(TokenTree::Ident(n)) if n == "in");
+                if matches!(p.to_string().as_str(), "let" | "ref") || (p == "mut" && !borrow) || for_in {
                     set.insert(nm(id));
                 }
             }
@@ -1282,10 +1355,23 @@ impl<'s> V<'s> {
                     let next = ident_at(i + 1);
                     let prev_dot = punct(i - 1, '.') && !punct(i - 2, '.');
                     let prev_sep = punct(i - 1, ':') && punct(i - 2, ':');
-                    let next_sep = punct(i + 1, ':') && punct(i + 2, ':');
+                    let next_sep = punct(i + 1, ':') && punct(i + 2, ':') && !punct(i + 3, '<');
                     let next_colon = punct(i + 1, ':') && !next_sep;
                     let next_paren = matches!(toks.get(idx + 1), Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis);
                     let next_brace = matches!(toks.get(idx + 1), Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Brace);
+                    // `name { field: value, .. }` / `name {}`: the group looks like the body of a struct literal
+                    let struct_body = match toks.get(idx + 1) {
+                        Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Brace => {
+                            let inner: Vec<TokenTree> = g.stream().into_iter().take(3).collect();
+                            match &inner[..] {
+                                [] => true,
+                                [TokenTree::Ident(_), TokenTree::Punct(c), ..] => (c.as_char() == ':' && !matches!(inner.get(2), Some(TokenTree::Punct(d)) if d.as_char() == ':')) || c.as_char() == ',',
+                                [TokenTree::Punct(a), TokenTree::Punct(b), ..] => a.as_char() == '.' && b.as_char() == '.',
+                                _ => false,
+                            }
+                        }
+                        _ => false,
+                    };
                     let prev_lt = punct(i - 1, '\'');
                     let name = nm(id);
                     if names::KEYWORDS.contains(&name.as_str()) {
@@ -1317,10 +1403,12 @@ impl<'s> V<'s> {
                         Some("macro_rules") => vec![MAC],
                         Some("for") if next.as_deref() == Some("in") => vec![VAR],
                         _ if prev_lt => vec![LT],
+                        _ if punct(i - 1, '<') && !punct(i - 2, '<') => vec![TY],
+                        _ if matches!(toks.get(idx + 1), Some(TokenTree::Punct(p)) if p.as_char() == '!') && matches!(toks.get(idx + 2), Some(TokenTree::Group(_))) => vec![MAC],
                         _ if prev_dot && next_paren => vec![FN],
                         _ if prev_dot => vec![FIELD],
                         // `S::Error`: the segment before a generic parameter (one or two capitals) is a type, so is the last one
-                        _ if prev_sep && ident_at(i - 3).is_some_and(|p| p.len() <= 2 && p.chars().all(|c: char| c.is_uppercase())) => vec![TY],
+                        _ if prev_sep && ident_at(i - 3).is_some_and(|p| p.len() == 1 && p.chars().all(|c: char| c.is_uppercase())) => vec![TY],
                         _ if prev_sep => {
                             if next_sep {
                                 vec![MOD, TY]
@@ -1330,13 +1418,13 @@ impl<'s> V<'s> {
                                 vec![CONST, FN, TY]
                             }
                         }
-                        _ if pascal && name.len() <= 2 && name.chars().all(|c: char| c.is_uppercase()) => vec![TY],
+                        _ if pascal && name.len() == 1 && name.chars().all(|c: char| c.is_uppercase()) => vec![TY],
                         _ if next_sep => vec![MOD, TY],
-                        _ if next_brace && !pascal => vec![TY],
+                        _ if next_brace && struct_body && !pascal && !punct(i - 1, '*') && !punct(i - 1, '&') && !matches!(prev.as_deref(), Some("if" | "while" | "match" | "in" | "for" | "loop")) => vec![TY],
                         _ if next_colon => vec![FIELD, VAR, CONST],
                         _ if next_paren => vec![FN, TY],
                         _ if pascal => vec![TY, CONST],
-                        _ => vec![VAR, FN, CONST],
+                        _ => vec![VAR, FN, CONST, TY],
                     };
                     let defs = matches!(prev.as_deref(), Some("fn" | "let" | "mut" | "ref" | "struct" | "enum" | "trait" | "type" | "union" | "mod" | "const" | "static" | "macro_rules"));
                     if !self.apply {
@@ -1356,7 +1444,9 @@ impl<'s> V<'s> {
                     } else if !defs {
                         prefs.retain(|&g| g != VAR);
                     }
-                    let strict = !pascal && !prev_sep && !prev_dot && !defs && !next_colon && prev.is_none();
+                    let next_comma = matches!(toks.get(idx + 1), Some(TokenTree::Punct(p)) if matches!(p.as_char(), ',' | ';'));
+                    let prev_comma = idx == 0 || matches!(&toks[idx - 1], TokenTree::Punct(p) if p.as_char() == ',');
+                    let strict = !pascal && !prev_sep && !prev_dot && !defs && !next_colon && prev.is_none() && next_comma && prev_comma;
                     self.use_res(id, &prefs, false, parent.as_deref(), None, prev_sep || prev_dot, strict);
                 }
                 TokenTree::Punct(_) => {}
@@ -1389,6 +1479,9 @@ impl<'s> V<'s> {
                         if !self.import_crates.contains(&n) {
                             self.import_crates.push(n.clone());
                         }
+                        if !self.apply {
+                            self.sh.crate_imports.entry(self.krate.clone()).or_default().insert(n.clone());
+                        }
                         Some(n.clone())
                     } else {
                         Some(self.krate.clone())
@@ -1415,6 +1508,7 @@ impl<'s> V<'s> {
                 if ext {
                     self.ext_names.insert(name);
                 } else if let Some(par) = parent {
+                    self.int_alias.insert(name.clone());
                     let c = root.unwrap_or_else(|| self.krate.clone());
                     if let Some(first) = path.first() {
                         let rest: Vec<&str> = path.iter().skip(1).map(String::as_str).chain(std::iter::once(name.as_str())).collect();
@@ -1455,6 +1549,16 @@ impl<'s> V<'s> {
             }
             UseTree::Rename(r) => {
                 let ext = ext.unwrap_or_else(|| self.use_root_ext(&r.ident, colon));
+                if r.ident != "self" && !ext {
+                    if let Some(first) = path.first() {
+                        let rest: Vec<&str> = path.iter().skip(1).map(String::as_str).chain(std::iter::once(nm(&r.ident).leak() as &str)).collect();
+                        if first == "crate" {
+                            self.bind_mods.entry(nm(&r.rename)).or_default().push((self.krate.clone(), rest.join("::")));
+                        } else if first.starts_with("s3lite_") {
+                            self.bind_mods.entry(nm(&r.rename)).or_default().push((first.clone(), rest.join("::")));
+                        }
+                    }
+                }
                 if r.ident == "self" && !ext {
                     if let Some(first) = path.first() {
                         let rest: Vec<&str> = path.iter().skip(1).map(String::as_str).collect();
@@ -1464,6 +1568,9 @@ impl<'s> V<'s> {
                             self.bind_mods.entry(nm(&r.rename)).or_default().push((first.clone(), rest.join("::")));
                         }
                     }
+                }
+                if !ext && nm(&r.ident) != "self" {
+                    self.int_alias.insert(nm(&r.rename));
                 }
                 if ext {
                     self.ext_names.insert(nm(&r.rename));
@@ -1527,8 +1634,15 @@ impl<'s> V<'s> {
                     self.mark(&p.ident);
                 } else {
                     self.prefix = path.clone();
+                    self.next_seg = match &*p.tree {
+                        UseTree::Name(n) => Some(nm(&n.ident)),
+                        UseTree::Path(q) => Some(nm(&q.ident)),
+                        UseTree::Rename(r) => Some(nm(&r.ident)),
+                        _ => None,
+                    };
                     self.use_mid(&p.ident, &pcrate, true);
                     self.prefix.clear();
+                    self.next_seg = None;
                 }
                 let mut np = path.clone();
                 np.push(nm(&p.ident));
@@ -1867,12 +1981,12 @@ impl<'ast, 's> Visit<'ast> for V<'s> {
     fn visit_item_const(&mut self, i: &'ast ItemConst) {
         self.def(&i.ident, CONST);
         self.rec(&i.ident, CONST, false, false);
-        visit::visit_item_const(self, i);
+        self.with_init_locals(&i.expr, |v| visit::visit_item_const(v, i));
     }
     fn visit_item_static(&mut self, i: &'ast ItemStatic) {
         self.def(&i.ident, CONST);
         self.rec(&i.ident, CONST, false, false);
-        visit::visit_item_static(self, i);
+        self.with_init_locals(&i.expr, |v| visit::visit_item_static(v, i));
     }
     fn visit_impl_item_const(&mut self, i: &'ast ImplItemConst) {
         self.def(&i.ident, CONST);
@@ -2107,6 +2221,7 @@ impl<'ast, 's> Visit<'ast> for V<'s> {
         let name = nm(&p.ident);
         let (st, _) = rg(&p.ident);
         let lower = name.starts_with(|c: char| c.is_lowercase() || c == '_');
+        let always_binding = p.mutability.is_some() || p.by_ref.is_some() || p.subpat.is_some();
         if !self.apply {
             if lower && !self.sh.const_pat_at.get(&self.file).is_some_and(|v| v.contains(&st)) {
                 self.def(&p.ident, VAR);
@@ -2117,6 +2232,9 @@ impl<'ast, 's> Visit<'ast> for V<'s> {
             self.use_(&p.ident, &[VAR], false);
         } else if self.sh.const_pat_at.get(&self.file).is_some_and(|v| v.contains(&st)) {
             self.use_(&p.ident, &[CONST], false);
+        } else if lower && !always_binding && self.sh.ctor_names.contains(&name) {
+            // a lower case enum variant or unit struct used as a pattern (`authTypeSigned | authTypePresigned =>`), not a binding
+            self.use_(&p.ident, &[TY, CONST], true);
         } else if lower {
             // a lower case pattern identifier is a binding; renamed as a variable when some binding of that spelling is
             self.use_(&p.ident, &[VAR], false);
@@ -2404,7 +2522,12 @@ pub fn ext_trait_methods(tr: &str) -> &'static [&'static str] {
         "Hash" => &["hash"],
         "Drop" => &["drop"],
         "Error" => &["source", "description", "cause"],
-        "Deref" => &["deref"],
+        // a type that derefs to a collection or a string: an inherent method of one of their names hides the target's method
+        "Deref" => &[
+            "deref", "get", "get_mut", "insert", "remove", "contains_key", "contains", "len", "is_empty", "iter", "iter_mut", "keys", "values", "entry", "clear", "push", "pop",
+            "first", "last", "join", "split", "trim", "starts_with", "ends_with", "find", "replace", "to_lowercase", "to_uppercase", "as_str", "chars", "bytes", "lines", "extend",
+            "retain", "drain", "truncate", "sort", "dedup", "reverse", "swap", "take", "map",
+        ],
         "DerefMut" => &["deref_mut"],
         "AsRef" => &["as_ref"],
         "AsMut" => &["as_mut"],
@@ -2498,23 +2621,24 @@ pub fn parse_matcher(ts: TokenStream) -> Vec<MTok> {
 /// Group of the item that `$x` names in a transcriber, extended with `.$x` -> field.
 pub fn transcriber_item_groups(ts: TokenStream, out: &mut HashMap<String, u8>) {
     transcriber_groups(ts.clone(), out);
-    fn flat(ts: TokenStream, v: &mut Vec<TokenTree>) {
-        for t in ts {
+    fn scan(ts: TokenStream, out: &mut HashMap<String, u8>) {
+        let toks: Vec<TokenTree> = ts.into_iter().collect();
+        for (i, t) in toks.iter().enumerate() {
             match t {
-                TokenTree::Group(g) => flat(g.stream(), v),
-                t => v.push(t),
+                TokenTree::Group(g) => scan(g.stream(), out),
+                TokenTree::Punct(dot) if dot.as_char() == '.' => {
+                    if let (Some(TokenTree::Punct(d)), Some(TokenTree::Ident(x))) = (toks.get(i + 1), toks.get(i + 2)) {
+                        if d.as_char() == '$' {
+                            let call = matches!(toks.get(i + 3), Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis);
+                            out.entry(x.to_string()).or_insert(if call { FN } else { FIELD });
+                        }
+                    }
+                }
+                _ => {}
             }
         }
     }
-    let mut toks = Vec::new();
-    flat(ts, &mut toks);
-    for i in 1..toks.len().saturating_sub(1) {
-        if let (TokenTree::Punct(d), TokenTree::Ident(x), TokenTree::Punct(dot)) = (&toks[i], &toks[i + 1], &toks[i - 1]) {
-            if d.as_char() == '$' && dot.as_char() == '.' {
-                out.entry(x.to_string()).or_insert(FIELD);
-            }
-        }
-    }
+    scan(ts, out);
 }
 
 /// Match invocation tokens against a matcher; the bindings are (fragment name, kind, tokens).
