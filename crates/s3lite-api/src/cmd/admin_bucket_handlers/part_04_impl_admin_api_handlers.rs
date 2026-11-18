@@ -412,8 +412,12 @@ fn policy_document(bucket: &str, reader: &mut dyn Read, size: i64) -> Result<Vec
     if size > MAX_BUCKET_POLICY_SIZE {
         return Err(anyhow!(ERR_POLICY_TOO_LARGE.string()));
     }
-    let bytes = read_entry(reader, size as u64)?;
-    let bucket_policy = parse_bucket_policy_strict_bytes(&bytes, bucket)?;
+    read_entry(reader, size as u64).and_then(|bytes| canonical_policy(bucket, &bytes))
+}
+
+/// The canonical document of the bucket policy that `bytes` hold.
+fn canonical_policy(bucket: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+    let bucket_policy = parse_bucket_policy_strict_bytes(bytes, bucket)?;
     // Version in policy must not be empty
     if bucket_policy.version.is_empty() {
         return Err(anyhow!(ERR_POLICY_INVALID_VERSION.string()));
@@ -427,9 +431,7 @@ fn tagging_document(reader: &mut dyn Read, size: i64) -> Result<Vec<u8>> {
 }
 
 fn quota_document(bucket: &str, reader: &mut dyn Read) -> Result<Vec<u8>> {
-    let data = read_entry(reader, u64::MAX)?;
-    parse_bucket_quota(bucket, &data)?;
-    Ok(data)
+    read_entry(reader, u64::MAX).and_then(|data| parse_bucket_quota(bucket, &data).map(|_| data))
 }
 
 fn cors_document(reader: &mut dyn Read, size: i64) -> Result<Vec<u8>> {
@@ -441,9 +443,7 @@ fn cors_document(reader: &mut dyn Read, size: i64) -> Result<Vec<u8>> {
     // checksum and a corrupt entry carrying well formed XML would be
     // stored as a valid document. The extra byte also lets the reader
     // reject an entry longer than it declares.
-    let document = read_entry(reader, (size + 1) as u64)?;
-    validate_cors_replication_payload(Some(&document)).map_err(malformed_xml)?;
-    Ok(document)
+    read_entry(reader, (size + 1) as u64).and_then(|document| validate_cors_replication_payload(Some(&document)).map_err(malformed_xml).map(|()| document))
 }
 
 impl AdminAPIHandlers {

@@ -22,13 +22,30 @@ pub struct FaultyObjects {
     nth: AtomicUsize,
     /// The layer says a bucket is made without making it.
     pretend_buckets: std::sync::atomic::AtomicBool,
+    /// The locks of the layer cannot be taken.
+    failing_locks: std::sync::atomic::AtomicBool,
+}
+
+/// A lock that is never granted.
+struct RefusedLock;
+
+#[async_trait]
+impl RWLocker for RefusedLock {
+    async fn get_lock(&self, _ctx: &Ctx, _timeout: &DynamicTimeout) -> Result<LockContext> {
+        Err(anyhow!("injected failure of the lock"))
+    }
+    fn unlock_exclusive(&self, _lock_context: LockContext) {}
+    async fn get_r_lock(&self, _ctx: &Ctx, _timeout: &DynamicTimeout) -> Result<LockContext> {
+        Err(anyhow!("injected failure of the read lock"))
+    }
+    fn r_unlock(&self, _lock_context: LockContext) {}
 }
 
 impl FaultyObjects {
     /// Puts a faulty layer over the object layer of the server; the handlers see it from the next call on.
     pub fn install(app: &'static AppState) -> Arc<FaultyObjects> {
         let inner = app.infra.object_layer().expect("object layer");
-        let faulty = Arc::new(FaultyObjects { inner, failing: parking_lot::Mutex::new(HashMap::new()), calls: AtomicUsize::new(0), nth: AtomicUsize::new(usize::MAX), pretend_buckets: std::sync::atomic::AtomicBool::new(false) });
+        let faulty = Arc::new(FaultyObjects { inner, failing: parking_lot::Mutex::new(HashMap::new()), calls: AtomicUsize::new(0), nth: AtomicUsize::new(usize::MAX), pretend_buckets: std::sync::atomic::AtomicBool::new(false), failing_locks: std::sync::atomic::AtomicBool::new(false) });
         *app.infra.objects.write() = Some(faulty.clone());
         faulty
     }
@@ -46,6 +63,11 @@ impl FaultyObjects {
     /// From now on the layer answers a request for a bucket with success and makes none.
     pub fn pretend_buckets_are_made(&self) {
         self.pretend_buckets.store(true, Ordering::SeqCst);
+    }
+
+    /// From now on the locks of the namespace are refused (the other calls are not counted for it).
+    pub fn refuse_locks(&self) {
+        self.failing_locks.store(true, Ordering::SeqCst);
     }
 
     /// The method works again.
@@ -116,6 +138,9 @@ impl ObjectLayer for FaultyObjects {
         self.inner.sys_dirs()
     }
     fn new_ns_lock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
+        if self.failing_locks.load(Ordering::SeqCst) {
+            return Arc::new(RefusedLock);
+        }
         self.inner.new_ns_lock(bucket, objects)
     }
     fn new_object_ns_lock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {

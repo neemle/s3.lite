@@ -3,8 +3,12 @@
 use super::bucket_metadata_edges::{S3_NS, accepted, archive, import, lock_xml, refused, status, versioning_xml};
 use super::faulty_objects::FaultyObjects;
 use super::server::TestServer;
+use crate::admin_types;
 use crate::cmd::*;
+use crate::internal::kms;
 use axum::body::Body;
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const QUOTA: &str = r#"{"quota":1048576,"quotatype":"hard"}"#;
@@ -18,7 +22,49 @@ fn sse(key: &str) -> String {
 }
 
 fn use_builtin_kms(server: &TestServer) {
-    *server.app.cfg.kms.write() = Some(std::sync::Arc::new(*crate::internal::kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
+    *server.app.cfg.kms.write() = Some(Arc::new(*kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS")));
+}
+
+/// A KMS that has the keys `default-key`, no key `missing`, and fails for the key `broken`.
+struct Kes;
+
+#[async_trait::async_trait]
+impl kms::Conn for Kes {
+    async fn version(&self) -> anyhow::Result<String> {
+        Ok("kes-test".to_string())
+    }
+
+    async fn ap_is(&self) -> anyhow::Result<Vec<admin_types::KMSAPI>> {
+        Ok(Vec::new())
+    }
+
+    async fn status(&self) -> anyhow::Result<HashMap<String, admin_types::ItemState>> {
+        Ok(HashMap::new())
+    }
+
+    async fn create_key(&self, _request: &kms::CreateKeyRequest) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn list_keys(&self, _request: &kms::ListRequest) -> anyhow::Result<(Vec<admin_types::KMSKeyInfo>, String)> {
+        Ok((Vec::new(), String::new()))
+    }
+
+    async fn generate_key(&self, request: &kms::GenerateKeyRequest) -> anyhow::Result<kms::DEK> {
+        match request.name.as_str() {
+            "missing" => Err(kms::ERR_KEY_NOT_FOUND.into()),
+            "broken" => Err(anyhow::anyhow!("the KMS is down")),
+            name => Ok(kms::DEK { key_id: name.to_string(), version: 0, plaintext: vec![1; 32], ciphertext: vec![2; 32] }),
+        }
+    }
+
+    async fn decrypt(&self, _request: &kms::DecryptRequest) -> anyhow::Result<Vec<u8>> {
+        Ok(Vec::new())
+    }
+
+    async fn mac(&self, _request: &kms::MACRequest) -> anyhow::Result<Vec<u8>> {
+        Ok(Vec::new())
+    }
 }
 
 /// The archive of one round: three new buckets, one with object lock and versioning, one with versioning, one with every other config.
@@ -112,10 +158,49 @@ async fn the_policy_and_the_quota_of_an_import_are_each_told_to_the_peers_when_t
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_encryption_config_names_a_key_the_kms_has_or_the_import_says_it_is_missing() {
+async fn an_encryption_config_names_a_key_the_kms_has_or_the_import_says_why_not() {
     let server = TestServer::start("meta-import-kms").await;
-    use_builtin_kms(&server);
-    let unknown = import(&server, &[("keys/bucket-encryption.xml", sse("nosuchkey"))]).await;
-    let message = refused(&unknown, "keys", "sse");
-    assert_eq!(message, EncryptionError::KMSKeyNotFound.to_string(), "{}", unknown.text());
+    let mut service = *kms::new_builtin("default-key", &[7u8; 32]).expect("the built-in KMS");
+    service.conn = Box::new(Kes);
+    *server.app.cfg.kms.write() = Some(Arc::new(service));
+    let missing = import(&server, &[("keys/bucket-encryption.xml", sse("missing"))]).await;
+    assert_eq!(refused(&missing, "keys", "sse"), EncryptionError::KMSKeyNotFound.to_string(), "{}", missing.text());
+    let broken = import(&server, &[("keys/bucket-encryption.xml", sse("broken"))]).await;
+    assert!(refused(&broken, "keys", "sse").contains("the KMS is down"), "{}", broken.text());
+    let known = import(&server, &[("keys/bucket-encryption.xml", sse("default-key"))]).await;
+    accepted(&known, "keys", "sse");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_import_into_buckets_that_are_not_loaded_reports_each_storage_call_that_fails() {
+    let server = TestServer::start("meta-import-cold").await;
+    let objects = FaultyObjects::install(server.app);
+    let lifecycle = format!(r#"<LifecycleConfiguration xmlns="{S3_NS}"><Rule><ID>expire</ID><Status>Enabled</Status><Filter><Prefix>tmp/</Prefix></Filter><Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>"#);
+    let round = AtomicUsize::new(0);
+    let make_cold_bucket = || async {
+        let bucket = format!("cold{}", round.fetch_add(1, Ordering::SeqCst));
+        server.make_bucket(&bucket).await;
+        let meta = server.objects().sys_dirs().meta().to_string();
+        let file = format!("buckets/{bucket}/.metadata.bin");
+        let _ = ObjectLayer::delete_object(&*server.objects(), &s3lite_ctx::Ctx::background(), &meta, &file, ObjectOptions::default()).await;
+        server.app.buckets.bucket_metadata_sys.remove_entries(&[bucket]);
+    };
+    let statuses = objects
+        .sweep_after(make_cold_bucket, || {
+            let bucket = format!("cold{}", round.load(Ordering::SeqCst) - 1);
+            let (lifecycle_name, quota_name) = (format!("{bucket}/lifecycle.xml"), format!("{bucket}/quota.json"));
+            let body = archive(&[(lifecycle_name.as_str(), lifecycle.clone()), (quota_name.as_str(), QUOTA.to_string())]);
+            server.put("/api/v1/bucket-metadata", body)
+        })
+        .await;
+    assert!(statuses.len() > 5 && statuses.iter().all(|status| *status == 200), "{statuses:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bucket_whose_metadata_lock_cannot_be_taken_imports_nothing() {
+    let server = TestServer::start("meta-import-lock-refused").await;
+    server.make_bucket("busy").await;
+    FaultyObjects::install(server.app).refuse_locks();
+    let report = import(&server, &[("busy/quota.json", QUOTA.to_string())]).await;
+    assert!(report.json()["buckets"]["busy"]["error"].as_str().is_some_and(|error| error.contains("injected failure of the lock")), "{}", report.text());
 }
