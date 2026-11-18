@@ -66,7 +66,7 @@ async fn listener() -> (tokio::net::TcpListener, String) {
     (listener, address)
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_dialer_without_a_time_limit_connects_and_one_with_a_tiny_limit_times_out() {
     let (listener, address) = listener().await;
     let plain = x::NetDialer::default();
@@ -77,16 +77,14 @@ async fn a_dialer_without_a_time_limit_connects_and_one_with_a_tiny_limit_times_
     accepted.read_exact(&mut buffer).await.unwrap();
     assert_eq!(&buffer, b"hi");
 
-    // the socket is prepared slowly: by the time the connection could be made the limit is over (a second worker runs the timers while this one sleeps)
-    let hurried = x::NetDialer {
-        timeout: Duration::from_millis(20),
-        keep_alive: Duration::from_secs(30),
-        control: Some(std::sync::Arc::new(|_network: &str, _address: &str, _socket: i64| -> anyhow::Result<()> {
-            std::thread::sleep(Duration::from_millis(100));
-            Ok(())
-        })),
-    };
-    let error = hurried.dial_context(CancellationToken::new(), "tcp", &address).await.err().expect("times out");
+    // a listener whose queue is full leaves the next connection attempt unanswered: the dial runs into its limit
+    let full = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
+    full.bind(&"127.0.0.1:0".parse::<std::net::SocketAddr>().unwrap().into()).unwrap();
+    full.listen(0).unwrap();
+    let busy = full.local_addr().unwrap().as_socket().unwrap();
+    let _queued: Vec<_> = (0..4).filter_map(|_| std::net::TcpStream::connect_timeout(&busy, Duration::from_millis(100)).ok()).collect();
+    let hurried = x::NetDialer { timeout: Duration::from_millis(100), keep_alive: Duration::from_secs(30), control: None };
+    let error = hurried.dial_context(CancellationToken::new(), "tcp", &busy.to_string()).await.err().expect("times out");
     assert!(error.to_string().contains("i/o timeout"), "{error}");
 }
 
