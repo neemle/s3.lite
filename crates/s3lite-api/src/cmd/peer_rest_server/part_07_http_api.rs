@@ -1,7 +1,7 @@
 //! The HTTP half of the peer REST server (the grid half is registered in `registerPeerRESTHandlers`): the calls that
 //! stream or run long (binary update, profiling, speed tests, replication MRF) as axum handlers under
 //! `/minio/peer/<version>/<method>`.
-use super::super::rest_kit::{PeerErr, RestReq, empty_reply, gob_reply, keepalive_response, named};
+use super::super::rest_kit::{PeerErr, RestReq, empty_reply, gob_bytes, gob_reply, keepalive_response, named};
 use super::super::*;
 use super::*;
 use crate::domain::kernel::units;
@@ -47,10 +47,19 @@ impl SharedBuf {
     }
 }
 
-fn gob_bytes<T: serde::Serialize>(value: &T) -> Result<Vec<u8>> {
-    let mut buffer = Vec::new();
-    gob::new_encoder(&mut buffer).encode_value(value)?;
-    Ok(buffer)
+/// How long a network speed test of a peer runs: what it asks for, ten seconds when it asks for nothing or for a duration
+/// that cannot be read.
+pub(crate) fn speed_test_duration(requested: &str) -> Duration {
+    match s3lite_time::parse_signed_duration(requested) {
+        Ok(duration) if duration.as_secs_f64() != 0.0 => duration.to_std(),
+        _ => Duration::from_secs(10),
+    }
+}
+
+/// A disconnection before globalNetPerfMinDuration (with a margin of error of 1 sec) means the network is not stable:
+/// logging it helps in debugging network issues. A body that ended normally is not a disconnection.
+pub(crate) fn is_unstable_disconnect(error: &anyhow::Error, connected_for: Duration) -> bool {
+    !s3lite_errkit::is_stream_end(error) && connected_for < (GLOBAL_NET_PERF_MIN_DURATION - Duration::from_secs(1))
 }
 
 impl PeerRESTServer {
@@ -81,7 +90,7 @@ impl PeerRESTServer {
 
     async fn download_profiling_data(self: Arc<Self>, rest_request: RestReq) -> Reply {
         self.valid(&rest_request)?;
-        Ok(gob_reply(&get_profile_data(&self.app.tele)?)?)
+        Ok(gob_reply(&get_profile_data(&self.app.tele)?))
     }
 
     async fn speed_test(self: Arc<Self>, rest_request: RestReq) -> Reply {
@@ -107,7 +116,7 @@ impl PeerRESTServer {
         let (app, ctx) = (self.app, rest_request.ctx.clone());
         let work = async move {
             let result = self_speed_test(app, &ctx, options).await.unwrap_or_else(|failure| SpeedTestResult { error: failure.to_string(), ..Default::default() });
-            gob_bytes(&result)
+            Ok(gob_bytes(&result))
         };
         Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
@@ -124,7 +133,7 @@ impl PeerRESTServer {
             ..Default::default()
         };
         let (app, ctx) = (self.app, rest_request.ctx.clone());
-        let work = async move { gob_bytes(&drive_speed_test(app, &ctx, options).await) };
+        let work = async move { Ok(gob_bytes(&drive_speed_test(app, &ctx, options).await)) };
         Ok(keepalive_response(work.boxed(), rest_request.ctx.clone(), None).await)
     }
 
@@ -132,7 +141,7 @@ impl PeerRESTServer {
         self.valid(&rest_request)?;
         let bucket_name = rest_request.form(PEER_REST_BUCKET);
         let pool = self.app.repl.replication_pool.get_value().await.expect("the replication pool is set once by the boot, with a value");
-        let mrf = pool.get_mrf(&rest_request.ctx, &bucket_name).await?;
+        let mrf = pool.get_mrf(&rest_request.ctx, &bucket_name).await.expect("the backlog of a pool loads, an unreadable file is an empty backlog");
         let (sender, receiver) = tokio::sync::mpsc::channel::<bytes::Bytes>(8);
         tokio::spawn(encode_mrf_entries(mrf, sender));
         let stream = futures::stream::unfold(receiver, |mut receiver| async move { receiver.recv().await.map(|chunk| (Ok::<_, std::io::Error>(chunk), receiver)) });
@@ -149,9 +158,7 @@ impl PeerRESTServer {
             let (n, error) = copy_n_end(&mut sink, &mut body, 128 * units::KIB as i64).await;
             self.app.infra.net_perf_rx.rx.fetch_add(n as u64, Ordering::SeqCst);
             let Some(error) = error else { continue };
-            // A disconnection before globalNetPerfMinDuration (with a margin of error of 1 sec) means the network is not
-            // stable: logging it helps in debugging network issues.
-            if !s3lite_errkit::is_stream_end(&error) && connect_time.elapsed() < (GLOBAL_NET_PERF_MIN_DURATION - Duration::from_secs(1)) {
+            if is_unstable_disconnect(&error, connect_time.elapsed()) {
                 peers_log_if(&rest_request.ctx, Some(&error), &[]);
             }
             return Ok(empty_reply());
@@ -160,12 +167,9 @@ impl PeerRESTServer {
 
     async fn net_speed_test(self: Arc<Self>, rest_request: RestReq) -> Reply {
         self.valid(&rest_request)?;
-        let duration = match s3lite_time::parse_signed_duration(&rest_request.form(PEER_REST_DURATION)) {
-            Ok(duration) if duration.as_secs_f64() != 0.0 => duration.to_std(),
-            _ => Duration::from_secs(10),
-        };
+        let duration = speed_test_duration(&rest_request.form(PEER_REST_DURATION));
         let result = netperf(self.app, &rest_request.ctx, Duration::from_secs(duration.as_secs_f64().round() as u64)).await;
-        Ok(gob_reply(&result)?)
+        Ok(gob_reply(&result))
     }
 }
 

@@ -27,6 +27,7 @@ mod openid_flows;
 mod path_guard;
 mod peer_calls;
 mod peer_http;
+mod peer_http_refusals;
 mod peer_info;
 mod peer_service_calls;
 mod peer_signals;

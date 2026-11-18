@@ -27,6 +27,6 @@ pub use admin_iam::parent_or_self;
 pub use admin_zipbuf::ZipBuf;
 pub use guard::bad_path_layer;
 pub use keepalive::{KeepAlive, keepalive_response};
-pub use reply::{PeerErr, StorageErr, bytes_reply, empty_reply, gob_reply, json_error, set_header, status_reply};
+pub use reply::{PeerErr, StorageErr, bytes_reply, empty_reply, gob_bytes, gob_reply, json_error, set_header, status_reply};
 pub use req::RestReq;
 pub use trace::{OpName, TraceCfg, named, trace_layer};

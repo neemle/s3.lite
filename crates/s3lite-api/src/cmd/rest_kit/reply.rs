@@ -15,11 +15,16 @@ pub fn bytes_reply(body: impl Into<Bytes>) -> Response {
     Response::new(Body::from(body.into()))
 }
 
-/// A 200 reply with the gob encoding of `v`.
-pub fn gob_reply<T: serde::Serialize>(value: &T) -> Result<Response, PeerErr> {
+/// The gob encoding of a value: the types peers exchange are plain structs and maps, which always encode.
+pub fn gob_bytes<T: serde::Serialize>(value: &T) -> Vec<u8> {
     let mut buffer = Vec::new();
-    s3lite_rpc_client::gob::new_encoder(&mut buffer).encode_value(value)?;
-    Ok(bytes_reply(buffer))
+    s3lite_rpc_client::gob::new_encoder(&mut buffer).encode_value(value).expect("a value of a peer reply encodes as gob");
+    buffer
+}
+
+/// A 200 reply with the gob encoding of `v`.
+pub fn gob_reply<T: serde::Serialize>(value: &T) -> Response {
+    bytes_reply(gob_bytes(value))
 }
 
 fn text_reply(status: StatusCode, text: String) -> Response {
