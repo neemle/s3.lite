@@ -91,3 +91,14 @@ async fn a_reset_with_a_body_that_is_too_large_is_refused() {
     let reply = server.send(server.call("DELETE", "/api/v1/config/kv").body(vec![b' '; 2 << 20])).await;
     assert_eq!(reply.status, 400, "{}", reply.text());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_history_entry_that_is_no_valid_configuration_is_not_restored() {
+    let server = TestServer::start("config-history-invalid").await;
+    let meta = server.objects().sys_dirs().meta().to_string();
+    for (id, text) in [("00000000-0000-4000-8000-000000000001", "nosuchsystem a=b"), ("00000000-0000-4000-8000-000000000002", "scanner speed=turbo")] {
+        server.put_object(&meta, &format!("config/history/{id}.kv"), text.as_bytes()).await;
+        let restored = server.put(&format!("/api/v1/config/history/{id}"), "").await;
+        assert_eq!(restored.status / 100, 4, "{text}: {}", restored.text());
+    }
+}

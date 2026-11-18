@@ -408,3 +408,20 @@ impl kms::Conn for DownKms {
         Err(anyhow::anyhow!("down"))
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_health_report_waits_for_its_lock_and_the_usage_needs_the_storage() {
+    use super::faulty_objects::FaultyObjects;
+    let server = TestServer::start("info-lock").await;
+    let objects = server.objects();
+    let lock = objects.new_ns_lock(objects.sys_dirs().meta(), &["health-check-in-progress"]);
+    let held = lock.get_lock(&Ctx::background(), &server.app.infra.operation_timeout).await.expect("the lock is free");
+    let waiting = server.get("/api/v1/health-info?deadline=1s").await;
+    lock.unlock_exclusive(held);
+    assert_eq!(waiting.status / 100, 5, "{}", waiting.text());
+    let faulty = FaultyObjects::install(server.app);
+    faulty.fail("get_object_n_info");
+    faulty.fail("get_object_info");
+    let usage = server.get("/api/v1/usage").await;
+    assert_eq!(usage.status / 100, 5, "{}", usage.text());
+}

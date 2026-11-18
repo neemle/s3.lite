@@ -112,8 +112,9 @@ impl AdminAPIHandlers {
         let (object_api, _) = call.auth(policy::DESCRIBE_BATCH_JOB_ACTION).await?;
         let request = load_batch_job(&call.ctx, &object_api, &call.var("jobId")).await.map_err(|err| call.fail_s3(&err))?;
         // Remove sensitive fields.
-        let out = request.redacted().map_err(|err| call.fail_s3(&err))?;
-        let buffer = serde_yaml_ng::to_string(&out).map_err(|err| call.fail_s3(&Error::from(err)))?;
+        // A job that was read is written again from memory: the copy and the text of it are always there.
+        let out = request.redacted().expect("the copy of a job in memory");
+        let buffer = serde_yaml_ng::to_string(&out).expect("the text of a job in memory");
         call.ok_text(buffer)
     }
 

@@ -46,6 +46,8 @@ async fn the_v3_list_is_json_for_a_json_caller_and_a_table_for_the_others() {
     assert_eq!(status, 200, "{body}");
     let metrics: serde_json::Value = serde_json::from_str(&body).expect("a JSON list");
     assert!(metrics.as_array().is_some_and(|list| !list.is_empty() && list[0]["name"].is_string()), "{body}");
+    let (status, buckets) = get(&router, "/minio/metrics/v3/bucket/api/docs?list", Some("application/json")).await;
+    assert_eq!(status, 200, "{buckets}");
     let (status, table) = get(&router, "/minio/metrics/v3/system/drive?list", None).await;
     assert_eq!(status, 200, "{table}");
     assert!(table.starts_with("| Name | Type | Help | Labels |\n| ---- | ---- | ---- | ------ |\n"), "{table}");

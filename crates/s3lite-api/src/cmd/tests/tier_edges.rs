@@ -61,3 +61,18 @@ async fn a_tier_is_not_changed_when_the_configuration_cannot_be_read_or_saved() 
     reading.push(("remove", server.delete("/api/v1/tiers/COLD?force=true").await.status));
     assert_eq!(reading, [("add", 500), ("edit", 500), ("remove", 500)]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tier_with_data_in_its_bucket_is_not_removed_without_force_and_the_stats_need_the_storage() {
+    let target = cold_storage("tiers-target-full").await;
+    let server = TestServer::start("tiers-source-full").await;
+    assert_eq!(server.put("/api/v1/tiers", tier_config("COLD", target.address())).await.status, 200);
+    target.put_object("cold", "p/object", b"cold data").await;
+    let kept = server.delete("/api/v1/tiers/COLD").await;
+    assert_eq!(kept.status / 100, 4, "{}", kept.text());
+    let objects = FaultyObjects::install(server.app);
+    objects.fail("get_object_n_info");
+    objects.fail("get_object_info");
+    let stats = server.get("/api/v1/tier-stats").await;
+    assert_eq!(stats.status / 100, 5, "{}", stats.text());
+}

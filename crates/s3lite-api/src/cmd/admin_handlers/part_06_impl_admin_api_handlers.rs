@@ -99,19 +99,20 @@ impl AdminAPIHandlers {
 
 /// Whether the caller may read and write the bucket: the two answers of the policy for GetObject and PutObject.
 pub(crate) async fn is_allowed_rw_access(app: &'static AppState, call: &AdminCall, cred: &auth::Credentials, bucket_name: &str) -> (bool, bool) {
-    let owner = cred.access_key == app.iam.active_cred.read().access_key;
-    let allowed = async |action: policy::Action| {
-        app.iam.iam_sys.is_allowed(policy::Args {
-            account_name: cred.access_key.clone(),
-            groups: cred.groups.clone(),
-            action: action,
-            bucket_name: bucket_name.to_string(),
-            condition_values: get_condition_values(&app.iam, &call.head, "", cred),
-            is_owner: owner,
-            object_name: "".to_string(),
-            claims: cred.claims.clone(),
-            ..Default::default()
-        }).await
-    };
-    (allowed(policy::GET_OBJECT_ACTION).await, allowed(policy::PUT_OBJECT_ACTION).await)
+    (is_allowed_on_bucket(app, call, cred, policy::GET_OBJECT_ACTION, bucket_name).await, is_allowed_on_bucket(app, call, cred, policy::PUT_OBJECT_ACTION, bucket_name).await)
+}
+
+/// Whether the policy allows the caller the action on the bucket.
+async fn is_allowed_on_bucket(app: &'static AppState, call: &AdminCall, cred: &auth::Credentials, action: policy::Action, bucket_name: &str) -> bool {
+    app.iam.iam_sys.is_allowed(policy::Args {
+        account_name: cred.access_key.clone(),
+        groups: cred.groups.clone(),
+        action,
+        bucket_name: bucket_name.to_string(),
+        condition_values: get_condition_values(&app.iam, &call.head, "", cred),
+        is_owner: cred.access_key == app.iam.active_cred.read().access_key,
+        object_name: "".to_string(),
+        claims: cred.claims.clone(),
+        ..Default::default()
+    }).await
 }

@@ -151,3 +151,11 @@ async fn a_pool_that_is_named_by_an_index_outside_the_pools_is_not_found() {
         assert_eq!(status, if path.contains("/1?") { 200 } else { 400 }, "{path}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rebalance_needs_the_list_of_buckets() {
+    let server = TestServer::start_pools("pools-no-buckets", 2).await;
+    super::faulty_objects::FaultyObjects::install(server.app).fail("list_buckets");
+    let refused = server.post("/api/v1/rebalance", "").await;
+    assert_eq!(refused.status / 100, 5, "{}", refused.text());
+}

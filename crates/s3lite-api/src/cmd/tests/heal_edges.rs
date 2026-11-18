@@ -213,3 +213,16 @@ async fn a_heal_call_needs_the_heal_action_and_a_body_of_its_size() {
     let large = server.post("/api/v1/heal/docs", vec![b' '; (2 << 20) as usize]).await;
     assert_eq!(large.status, 400, "{}", large.text());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cluster_whose_peers_all_fail_has_no_heal_state() {
+    let server = TestServer::start("heal-peers-down").await;
+    let mut pools = EndpointServerPools::default();
+    pools.add_entry(PoolEndpoints { endpoints: Endpoints(vec![new_endpoint("http://peer-one.invalid:9000/data").expect("an endpoint")]), ..Default::default() }).expect("a pool");
+    *server.app.rt.endpoints.write() = pools.clone();
+    server.app.rt.is_dist_erasure.store(true, Ordering::SeqCst);
+    *server.app.notify.notification_sys.write() = Some(std::sync::Arc::new(new_notification_sys(pools, server.app)));
+    let reply = server.get("/api/v1/heal-status").await;
+    assert_eq!(reply.status, 500, "{}", reply.text());
+    assert!(reply.text().contains("all remote servers failed"), "{}", reply.text());
+}

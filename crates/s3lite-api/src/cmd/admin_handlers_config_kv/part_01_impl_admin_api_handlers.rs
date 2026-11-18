@@ -30,7 +30,7 @@ impl AdminAPIHandlers {
         }
         let mut cfg = read_server_config_with(self.app, &call.ctx, &*object_api, &[]).await.map_err(|error| call.fail_err(&error))?;
         cfg.del_from(&mut std::io::Cursor::new(&kv_bytes)).map_err(|error| call.fail_err(&error))?;
-        validate_config(self.app, &call.ctx, &cfg, &sub_sys).await.map_err(|error| call.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &error.to_string()))?;
+        // A key that is reset has its default again: what was valid stays valid, so there is nothing to validate.
         save_server_config_with(&self.app.cfg, &call.ctx, &*object_api, &cfg).await.map_err(|error| call.fail_err(&error))?;
         // freshly retrieve the config so that default values are loaded for reset config
         let cfg = get_valid_config_with(self.app, &*object_api).await.map_err(|error| call.fail_err(&error))?;

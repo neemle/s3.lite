@@ -129,3 +129,11 @@ async fn the_lock_calls_need_their_admin_actions() {
         assert_eq!(denied.status, 403, "{method}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn profiling_needs_a_name_of_this_node_that_is_a_host() {
+    let server = TestServer::start("profiling-name").await;
+    *server.app.rt.local_node_name.write() = "not a host: at all".to_string();
+    let refused = server.post("/api/v1/profiling?profilerType=cpu", "").await;
+    assert_eq!(refused.status / 100, 5, "{}", refused.text());
+}

@@ -12,16 +12,24 @@ enum Probe {
     Healthy,
     CannotDecrypt,
     WrongKey,
+    /// The KMS does not answer its status, its version and its keys.
+    Down,
 }
 
 struct Kes {
     probe: Probe,
 }
 
+impl Kes {
+    fn answers(&self) -> anyhow::Result<()> {
+        if matches!(self.probe, Probe::Down) { Err(anyhow::anyhow!("the KMS is down")) } else { Ok(()) }
+    }
+}
+
 #[async_trait::async_trait]
 impl kms::Conn for Kes {
     async fn version(&self) -> anyhow::Result<String> {
-        Ok("kes-test".to_string())
+        self.answers().map(|()| "kes-test".to_string())
     }
 
     async fn ap_is(&self) -> anyhow::Result<Vec<admin_types::KMSAPI>> {
@@ -29,6 +37,7 @@ impl kms::Conn for Kes {
     }
 
     async fn status(&self) -> anyhow::Result<HashMap<String, admin_types::ItemState>> {
+        self.answers()?;
         Ok(HashMap::from([("kes.test:7373".to_string(), admin_types::ITEM_ONLINE)]))
     }
 
@@ -37,6 +46,7 @@ impl kms::Conn for Kes {
     }
 
     async fn list_keys(&self, _request: &kms::ListRequest) -> anyhow::Result<(Vec<admin_types::KMSKeyInfo>, String)> {
+        self.answers()?;
         let keys = ["alpha", "beta"].map(|name| admin_types::KMSKeyInfo { name: name.to_string(), ..Default::default() });
         Ok((keys.to_vec(), String::new()))
     }
@@ -50,6 +60,7 @@ impl kms::Conn for Kes {
             Probe::Healthy => Ok(vec![1; 32]),
             Probe::CannotDecrypt => Err(anyhow::anyhow!("the key cannot decrypt")),
             Probe::WrongKey => Ok(vec![9; 32]),
+            Probe::Down => Err(anyhow::anyhow!("down")),
         }
     }
 
@@ -137,4 +148,15 @@ async fn the_key_probe_reports_a_key_that_cannot_decrypt_or_decrypts_to_another_
     let wrong = server_with_kms("kms-probe-wrong", Probe::WrongKey).await;
     let status = wrong.get("/api/v1/kms/keys/alpha/status").await.json();
     assert_eq!(status["decryption-error"], "The generated and the decrypted data key do not match", "{status}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_kms_that_is_down_answers_its_calls_with_the_error() {
+    let server = server_with_kms("kms-down", Probe::Down).await;
+    let mut seen = Vec::new();
+    for path in ["/api/v1/kms/status", "/api/v1/kms/version", "/api/v1/kms/keys"] {
+        let reply = server.get(path).await;
+        seen.push((path, reply.status, reply.text().contains("down")));
+    }
+    assert!(seen.iter().all(|(_, status, said)| *status == 500 && *said), "{seen:?}");
 }

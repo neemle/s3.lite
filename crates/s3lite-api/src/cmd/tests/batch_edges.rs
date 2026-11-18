@@ -128,3 +128,20 @@ async fn a_definition_that_is_too_large_or_not_allowed_is_refused() {
     let denied = server.send(server.call("POST", "/api/v1/batch/jobs").body(EXPIRE_JOB).as_user("limited", "limited-secret-12")).await;
     assert_eq!(denied.status, 403, "the submitter may not list the bucket of the job: {}", denied.text());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_that_cannot_be_saved_is_not_started_and_one_that_cannot_be_removed_is_not_canceled() {
+    use super::faulty_objects::FaultyObjects;
+    let server = TestServer::start("batch-faulty").await;
+    server.make_bucket("docs").await;
+    let objects = FaultyObjects::install(server.app);
+    let started = objects.sweep(|| server.post("/api/v1/batch/jobs", EXPIRE_JOB)).await;
+    assert!(started.iter().any(|status| *status >= 400), "{started:?}");
+    let ids = std::sync::Mutex::new(String::new());
+    let start_one = || async {
+        let reply = server.post("/api/v1/batch/jobs", EXPIRE_JOB).await;
+        *ids.lock().unwrap() = reply.json()["id"].as_str().expect("the id").replace(':', "%3A");
+    };
+    let canceled = objects.sweep_after(start_one, || async { server.delete(&format!("/api/v1/batch/jobs/{}", ids.lock().unwrap().clone())).await }).await;
+    assert!(canceled.iter().any(|status| *status >= 500), "{canceled:?}");
+}

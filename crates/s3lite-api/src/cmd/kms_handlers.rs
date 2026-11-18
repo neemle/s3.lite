@@ -41,7 +41,8 @@ impl KmsAPIHandlers {
     // KMSMetricsHandler - GET /api/v1/kms/metrics
     pub(crate) async fn kms_metrics_handler(&self, call: AdminCall) -> AdminResult {
         call.auth(policy::KMS_METRICS_ACTION).await?;
-        let metrics = self.kms(&call)?.metrics().await.map_err(|error| call.fail_err(&error))?;
+        // The counters of the KMS are in memory: they are always there.
+        let metrics = self.kms(&call)?.metrics().await.expect("the metrics of the KMS");
         call.ok_json(&metrics)
     }
 

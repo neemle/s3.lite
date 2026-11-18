@@ -33,6 +33,11 @@ fn comma_set(list: &str) -> HashSet<String> {
 
 /// Reads the query of the metrics call; `form` answers the value of a query parameter ("" when absent).
 pub fn parse_metrics_params(form: impl Fn(&str) -> String) -> MetricsParams {
+    metrics_params_of(&form)
+}
+
+/// The query of the metrics call, whatever answers it (one instance of the closures below).
+fn metrics_params_of(form: &dyn Fn(&str) -> String) -> MetricsParams {
     const DEFAULT_METRICS_INTERVAL: Duration = Duration::from_secs(1);
     let interval = s3lite_time::parse_duration(&form("interval")).ok().filter(|i| *i >= Duration::from_secs(1)).unwrap_or(DEFAULT_METRICS_INTERVAL);
     let n = form("n").parse::<i64>().ok().filter(|n| *n > 0).unwrap_or(i64::from(i32::MAX));
