@@ -58,7 +58,8 @@ $T wire --old "$OLD" --new . --out .rename-report; lap wire
 
 python scripts/rename/phase0_lints.py deny; lap lints
 if [ "$TESTS" = 1 ]; then
-  scripts/dkr.sh scripts/dk.sh cargo test --workspace 2>&1 | tee $W/test.log | tail -40; lap test
+  scripts/dkr.sh scripts/dk.sh cargo test --workspace --no-fail-fast 2>&1 | tee $W/test.log | grep -E '^test result: FAILED|^test .* FAILED|panicked at' | head -40 || true
+  echo "tests passed: $(grep -c '^test .* ok$' $W/test.log), failed: $(grep -c '^test .* FAILED$' $W/test.log) (log: $W/test.log)"; lap test
 fi
 if [ "$COMMIT" = 1 ]; then
   git add -A; git -c core.autocrlf=false commit -q -m "refactor: native Rust names (rename codemod)"; lap commit
