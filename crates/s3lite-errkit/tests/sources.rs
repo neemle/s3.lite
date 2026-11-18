@@ -14,6 +14,8 @@ fn trait_objects_references_and_options_are_all_sources() {
     let boxed: Box<dyn std::error::Error + Send + Sync> = Box::new(Disk::NotFound);
     assert!(has(&*boxed, &Disk::NotFound));
     assert!(!has(&*boxed, &Disk::Faulty));
+    let local: &dyn std::error::Error = &Disk::Faulty;
+    assert!(has(local, &Disk::Faulty) && !has(local, &Disk::NotFound));
     let error = anyhow::Error::new(Disk::Faulty);
     assert!(has(&&error, &Disk::Faulty));
     assert!(has(&Some(error), &Disk::Faulty));

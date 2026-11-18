@@ -26,6 +26,12 @@ impl ErrSource for dyn StdError + Send + Sync + 'static {
     }
 }
 
+impl ErrSource for dyn StdError + 'static {
+    fn root(&self) -> Option<DynErr<'_>> {
+        Some(self)
+    }
+}
+
 impl<T: ErrSource + ?Sized> ErrSource for &T {
     fn root(&self) -> Option<DynErr<'_>> {
         (**self).root()
