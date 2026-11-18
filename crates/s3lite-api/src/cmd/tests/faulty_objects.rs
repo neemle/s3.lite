@@ -20,13 +20,15 @@ pub struct FaultyObjects {
     /// The number of calls so far (of the methods that can fail) and the number of the one call that fails.
     calls: AtomicUsize,
     nth: AtomicUsize,
+    /// The layer says a bucket is made without making it.
+    pretend_buckets: std::sync::atomic::AtomicBool,
 }
 
 impl FaultyObjects {
     /// Puts a faulty layer over the object layer of the server; the handlers see it from the next call on.
     pub fn install(app: &'static AppState) -> Arc<FaultyObjects> {
         let inner = app.infra.object_layer().expect("object layer");
-        let faulty = Arc::new(FaultyObjects { inner, failing: parking_lot::Mutex::new(HashMap::new()), calls: AtomicUsize::new(0), nth: AtomicUsize::new(usize::MAX) });
+        let faulty = Arc::new(FaultyObjects { inner, failing: parking_lot::Mutex::new(HashMap::new()), calls: AtomicUsize::new(0), nth: AtomicUsize::new(usize::MAX), pretend_buckets: std::sync::atomic::AtomicBool::new(false) });
         *app.infra.objects.write() = Some(faulty.clone());
         faulty
     }
@@ -39,6 +41,11 @@ impl FaultyObjects {
     /// The method passes the given number of calls, then fails.
     pub fn fail_after(&self, method: &'static str, passes: usize) {
         self.failing.lock().insert(method, passes);
+    }
+
+    /// From now on the layer answers a request for a bucket with success and makes none.
+    pub fn pretend_buckets_are_made(&self) {
+        self.pretend_buckets.store(true, Ordering::SeqCst);
     }
 
     /// The method works again.
@@ -153,6 +160,9 @@ impl ObjectLayer for FaultyObjects {
     async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         if let Some(error) = self.injected("make_bucket") {
             return Err(error);
+        }
+        if self.pretend_buckets.load(Ordering::SeqCst) {
+            return Ok(());
         }
         self.inner.make_bucket(ctx, bucket, options).await
     }

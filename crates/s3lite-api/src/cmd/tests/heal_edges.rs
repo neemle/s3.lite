@@ -1,6 +1,6 @@
 //! The edges of the heal call: the target and the flags it names, a heal that runs when a second call comes, a token of
 //! another node, the reply that waits for the start of a heal, and the heal state of a cluster.
-use super::admin_support::admin_call;
+use super::admin_support::{admin_call, proxy_to};
 use super::server::TestServer;
 use crate::admin_types;
 use crate::cmd::rest_kit::RestReq;
@@ -11,6 +11,7 @@ use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
+use s3lite_testkit::http_server::{HttpServer, Resp};
 use tokio::sync::mpsc;
 
 const OPTIONS: &str = r#"{"recursive":true,"dryRun":false}"#;
@@ -170,4 +171,45 @@ async fn the_heal_state_of_a_cluster_is_this_node_with_its_peers_when_some_repor
     let fresh: &'static AppState = Box::leak(Box::new(AppState::new()));
     let (_, error) = get_aggregated_background_heal_state(fresh, &ctx, None).await;
     assert!(error.err().is_some_and(|error| s3lite_errkit::has(&error, &PeerError::ServerNotInitialized)), "a node whose background heal is not up");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_heal_that_has_ended_is_started_again_by_a_call_without_token() {
+    let server = TestServer::start("heal-ended").await;
+    server.make_bucket("docs").await;
+    let started = server.post("/api/v1/heal/docs", OPTIONS).await;
+    let token = started.json()["clientToken"].as_str().expect("the token").to_string();
+    let mut finished = false;
+    for _ in 0..80 {
+        if server.post(&format!("/api/v1/heal/docs?clientToken={token}"), "").await.json()["Summary"] == "finished" {
+            finished = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(finished, "the heal of an empty bucket finishes");
+    let again = server.post("/api/v1/heal/docs", OPTIONS).await;
+    assert_eq!(again.status, 200, "{}", again.text());
+    assert_ne!(again.json()["clientToken"].as_str(), Some(token.as_str()), "a new heal with a token of its own");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_token_of_another_node_is_answered_by_that_node() {
+    let server = TestServer::start("heal-proxy").await;
+    server.make_bucket("docs").await;
+    let node = HttpServer::start(|_, _| Resp::text(202, "the heal of the other node"));
+    proxy_to(server.app, &node);
+    let reply = server.post("/api/v1/heal/docs?clientToken=token%3A0", "").await;
+    assert_eq!((reply.status, reply.text().as_str()), (202, "the heal of the other node"));
+    assert_eq!(node.requests().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_heal_call_needs_the_heal_action_and_a_body_of_its_size() {
+    let server = TestServer::start("heal-refused-calls").await;
+    assert_eq!(server.put("/api/v1/users/nobody", r#"{"secretKey":"nobody-secret-12","status":"enabled"}"#).await.status, 200);
+    let denied = server.send(server.call("POST", "/api/v1/heal/docs").body(OPTIONS).as_user("nobody", "nobody-secret-12")).await;
+    assert_eq!(denied.status, 403);
+    let large = server.post("/api/v1/heal/docs", vec![b' '; (2 << 20) as usize]).await;
+    assert_eq!(large.status, 400, "{}", large.text());
 }

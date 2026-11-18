@@ -115,8 +115,8 @@ async fn the_network_tests_wait_for_their_lock_and_give_up_with_the_client() {
     let (call, _) = admin_call(&server, "POST", "/api/v1/speedtest/site?duration=1s", &[]);
     let not_enabled = handlers.site_net_perf(&call, &objects).await.err().expect("no site replication");
     assert_eq!(not_enabled.0.status(), 501);
-    *server.app.repl.site_replication_sys.enabled.write() = true;
     for (name, path) in [("netperf", "/api/v1/speedtest/net?duration=1s"), ("site-net-perf", "/api/v1/speedtest/site?duration=1s")] {
+        *server.app.repl.site_replication_sys.enabled.write() = name == "site-net-perf";
         let lock = objects.new_ns_lock(&meta, &[name]);
         let held = lock.get_lock(&s3lite_ctx::Ctx::background(), &server.app.infra.operation_timeout).await.expect("the lock is free");
         let (call, ctx) = admin_call(&server, "POST", path, &[]);
@@ -133,4 +133,26 @@ async fn the_network_tests_wait_for_their_lock_and_give_up_with_the_client() {
     let (call, _) = admin_call(&server, "POST", "/api/v1/speedtest/site?duration=1s", &[]);
     let site = handlers.site_net_perf(&call, &objects).await.ok().expect("a site replication without sites tests none");
     assert_eq!(site.status(), 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_speed_tests_need_the_health_info_action() {
+    let server = TestServer::start("speed-denied").await;
+    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(server.put("/api/v1/users/nobody", r#"{"secretKey":"nobody-secret-12","status":"enabled"}"#).await.status, 200);
+    for path in ["/api/v1/speedtest/object", "/api/v1/speedtest/drive", "/api/v1/speedtest/net", "/api/v1/speedtest/site"] {
+        let denied = server.send(server.call("POST", path).as_user("nobody", "nobody-secret-12")).await;
+        assert_eq!(denied.status, 403, "{path}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bucket_of_the_test_whose_versioning_cannot_be_set_is_an_error() {
+    let server = TestServer::start("speed-versioning").await;
+    FaultyObjects::install(server.app).pretend_buckets_are_made();
+    *server.app.repl.site_replication_sys.enabled.write() = true;
+    let objects = server.objects();
+    let made = make_object_perf_bucket(server.app, &s3lite_ctx::Ctx::background(), objects.as_ref(), "perf-three").await;
+    *server.app.repl.site_replication_sys.enabled.write() = false;
+    assert!(made.is_err(), "the bucket that was not made has no versioning to set");
 }

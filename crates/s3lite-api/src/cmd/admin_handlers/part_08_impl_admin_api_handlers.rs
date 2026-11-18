@@ -12,10 +12,7 @@ use super::*;
 
 /// The log kinds a client asks for with the `logType` parameter; all of them when it names none.
 pub fn console_log_kind(log_type: &str) -> admin_types::LogMask {
-    match admin_types::LogKind::from(log_type.to_uppercase()).log_mask() {
-        mask if mask.0 == 0 => admin_types::LOG_MASK_ALL,
-        mask => mask,
-    }
+    admin_types::LogKind::from(log_type.to_uppercase()).log_mask()
 }
 
 /// Converts the console log entries of this node into the lines of the stream until the context ends.

@@ -157,8 +157,17 @@ async fn the_streams_ask_the_peers_of_the_cluster_for_their_entries() {
     let endpoints = ["http://peer-one.invalid:9000/data", "http://peer-two.invalid:9000/data"].map(|arg| new_endpoint(arg).expect(arg));
     pools.add_entry(PoolEndpoints { endpoints: Endpoints(endpoints.to_vec()), ..Default::default() }).expect("a pool");
     *server.app.rt.endpoints.write() = pools;
+    server.app.rt.is_dist_erasure.store(true, std::sync::atomic::Ordering::SeqCst);
     for path in ["/api/v1/log?node=peer-one.invalid", "/api/v1/log", "/api/v1/trace?s3=true"] {
         let response = server.open(server.call("GET", path)).await;
         assert_eq!(response.status(), 200, "{path}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_log_needs_its_admin_action() {
+    let server = TestServer::start("log-denied").await;
+    assert_eq!(server.put("/api/v1/users/nobody", r#"{"secretKey":"nobody-secret-12","status":"enabled"}"#).await.status, 200);
+    let denied = server.send(server.call("GET", "/api/v1/log").as_user("nobody", "nobody-secret-12")).await;
+    assert_eq!(denied.status, 403);
 }

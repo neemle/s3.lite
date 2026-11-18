@@ -141,7 +141,8 @@ impl AdminAPIHandlers {
 
     /// The reply to a heal call with a client token: the status records of the running heal.
     fn heal_status(&self, call: &AdminCall, hip: &HealInitParams, heal_path: &str) -> Option<AdminResult> {
-        if hip.client_token.is_empty() || hip.force_start || hip.force_stop {
+        // A token comes without the flags that start or stop a heal (the parameters refuse the two together).
+        if hip.client_token.is_empty() {
             return None;
         }
         // Since clientToken is given, fetch heal status from running heal sequence.
@@ -159,7 +160,8 @@ impl AdminAPIHandlers {
                 let (resp_bytes, api_err) = app.heal.all_heal_state.stop_heal_sequence(&app.rt, &heal_path).await;
                 let _ = resp_tx.send(HealResp { resp_bytes, api_err, ..Default::default() }).await;
             });
-        } else if hip.client_token.is_empty() {
+        } else {
+            // No token: the call that has a token was answered with the status of its heal.
             let source = call.head.source_ip();
             let nh = new_heal_sequence(app, GLOBAL_CONTEXT.clone(), HealSequenceRequest { bucket: &hip.bucket, obj_prefix: &hip.obj_prefix, client_addr: &source, heal_options: hip.hs.clone(), force_start: hip.force_start });
             tokio::spawn(async move {
