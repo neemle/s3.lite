@@ -8,7 +8,7 @@ use s3lite_ctx::Ctx;
 
 // systemd readiness protocol (Go: github.com/coreos/go-systemd/v22/daemon SdNotify). The messages are the same
 // plain "READY=1" / "RELOADING=1" / "STOPPING=1" datagrams to $NOTIFY_SOCKET; without the variable it is a no-op.
-pub mod sd_notify {
+pub(crate) mod sd_notify {
     pub enum NotifyState { Ready, Reloading, Stopping }
 
     pub fn notify(state: &[NotifyState]) -> std::io::Result<()> {
@@ -41,7 +41,7 @@ pub mod sd_notify {
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub async fn shutdownHealMRFWithTimeout(app: App) {
+pub(crate) async fn shutdownHealMRFWithTimeout(app: App) {
     const shutdownTimeout: Duration = Duration::from_mins(1);
 
     let finished = tokio_util::sync::CancellationToken::new();
@@ -99,7 +99,7 @@ async fn stopProcess(app: App, _handles: &RootHandles) -> bool {
     true
 }
 
-pub async fn handleSignals(app: App, handles: RootHandles) {
+pub(crate) async fn handleSignals(app: App, handles: RootHandles) {
     loop {
         tokio::select! {
             err = recvHTTPServerError(app) => stopOnHTTPServerError(app, &handles, err).await,

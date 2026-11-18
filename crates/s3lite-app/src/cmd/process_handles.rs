@@ -7,21 +7,21 @@ use parking_lot::Mutex;
 use std::sync::Arc;
 
 /// The writer the logger rotates into (closed on exit).
-pub type LoggerOutput = Arc<dyn io_WriteCloser>;
+pub(crate) type LoggerOutput = Arc<dyn io_WriteCloser>;
 
 /// Shared, clonable handles of one server run. Clones see the same slots.
 #[derive(Clone, Default)]
-pub struct RootHandles {
+pub(crate) struct RootHandles {
     logger_output: Arc<Mutex<Option<LoggerOutput>>>,
 }
 
 impl RootHandles {
     /// The log-rotate output that `handleSignals` closes before the process exits.
-    pub fn logger_output(&self) -> Option<LoggerOutput> {
+    pub(crate) fn logger_output(&self) -> Option<LoggerOutput> {
         self.logger_output.lock().clone()
     }
 
-    pub fn set_logger_output(&self, out: Option<LoggerOutput>) {
+    pub(crate) fn set_logger_output(&self, out: Option<LoggerOutput>) {
         *self.logger_output.lock() = out;
     }
 }

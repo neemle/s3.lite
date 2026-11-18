@@ -6,7 +6,7 @@ use std::io::Write as _;
 use s3lite_api::s3_client::pkg::set;
 use s3lite_api::internal::logger;
 
-pub fn setGlobalInternodeInterface(app: App, interfaceName: &str) {
+pub(crate) fn setGlobalInternodeInterface(app: App, interfaceName: &str) {
     app.infra.internode_interface_once.call_once(|| {
         if interfaceName != "" {
             *app.infra.internode_interface.write() = interfaceName.to_string();
@@ -44,7 +44,7 @@ fn localNodeIP(app: App) -> String {
 //   - Returning 127.0.0.1 is necessary so the server can send
 //     requests to its own local S3 API.
 //   - The returned List needs to be deduplicated as well.
-pub fn getServerListenAddrs(app: App) -> Vec<String> {
+pub(crate) fn getServerListenAddrs(app: App) -> Vec<String> {
     // Use a string set to avoid duplication
     let mut addrs = set::NewStringSet();
     // Listen on local interface to receive requests from the server itself
@@ -95,7 +95,7 @@ impl io_WriteCloser for logger::Writer {
 }
 
 // os.Stderr as an io.WriteCloser
-pub struct osStderr;
+pub(crate) struct osStderr;
 
 impl io_WriteCloser for osStderr {
     fn Write(&self, p: &[u8]) -> std::io::Result<usize> {
@@ -107,7 +107,7 @@ impl io_WriteCloser for osStderr {
 }
 
 // adapter: io_WriteCloser -> std::io::Write
-pub struct WriteCloserWriter(pub Arc<dyn io_WriteCloser>);
+pub(crate) struct WriteCloserWriter(pub Arc<dyn io_WriteCloser>);
 
 impl std::io::Write for WriteCloserWriter {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
@@ -118,7 +118,7 @@ impl std::io::Write for WriteCloserWriter {
     }
 }
 
-pub fn initializeLogRotate(ctx: &StartArgs) -> Result<Arc<dyn io_WriteCloser>> {
+pub(crate) fn initializeLogRotate(ctx: &StartArgs) -> Result<Arc<dyn io_WriteCloser>> {
     let lgDir = ctx.log_dir.clone();
     if lgDir == "" {
         return Ok(Arc::new(osStderr));

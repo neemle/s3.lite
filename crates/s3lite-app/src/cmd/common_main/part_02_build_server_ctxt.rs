@@ -10,7 +10,7 @@ use s3lite_api::internal::logger;
 use s3lite_api::pkg::net as xnet;
 use super::*;
 
-pub fn buildServerCtxt(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
+pub(crate) fn buildServerCtxt(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
     setServerCtxtAddrs(ctx, ctxt);
 
     let cxml = ctx.crossdomain_xml.clone();
@@ -85,7 +85,7 @@ fn setServerCtxtMemLimit(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
     Ok(())
 }
 
-pub fn handleCommonArgs(app: App, ctxt: serverCtxt) {
+pub(crate) fn handleCommonArgs(app: App, ctxt: serverCtxt) {
     if ctxt.JSON {
         logger::EnableJSON();
     }
@@ -187,7 +187,7 @@ fn initCertsDirs(app: App, certsDir_: &str, certsSet: bool, configSet: bool) {
     *app.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.rt.certs_dir.read().Get()).join(certsCADir).to_string_lossy().to_string() });
 }
 
-pub fn runDNSCache(ctx: &StartArgs) {
+pub(crate) fn runDNSCache(ctx: &StartArgs) {
     let mut dnsTTL = ctx.dns_cache_ttl;
     // Check if we have configured a custom DNS cache TTL.
     if dnsTTL <= Duration::ZERO {
@@ -217,13 +217,13 @@ pub fn runDNSCache(ctx: &StartArgs) {
 }
 
 #[derive(Clone, Default)]
-pub struct envKV {
+pub(crate) struct envKV {
     pub Key: String,
     pub Value: String,
     pub Skip: bool,
 }
 
-pub fn isValidEnvName(name: &str) -> bool {
+pub(crate) fn isValidEnvName(name: &str) -> bool {
     // utf8.ValidString is always true for &str
     if name == "" {
         return false;
@@ -237,7 +237,7 @@ pub fn isValidEnvName(name: &str) -> bool {
     true
 }
 
-pub fn trimExportPrefix(envEntry: &str) -> String {
+pub(crate) fn trimExportPrefix(envEntry: &str) -> String {
     let rest = match envEntry.strip_prefix("export") {
         Some(r) if r != "" => r,
         _ => return envEntry.to_string(),
@@ -249,7 +249,7 @@ pub fn trimExportPrefix(envEntry: &str) -> String {
     trimmed.to_string()
 }
 
-pub fn parsEnvEntry(envEntry: &str) -> Result<envKV> {
+pub(crate) fn parsEnvEntry(envEntry: &str) -> Result<envKV> {
     let envEntry = envEntry.trim();
     // Skip all empty and commented lines
     if envEntry == "" || envEntry.starts_with('#') {
@@ -293,7 +293,7 @@ fn unquoteEnvValue(val: String) -> String {
 /// Similar to os.Environ returns a copy of strings representing
 /// the environment values from a file, in the form "key, value".
 /// in a structured form.
-pub fn srvEnvironFromFile(envConfigFile: &str) -> Result<Vec<envKV>> {
+pub(crate) fn srvEnvironFromFile(envConfigFile: &str) -> Result<Vec<envKV>> {
     let f = Open(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), envConfigFile)?;
     // defer f.Close()
     let mut ekvs: Vec<envKV> = Vec::new();

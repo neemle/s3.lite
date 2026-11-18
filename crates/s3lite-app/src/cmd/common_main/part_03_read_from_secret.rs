@@ -19,7 +19,7 @@ use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_kernel::pkg::envname;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 
-pub fn readFromSecret(sp: &str) -> Result<String> {
+pub(crate) fn readFromSecret(sp: &str) -> Result<String> {
     let mut sp = sp.to_string();
     // Supports reading path from docker secrets, filename is
     // relative to /run/secrets/ position.
@@ -41,7 +41,7 @@ pub fn readFromSecret(sp: &str) -> Result<String> {
 
 /// Loads the credentials from secret files and the config environment file into the process environment. Returns the keys of the
 /// config environment file (the caller reports the legacy spellings among them, see `warnLegacyEnvNames`).
-pub fn loadEnvVarsFromFiles() -> Vec<String> {
+pub(crate) fn loadEnvVarsFromFiles() -> Vec<String> {
     // Each secret file variable names the file that holds the value of the environment variable beside it.
     let secretFiles = [
         (config::EnvAccessKeyFile, config::EnvRootUser),
@@ -101,7 +101,7 @@ fn loadConfigEnvFile(envConfigFile: &str) -> Vec<String> {
 /// Logs the deprecation notice for the legacy environment variable names (the prefixes of the upstream and the older product)
 /// once, after the environment files are loaded; `from_files` are the keys of the config environment file. Names only: the notice
 /// never carries a value.
-pub fn warnLegacyEnvNames(from_files: &[String]) {
+pub(crate) fn warnLegacyEnvNames(from_files: &[String]) {
     if let Some(text) = envname::legacy_warning(from_files) {
         logger::Warning(&text, &[]);
     }
@@ -109,7 +109,7 @@ pub fn warnLegacyEnvNames(from_files: &[String]) {
 
 /// Reads `S3LITE_SYS_DIR` once (the system directory name of the drives; default `.s3lite.sys`, `.minio.sys` opens an
 /// upstream volume), validates it and records it in the runtime state; an invalid value stops the server.
-pub fn initSysDirs(app: App) {
+pub(crate) fn initSysDirs(app: App) {
     let sys = match SysDirs::from_lookup(|k| Some(env::Get(k, ""))) {
         Ok(s) => s,
         Err(err) => {
@@ -126,7 +126,7 @@ pub fn initSysDirs(app: App) {
 /// Reads `S3LITE_INTERNAL_META_PREFIX` once (the prefix of internal metadata keys in `xl.meta` and between nodes; default
 /// `x-s3lite-internal-`, `x-minio-internal-` keeps upstream volumes and nodes compatible), validates it and records it
 /// in the runtime state; an invalid value stops the server.
-pub fn initMetaPrefix(app: App) {
+pub(crate) fn initMetaPrefix(app: App) {
     let prefix = match MetaPrefix::from_lookup(|k| Some(env::Get(k, ""))) {
         Ok(p) => p,
         Err(err) => {
@@ -140,12 +140,12 @@ pub fn initMetaPrefix(app: App) {
     logger::Info(&format!("Prefix of internal object metadata keys: {} (set S3LITE_INTERNAL_META_PREFIX to change it; all nodes of a cluster must use the same value)", prefix.lower()), &[]);
 }
 
-pub fn serverHandleEarlyEnvVars(app: App) {
+pub(crate) fn serverHandleEarlyEnvVars(app: App) {
     initSysDirs(app);
     initMetaPrefix(app);
 }
 
-pub async fn serverHandleEnvVars(app: App) {
+pub(crate) async fn serverHandleEnvVars(app: App) {
     // Re-read the source-address trust policy now that loadEnvVarsFromFiles has
     // run: a policy taken at package initialisation would miss every deployment
     // configured through S3LITE_CONFIG_ENV_FILE. Refuse to start on a malformed
@@ -317,7 +317,7 @@ fn checkLegacyCredentialEnv() {
     }
 }
 
-pub fn loadRootCredentials(app: App) -> auth::Credentials {
+pub(crate) fn loadRootCredentials(app: App) -> auth::Credentials {
     // At this point, either both environment variables
     // are defined or both are not defined.
     // Check both cases and authenticate them if correctly defined
@@ -366,7 +366,7 @@ fn rootCredentialSource(app: App) -> (String, String, bool) {
 /// autoGenerateRootCredentials generates root credentials deterministically if
 /// a KMS is configured, no manual credentials have been specified and if root
 /// access is disabled.
-pub async fn autoGenerateRootCredentials(app: App) -> auth::Credentials {
+pub(crate) async fn autoGenerateRootCredentials(app: App) -> auth::Credentials {
     let Some(kmsInst) = app.cfg.kms.read().clone() else { return app.iam.active_cred.read().clone() };
 
     let aKey = match kmsInst.MAC(&mut kms::MACRequest { Message: b"root access key".to_vec(), ..Default::default() }).await {

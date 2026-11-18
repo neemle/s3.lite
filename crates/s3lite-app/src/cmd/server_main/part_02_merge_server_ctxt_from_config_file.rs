@@ -14,7 +14,7 @@ use s3lite_api::pkg::certs;
 use s3lite_api::pkg::env;
 use super::*;
 
-pub fn mergeServerCtxtFromConfigFile(configFile: &str, ctxt: &mut serverCtxt) -> Result<()> {
+pub(crate) fn mergeServerCtxtFromConfigFile(configFile: &str, ctxt: &mut serverCtxt) -> Result<()> {
     let rd = xioutil::ReadFile(configFile)?;
 
     let cv: config::ServerConfigVersion = serde_yaml_ng::from_slice(&rd)?;
@@ -74,7 +74,7 @@ fn poolsOfConfigV2(rd: &[u8], setDriveCount: u64) -> Result<Vec<poolArgs>> {
     Ok(pools)
 }
 
-pub fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
+pub(crate) fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
     handleCommonArgs(app, ctxt.clone());
 
     logger::FatalIf(CheckLocalServerAddr(&app.rt.srv_addr.read()).err().as_ref(), "Unable to validate passed arguments", &[]);
@@ -187,7 +187,7 @@ fn setupTransports(app: App, ctxt: &serverCtxt) {
     })));
 }
 
-pub fn fatalServerConfigError(err: &Error) -> bool {
+pub(crate) fn fatalServerConfigError(err: &Error) -> bool {
     if s3lite_errkit::find::<_, config::Err>(&err).is_some() {
         return true;
     }
@@ -196,7 +196,7 @@ pub fn fatalServerConfigError(err: &Error) -> bool {
 
 
 
-pub async fn initServerConfig(app: App, ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> Result<()> {
+pub(crate) async fn initServerConfig(app: App, ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> Result<()> {
     let t1 = std::time::Instant::now();
 
     loop {
@@ -237,7 +237,7 @@ pub async fn initServerConfig(app: App, ctx: Ctx, newObject: Arc<dyn ObjectLayer
     }
 }
 
-pub async fn initConfigSubsystem(app: App, ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> Result<()> {
+pub(crate) async fn initConfigSubsystem(app: App, ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> Result<()> {
     // %w is used by all error returns here to make sure
     // we wrap the underlying error, make sure when you
     // are modifying this code that you do so, if and when

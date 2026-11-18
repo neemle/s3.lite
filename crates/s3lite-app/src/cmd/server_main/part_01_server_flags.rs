@@ -43,7 +43,7 @@ use s3lite_api::pkg::env;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub fn serverCmdArgs(ctx: &StartArgs) -> Vec<String> {
+pub(crate) fn serverCmdArgs(ctx: &StartArgs) -> Vec<String> {
     let mut v = lookupArgsEnv(config::EnvArgs);
     if v == "" {
         v = lookupArgsEnv(config::EnvVolumes);
@@ -74,7 +74,7 @@ fn lookupArgsEnv(name: &str) -> String {
     }
 }
 
-pub fn configCommonToSrvCtx(cf: config::ServerConfigCommon, ctxt: &mut serverCtxt) {
+pub(crate) fn configCommonToSrvCtx(cf: config::ServerConfigCommon, ctxt: &mut serverCtxt) {
     ctxt.RootUser = cf.RootUser.clone();
     ctxt.RootPwd = cf.RootPwd.clone();
 

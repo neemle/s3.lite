@@ -10,13 +10,13 @@ use s3lite_api::internal::http as xhttp;
 // (default 10s) cluster_deadline, so their client deadline must be longer or
 // an unhealthy cluster answer would never be received.
 
-pub const healthcheckLocalTimeout: Duration = Duration::from_secs(5);
-pub const healthcheckClusterTimeout: Duration = Duration::from_secs(15);
+pub(crate) const healthcheckLocalTimeout: Duration = Duration::from_secs(5);
+pub(crate) const healthcheckClusterTimeout: Duration = Duration::from_secs(15);
 
 // healthcheckChecks maps the CLI check vocabulary 1:1 onto the server's
 // /minio/health/<path> endpoints. The path literals are shared with the
 // health router; the semantics live server-side only.
-pub static healthcheckChecks: LazyLock<HashMap<String, String>> = LazyLock::new(|| HashMap::from([
+pub(crate) static healthcheckChecks: LazyLock<HashMap<String, String>> = LazyLock::new(|| HashMap::from([
     ("live".to_string(), healthCheckLivenessPath.to_string()),
     ("ready".to_string(), healthCheckReadinessPath.to_string()),
     ("cluster".to_string(), healthCheckClusterPath.to_string()),
@@ -26,7 +26,7 @@ pub static healthcheckChecks: LazyLock<HashMap<String, String>> = LazyLock::new(
 // healthcheckResult is the outcome of a single probe. It doubles as the
 // --json output schema, so field changes are compatibility-relevant.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct healthcheckResult {
+pub(crate) struct healthcheckResult {
     #[serde(rename = "check")]
     pub Check: String,
     #[serde(rename = "healthy")]
@@ -84,7 +84,7 @@ impl healthcheckResult {
 // otherwise the address' host:port is used, with the scheme decided by the
 // same certificate presence check the server performs at startup. URLs are
 // serialized via url.URL so IPv6 zone identifiers survive as %25-escapes.
-pub fn healthcheckTarget(rawURL: &str, address: &str, certsDirArg: &str) -> Result<String> {
+pub(crate) fn healthcheckTarget(rawURL: &str, address: &str, certsDirArg: &str) -> Result<String> {
     if rawURL != "" {
         let u = url::Url::parse(rawURL).map_err(|err| anyhow!("invalid --url {rawURL:?}: {err}"))?;
         let host = match u.host_str() {
@@ -200,7 +200,7 @@ async fn fetchProbe(client: &reqwest::Client, probeURL: &str, res: &mut healthch
 // healthcheckCertsDir mirrors the server's certs-dir resolution without its
 // side effects: an explicit --certs-dir wins, an explicit --config-dir
 // implies <config-dir>/certs, and the shared default applies otherwise.
-pub fn healthcheckCertsDir(app: App, global: &GlobalArgs) -> String {
+pub(crate) fn healthcheckCertsDir(app: App, global: &GlobalArgs) -> String {
     if let Some(dir) = &global.certs_dir {
         return dir.clone();
     }
@@ -231,7 +231,7 @@ fn healthcheckCheckName(args: &HealthcheckArgs) -> String {
     check
 }
 
-pub fn healthcheckMain(app: App, global: &GlobalArgs, args: &HealthcheckArgs) {
+pub(crate) fn healthcheckMain(app: App, global: &GlobalArgs, args: &HealthcheckArgs) {
     let check = healthcheckCheckName(args);
 
     let timeout = args.timeout.unwrap_or(if check.starts_with("cluster") { healthcheckClusterTimeout } else { healthcheckLocalTimeout });

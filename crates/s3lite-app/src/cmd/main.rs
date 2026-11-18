@@ -85,14 +85,14 @@ fn runCommand(app: App, appName: &str, global: &cli::GlobalArgs, command: cli::C
     }
 }
 
-pub fn startupBanner(banner: &mut dyn std::io::Write) {
+pub(crate) fn startupBanner(banner: &mut dyn std::io::Write) {
     let _ = writeln!(banner, "{}", color::Blue("Copyright:") + &color::Bold(&format!(" 2015-{upstreamCopyrightEndYear} MinIO, Inc.")));
     let _ = writeln!(banner, "{}", color::Blue("Modifications:") + &color::Bold(&format!(" Copyright {}-{} PGSTY", forkCopyrightStartYear, copyrightEndYear())));
     let _ = writeln!(banner, "{}", color::Blue("License:") + &color::Bold(&format!(" {SrvLicense}")));
     let _ = writeln!(banner, "{}", color::Blue("Version:") + &color::Bold(&format!(" {} ({} {}/{})", ReleaseTag, "rustc", std::env::consts::OS, std::env::consts::ARCH))); // runtime.Version() -> no Rust counterpart
 }
 
-pub fn versionBanner(appName: &str) -> std::io::Cursor<Vec<u8>> {
+pub(crate) fn versionBanner(appName: &str) -> std::io::Cursor<Vec<u8>> {
     let mut banner = String::new();
     banner.push_str(&format!("{}\n", color::Bold(&format!("{appName} version {ReleaseTag} (commit-id={CommitID})"))));
     banner.push_str(&format!("{}\n", color::Blue("Runtime:") + &color::Bold(&format!(" {} {}/{}", "rustc", std::env::consts::OS, std::env::consts::ARCH)))); // runtime.Version() -> no Rust counterpart
@@ -103,15 +103,15 @@ pub fn versionBanner(appName: &str) -> std::io::Cursor<Vec<u8>> {
     std::io::Cursor::new(banner.into_bytes())
 }
 
-pub fn printSrvVersion(appName: &str) {
+pub(crate) fn printSrvVersion(appName: &str) {
     let mut r = versionBanner(appName);
     let _ = std::io::copy(&mut r, &mut std::io::stdout());
 }
 
-pub static debugNoExit: LazyLock<bool> = LazyLock::new(|| env::Get("_S3LITE_DEBUG_NO_EXIT", "") != "");
+pub(crate) static debugNoExit: LazyLock<bool> = LazyLock::new(|| env::Get("_S3LITE_DEBUG_NO_EXIT", "") != "");
 
 // Main is the s3.lite server entry point.
-pub fn Main(app: App, args: Vec<String>) {
+pub(crate) fn Main(app: App, args: Vec<String>) {
     // Set the s3.lite app name.
     let appName = std::path::Path::new(&args[0]).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
 

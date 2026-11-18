@@ -8,7 +8,7 @@ use s3lite_api::pkg::certs;
 
 /// Initialize KMS global variable after valiadating and loading the configuration.
 /// It depends on KMS env variables and global cli flags.
-pub async fn handleKMSConfig(app: App) {
+pub(crate) async fn handleKMSConfig(app: App) {
     let present = match kms::IsPresent() {
         Ok(p) => p,
         Err(err) => {
@@ -48,7 +48,7 @@ async fn ensureKMSDefaultKey(KMS: &kms::KMS) {
         }
 }
 
-pub fn getTLSConfig(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
+pub(crate) fn getTLSConfig(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Manager>, bool)> {
     if !isFile(&getPublicCertFile(&app.rt)) || !isFile(&getPrivateKeyFile(&app.rt)) {
         return Ok((Vec::new(), None, false));
     }

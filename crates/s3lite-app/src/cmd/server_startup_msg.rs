@@ -53,13 +53,13 @@ fn net_SplitHostPort(hostport: &str) -> Result<(String, String)> {
 }
 
 // generates format string depending on the string length and padding.
-pub fn getFormatStr(strLen: usize, padding: usize) -> String {
+pub(crate) fn getFormatStr(strLen: usize, padding: usize) -> String {
     let formatStr = format!("{}s", strLen + padding);
     format!("%{formatStr}")
 }
 
 // Prints the formatted startup message.
-pub fn printStartupMessage(app: App, apiEndpoints: Vec<String>, err: Option<Error>) {
+pub(crate) fn printStartupMessage(app: App, apiEndpoints: Vec<String>, err: Option<Error>) {
     let banner = "-".repeat(SrvBannerName.len());
     if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
         logger::Startup(&color::Bold(&banner), &[]);
@@ -89,7 +89,7 @@ pub fn printStartupMessage(app: App, apiEndpoints: Vec<String>, err: Option<Erro
 }
 
 // Returns true if input is IPv6
-pub fn isIPv6(host: &str) -> bool {
+pub(crate) fn isIPv6(host: &str) -> bool {
     let h = match net_SplitHostPort(host) {
         Ok((h, _)) => h,
         Err(_) => host.to_string(),
@@ -103,7 +103,7 @@ pub fn isIPv6(host: &str) -> bool {
 // strip api endpoints list with standard ports such as
 // port "80" and "443" before displaying on the startup
 // banner.  Returns a new list of API endpoints.
-pub fn stripStandardPorts(apiEndpoints: Vec<String>, host: &str) -> Vec<String> {
+pub(crate) fn stripStandardPorts(apiEndpoints: Vec<String>, host: &str) -> Vec<String> {
     if apiEndpoints.len() == 1 {
         return apiEndpoints;
     }
@@ -134,7 +134,7 @@ pub fn stripStandardPorts(apiEndpoints: Vec<String>, host: &str) -> Vec<String> 
 }
 
 // Prints common server startup message. Prints credential and region.
-pub fn printServerCommonMsg(app: App, apiEndpoints: Vec<String>) {
+pub(crate) fn printServerCommonMsg(app: App, apiEndpoints: Vec<String>) {
     // Get saved credentials.
     let cred = app.iam.active_cred.read().clone();
 
@@ -156,12 +156,12 @@ pub fn printServerCommonMsg(app: App, apiEndpoints: Vec<String>) {
 }
 
 // Prints startup message for Object API access, prints link to our SDK documentation.
-pub fn printObjectAPIMsg() {
+pub(crate) fn printObjectAPIMsg() {
     logger::Startup(&(color::Blue("\nDocs: ") + "https://s3.lite/docs/docs/"), &[]);
 }
 
 // Prints bucket notification configurations.
-pub fn printEventNotifiers(app: App) {
+pub(crate) fn printEventNotifiers(app: App) {
     if app.notify.notification_sys.read().is_none() {
         return;
     }

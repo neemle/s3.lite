@@ -25,7 +25,7 @@ use s3lite_api::domain::kernel::units;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub fn oldLinux() -> bool {
+pub(crate) fn oldLinux() -> bool {
     let currentKernel = kernel::CurrentKernelVersion();
 
     if currentKernel == 0 {
@@ -38,7 +38,7 @@ pub fn oldLinux() -> bool {
     currentKernel < kernel::VersionFromRelease("4.0.0")
 }
 
-pub fn setMaxResources(ctx: &serverCtxt) -> Result<()> {
+pub(crate) fn setMaxResources(ctx: &serverCtxt) -> Result<()> {
     // Set the Go runtime max threads threshold to 90% of kernel setting.
     //nolint:staticcheck // The setrlimit call can fail.
     let sysMaxThreads = sys::GetMaxThreads();

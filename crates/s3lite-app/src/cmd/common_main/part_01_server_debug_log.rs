@@ -68,7 +68,7 @@ pub fn init(app: App) {
     *app.life.current_release_time.write() = GetCurrentReleaseTime().unwrap_or_default();
 }
 
-pub fn newConfigDir(dir: &str, dirSet: bool, getDefaultDir: impl Fn() -> String) -> Result<Arc<ConfigDir>> {
+pub(crate) fn newConfigDir(dir: &str, dirSet: bool, getDefaultDir: impl Fn() -> String) -> Result<Arc<ConfigDir>> {
     let mut dir = dir.to_string();
     if dir == "" {
         dir = getDefaultDir();

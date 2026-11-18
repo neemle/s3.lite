@@ -12,7 +12,7 @@ use std::time::Duration;
 const DEFAULT_ADDRESS: &str = ":9000";
 
 /// The names of the sub-commands (what a mistyped command is compared with).
-pub const COMMAND_NAMES: [&str; 3] = ["server", "fmt-gen", "healthcheck"];
+pub(crate) const COMMAND_NAMES: [&str; 3] = ["server", "fmt-gen", "healthcheck"];
 
 fn go_duration(s: &str) -> Result<Duration, String> {
     s3lite_time::parse_duration(s).map_err(|e| e.to_string())
@@ -20,7 +20,7 @@ fn go_duration(s: &str) -> Result<Duration, String> {
 
 /// The flags every command accepts, before or after the command name.
 #[derive(Args, Debug, Clone, Default)]
-pub struct GlobalArgs {
+pub(crate) struct GlobalArgs {
     /// [DEPRECATED] path to legacy configuration directory
     #[arg(short = 'C', long = "config-dir", global = true, hide = true, value_name = "PATH")]
     pub config_dir: Option<String>,
@@ -46,7 +46,7 @@ pub struct GlobalArgs {
 
 /// The flags and arguments of `s3lite server`.
 #[derive(Args, Debug, Clone)]
-pub struct ServerArgs {
+pub(crate) struct ServerArgs {
     /// specify server configuration via YAML configuration
     #[arg(long, env = "S3LITE_CONFIG", value_name = "FILE")]
     pub config: Option<String>,
@@ -109,7 +109,7 @@ pub struct ServerArgs {
 
 /// The flags and arguments of `s3lite fmt-gen`.
 #[derive(Args, Debug, Clone)]
-pub struct FmtGenArgs {
+pub(crate) struct FmtGenArgs {
     /// specify erasure code parity
     #[arg(long)]
     pub parity: Option<i64>,
@@ -126,7 +126,7 @@ pub struct FmtGenArgs {
 
 /// The flags and arguments of `s3lite healthcheck`.
 #[derive(Args, Debug, Clone)]
-pub struct HealthcheckArgs {
+pub(crate) struct HealthcheckArgs {
     /// probe the server bound to a specific ADDRESS:PORT, an empty ADDRESS is probed as 127.0.0.1
     #[arg(long, env = "S3LITE_ADDRESS", default_value = DEFAULT_ADDRESS)]
     pub address: String,
@@ -145,7 +145,7 @@ pub struct HealthcheckArgs {
 }
 
 #[derive(Subcommand, Debug, Clone)]
-pub enum Commands {
+pub(crate) enum Commands {
     /// start object storage server
     #[command(after_help = SERVER_EXAMPLES)]
     Server(ServerArgs),
@@ -163,7 +163,7 @@ pub enum Commands {
 /// The whole command line.
 #[derive(Parser, Debug, Clone)]
 #[command(name = "s3lite", about = "S3-compatible object storage", disable_version_flag = true, disable_help_subcommand = true)]
-pub struct Cli {
+pub(crate) struct Cli {
     #[command(flatten)]
     pub global: GlobalArgs,
     /// print the version
@@ -293,7 +293,7 @@ impl StartArgs {
 }
 
 /// The name the binary was started as (the program name of the command line).
-pub fn appBinaryName() -> String {
+pub(crate) fn appBinaryName() -> String {
     std::env::args().next().and_then(|a| std::path::Path::new(&a).file_name().map(|s| s.to_string_lossy().to_string())).unwrap_or_else(|| "s3lite".to_string())
 }
 
@@ -335,7 +335,7 @@ pub fn parse(name: &str, args: &[String]) -> Result<Option<Cli>, clap::Error> {
 }
 
 /// The help of one sub-command, as `s3lite server --help` prints it.
-pub fn command_help(name: &str, command_name: &str) -> String {
+pub(crate) fn command_help(name: &str, command_name: &str) -> String {
     let mut cmd = command(name);
     match cmd.find_subcommand_mut(command_name) {
         Some(sub) => sub.render_long_help().to_string(),

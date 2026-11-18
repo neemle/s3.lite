@@ -30,12 +30,12 @@ type Obj = Arc<dyn ObjectLayer>;
 type Warnings = Arc<PLMutex<Vec<String>>>;
 
 /// What the process was started with: the parsed `server` sub-command (flags and endpoint arguments).
-pub struct BootArgs<'a> {
+pub(crate) struct BootArgs<'a> {
     pub server: &'a StartArgs,
 }
 
 /// The booted server before the object layer exists (S0-S14); [`AppRunner::run`] performs S15-S21.
-pub struct AppRunner {
+pub(crate) struct AppRunner {
     app: App,
     warnings: Warnings,
     env_bootstrap: Option<BootstrapSpec>,

@@ -10,7 +10,7 @@ fn fatal(msg: impl std::fmt::Display) -> ! {
     std::process::exit(1)
 }
 
-pub fn fmtGenMain(app: App, ctxt: &StartArgs, deploymentID: &str) {
+pub(crate) fn fmtGenMain(app: App, ctxt: &StartArgs, deploymentID: &str) {
     initSysDirs(app);
     let deploymentID = deploymentID.to_string();
     // TODO(port): globalServerCtxt is a mutable global (Go passes &globalServerCtxt)
