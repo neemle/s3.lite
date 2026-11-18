@@ -57,16 +57,3 @@ pub fn marshal<T: serde::Serialize + ?Sized>(v: &T) -> Result<Vec<u8>> {
     let s = quick_xml::se::to_string(v).map_err(|e| anyhow!("xml: {}", e))?;
     Ok(sanitize(go_style(&s)).into_bytes())
 }
-
-/// [`marshal`] for a value whose root element name differs from the serde name of its type (Go's `XMLName`).
-pub fn marshal_with_root<T: serde::Serialize + ?Sized>(root: &str, v: &T) -> Result<Vec<u8>> {
-    let s = quick_xml::se::to_string_with_root(root, v).map_err(|e| anyhow!("xml: {}", e))?;
-    Ok(sanitize(go_style(&s)).into_bytes())
-}
-
-/// The ListObjects encoder of s3.lite (Go's forked `xxml`): control characters 0x00..0x07 are written as numeric
-/// references instead of U+FFFD.
-pub fn marshal_lenient<T: serde::Serialize + ?Sized>(v: &T) -> Result<Vec<u8>> {
-    let s = quick_xml::se::to_string(v).map_err(|e| anyhow!("xml: {}", e))?;
-    Ok(go_style_lenient(&s).into_bytes())
-}
