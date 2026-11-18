@@ -323,7 +323,7 @@ scenario_interop() {
 scenario_mixed() {
   echo "### mixed cluster attempt: one Rust node and one Go node (upstream server from go install, not the Go oracle binary) in ONE erasure set"
   [ -f "${SMOKE_GO:-/nonexistent}/minio" ] || { echo "SKIP mixed: no ${SMOKE_GO:-<unset>}/minio"; return; }
-  sm_net; SM_ENV=($KMS)
+  sm_net; SM_ENV=($KMS -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- -e S3LITE_BOOTSTRAP_GO_CHECKSUM="$(md5sum "$SMOKE_GO/minio" | cut -d" " -f1)")   # the Go node speaks the .minio.sys layout and checks the binary checksum
   local n1="$SMOKE_PREFIX-m1" n2="$SMOKE_PREFIX-m2" args="http://$SMOKE_PREFIX-m{1...2}/data{1...2}"
   docker volume create "$SMOKE_PREFIX-m1a" >/dev/null; docker volume create "$SMOKE_PREFIX-m1b" >/dev/null
   docker volume create "$SMOKE_PREFIX-m2a" >/dev/null; docker volume create "$SMOKE_PREFIX-m2b" >/dev/null
@@ -332,6 +332,7 @@ scenario_mixed() {
   local i ok=0; for i in $(seq 1 60); do
     docker run --rm --network "$SMOKE_NET" alpine wget -q -O /dev/null "http://$n1:9000/minio/health/ready" 2>/dev/null && docker run --rm --network "$SMOKE_NET" alpine wget -q -O /dev/null "http://$n2:9000/minio/health/ready" 2>/dev/null && { ok=1; break; }; sleep 2; done
   echo "ready after $((i*2)) s: $ok"
+  if [ $ok = 1 ]; then sm_wait_api m1 || ok=0; fi   # health/ready answers 200 before the object layer exists
   sm_logs m1 mixed_rust; docker logs "$n2" > "$SMOKE_OUT/mixed_go.log" 2>&1
   if [ $ok = 1 ]; then sm_w2 boto_cases.py "http://$n1:9000" presigned_put_get checksums > "$SMOKE_OUT/mixed_boto.txt" 2>&1; summary "mixed/boto3 via the Rust node" "$SMOKE_OUT/mixed_boto.txt"
   else echo "RESULT-NOTE mixed cluster did not form: rust log tail:"; grep -v '^ ' "$SMOKE_OUT/mixed_rust.log" | tail -4 | cut -c1-200; echo "go log tail:"; tail -4 "$SMOKE_OUT/mixed_go.log" | cut -c1-200; fi
