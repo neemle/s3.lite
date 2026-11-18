@@ -124,6 +124,8 @@ async fn a_service_account_is_made_only_from_a_request_that_is_valid() {
         let key = created.json()["credentials"]["accessKey"].as_str().unwrap().to_string();
         let info = send_as(&server, &alice, "GET", &format!("/api/v1/service-accounts/{key}"), "").await.json();
         assert_eq!(info["impliedPolicy"], true, "{body}: {info}");
+        let key_info = send_as(&server, &alice, "GET", &format!("/api/v1/access-keys/{key}"), "").await.json();
+        assert!(key_info["expiration"].is_null(), "an account without an expiration has none to show: {body}: {key_info}");
     }
 }
 

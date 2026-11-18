@@ -105,8 +105,13 @@ pub fn iam_without_documents(server: &TestServer) {
 
 /// A document of the IAM that cannot be read, where no document was stored before (on every drive).
 pub fn plant_unreadable_document(server: &TestServer, document: &str) {
+    plant_unreadable_config(server, &format!("iam/{document}"));
+}
+
+/// A document of the config of the server (a path below `config`) that cannot be read (on every drive).
+pub fn plant_unreadable_config(server: &TestServer, document: &str) {
     for drive in server.app.infra.drives.snapshot().into_iter().flatten() {
-        let directory = std::path::Path::new(&drive.endpoint().path).join(".s3lite.sys/config/iam").join(document);
+        let directory = std::path::Path::new(&drive.endpoint().path).join(".s3lite.sys/config").join(document);
         std::fs::create_dir_all(&directory).unwrap();
         std::fs::write(directory.join("xl.meta"), b"garbage").unwrap();
     }

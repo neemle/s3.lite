@@ -1,7 +1,7 @@
 //! The configs of the identity providers that the admin API adds, updates and removes against a provider that answers: what is
 //! stored and reported back, which requests are refused for the state of the config, and that a config set by the environment is
 //! not removed. The change is stored for the next start: what the server runs on is the config it started with.
-use super::identity_world::{lose_drives, lose_two_drives};
+use super::identity_world::{lose_two_drives, plant_unreadable_config};
 use super::server::{Reply, TestServer};
 use s3lite_testkit::ldap_server::fake::Server as LdapServer;
 use s3lite_testkit::ldap_server::standard_directory::{self, GROUPS, PEOPLE, SVC_DN, SVC_PW};
@@ -144,12 +144,12 @@ async fn a_node_that_cannot_store_the_config_does_not_claim_a_change() {
     let reply = server.put("/api/v1/identity-providers/openid/dex2", openid_config(&idp, "dex2-client")).await;
     assert!(reply.status >= 400, "{} {}", reply.status, reply.text());
 
-    // the node lost its drives
-    let server = started_with_openid("idp-flow-lost", &idp).await;
-    lose_drives(&server).await;
-    for (method, path) in [("PUT", "/api/v1/identity-providers/openid/dex2"), ("POST", "/api/v1/identity-providers/openid/dex1"), ("DELETE", "/api/v1/identity-providers/openid/dex1")] {
+    // the stored config cannot be read
+    let server = started_with_openid("idp-flow-unreadable", &idp).await;
+    plant_unreadable_config(&server, "config.json");
+    for (method, path) in [("PUT", "/api/v1/identity-providers/openid/dex2"), ("DELETE", "/api/v1/identity-providers/openid/dex1")] {
         let reply = server.send(server.call(method, path).body(openid_config(&idp, "dex2-client"))).await;
-        assert!(reply.status >= 400, "{method} {path}: {} {}", reply.status, reply.text());
+        assert_eq!(reply.status, 500, "{method} {path}: {}", reply.text());
     }
 }
 

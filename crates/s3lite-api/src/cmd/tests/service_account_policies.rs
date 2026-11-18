@@ -98,3 +98,16 @@ async fn a_key_whose_policy_is_empty_has_the_policies_of_its_user_and_a_key_of_t
     *server.app.repl.site_replication_sys.enabled.write() = false;
     assert_eq!(kept.status, 400, "the account of the site replication is not removed by hand: {}", kept.text());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_that_inherits_the_policy_of_its_user_makes_keys_whatever_claims_it_carries() {
+    let server = start_with_users("sa-policies-inherit").await;
+    let accounts = r#"{"mixedkey1":{"parent":"alice","accessKey":"mixedkey1","secretKey":"mixedkey-secret-1","claims":{"sa-policy":"inherited-policy","sessionPolicy":"e30="},"status":"on"}}"#;
+    let mut zip = ZipBuf::new();
+    zip.add(&path_join(&[IAM_ASSETS_DIR, ALL_SVC_ACCTS_FILE]), 0o600, Timestamp::now(), accounts.as_bytes()).unwrap();
+    assert_eq!(server.put("/api/v1/iam/import", zip.finish().unwrap()).await.status, 200);
+    let mixed = Who { access_key: "mixedkey1".to_string(), secret_key: "mixedkey-secret-1".to_string(), session_token: String::new() };
+    let made = service_account(&server, &mixed, json!({})).await;
+    let key = server.get(&format!("/api/v1/service-accounts/{}", made.access_key)).await.json();
+    assert_eq!((key["parentUser"].as_str(), key["impliedPolicy"].as_bool()), (Some("alice"), Some(true)), "{key}");
+}
