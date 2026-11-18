@@ -112,13 +112,13 @@ impl StorageRESTServer {
             version_id: rest_request.form(STORAGE_REST_VERSION_ID),
         };
         let file_info = storage.read_version(&rest_request.ctx, location, options).await?;
-        Ok(bytes_reply(msgp_marshal(&file_info)?))
+        Ok(bytes_reply(msgp_marshal(&file_info).expect("a FileInfo encodes as msgpack")))
     }
 
     async fn read_xl(self: Arc<Self>, rest_request: RestReq) -> Reply {
         let storage = self.valid(&rest_request)?;
         let raw_file_info = storage.read_xl(&rest_request.ctx, rest_request.form(STORAGE_REST_VOLUME), rest_request.form(STORAGE_REST_FILE_PATH), true).await?;
-        Ok(bytes_reply(msgp_marshal(&raw_file_info)?))
+        Ok(bytes_reply(msgp_marshal(&raw_file_info).expect("a RawFileInfo encodes as msgpack")))
     }
 
     async fn read_parts(self: Arc<Self>, mut rest_request: RestReq) -> Reply {

@@ -224,7 +224,11 @@ pub(crate) static BINARY_CHECKSUM: LazyLock<String> = LazyLock::new(|| declared_
 
 // declaredBinaryChecksum returns the MD5 declared by bootstrapGoChecksumEnv (32 hex digits, lower-cased) or None.
 pub fn declared_binary_checksum() -> Option<String> {
-    let raw = std::env::var(BOOTSTRAP_GO_CHECKSUM_ENV).ok()?;
+    declared_checksum_of(&std::env::var(BOOTSTRAP_GO_CHECKSUM_ENV).ok()?)
+}
+
+// The checksum a declaration names: 32 hex digits, lower-cased; a declaration that is none of that is logged and ignored.
+pub(crate) fn declared_checksum_of(raw: &str) -> Option<String> {
     let checksum = raw.trim().to_ascii_lowercase();
     if checksum.is_empty() {
         return None;

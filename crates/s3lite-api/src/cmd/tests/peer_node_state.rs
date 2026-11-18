@@ -61,5 +61,6 @@ async fn a_drive_that_fails_otherwise_than_as_faulty_is_not_reported_as_waiting(
     for drive in server.app.infra.drives.snapshot().into_iter().flatten() {
         std::fs::remove_dir_all(&drive.endpoint().url.path).unwrap();
     }
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
     assert!(waiting_drives_node(&server.app.infra).await.is_empty());
 }

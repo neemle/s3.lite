@@ -148,6 +148,53 @@ async fn an_append_needs_the_length_it_declares() {
     assert!(answer.text().contains("unexpected EOF"), "{}", answer.text());
 }
 
+fn broken_body() -> Body {
+    let chunks = vec![Ok(Bytes::from_static(b"some")), Err(std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset by peer"))];
+    Body::from_stream(futures::stream::iter(chunks))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_body_that_breaks_off_is_refused_by_the_calls_that_read_it() {
+    let (_server, calls) = started("refuse-broken-body").await;
+    let file = [(STORAGE_REST_VOLUME, VOLUME), (STORAGE_REST_FILE_PATH, FILE)];
+    let append = calls.authorized(calls.request("POST", STORAGE_REST_METHOD_APPEND_FILE, &file)).header("content-length", 100);
+    assert_eq!(calls.run(append, broken_body()).await.status, 403);
+    let versions = [(STORAGE_REST_VOLUME, VOLUME), (STORAGE_REST_TOTAL_VERSIONS, "1")];
+    let delete = calls.authorized(calls.request("POST", STORAGE_REST_METHOD_DELETE_VERSIONS, &versions));
+    assert_eq!(calls.run(delete, broken_body()).await.status, 403);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_of_what_is_not_there_is_refused_with_the_status_of_the_reason() {
+    let (_server, calls) = started("refuse-reads").await;
+    let missing = [(STORAGE_REST_VOLUME, VOLUME), (STORAGE_REST_FILE_PATH, "dir/missing.txt")];
+    let mut version = missing.to_vec();
+    version.extend([(STORAGE_REST_HEALING, "false"), (STORAGE_REST_INCL_FREE_VERSIONS, "false")]);
+    assert_eq!(calls.send("GET", STORAGE_REST_METHOD_READ_VERSION, &version, Vec::new()).await.status, 404);
+    let mut ranged = missing.to_vec();
+    ranged.extend([(STORAGE_REST_OFFSET, "0"), (STORAGE_REST_LENGTH, "4")]);
+    assert_eq!(calls.send("GET", STORAGE_REST_METHOD_READ_FILE, &ranged, Vec::new()).await.status, 404);
+    let past_the_end = [(STORAGE_REST_VOLUME, VOLUME), (STORAGE_REST_FILE_PATH, FILE), (STORAGE_REST_OFFSET, "5"), (STORAGE_REST_LENGTH, "100")];
+    assert_eq!(calls.send("GET", STORAGE_REST_METHOD_READ_FILE, &past_the_end, Vec::new()).await.status, 403);
+    let directory = [(STORAGE_REST_VOLUME, VOLUME), (STORAGE_REST_FILE_PATH, "dir"), (STORAGE_REST_OFFSET, "0"), (STORAGE_REST_LENGTH, "4")];
+    let streamed = calls.send("GET", STORAGE_REST_METHOD_READ_FILE_STREAM, &directory, Vec::new()).await;
+    assert_ne!(streamed.status, 200, "a directory is no file: {}", streamed.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_keep_alive_call_that_the_drive_refuses_says_why() {
+    let (_server, calls) = started("refuse-keepalive-guard").await;
+    let parts = ReadPartsReq { paths: vec!["../outside/part.1.meta".to_string()] };
+    let answer = calls.send("POST", STORAGE_REST_METHOD_READ_PARTS, &[(STORAGE_REST_VOLUME, VOLUME)], parts.marshal_msg(Vec::new()).unwrap()).await;
+    assert!(answer.failure().is_some_and(|reason| reason.contains(&StorageError::FileAccessDenied.to_string())), "{:?}", answer.body);
+    let uncheckable = FileInfo { parts: vec![ObjectPartInfo { size: 10, ..Default::default() }], ..Default::default() };
+    let file = [(STORAGE_REST_VOLUME, VOLUME), (STORAGE_REST_FILE_PATH, FILE)];
+    let verified = calls.send("POST", STORAGE_REST_METHOD_VERIFY_FILE, &file, msgp_marshal(&uncheckable).unwrap()).await;
+    assert!(verified.failure().is_some_and(|reason| reason.contains(&StorageError::FileCorrupt.to_string())), "{:?}", verified.body);
+    let without_path = calls.send("POST", STORAGE_REST_METHOD_CLEAN_ABANDONED, &[(STORAGE_REST_VOLUME, VOLUME), (STORAGE_REST_FILE_PATH, "")], Vec::new()).await;
+    assert_eq!((without_path.status, without_path.body.is_empty()), (200, true), "a call without a path is ignored");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_arguments_of_a_call_are_parsed_before_it_runs() {
     let (_server, calls) = started("refuse-arguments").await;

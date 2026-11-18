@@ -70,8 +70,5 @@ pub(crate) async fn reserve_read_file_buffer(state: &GuardedStorage, ctx: &Ctx, 
 // have answered (FileNotFound, IsNotRegular, ...), so peers see the same typed error as before.
 async fn explain_unreadable(state: &GuardedStorage, ctx: &Ctx, range: &ReadRange, stat_err: Option<anyhow::Error>) -> anyhow::Error {
     let probe = state.read_file(ctx, StoragePath::new(range.volume.clone(), range.path.clone()), FileSlice { offset: range.offset, buf: &mut [] }, None).await;
-    match probe {
-        Err(err) => err,
-        Ok(_) => stat_err.unwrap_or_else(|| StorageError::PathNotFound.into()),
-    }
+    probe.err().or(stat_err).unwrap_or(anyhow::Error::new(StorageError::PathNotFound))
 }

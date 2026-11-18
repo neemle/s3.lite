@@ -36,6 +36,9 @@ async fn a_drive_that_cannot_be_opened_joins_the_node_when_it_comes_up() {
     let registered = || app.infra.drives.snapshot().into_iter().flatten().count();
     assert_eq!(registered(), 3, "the drives that are fine are served at once");
 
+    // The drive is asked again every three seconds: it stays out while the first asking finds the link, and joins at the next.
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    assert_eq!(registered(), 3, "the drive that cannot be opened is not served");
     std::fs::remove_file(&directories[0]).unwrap();
     std::fs::create_dir_all(&directories[0]).unwrap();
     for _ in 0..200 {
@@ -45,6 +48,10 @@ async fn a_drive_that_cannot_be_opened_joins_the_node_when_it_comes_up() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(registered(), 4, "the drive that came up is served");
+    let drive = app.infra.drives.snapshot().into_iter().flatten().next().expect("a drive");
+    let server = StorageRESTServer { endpoint: drive.endpoint(), drives: app.infra.drives.clone(), meta: app.rt.meta_prefix(), app };
+    assert!(server.storage_with_id("").is_some());
+    assert!(server.storage_with_id("any-disk").is_none(), "a drive that was never formatted has no disk id to match");
     grid.cleanup();
     let _ = std::fs::remove_dir_all(&root);
 }

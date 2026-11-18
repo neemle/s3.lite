@@ -116,11 +116,11 @@ async fn the_name_of_the_node_is_its_host_unless_the_node_is_distributed() {
     let mut watcher = watch(app);
     let router = router(app, true);
     let mut names = Vec::new();
-    for host in ["plain:9000", "name-without-port", "[::1]:80", "a:b:443"] {
+    for host in ["plain:9000", "name-without-port", "[::1]:80", "a:b:443", "[::1:80"] {
         send(&router, request("/anonymous", host, Version::HTTP_11).body(Body::empty()).unwrap()).await;
         names.push(watcher.events.recv().await.expect("a trace event").node_name);
     }
-    assert_eq!(names, ["plain:9000", "name-without-port", "::1", "a:b:443"]);
+    assert_eq!(names, ["plain:9000", "name-without-port", "::1", "a:b:443", "[::1:80"]);
     app.rt.is_dist_erasure.store(true, Ordering::SeqCst);
     *app.rt.local_node_name.write() = "node-1.cluster:80".to_string();
     send(&router, request("/anonymous", "other:9000", Version::HTTP_11).body(Body::empty()).unwrap()).await;

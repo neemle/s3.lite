@@ -389,3 +389,56 @@ fn an_archive_is_a_zip_reply() {
     let reply = zip.into_reply().expect("a reply");
     assert_eq!(reply.headers()["content-type"], "application/zip");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_without_its_notification_system_has_not_started_either() {
+    let server = TestServer::start("kit-no-notification").await;
+    *server.app.notify.notification_sys.write() = None;
+    assert_eq!(server.get("/api/v1/users").await.status, 503);
+    let call = call_on(server.app, get("/api/v1/users"));
+    assert!(call.signed().await.is_err());
+    assert!(call.auth(policy::LIST_USERS_ADMIN_ACTION).await.is_err());
+}
+
+#[tokio::test]
+async fn a_json_body_larger_than_its_limit_is_refused_by_its_declared_length() {
+    let request = http::Request::builder().uri("/api/v1/config").header("content-length", "100").body(Body::from(vec![b'{'; 100])).unwrap();
+    let mut call = call_on(fresh(), request);
+    assert!(call.json_body::<serde_json::Value>(10).await.is_err());
+}
+
+#[tokio::test]
+async fn the_form_of_an_sts_call_whose_body_breaks_off_is_refused_with_the_reason() {
+    let chunks = vec![Err::<Bytes, std::io::Error>(std::io::Error::other("reset by peer"))];
+    let request = http::Request::builder().method("POST").uri("/").header("content-type", "application/x-www-form-urlencoded").body(Body::from_stream(futures::stream::iter(chunks))).unwrap();
+    let mut call = call_on(fresh(), request);
+    let refused = call.sts_body().await.expect_err("a body that breaks off");
+    assert!(!refused.to_string().contains("too large"), "{refused}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pump_writes_nothing_for_an_item_its_encoder_has_no_chunk_for() {
+    let (out, mut receiver) = StreamOut::channel();
+    let (items, source) = mpsc::channel(4);
+    items.send(b"skipped".to_vec()).await.unwrap();
+    drop(items);
+    pump(&out, &Ctx::background(), source, Duration::from_secs(1), |_: Frame<Vec<u8>>| None).await;
+    drop(out);
+    assert!(receiver.recv().await.is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_wait_for_the_request_body_ends_when_the_body_is_read_or_the_request_ends_even_if_the_operation_is_not_done() {
+    for by_body in [true, false] {
+        let (_finished, work) = gone_after_work();
+        let (read, ctx) = (CancellationToken::new(), Ctx::background());
+        let (read_end, ctx_end) = (read.clone(), ctx.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            if by_body { read_end.cancel() } else { ctx_end.cancel() }
+        });
+        let reply = keepalive_response(work, ctx, Some(read)).await;
+        let body = axum::body::to_bytes(reply.into_body(), 1 << 20).await.unwrap();
+        assert_eq!(body.as_ref(), b"  \x00payload", "by_body {by_body}");
+    }
+}

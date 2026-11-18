@@ -126,6 +126,7 @@ async fn the_reader_of_a_request_body_tells_when_it_has_been_read_to_its_end_or_
     assert!(body.done.is_none());
     let mut again = Vec::new();
     body.read_to_end(&mut again).await.unwrap();
+    assert_eq!(body.read(&mut []).await.unwrap(), 0, "a read of nothing is no end of the body");
 
     let failed_done = CancellationToken::new();
     let mut failing = CloseNotifier { rc: Box::new(Script { chunks: vec![], failure: true }), done: Some(failed_done.clone()) };

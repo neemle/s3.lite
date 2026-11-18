@@ -105,11 +105,12 @@ impl PeerRESTServer {
             // records (issue #105 follow-up dropped that guard).
             self.app.buckets.bucket_metadata_sys.set(&bucket_name, metadata.clone());
 
-            if let Some(notification_config) = &metadata.notification_config {
+            // A reloaded record always holds both configs (a bucket without them has the empty ones).
+            for notification_config in &metadata.notification_config {
                 self.app.notify.event_notifier.add_rules_map(&bucket_name, notification_config.to_rules_map());
             }
-            if metadata.bucket_target_config.is_some() {
-                self.app.repl.bucket_target_sys.update_all_targets(&bucket_name, metadata.bucket_target_config.as_deref());
+            for targets in &metadata.bucket_target_config {
+                self.app.repl.bucket_target_sys.update_all_targets(&bucket_name, Some(targets));
             }
             Ok(())
         };
