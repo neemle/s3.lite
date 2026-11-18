@@ -312,13 +312,12 @@ impl AdminAPIHandlers {
     }
 }
 
-/// The session policy of an imported service account (none when empty or `null`).
+/// The session policy of an imported service account (none when the request has none).
 fn imported_session_policy(call: &AdminCall, svc_acct_req: &admin_types::SRSvcAccCreate, user: &str) -> std::result::Result<Option<policy::Policy>, AdminErr> {
-    let trimmed_sp = trim_space_bytes(&svc_acct_req.session_policy);
-    if trimmed_sp.is_empty() || trimmed_sp == b"null" {
+    if svc_acct_req.session_policy.is_empty() {
         return Ok(None);
     }
-    parse_policy_snapshot_bytes(&trimmed_sp).map(Some).map_err(|error| import_failed(call, &error, ALL_SVC_ACCTS_FILE, user))
+    parse_policy_snapshot_bytes(&svc_acct_req.session_policy).map(Some).map_err(|error| import_failed(call, &error, ALL_SVC_ACCTS_FILE, user))
 }
 
 /// The options to create the imported service account with.

@@ -203,6 +203,9 @@ async fn an_import_of_mappings_refuses_a_temporary_user_and_a_state_of_the_iam_i
     iam_without_documents(&server);
     let unready = server.put("/api/v1/iam/import", zip_of(&[(USER_POLICY_MAPPINGS_FILE, mapping("bob"))])).await;
     assert_eq!(unready.status, 500, "{}", unready.text());
+    let accounts = r#"{"anykey001":{"parent":"alice","accessKey":"anykey001","secretKey":"anykey-secret-123"}}"#;
+    let unready = server.put("/api/v1/iam/import", zip_of(&[(ALL_SVC_ACCTS_FILE, accounts.to_string())])).await;
+    assert_eq!(unready.status, 500, "{}", unready.text());
 }
 
 #[tokio::test(flavor = "multi_thread")]

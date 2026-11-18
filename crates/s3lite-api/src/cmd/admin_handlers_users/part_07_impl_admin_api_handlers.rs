@@ -13,7 +13,7 @@ impl AdminAPIHandlers {
 
     // AccountInfoHandler returns usage, permissions and other bucket metadata for incoming us
     pub(crate) async fn account_info_handler(&self, call: AdminCall) -> AdminResult {
-        let object_api = object_layer_of(&call)?;
+        let object_api = call.app.infra.object_layer().expect("the route answers before its handler runs while there is no object layer");
         let (credentials, owner) = call.signed().await?;
         // Check if we are asked to return prefix usage
         let enable_prefix_usage = call.form("prefix-usage") == "true";

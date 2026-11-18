@@ -1,6 +1,7 @@
 //! The configs of the identity providers that the admin API adds, updates and removes against a provider that answers: what is
 //! stored and reported back, which requests are refused for the state of the config, and that a config set by the environment is
 //! not removed. The change is stored for the next start: what the server runs on is the config it started with.
+use super::identity_world::{lose_drives, lose_two_drives};
 use super::server::{Reply, TestServer};
 use s3lite_testkit::ldap_server::fake::Server as LdapServer;
 use s3lite_testkit::ldap_server::standard_directory::{self, GROUPS, PEOPLE, SVC_DN, SVC_PW};
@@ -47,6 +48,8 @@ async fn a_new_openid_config_is_stored_for_the_next_start_and_its_input_is_kept_
     assert_eq!(history_length(&server).await, before + 1);
     let (status, text) = answer(&server, "GET", "/api/v1/identity-providers/openid/dex2", "").await;
     assert_eq!((status, text.as_str()), (400, "No such named configuration target exists"), "the server runs on the config it started with");
+    let (status, text) = answer(&server, "POST", "/api/v1/identity-providers/openid/_", &openid_config(&idp, "default-client")).await;
+    assert_eq!((status, text.as_str()), (400, "No such IDP configuration exists"), "an update of a default config that the server does not run on");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -101,16 +104,82 @@ async fn a_config_that_the_environment_sets_is_not_removed() {
     let idp = Idp::start();
     let config = format!("identity_openid:envcfg client_id=envclient client_secret=secret config_url={} role_policy=readonly", idp.config_url());
     let server = TestServer::start_configured("idp-flow-env", &[config]).await;
-    // the environment names a key of the config for the time of the call only: a server that starts meanwhile would wait for the config
+    // the environment names a key of the config for the time of the call only: a server that starts meanwhile would wait for the
+    // config, and the validation of a config of another test turns the environment off while it runs
+    let _validations_wait = s3lite_kernel::pkg::env::lock_set_env();
+    s3lite_kernel::pkg::env::set_env_on();
     let mut answered = (0, String::new());
+    let mut info = String::new();
     for _ in 0..5 {
         unsafe { std::env::set_var("S3LITE_IDENTITY_OPENID_DISPLAY_NAME_envcfg", "from the environment") };
+        info = server.get("/api/v1/identity-providers/openid/envcfg").await.text();
         answered = answer(&server, "DELETE", "/api/v1/identity-providers/openid/envcfg", "").await;
         unsafe { std::env::remove_var("S3LITE_IDENTITY_OPENID_DISPLAY_NAME_envcfg") };
         if answered.0 == 400 {
             break;
         }
     }
-    assert_eq!(answered.0, 400, "{}", answered.1);
+    assert_eq!(answered.0, 400, "{} {info}", answered.1);
     assert!(answered.1.to_lowercase().contains("environment"), "{}", answered.1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_config_that_is_too_large_is_refused() {
+    let server = TestServer::start("idp-flow-large").await;
+    let reply = server.put("/api/v1/identity-providers/openid/dex2", "a".repeat(262_273)).await;
+    assert_eq!(reply.status, 400, "{}", reply.text());
+    assert!(message(&reply).contains("exceeds the allowed maximum"), "{}", reply.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_cannot_store_the_config_does_not_claim_a_change() {
+    let idp = Idp::start();
+    // the history of the changes cannot be written
+    let server = TestServer::start("idp-flow-history").await;
+    for drive in server.app.infra.drives.snapshot().into_iter().flatten() {
+        let config = std::path::Path::new(&drive.endpoint().path).join(".s3lite.sys/config");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(config.join("history"), b"not a directory").unwrap();
+    }
+    let reply = server.put("/api/v1/identity-providers/openid/dex2", openid_config(&idp, "dex2-client")).await;
+    assert!(reply.status >= 400, "{} {}", reply.status, reply.text());
+
+    // the node lost its drives
+    let server = started_with_openid("idp-flow-lost", &idp).await;
+    lose_drives(&server).await;
+    for (method, path) in [("PUT", "/api/v1/identity-providers/openid/dex2"), ("POST", "/api/v1/identity-providers/openid/dex1"), ("DELETE", "/api/v1/identity-providers/openid/dex1")] {
+        let reply = server.send(server.call(method, path).body(openid_config(&idp, "dex2-client"))).await;
+        assert!(reply.status >= 400, "{method} {path}: {} {}", reply.status, reply.text());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_config_that_is_stored_is_validated_again_with_the_others_when_one_is_removed() {
+    let idp = Idp::start();
+    let server = started_with_openid("idp-flow-revalidate", &idp).await;
+    for name in ["dex1", "_"] {
+        let updated = server.post(&format!("/api/v1/identity-providers/openid/{name}"), openid_config(&idp, &format!("{name}-client"))).await;
+        assert_eq!(updated.status, 200, "{name}: {}", updated.text());
+    }
+    drop(idp);
+    let (status, text) = answer(&server, "DELETE", "/api/v1/identity-providers/openid/dex1", "").await;
+    assert_eq!(status, 400, "the provider of the config that stays does not answer: {text}");
+    // a config that the server runs on but the stored config does not have is not there to remove
+    let server = started_with_openid("idp-flow-not-stored", &Idp::start()).await;
+    let (status, text) = answer(&server, "DELETE", "/api/v1/identity-providers/openid/dex1", "").await;
+    assert_eq!((status, text.contains("does not exist")), (404, true), "{text}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_cannot_write_does_not_claim_the_change_of_a_config() {
+    let idp = Idp::start();
+    let server = started_with_openid("idp-flow-readonly", &idp).await;
+    for (method, path, client_id) in [("PUT", "/api/v1/identity-providers/openid/dex2", "dex2-client"), ("POST", "/api/v1/identity-providers/openid/dex1", "dex1-client")] {
+        assert_eq!(server.send(server.call(method, path).body(openid_config(&idp, client_id))).await.status, 200, "{method} {path}");
+    }
+    lose_two_drives(&server);
+    for (method, path) in [("PUT", "/api/v1/identity-providers/openid/dex3"), ("POST", "/api/v1/identity-providers/openid/dex1"), ("DELETE", "/api/v1/identity-providers/openid/dex1")] {
+        let reply = server.send(server.call(method, path).body(openid_config(&idp, "dex3-client"))).await;
+        assert!(reply.status >= 500, "{method} {path}: {} {}", reply.status, reply.text());
+    }
 }

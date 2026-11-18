@@ -5,7 +5,7 @@ use super::identity_world::*;
 use super::server::{Reply, TestServer};
 use crate::cmd::rest_kit::ZipBuf;
 use crate::cmd::*;
-use s3lite_testkit::ldap_server::fake::Server as LdapServer;
+use s3lite_testkit::ldap_server::fake::{Out, Server as LdapServer};
 use s3lite_testkit::ldap_server::standard_directory::{self, ALICE, BOB, GROUPS, PEOPLE, SVC_DN, SVC_PW};
 use s3lite_time::Timestamp;
 use serde_json::json;
@@ -33,6 +33,16 @@ fn with_compression_method(mut archive: Vec<u8>, method: u16) -> Vec<u8> {
     archive
 }
 
+/// The archive with every entry marked as encrypted (in the local and the central headers): it cannot be opened without a password.
+fn with_encrypted_entries(mut archive: Vec<u8>) -> Vec<u8> {
+    let local = positions_of(&archive, *b"PK").into_iter().map(|position| position + 6);
+    let central = positions_of(&archive, *b"PK").into_iter().map(|position| position + 8);
+    for position in local.chain(central).collect::<Vec<_>>() {
+        archive[position] |= 1;
+    }
+    archive
+}
+
 /// The archive with a byte of the data of its first entry changed.
 fn with_damaged_data(mut archive: Vec<u8>) -> Vec<u8> {
     let header = positions_of(&archive, *b"PK\x03\x04")[0];
@@ -54,6 +64,9 @@ async fn an_archive_that_cannot_be_read_is_refused_as_a_request_that_is_not_vali
     let unsupported = server.put("/api/v1/iam/import", with_compression_method(archive.clone(), 99)).await;
     assert_eq!(unsupported.status, 400, "{}", unsupported.text());
     assert!(unsupported.text().contains("policies.json"), "{}", unsupported.text());
+    let encrypted = server.put("/api/v1/iam/import", with_encrypted_entries(archive)).await;
+    assert_eq!(encrypted.status, 400, "{}", encrypted.text());
+    assert!(encrypted.text().contains("policies.json"), "{}", encrypted.text());
     let damaged = server.put("/api/v1/iam/import", with_damaged_data(zip_of(&[(ALL_POLICIES_FILE, json!({"readonly2": serde_json::from_str::<serde_json::Value>(READ_POLICY).unwrap()}).to_string())]))).await;
     assert_eq!(damaged.status, 400, "{}", damaged.text());
 }
@@ -134,4 +147,20 @@ async fn an_import_into_a_server_with_ldap_leaves_out_the_users_and_groups_the_d
     let report = imported.json();
     assert_eq!(report["added"]["serviceAccounts"], json!(["ldapkey1"]), "{report}");
     assert_eq!(report["skipped"]["serviceAccounts"], json!(["ldapkey2"]), "{report}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_import_into_a_server_whose_directory_went_away_is_refused_for_what_needs_the_directory() {
+    let directory = standard_directory::standard();
+    let down = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let switch = down.clone();
+    let ldap = LdapServer::plain(move |request| if switch.load(std::sync::atomic::Ordering::SeqCst) { vec![Out::Close] } else { directory.handle(request) });
+    let server = TestServer::start_configured("import-ldap-down", &[ldap_identity_line(&ldap)]).await;
+    down.store(true, std::sync::atomic::Ordering::SeqCst);
+    let mapping = json!({ALICE: {"version": 0, "policy": "readonly"}}).to_string();
+    let accounts = json!({"ldapkey1": {"parent": ALICE, "accessKey": "ldapkey1", "secretKey": "ldapkey-secret-1", "claims": {"sa-policy": "inherited-policy"}, "status": "on"}}).to_string();
+    for (what, file, document) in [("the mappings of users", STS_USER_POLICY_MAPPINGS_FILE, mapping.clone()), ("the mappings of groups", GROUP_POLICY_MAPPINGS_FILE, mapping), ("the service accounts", ALL_SVC_ACCTS_FILE, accounts)] {
+        let imported = import(&server, &[(file, document)]).await;
+        assert_eq!(imported.status, 500, "{what}: {}", imported.text());
+    }
 }

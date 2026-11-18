@@ -105,12 +105,11 @@ impl AdminAPIHandlers {
         }
         let target_groups = self.service_account_target(&call, &cred, &mut opts, &mut target_user).await?;
         let (new_cred, updated_at) = call.or_fail(self.app.iam.iam_sys.new_service_account(&call.ctx, &target_user, target_groups, opts.clone()).await)?;
-        let reply = call.ok_json(&add_service_account_resp(&new_cred))?;
         // Call hook for cluster-replication if the service account is not for a root user.
         if new_cred.parent_user != self.app.iam.active_cred.read().access_key {
             call.iam_hook(new_service_account_item(&new_cred, &opts, &create_req, updated_at)).await;
         }
-        Ok(reply)
+        call.ok_json(&add_service_account_resp(&new_cred))
     }
 
     /// Settles the user the account is for and the groups of that user, with the claims the account carries.
@@ -130,8 +129,9 @@ impl AdminAPIHandlers {
 
     /// For the internal IDP the parent of the account must exist: a regular user or the root account.
     async fn require_parent_user(&self, call: &AdminCall, target_user: &str) -> Failable<()> {
-        let (_, is_regular_user) = self.app.iam.iam_sys.get_user(&call.ctx, target_user).await;
-        if is_regular_user || target_user == self.app.iam.active_cred.read().access_key {
+        // (the root user is known to the IAM as well)
+        let (_, is_known) = self.app.iam.iam_sys.get_user(&call.ctx, target_user).await;
+        if is_known {
             return Ok(());
         }
         let mut api_err = to_admin_api_err(&call.ctx, Error::new(IamError::NoSuchUser));

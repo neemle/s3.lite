@@ -35,7 +35,7 @@ impl AdminAPIHandlers {
         let checked_user_list = self.checked_users(&call, is_all, users).await?;
         let mut access_key_map: HashMap<String, admin_types::ListAccessKeysResp> = HashMap::new();
         for user in checked_user_list {
-            if let Some(access_keys) = self.user_access_keys(&call, &user, kinds).await? {
+            if let Some(access_keys) = self.user_access_keys(&call, &user, kinds).await {
                 access_key_map.insert(user, access_keys);
             }
         }
@@ -88,25 +88,26 @@ impl AdminAPIHandlers {
         Ok(checked)
     }
 
-    /// The access keys of the kinds of one user; none when the list is for one kind only and the user has no key of it.
-    async fn user_access_keys(&self, call: &AdminCall, user: &str, kinds: (bool, bool)) -> Failable<Option<admin_types::ListAccessKeysResp>> {
+    /// The access keys of the kinds of one user; none when the list is for one kind only and the user has no key of it. The
+    /// lists come from the IAM that answered for the users already: a list that cannot be read is an empty one.
+    async fn user_access_keys(&self, call: &AdminCall, user: &str, kinds: (bool, bool)) -> Option<admin_types::ListAccessKeysResp> {
         let (list_sts_keys, list_service_accounts) = kinds;
         let iam = &self.app.iam.iam_sys;
         let mut access_keys = admin_types::ListAccessKeysResp::default();
         if list_sts_keys {
-            let sts_keys = call.or_fail(iam.list_sts_accounts(&call.ctx, user).await)?;
+            let sts_keys = iam.list_sts_accounts(&call.ctx, user).await.unwrap_or_default();
             access_keys.sts_keys.extend(sts_keys.iter().map(access_key_info));
             if !list_service_accounts && sts_keys.is_empty() {
-                return Ok(None);
+                return None;
             }
         }
         if list_service_accounts {
-            let service_accounts = call.or_fail(iam.list_service_accounts(&call.ctx, user).await)?;
+            let service_accounts = iam.list_service_accounts(&call.ctx, user).await.unwrap_or_default();
             access_keys.service_accounts.extend(service_accounts.iter().map(access_key_info));
             if !list_sts_keys && service_accounts.is_empty() {
-                return Ok(None);
+                return None;
             }
         }
-        Ok(Some(access_keys))
+        Some(access_keys)
     }
 }

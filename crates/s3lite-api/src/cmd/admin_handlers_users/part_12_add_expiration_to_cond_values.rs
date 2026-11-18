@@ -72,11 +72,6 @@ async fn policy_of_user(iam: &IamState, name: &str, groups: &[String]) -> Result
     iam.iam_sys.get_combined_policy(&policies).await
 }
 
-/// The object layer of the server, or the reply that says that the server is not ready.
-pub(crate) fn object_layer_of(call: &AdminCall) -> std::result::Result<Arc<dyn ObjectLayer>, AdminErr> {
-    call.app.infra.object_layer().filter(|_| call.app.notify.notification_sys.is_some()).ok_or_else(|| call.fail(ERR_SERVER_NOT_INITIALIZED))
-}
-
 /// The error reply for any error of a call: `.map_err(failWith(&c))`.
 pub fn fail_with<E: Into<Error>>(call: &AdminCall) -> impl Fn(E) -> AdminErr + '_ {
     move |err| call.fail_err(&err.into())
@@ -105,10 +100,6 @@ pub(super) fn policy_indented<T: Serialize>(value: &T) -> Vec<u8> {
     let formatter = serde_json::ser::PrettyFormatter::with_indent(b" ");
     value.serialize(&mut serde_json::Serializer::with_formatter(&mut buffer, formatter)).expect("a policy serializes to JSON");
     buffer
-}
-
-pub(super) fn trim_space_bytes(bytes: &[u8]) -> Vec<u8> {
-    bytes.trim_ascii().to_vec()
 }
 
 // errors.Is(err, os.ErrNotExist)

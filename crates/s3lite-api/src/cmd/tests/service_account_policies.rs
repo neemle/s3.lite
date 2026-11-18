@@ -47,6 +47,10 @@ async fn under_an_authorization_plugin_the_plugin_decides_who_makes_changes_and_
     let by_session_limited = service_account(&server, &narrowed, json!({})).await;
     let key = server.get(&format!("/api/v1/service-accounts/{}", by_session_limited.access_key)).await.json();
     assert_eq!(key["parentUser"], "alice", "{key}");
+    let with_policy = service_account(&server, &alice, json!({"policy": serde_json::from_str::<serde_json::Value>(READ_POLICY).unwrap()})).await;
+    let by_account_with_policy = service_account(&server, &with_policy, json!({})).await;
+    let key = server.get(&format!("/api/v1/service-accounts/{}", by_account_with_policy.access_key)).await.json();
+    assert_eq!((key["parentUser"].as_str(), key["impliedPolicy"].as_bool()), (Some("alice"), Some(true)), "the key made by an account with a policy has no policy of that account: {key}");
     let of_root = service_account(&server, &alice, json!({"targetUser": "rootaccesskey"})).await;
     let changed = send_as(&server, &alice, "POST", &format!("/api/v1/service-accounts/{}", of_root.access_key), r#"{"newName":"by alice"}"#).await;
     assert_eq!(changed.status, 200, "{}", changed.text());
@@ -82,8 +86,10 @@ async fn a_key_whose_policy_is_empty_has_the_policies_of_its_user_and_a_key_of_t
         assert_eq!(access_key["impliedPolicy"], true, "{key}: {access_key}");
     }
 
-    let kept = server.delete("/api/v1/service-accounts/some-other-key").await;
-    assert_eq!(kept.status, 404, "{}", kept.text());
+    let kept = server.delete(&format!("/api/v1/service-accounts/{SITE_REPLICATOR_SVC_ACC}")).await;
+    assert_eq!(kept.status, 404, "without site replication that account does not exist: {}", kept.text());
+    let not_an_account = server.delete("/api/v1/service-accounts/alice").await;
+    assert_eq!(not_an_account.status, 404, "a user is no service account: {}", not_an_account.text());
     // the site replication signs the tokens with the key of its own account
     let options = NewServiceAccountOpts { access_key: SITE_REPLICATOR_SVC_ACC.to_string(), secret_key: "replicator-secret-123".to_string(), allow_site_replicator_account: true, ..Default::default() };
     server.app.iam.iam_sys.new_service_account(&s3lite_ctx::Ctx::background(), "rootaccesskey", Vec::new(), options).await.unwrap();

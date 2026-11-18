@@ -127,3 +127,10 @@ pub async fn lose_drives(server: &TestServer) {
     }
     panic!("the node did not notice that it lost its drives");
 }
+
+/// Two of the four drives go away: what is stored can still be read, and nothing can be written.
+pub fn lose_two_drives(server: &TestServer) {
+    for drive in server.app.infra.drives.snapshot().into_iter().flatten().take(2) {
+        std::fs::remove_dir_all(&drive.endpoint().path).unwrap();
+    }
+}

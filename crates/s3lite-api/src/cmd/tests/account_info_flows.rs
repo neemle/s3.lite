@@ -120,6 +120,10 @@ async fn under_a_federation_the_buckets_of_the_account_come_from_the_dns_store_s
         federated(&server, Err(ignored.into()));
         assert_eq!(account(&server, &Who::root(), "").await["Buckets"], json!([]));
     }
+    federated(&server, Ok(HashMap::new()));
+    server.app.cfg.bucket_federation.store(false, std::sync::atomic::Ordering::SeqCst);
+    let local: Vec<String> = bucket_rights(&account(&server, &Who::root(), "").await).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(local, ["local"], "a DNS store without the federation is not asked for the buckets");
     federated(&server, Err(anyhow::anyhow!("etcd is down")));
     let failed = server.get("/api/v1/account").await;
     assert_eq!(failed.status, 500, "{}", failed.text());

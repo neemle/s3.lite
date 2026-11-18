@@ -5,6 +5,9 @@ use super::identity_world::*;
 use super::server::{Reply, TestServer};
 use s3lite_testkit::ldap_server::fake::Server as LdapServer;
 use s3lite_testkit::ldap_server::standard_directory::{self, ALICE, BOB, GROUPS, PEOPLE, SVC_DN, SVC_PW};
+use crate::cmd::rest_kit::ZipBuf;
+use crate::cmd::*;
+use s3lite_time::Timestamp;
 use serde_json::json;
 
 const GROUP_FILTER: &str = "(&(objectClass=groupOfNames)(member=%d))";
@@ -115,6 +118,26 @@ async fn a_service_account_of_an_ldap_user_is_refused_when_the_directory_cannot_
         let reply = server.put(path, r#"{"targetUser":"alice"}"#).await;
         assert_eq!(reply.status, 500, "{path}: {}", reply.text());
     }
+    // the root user is looked up in the directory as the target of the account that it makes for itself
+    let for_root = server.put("/api/v1/ldap/service-accounts", "{}").await;
+    assert_eq!(for_root.status, 500, "{}", for_root.text());
+    let mapped = server.put("/api/v1/policy-mappings?policyName=readonly&userOrGroup=alice&isGroup=false", "").await;
+    assert_eq!(mapped.status, 500, "{}", mapped.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_policy_is_set_on_an_internal_group_by_the_name_the_directory_gives_it() {
+    let (server, _directory) = start("ldap-admin-groups").await;
+    let group = format!("cn=devs,{GROUPS}");
+    let other = format!("cn=nogroup,{GROUPS}");
+    let groups = json!({group.clone(): {"version": 1, "status": "enabled", "members": []}, other.clone(): {"version": 1, "status": "enabled", "members": []}}).to_string();
+    let mut zip = ZipBuf::new();
+    zip.add(&path_join(&[IAM_ASSETS_DIR, ALL_GROUPS_FILE]), 0o600, Timestamp::now(), groups.as_bytes()).unwrap();
+    assert_eq!(server.put("/api/v1/iam/import", zip.finish().unwrap()).await.status, 200);
+    let mapped = server.put(&format!("/api/v1/policy-mappings?policyName=readwrite&userOrGroup={group}&isGroup=true"), "").await;
+    assert_eq!(mapped.status, 200, "{}", mapped.text());
+    let unknown = server.put(&format!("/api/v1/policy-mappings?policyName=readwrite&userOrGroup={other}&isGroup=true"), "").await;
+    assert_eq!(unknown.status, 404, "the directory does not know the group: {}", unknown.text());
 }
 
 #[tokio::test(flavor = "multi_thread")]

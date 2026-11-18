@@ -165,7 +165,7 @@ async fn read_policy_body(call: &mut AdminCall) -> std::result::Result<Vec<u8>, 
     if length > MAX_BUCKET_POLICY_SIZE {
         return Err(call.fail(ERR_ENTITY_TOO_LARGE));
     }
-    Ok(call.body(usize::try_from(length).unwrap_or_default()).await?.to_vec())
+    call.body(usize::try_from(length).unwrap_or_default()).await.map(|body| body.to_vec())
 }
 
 /// The site replication item of a policy set on a user or a group.

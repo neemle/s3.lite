@@ -72,7 +72,9 @@ async fn an_openid_user_lists_the_own_keys_and_an_administrator_those_of_every_u
     let second = login(&server, &idp, "user-2").await;
     let account = service_account(&server, &first, json!({})).await;
     let by_role = role_login(&server, &idp, "user-3").await;
-    let _ = (account, by_role);
+    let _ = account;
+    let role_account = send_as(&server, &by_role, "GET", "/api/v1/account", "").await.json();
+    assert_eq!(role_account["Policy"]["Statement"][0]["Action"], json!(["s3:*"]), "the policy that the role maps to: {role_account}");
 
     let all = server.get("/api/v1/openid/access-keys?listType=all&allConfigs=true&all=true").await.json();
     assert_eq!(users_of(&all, "_"), [("user-1".to_string(), 1, 1), ("user-2".to_string(), 1, 0)], "{all}");
