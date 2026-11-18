@@ -14,206 +14,101 @@ impl PeerRESTServer {
     }
 
     // DeletePolicyHandler - deletes a policy on the server.
-    pub(crate) async fn delete_policy_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        let nerr: Option<grid::RemoteErr> = None;
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
-        }
-
-        let policy_name = mss.get_value(PEER_REST_POLICY);
-        if policy_name == "" {
-            return (np, grid::new_remote_err(Some(&anyhow!("policyName is missing"))));
-        }
-
-        if let Err(err) = self.app.iam.iam_sys.delete_policy(&Ctx::background(), &policy_name, false).await {
-            return (np, grid::new_remote_err(Some(&err)));
-        }
-
-        (np, nerr)
+    pub(crate) async fn delete_policy_handler(&self, mss: &mut grid::MSS) -> PeerReply<grid::NoPayload> {
+        let result = async {
+            self.object_layer()?;
+            let policy_name = required_value(mss, PEER_REST_POLICY, "policyName is missing")?;
+            self.app.iam.iam_sys.delete_policy(&Ctx::background(), &policy_name, false).await
+        };
+        no_payload(result.await)
     }
 
     // LoadPolicyHandler - reloads a policy on the server.
-    pub(crate) async fn load_policy_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        let nerr: Option<grid::RemoteErr> = None;
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
-        }
-
-        let policy_name = mss.get_value(PEER_REST_POLICY);
-        if policy_name == "" {
-            return (np, grid::new_remote_err(Some(&anyhow!("policyName is missing"))));
-        }
-
-        if let Err(err) = self.app.iam.iam_sys.load_policy(&Ctx::background(), &policy_name).await {
-            return (np, grid::new_remote_err(Some(&err)));
-        }
-
-        (np, nerr)
+    pub(crate) async fn load_policy_handler(&self, mss: &mut grid::MSS) -> PeerReply<grid::NoPayload> {
+        let result = async {
+            self.object_layer()?;
+            let policy_name = required_value(mss, PEER_REST_POLICY, "policyName is missing")?;
+            self.app.iam.iam_sys.load_policy(&Ctx::background(), &policy_name).await
+        };
+        no_payload(result.await)
     }
 
     // LoadPolicyMappingHandler - reloads a policy mapping on the server.
-    pub(crate) async fn load_policy_mapping_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        let nerr: Option<grid::RemoteErr> = None;
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
-        }
-        let user_or_group = mss.get_value(PEER_REST_USER_OR_GROUP);
-        if user_or_group == "" {
-            return (np, grid::new_remote_err(Some(&anyhow!("user-or-group is missing"))));
-        }
-
-        let user_type = match mss.get_value(PEER_REST_USER_TYPE).parse::<isize>() {
-            Ok(user_type) => user_type,
-            Err(err) => {
-                return (np, grid::new_remote_err(Some(&anyhow!("user-type `{}` is invalid: {}", mss.get_value(PEER_REST_USER_TYPE), err))));
-            }
+    pub(crate) async fn load_policy_mapping_handler(&self, mss: &mut grid::MSS) -> PeerReply<grid::NoPayload> {
+        let result = async {
+            self.object_layer()?;
+            let user_or_group = required_value(mss, PEER_REST_USER_OR_GROUP, "user-or-group is missing")?;
+            let user_type_text = mss.get_value(PEER_REST_USER_TYPE);
+            let user_type = user_type_text.parse::<isize>().map_err(|err| anyhow!("user-type `{user_type_text}` is invalid: {err}"))?;
+            let is_group = mss.get_value(PEER_REST_IS_GROUP) == "true";
+            self.app.iam.iam_sys.load_policy_mapping(&Ctx::background(), &user_or_group, user_type as IAMUserType, is_group).await
         };
-
-        let is_group = mss.get_value(PEER_REST_IS_GROUP) == "true";
-        if let Err(err) = self.app.iam.iam_sys.load_policy_mapping(&Ctx::background(), &user_or_group, user_type as IAMUserType, is_group).await {
-            return (np, grid::new_remote_err(Some(&err)));
-        }
-
-        (np, nerr)
+        no_payload(result.await)
     }
 
     // DeleteServiceAccountHandler - deletes a service account on the server.
-    pub(crate) async fn delete_service_account_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        let nerr: Option<grid::RemoteErr> = None;
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
-        }
-
-        let access_key = mss.get_value(PEER_REST_USER);
-        if access_key == "" {
-            return (np, grid::new_remote_err(Some(&anyhow!("service account name is missing"))));
-        }
-
-        let ctx = GLOBAL_CONTEXT.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
-        let _defer = scopeguard::guard((), |_| ctx.cancel());
-        if let Err(err) = self.app.iam.iam_sys.load_service_account(&ctx, &access_key).await {
-            return (np, grid::new_remote_err(Some(&err)));
-        }
-
-        (np, nerr)
+    pub(crate) async fn delete_service_account_handler(&self, mss: &mut grid::MSS) -> PeerReply<grid::NoPayload> {
+        let result = async {
+            self.object_layer()?;
+            let access_key = required_value(mss, PEER_REST_USER, "service account name is missing")?;
+            let ctx = GLOBAL_CONTEXT.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
+            let _defer = scopeguard::guard((), |_| ctx.cancel());
+            self.app.iam.iam_sys.load_service_account(&ctx, &access_key).await
+        };
+        no_payload(result.await)
     }
 
     // LoadServiceAccountHandler - reloads a service account on the server.
-    pub(crate) async fn load_service_account_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        let nerr: Option<grid::RemoteErr> = None;
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
-        }
-
-        let access_key = mss.get_value(PEER_REST_USER);
-        if access_key == "" {
-            return (np, grid::new_remote_err(Some(&anyhow!("service account name is missing"))));
-        }
-
-        if let Err(err) = self.app.iam.iam_sys.load_service_account(&Ctx::background(), &access_key).await {
-            return (np, grid::new_remote_err(Some(&err)));
-        }
-
-        (np, nerr)
+    pub(crate) async fn load_service_account_handler(&self, mss: &mut grid::MSS) -> PeerReply<grid::NoPayload> {
+        let result = async {
+            self.object_layer()?;
+            let access_key = required_value(mss, PEER_REST_USER, "service account name is missing")?;
+            self.app.iam.iam_sys.load_service_account(&Ctx::background(), &access_key).await
+        };
+        no_payload(result.await)
     }
 
     // DeleteUserHandler reloads the state committed by another node. A delayed
     // notification must not delete an identity recreated since that commit.
-    pub(crate) async fn delete_user_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        let nerr: Option<grid::RemoteErr> = None;
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
-        }
-
-        let access_key = mss.get_value(PEER_REST_USER);
-        if access_key == "" {
-            return (np, grid::new_remote_err(Some(&anyhow!("username is missing"))));
-        }
-
-        let ctx = GLOBAL_CONTEXT.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
-        let _defer = scopeguard::guard((), |_| ctx.cancel());
-        if let Err(err) = self.app.iam.iam_sys.load_user_after_delete(&ctx, &access_key).await {
-            return (np, grid::new_remote_err(Some(&err)));
-        }
-
-        (np, nerr)
+    pub(crate) async fn delete_user_handler(&self, mss: &mut grid::MSS) -> PeerReply<grid::NoPayload> {
+        let result = async {
+            self.object_layer()?;
+            let access_key = required_value(mss, PEER_REST_USER, "username is missing")?;
+            let ctx = GLOBAL_CONTEXT.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
+            let _defer = scopeguard::guard((), |_| ctx.cancel());
+            self.app.iam.iam_sys.load_user_after_delete(&ctx, &access_key).await
+        };
+        no_payload(result.await)
     }
 
     // LoadUserHandler - reloads a user on the server.
-    pub(crate) async fn load_user_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        let nerr: Option<grid::RemoteErr> = None;
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
-        }
-
-        let access_key = mss.get_value(PEER_REST_USER);
-        if access_key == "" {
-            return (np, grid::new_remote_err(Some(&anyhow!("username is missing"))));
-        }
-
-        let temp = match crate::domain::kernel::parse::parse_bool(&mss.get_value(PEER_REST_USER_TEMP)) {
-            Ok(parsed) => parsed,
-            Err(err) => {
-                return (np, grid::new_remote_err(Some(&anyhow::Error::from(err))));
-            }
+    pub(crate) async fn load_user_handler(&self, mss: &mut grid::MSS) -> PeerReply<grid::NoPayload> {
+        let result = async {
+            self.object_layer()?;
+            let access_key = required_value(mss, PEER_REST_USER, "username is missing")?;
+            let temp = crate::domain::kernel::parse::parse_bool(&mss.get_value(PEER_REST_USER_TEMP))?;
+            let user_type = if temp { STS_USER } else { REG_USER };
+            let ctx = GLOBAL_CONTEXT.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
+            let _defer = scopeguard::guard((), |_| ctx.cancel());
+            self.app.iam.iam_sys.load_user_by_access_key(&ctx, &access_key, user_type).await
         };
-
-        let mut user_type = REG_USER;
-        if temp {
-            user_type = STS_USER;
-        }
-
-        let ctx = GLOBAL_CONTEXT.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
-        let _defer = scopeguard::guard((), |_| ctx.cancel());
-        if let Err(err) = self.app.iam.iam_sys.load_user_by_access_key(&ctx, &access_key, user_type).await {
-            return (np, grid::new_remote_err(Some(&err)));
-        }
-
-        (np, nerr)
+        no_payload(result.await)
     }
 
     // LoadGroupHandler - reloads group along with members list.
-    pub(crate) async fn load_group_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        let nerr: Option<grid::RemoteErr> = None;
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
-        }
-
-        let group = mss.get_value(PEER_REST_GROUP);
-        if group == "" {
-            return (np, grid::new_remote_err(Some(&anyhow!("group is missing"))));
-        }
-
-        let err = self.app.iam.iam_sys.load_group(&Ctx::background(), &group).await;
-        if let Err(err) = err {
-            return (np, grid::new_remote_err(Some(&err)));
-        }
-
-        (np, nerr)
+    pub(crate) async fn load_group_handler(&self, mss: &mut grid::MSS) -> PeerReply<grid::NoPayload> {
+        let result = async {
+            self.object_layer()?;
+            let group = required_value(mss, PEER_REST_GROUP, "group is missing")?;
+            self.app.iam.iam_sys.load_group(&Ctx::background(), &group).await
+        };
+        no_payload(result.await)
     }
 
     pub(crate) async fn local_storage_info_handler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::StorageInfo>, Option<grid::RemoteErr>) {
-        let obj_layer = self.app.infra.object_layer();
-        if obj_layer.is_none() {
+        let Some(obj_layer) = self.app.infra.object_layer() else {
             return (ADMIN_TYPES_STORAGE_INFO.new_json(), grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
-        }
-        let obj_layer = obj_layer.unwrap();
+        };
 
         let metrics = match crate::domain::kernel::parse::parse_bool(&mss.get_value(PEER_REST_METRICS)) {
             Ok(metrics) => metrics,

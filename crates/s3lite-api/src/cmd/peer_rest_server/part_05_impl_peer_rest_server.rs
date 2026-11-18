@@ -32,12 +32,9 @@ impl PeerRESTServer {
     pub(crate) async fn load_transition_tier_config_handler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
+        let Some(obj_api) = self.app.infra.object_layer() else {
             return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
-        }
-
-        let obj_api = obj_api.unwrap();
+        };
         let app = self.app;
         tokio::spawn(async move {
             let err = app.tiers.tier_config_mgr.reload(&Ctx::background(), &*obj_api).await;
@@ -53,7 +50,10 @@ impl PeerRESTServer {
     pub(crate) async fn console_log_handler(&self, ctx: grid::Ctx, parameters: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
         let mask = parameters.get_value(PEER_REST_LOG_MASK).parse::<isize>().unwrap_or(admin_types::LOG_MASK_ALL.0 as i64 as isize);
         let (entries_sender, mut entries) = mpsc::channel::<log::Info>(1000);
-        let subscribed = self.app.tele.console_sys.as_ref().unwrap().subscribe(entries_sender, ctx.to_token().clone(), LogSubscription { node: "", last: 0, log_kind: admin_types::LogMask(mask as _), filter: None }).await;
+        let Some(console_sys) = self.app.tele.console_sys.as_ref() else {
+            return grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized)));
+        };
+        let subscribed = console_sys.subscribe(entries_sender, ctx.to_token().clone(), LogSubscription { node: "", last: 0, log_kind: admin_types::LogMask(mask as _), filter: None }).await;
         if let Err(err) = subscribed {
             return grid::new_remote_err(Some(&err));
         }
@@ -119,13 +119,11 @@ impl PeerRESTServer {
 
     // GetLastDayTierStatsHandler - returns per-tier stats in the last 24hrs for this server
     pub(crate) async fn get_last_day_tier_stats_handler(&self, _: &mut grid::MSS) -> (DailyAllTierStats, Option<grid::RemoteErr>) {
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() || self.app.ilm.transition_state.read().is_none() {
+        let transition_state = self.app.ilm.transition_state.read().clone();
+        let (Some(_), Some(transition_state)) = (self.app.infra.object_layer(), transition_state) else {
             return (DailyAllTierStats::default(), grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
-        }
-
-        let result = self.app.ilm.transition_state.read().as_ref().unwrap().get_daily_all_tier_stats();
-        (result, None)
+        };
+        (transition_state.get_daily_all_tier_stats(), None)
     }
 
     pub(crate) async fn heal_bucket_handler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::HealResultItem>, Option<grid::RemoteErr>) {

@@ -31,13 +31,11 @@ impl PeerRESTServer {
     }
 
     // DeleteBucketMetadataHandler - Delete in memory bucket metadata
-    pub(crate) async fn delete_bucket_metadata_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        let nerr: Option<grid::RemoteErr> = None;
-        let bucket_name = mss.get_value(PEER_REST_BUCKET);
-        if bucket_name == "" {
-            return (np, grid::new_remote_err(Some(&anyhow!("Bucket name is missing"))));
-        }
+    pub(crate) async fn delete_bucket_metadata_handler(&self, mss: &mut grid::MSS) -> PeerReply<grid::NoPayload> {
+        let bucket_name = match required_value(mss, PEER_REST_BUCKET, "Bucket name is missing") {
+            Ok(bucket_name) => bucket_name,
+            Err(error) => return no_payload::<()>(Err(error)),
+        };
 
         current_replication_stats(&self.app.repl).delete(&bucket_name);
         self.app.buckets.bucket_metadata_sys.remove_entries(&[bucket_name.clone()]);
@@ -47,7 +45,7 @@ impl PeerRESTServer {
         self.app.tele.bucket_http_stats.delete(&bucket_name);
         // if localMetacacheMgr != nil
         self.app.infra.metacache().delete_bucket_cache(&bucket_name).await;
-        (np, nerr)
+        no_payload(Ok(()))
     }
 
     // GetAllBucketStatsHandler - fetches bucket replication stats for all buckets from this peer.
@@ -67,10 +65,9 @@ impl PeerRESTServer {
     // GetBucketStatsHandler - fetches current in-memory bucket stats, currently only
     // returns BucketStats, that currently includes ReplicationStats.
     pub(crate) async fn get_bucket_stats_handler(&self, vars: &mut grid::MSS) -> (BucketStats, Option<grid::RemoteErr>) {
-        let bucket_name = vars.get_value(PEER_REST_BUCKET);
-        if bucket_name == "" {
+        let Ok(bucket_name) = required_value(vars, PEER_REST_BUCKET, "Bucket name is missing") else {
             return (BucketStats::default(), grid::new_remote_err_string("Bucket name is missing"));
-        }
+        };
         let Some(state) = self.app.repl.replication_stats.load_full() else {
             return (BucketStats::default(), None);
         };
@@ -84,61 +81,42 @@ impl PeerRESTServer {
 
     // GetSRMetricsHandler - fetches current in-memory replication stats at site level from this peer
     pub(crate) async fn get_sr_metrics_handler(&self, _mss: &mut grid::MSS) -> (SRMetricsSummary, Option<grid::RemoteErr>) {
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return (SRMetricsSummary::default(), grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        if let Err(error) = self.object_layer() {
+            return (SRMetricsSummary::default(), grid::new_remote_err(Some(&error)));
         }
-        if let Some(state) = self.app.repl.replication_stats.load_full() {
-            let sm = state.get_sr_metrics_for_node();
-            return (sm, None);
-        }
-        (SRMetricsSummary::default(), None)
+        let summary = self.app.repl.replication_stats.load_full().map(|state| state.get_sr_metrics_for_node());
+        (summary.unwrap_or_default(), None)
     }
 
     // LoadBucketMetadataHandler - reloads in memory bucket metadata
-    pub(crate) async fn load_bucket_metadata_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        let nerr: Option<grid::RemoteErr> = None;
-        let bucket_name = mss.get_value(PEER_REST_BUCKET);
-        if bucket_name == "" {
-            return (np, grid::new_remote_err(Some(&anyhow!("Bucket name is missing"))));
-        }
+    pub(crate) async fn load_bucket_metadata_handler(&self, mss: &mut grid::MSS) -> PeerReply<grid::NoPayload> {
+        let result = async {
+            let bucket_name = required_value(mss, PEER_REST_BUCKET, "Bucket name is missing")?;
+            let obj_api = self.object_layer()?;
+            let metadata = load_bucket_metadata(self.app, &Ctx::background(), &obj_api, &bucket_name).await?;
 
-        let obj_api = self.app.infra.object_layer();
-        if obj_api.is_none() {
-            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
-        }
-        let obj_api = obj_api.unwrap();
+            // Publish the reloaded metadata unconditionally. Overlapping peer reloads
+            // may briefly leave the resident cache a revision behind, or momentarily
+            // apply an older reload's derived registries. The resident cache may lag
+            // until another authoritative update advances it; the periodic metadata
+            // refresh is only best-effort here and cannot repair a divergence whose
+            // maximum per-config timestamp already equals the resident record's (its
+            // staleness check compares the same lastUpdate() and would see no change).
+            // This acceptable-until-refresh behavior is deliberate: lastUpdate() is the
+            // max of per-config timestamps and cannot order whole-record revisions, so a
+            // publication guard keyed on it would wrongly reject legitimately newer
+            // records (issue #105 follow-up dropped that guard).
+            self.app.buckets.bucket_metadata_sys.set(&bucket_name, metadata.clone());
 
-        let metadata = match load_bucket_metadata(self.app, &Ctx::background(), &obj_api, &bucket_name).await {
-            Ok(metadata) => metadata,
-            Err(err) => {
-                return (np, grid::new_remote_err(Some(&err)));
+            if let Some(notification_config) = &metadata.notification_config {
+                self.app.notify.event_notifier.add_rules_map(&bucket_name, notification_config.to_rules_map());
             }
+            if metadata.bucket_target_config.is_some() {
+                self.app.repl.bucket_target_sys.update_all_targets(&bucket_name, metadata.bucket_target_config.as_deref());
+            }
+            Ok(())
         };
-
-        // Publish the reloaded metadata unconditionally. Overlapping peer reloads
-        // may briefly leave the resident cache a revision behind, or momentarily
-        // apply an older reload's derived registries. The resident cache may lag
-        // until another authoritative update advances it; the periodic metadata
-        // refresh is only best-effort here and cannot repair a divergence whose
-        // maximum per-config timestamp already equals the resident record's (its
-        // staleness check compares the same lastUpdate() and would see no change).
-        // This acceptable-until-refresh behavior is deliberate: lastUpdate() is the
-        // max of per-config timestamps and cannot order whole-record revisions, so a
-        // publication guard keyed on it would wrongly reject legitimately newer
-        // records (issue #105 follow-up dropped that guard).
-        self.app.buckets.bucket_metadata_sys.set(&bucket_name, metadata.clone());
-
-        if metadata.notification_config.is_some() {
-            self.app.notify.event_notifier.add_rules_map(&bucket_name, metadata.notification_config.as_ref().unwrap().to_rules_map());
-        }
-
-        if metadata.bucket_target_config.is_some() {
-            self.app.repl.bucket_target_sys.update_all_targets(&bucket_name, metadata.bucket_target_config.as_deref());
-        }
-
-        (np, nerr)
+        no_payload(result.await)
     }
 
     pub(crate) async fn get_metacache_listing_handler(&self, options: &mut ListPathOptions) -> (Metacache, Option<grid::RemoteErr>) {
@@ -158,19 +136,15 @@ impl PeerRESTServer {
 
 }
 
+// The faulty drives of this node that still have calls waiting, by endpoint. A faulty drive fails its disk info with
+// FaultyDisk and carries no info then, so the waiting calls are read from the drive itself.
 pub(crate) async fn waiting_drives_node(infra: &InfraState) -> HashMap<String, admin_types::DiskMetrics> {
     let mut waiting = HashMap::new();
-    for drive in infra.drives.snapshot().iter() {
-        let (info, error) = match drive {
-            None => (DiskInfo::default(), Some(anyhow::Error::new(StorageError::DiskNotFound))),
-            Some(drive) => match drive.disk_info(&GLOBAL_CONTEXT, DiskInfoOptions::default()).await {
-                Ok(info) => (info, None),
-                Err(error) => (DiskInfo::default(), Some(error)),
-            },
-        };
-        let faulty = error.as_ref().is_some_and(|error| s3lite_errkit::has(error, &StorageError::FaultyDisk));
-        if info.metrics.total_waiting >= 1 && faulty {
-            waiting.insert(info.endpoint.clone(), admin_types::DiskMetrics { total_waiting: info.metrics.total_waiting, ..Default::default() });
+    for drive in infra.drives.snapshot().iter().flatten() {
+        let faulty = matches!(drive.disk_info(&GLOBAL_CONTEXT, DiskInfoOptions::default()).await, Err(error) if s3lite_errkit::has(&error, &StorageError::FaultyDisk));
+        let total_waiting = drive.waiting_calls();
+        if faulty && total_waiting >= 1 {
+            waiting.insert(drive.endpoint().string(), admin_types::DiskMetrics { total_waiting, ..Default::default() });
         }
     }
     waiting

@@ -1,0 +1,66 @@
+//! The calls a peer node makes on this one over the grid: IAM reloads, bucket metadata, drives and buckets. Each refuses a
+//! server that has no object layer yet and names the parameter it misses.
+use super::server::TestServer;
+use crate::cmd::*;
+use crate::internal::grid;
+
+const NOT_INITIALIZED: &str = "Server not initialized, please try again";
+
+fn peer_of(app: &'static AppState) -> PeerRESTServer {
+    PeerRESTServer { app }
+}
+
+fn without_object_layer() -> PeerRESTServer {
+    peer_of(Box::leak(Box::new(AppState::new())))
+}
+
+fn parameters(pairs: &[(&str, &str)]) -> grid::MSS {
+    let mut parameters = grid::new_mss();
+    for (key, value) in pairs {
+        parameters.set(key, value);
+    }
+    parameters
+}
+
+fn message(error: Option<grid::RemoteErr>) -> String {
+    error.map(|error| error.0).unwrap_or_default()
+}
+
+#[tokio::test]
+async fn every_iam_call_refuses_a_server_without_object_layer() {
+    let peer = without_object_layer();
+    let mut named = parameters(&[(PEER_REST_POLICY, "p"), (PEER_REST_USER, "u"), (PEER_REST_GROUP, "g"), (PEER_REST_USER_OR_GROUP, "u"), (PEER_REST_USER_TYPE, "0")]);
+    let replies = [
+        peer.delete_policy_handler(&mut named).await,
+        peer.load_policy_handler(&mut named).await,
+        peer.load_policy_mapping_handler(&mut named).await,
+        peer.delete_service_account_handler(&mut named).await,
+        peer.load_service_account_handler(&mut named).await,
+        peer.delete_user_handler(&mut named).await,
+        peer.load_user_handler(&mut named).await,
+        peer.load_group_handler(&mut named).await,
+    ];
+    for (_, error) in replies {
+        assert_eq!(message(error), NOT_INITIALIZED);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_iam_call_names_the_parameter_it_misses() {
+    let server = TestServer::start("peer-iam").await;
+    let peer = peer_of(server.app);
+    let mut empty = grid::new_mss();
+    assert_eq!(message(peer.delete_policy_handler(&mut empty).await.1), "policyName is missing");
+    assert_eq!(message(peer.load_policy_handler(&mut empty).await.1), "policyName is missing");
+    assert_eq!(message(peer.load_policy_mapping_handler(&mut empty).await.1), "user-or-group is missing");
+    assert_eq!(message(peer.delete_service_account_handler(&mut empty).await.1), "service account name is missing");
+    assert_eq!(message(peer.load_service_account_handler(&mut empty).await.1), "service account name is missing");
+    assert_eq!(message(peer.delete_user_handler(&mut empty).await.1), "username is missing");
+    assert_eq!(message(peer.load_user_handler(&mut empty).await.1), "username is missing");
+    assert_eq!(message(peer.load_group_handler(&mut empty).await.1), "group is missing");
+
+    let mut bad_type = parameters(&[(PEER_REST_USER_OR_GROUP, "u"), (PEER_REST_USER_TYPE, "x")]);
+    assert!(message(peer.load_policy_mapping_handler(&mut bad_type).await.1).starts_with("user-type `x` is invalid: "));
+    let mut bad_temp = parameters(&[(PEER_REST_USER, "u"), (PEER_REST_USER_TEMP, "maybe")]);
+    assert!(!message(peer.load_user_handler(&mut bad_temp).await.1).is_empty());
+}

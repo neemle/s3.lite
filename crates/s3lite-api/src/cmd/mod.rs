@@ -94,6 +94,9 @@ pub mod batch_admin_handlers;
 pub use batch_admin_handlers::*;
 pub mod metacache_walk_rest;
 
+#[cfg(test)]
+mod tests;
+
 /// io.CopyN for the request-body drains: how many bytes were copied and why the copy stopped early (`StreamEnd` when
 /// the source ended before `n` bytes, otherwise the read or write error); `None` when all `n` bytes were copied.
 pub(crate) async fn copy_n_end<W, R>(destination: &mut W, source: &mut R, n: i64) -> (i64, Option<anyhow::Error>)

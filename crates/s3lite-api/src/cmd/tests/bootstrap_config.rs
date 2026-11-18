@@ -1,0 +1,104 @@
+//! The configuration a node reports to its peers at start-up and the comparison of two reports.
+use crate::cmd::*;
+use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
+use s3lite_kernel::domain::kernel::sysdirs::{LEGACY_SYS_DIR, SysDirs};
+use std::collections::HashMap;
+
+fn report() -> ServerSystemConfig {
+    ServerSystemConfig {
+        n_endpoints: 2,
+        cmd_lines: vec!["http://a/d1".to_string(), "http://a/d2".to_string()],
+        srv_env: HashMap::from([("S3LITE_REGION".to_string(), "h1".to_string())]),
+        checksum: "abc".to_string(),
+    }
+}
+
+fn mismatch_with(change: impl FnOnce(&mut ServerSystemConfig)) -> String {
+    let mut other = report();
+    change(&mut other);
+    report().diff(&other).expect_err("the reports differ").to_string()
+}
+
+#[test]
+fn equal_reports_do_not_differ() {
+    report().diff(&report()).unwrap();
+}
+
+#[test]
+fn the_first_difference_is_named() {
+    assert_eq!(mismatch_with(|other| other.checksum = "xyz".to_string()), "Expected s3.lite binary checksum: abc, seen: xyz");
+    assert_eq!(mismatch_with(|other| other.n_endpoints = 4), "Expected number of endpoints 2, seen 4");
+    assert_eq!(mismatch_with(|other| other.cmd_lines[1] = "http://b/d2".to_string()), "Expected command line argument http://a/d2, seen http://b/d2");
+}
+
+#[test]
+fn a_peer_with_fewer_command_lines_than_endpoints_is_a_mismatch_not_a_panic() {
+    assert_eq!(mismatch_with(|other| other.cmd_lines.truncate(1)), "Expected command line argument http://a/d2, seen ");
+}
+
+#[test]
+fn environment_differences_are_listed_by_kind() {
+    let message = mismatch_with(|other| {
+        other.srv_env.insert("S3LITE_REGION".to_string(), "h2".to_string());
+        other.srv_env.insert("S3LITE_EXTRA".to_string(), "h3".to_string());
+    });
+    assert_eq!(message, "Expected environment names and values across all servers to be same: Mismatching environment values: [S3LITE_REGION]. Extra environment values: [S3LITE_EXTRA].");
+    let message = mismatch_with(|other| other.srv_env.clear());
+    assert_eq!(message, "Expected environment names and values across all servers to be same: Missing environment values: [S3LITE_REGION].");
+}
+
+#[test]
+fn the_report_of_a_node_carries_its_endpoints_and_its_environment() {
+    // SAFETY: the name is private to this test; nothing else in the process reads it.
+    unsafe { std::env::set_var("S3LITE_KE_BOOT_PROBE", "probe") };
+    let report = get_server_system_cfg(&EndpointServerPools::default(), &SysDirs::new(LEGACY_SYS_DIR).unwrap(), MetaPrefix::Upstream);
+    assert_eq!(report.n_endpoints, 0);
+    assert!(report.cmd_lines.is_empty());
+    assert!(report.srv_env.contains_key("MINIO_KE_BOOT_PROBE") || report.srv_env.contains_key("S3LITE_KE_BOOT_PROBE"), "{:?}", report.srv_env.keys());
+    assert!(!report.srv_env.values().any(|value| value == "probe"), "values travel hashed");
+    assert!(!report.srv_env.contains_key("S3LITE_SYS_DIR") && !report.srv_env.contains_key("S3LITE_INTERNAL_META_PREFIX"), "the upstream settings are not reported");
+}
+
+#[test]
+fn settings_that_differ_from_upstream_travel_with_the_report() {
+    let report = get_server_system_cfg(&EndpointServerPools::default(), &SysDirs::standard(), MetaPrefix::S3lite);
+    assert!(report.srv_env.contains_key("S3LITE_SYS_DIR"));
+    assert!(report.srv_env.contains_key("S3LITE_INTERNAL_META_PREFIX"));
+}
+
+#[test]
+fn the_variables_that_may_differ_between_nodes_are_not_compared() {
+    for name in ["S3LITE_ROOT_USER", "S3LITE_ROOT_PASSWORD", "S3LITE_OPTS", BOOTSTRAP_GO_CHECKSUM_ENV] {
+        assert!(SKIP_ENVS.contains(name), "{name}");
+    }
+}
+
+#[test]
+fn a_declared_checksum_is_reported_in_lower_case_and_a_bad_one_is_ignored() {
+    // SAFETY: the process runs these checks in one test: nothing else reads the variable.
+    unsafe { std::env::remove_var(BOOTSTRAP_GO_CHECKSUM_ENV) };
+    assert_eq!(declared_binary_checksum(), None);
+    unsafe { std::env::set_var(BOOTSTRAP_GO_CHECKSUM_ENV, "  ") };
+    assert_eq!(declared_binary_checksum(), None);
+    unsafe { std::env::set_var(BOOTSTRAP_GO_CHECKSUM_ENV, "not-a-checksum") };
+    assert_eq!(declared_binary_checksum(), None);
+    unsafe { std::env::set_var(BOOTSTRAP_GO_CHECKSUM_ENV, "0123456789ABCDEF0123456789abcdef") };
+    assert_eq!(declared_binary_checksum().as_deref(), Some("0123456789abcdef0123456789abcdef"));
+    unsafe { std::env::remove_var(BOOTSTRAP_GO_CHECKSUM_ENV) };
+}
+
+#[test]
+fn the_checksum_of_the_running_binary_is_32_hex_digits() {
+    let checksum = get_binary_checksum();
+    assert_eq!(checksum.len(), 32);
+    assert!(checksum.bytes().all(|digit| digit.is_ascii_hexdigit()));
+    assert_ne!(checksum, "0".repeat(32), "the executable can be read");
+}
+
+#[tokio::test]
+async fn the_verify_handler_answers_the_report_of_its_node() {
+    let runtime: &'static RuntimeState = &Box::leak(Box::new(AppState::new())).rt;
+    let (reply, error) = (BootstrapRESTServer { rt: runtime }).verify_handler(&mut crate::internal::grid::new_mss());
+    assert!(error.is_none());
+    assert_eq!(reply.n_endpoints, 0);
+}

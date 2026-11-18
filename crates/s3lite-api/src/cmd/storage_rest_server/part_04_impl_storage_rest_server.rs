@@ -13,11 +13,11 @@ impl StorageRESTServer {
 
     // RenamePartHandler - rename a multipart part from source to destination
     pub async fn rename_part_handler(&self, params: Box<RenamePartHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        if !self.check_id(&params.disk_id) {
+        let Some(storage) = self.storage_with_id(&params.disk_id) else {
             return grid::new_np_err(Some(&anyhow::Error::new(StorageError::DiskNotFound)));
-        }
+        };
         let rename = RenameMove { src: StoragePath::new(params.src_volume.clone(), params.src_file_path.clone()), dst: StoragePath::new(params.dst_volume.clone(), params.dst_file_path.clone()) };
-        let result = self.get_storage().unwrap().rename_part(&Ctx::default(), rename, params.meta.clone(), params.skip_parent.clone()).await.err();
+        let result = storage.rename_part(&Ctx::default(), rename, params.meta.clone(), params.skip_parent.clone()).await.err();
         grid::new_np_err(result.as_ref())
     }
 

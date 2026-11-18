@@ -141,11 +141,6 @@ impl AdminCall {
     pub fn ok(&self) -> AdminResult {
         Ok(Response::new(Body::empty()))
     }
-
-    /// 204.
-    pub fn no_content(&self) -> AdminResult {
-        Ok(http::StatusCode::NO_CONTENT.into_response())
-    }
 }
 
 /// The headers every reply of these surfaces carries.

@@ -373,6 +373,9 @@ impl crate::cmd::storage_interface::StorageAPI for XlStorageDiskIDCheck {
     fn healing(&self) -> Option<HealingTracker> {
         self.healing()
     }
+    fn waiting_calls(&self) -> u32 {
+        self.health.waiting.load(Ordering::SeqCst) as u32
+    }
     fn get_disk_loc(&self) -> (isize, isize, isize) {
         self.get_disk_loc()
     }

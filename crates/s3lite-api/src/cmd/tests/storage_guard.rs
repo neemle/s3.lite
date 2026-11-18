@@ -1,0 +1,65 @@
+//! The path rules of the storage REST server: what an internode payload may name before it reaches a drive.
+use crate::cmd::*;
+use crate::prelude::*;
+
+fn denied(result: Result<()>) -> bool {
+    result.err().is_some_and(|error| s3lite_errkit::has(&error, &StorageError::FileAccessDenied))
+}
+
+fn corrupt(result: Result<()>) -> bool {
+    result.err().is_some_and(|error| s3lite_errkit::has(&error, &StorageError::FileCorrupt))
+}
+
+fn file_info(block_size: i64, data_blocks: usize, part_sizes: &[i64]) -> FileInfo {
+    let mut info = FileInfo::default();
+    info.erasure.block_size = block_size;
+    info.erasure.data_blocks = data_blocks;
+    info.parts = part_sizes.iter().map(|size| ObjectPartInfo { size: *size, ..Default::default() }).collect();
+    info
+}
+
+#[test]
+fn only_slashes_name_the_volume_root() {
+    for alias in ["", "/", "///"] {
+        assert!(is_volume_root_alias(alias), "{alias:?}");
+    }
+    for real in ["a", "/a", " ", ".", "\\"] {
+        assert!(!is_volume_root_alias(real), "{real:?}");
+    }
+}
+
+#[test]
+fn traversal_is_refused_and_the_empty_path_is_not() {
+    assert!(guard_paths(&["", "a/b", "a b/c"]).is_ok());
+    for bad in ["..", "a/../b", "./a", "a/.", "..\\x"] {
+        assert!(denied(guard_paths(&["fine", bad])), "{bad:?}");
+    }
+}
+
+#[test]
+fn destructive_calls_also_refuse_the_volume_root() {
+    assert!(guard_object_paths(&["a/b", "c"]).is_ok());
+    assert!(denied(guard_object_paths(&["a", ""])));
+    assert!(denied(guard_object_paths(&["/"])));
+    assert!(denied(guard_object_paths(&["a/../b"])));
+}
+
+#[test]
+fn a_part_without_usable_erasure_parameters_is_corrupt() {
+    assert!(guard_erasure_params(&file_info(1 << 20, 2, &[10, 0])).is_ok());
+    assert!(corrupt(guard_erasure_params(&file_info(0, 2, &[10]))), "no block size");
+    assert!(corrupt(guard_erasure_params(&file_info(1 << 20, 0, &[10]))), "no data blocks");
+    assert!(guard_erasure_params(&file_info(0, 0, &[0])).is_ok(), "parts of zero length say nothing");
+    assert!(corrupt(guard_erasure_params(&file_info(1 << 20, 2, &[10, -1]))), "negative size");
+}
+
+#[test]
+fn a_batch_of_versions_is_refused_whole_for_one_bad_path() {
+    let version = |data_dir: &str| FileInfo { data_dir: data_dir.to_string(), ..Default::default() };
+    let object = |name: &str, versions: Vec<FileInfo>| FileInfoVersions { name: name.to_string(), versions, ..Default::default() };
+    let options = DeleteOptions::default();
+    assert!(guard_versions(&[object("a", vec![version(""), version("dir")])], &options).is_ok());
+    assert!(denied(guard_versions(&[object("a", vec![]), object("../b", vec![])], &options)), "object name");
+    assert!(denied(guard_versions(&[object("a", vec![version("dir"), version("../x")])], &options)), "data dir");
+    assert!(denied(guard_versions(&[], &DeleteOptions { old_data_dir: "..".to_string(), ..Default::default() })), "old data dir");
+}

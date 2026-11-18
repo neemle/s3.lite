@@ -12,16 +12,13 @@ impl StorageRESTServer {
             return grid::new_remote_err(Some(&err));
         }
 
-        if !self.check_id(&options.disk_id) {
+        let Some(storage) = self.storage_with_id(&options.disk_id) else {
             return grid::new_remote_err(Some(&anyhow::Error::new(StorageError::DiskNotFound)));
-        }
+        };
 
         let ctx = ctx.child();
         let mut writer: WalkDirWriter = Box::new(grid::writer_to_channel(ctx.clone(), out));
-        let walked = match self.get_storage() {
-            Some(state) => state.walk_dir(&ctx, options, &mut *writer).await,
-            None => Err(anyhow::Error::new(StorageError::DiskNotFound)),
-        };
+        let walked = storage.walk_dir(&ctx, options, &mut *writer).await;
         ctx.cancel();
         grid::new_remote_err(walked.as_ref().err())
     }

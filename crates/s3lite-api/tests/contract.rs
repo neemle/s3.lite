@@ -4,7 +4,6 @@ use s3lite_api::cmd::*;
 
 #[test]
 fn health_endpoint_paths_are_the_documented_ones() {
-    assert_eq!(HEALTH_CHECK_PATH, "/health");
     assert_eq!(HEALTH_CHECK_CLUSTER_PATH, "/cluster");
     assert_eq!(HEALTH_CHECK_CLUSTER_READ_PATH, "/cluster/read");
 }

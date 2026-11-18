@@ -505,8 +505,8 @@ impl LocalLocker {
     }
 
     pub async fn r_unlock(&self, _: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        if args.resources.len() > 1 {
-            return Err(anyhow!("internal error: localLocker.RUnlock called with more than one resource"));
+        if args.resources.len() != 1 {
+            return Err(anyhow!("internal error: localLocker.RUnlock called with {} resources, want one", args.resources.len()));
         }
 
         let mut state = self.get_mutex();

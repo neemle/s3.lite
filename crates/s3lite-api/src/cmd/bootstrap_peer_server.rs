@@ -53,8 +53,10 @@ impl ServerSystemConfig {
             return Err(anyhow!("Expected number of endpoints {}, seen {}", self.n_endpoints, other.n_endpoints));
         }
         for (index, cmd_line) in self.cmd_lines.iter().enumerate() {
-            if *cmd_line != other.cmd_lines[index] {
-                return Err(anyhow!("Expected command line argument {}, seen {}", cmd_line, other.cmd_lines[index]));
+            // A peer that sends fewer command lines than it has endpoints is a mismatch, not a reason to panic.
+            let seen = other.cmd_lines.get(index).map_or("", String::as_str);
+            if cmd_line != seen {
+                return Err(anyhow!("Expected command line argument {}, seen {}", cmd_line, seen));
             }
         }
         if self.srv_env == other.srv_env {
@@ -175,7 +177,7 @@ pub(crate) fn register_bootstrap_rest_handlers(runtime: &'static RuntimeState, g
 
 // client to talk to bootstrap NEndpoints.
 pub(crate) struct BootstrapRESTClient {
-    pub grid_conn: Option<Arc<grid::Connection>>,
+    pub grid_conn: Arc<grid::Connection>,
 }
 
 impl BootstrapRESTClient {
@@ -186,7 +188,7 @@ impl BootstrapRESTClient {
         }
 
         let recv_cfg = SERVER_VERIFY_HANDLER
-            .call(ctx.clone(), self.grid_conn.as_ref().map(|connection| &**connection as &dyn grid::Requester), grid::new_mss())
+            .call(ctx.clone(), Some(&*self.grid_conn as &dyn grid::Requester), grid::new_mss())
             .await?;
         // We do not need the response after returning.
         let res = src_cfg.diff(&recv_cfg);
@@ -196,7 +198,7 @@ impl BootstrapRESTClient {
 
     // Stringer provides a canonicalized representation of node.
     pub fn string(&self) -> String {
-        self.grid_conn.as_ref().unwrap().string()
+        self.grid_conn.string()
     }
 }
 
@@ -337,7 +339,7 @@ impl<'a> PeerVerification<'a> {
 
     /// Verifies the configuration of one peer and notes what came out.
     async fn check(&self, client: &BootstrapRESTClient) {
-        if client.grid_conn.as_ref().unwrap().state() != grid::STATE_CONNECTED {
+        if client.grid_conn.state() != grid::STATE_CONNECTED {
             self.findings.lock().offline_endpoints.push(anyhow!("{} is unreachable: {}", client, *grid::ERR_DISCONNECTED));
             return;
         }
@@ -372,7 +374,10 @@ pub(crate) fn new_bootstrap_rest_clients(endpoint_server_pools: &EndpointServerP
                 continue;
             }
             seen_client.add_entry(endpoint.host.clone());
-            clnts.push(BootstrapRESTClient { grid_conn: gm.connection(&endpoint.grid_host()) });
+            // A peer the grid manager has no connection for cannot be asked.
+            if let Some(grid_conn) = gm.connection(&endpoint.grid_host()) {
+                clnts.push(BootstrapRESTClient { grid_conn });
+            }
         }
     }
     clnts

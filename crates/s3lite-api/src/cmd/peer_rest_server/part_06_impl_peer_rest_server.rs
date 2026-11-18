@@ -9,73 +9,49 @@ use crate::internal::logger;
 use super::*;
 
 impl PeerRESTServer {
-
-    // HeadBucketHandler implements peer BucketInfo call, returns bucket create date.
-    pub(crate) async fn head_bucket_handler(&self, mss: &mut grid::MSS) -> (VolInfo, Option<grid::RemoteErr>) {
-        let info = VolInfo::default();
+    /// The bucket a call names: the buckets of the system itself are not for peers.
+    fn named_bucket(&self, mss: &grid::MSS) -> Result<String> {
         let bucket = mss.get_value(PEER_S3_BUCKET);
         if is_sys_meta_bucket(&self.app.rt.sys_dirs(), &bucket) {
-            return (info, grid::new_remote_err(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
+            return Err(RequestError::InvalidArgument.into());
         }
+        Ok(bucket)
+    }
 
-        let bucket_deleted = mss.get_value(PEER_S3_BUCKET_DELETED) == "true";
-
-        let bucket_info = match get_bucket_info_local(&self.app.infra.drives, &Ctx::background(), &bucket, BucketOptions {
-            deleted: bucket_deleted,
-            ..Default::default()
-        }, &self.app.rt.sys_dirs()).await {
-            Ok(bucket_info) => bucket_info,
-            Err(err) => {
-                return (info, grid::new_remote_err(Some(&err)));
-            }
+    // HeadBucketHandler implements peer BucketInfo call, returns bucket create date.
+    pub(crate) async fn head_bucket_handler(&self, mss: &mut grid::MSS) -> PeerReply<VolInfo> {
+        let result = async {
+            let bucket = self.named_bucket(mss)?;
+            let deleted = mss.get_value(PEER_S3_BUCKET_DELETED) == "true";
+            let bucket_info = get_bucket_info_local(&self.app.infra.drives, &Ctx::background(), &bucket, BucketOptions { deleted, ..Default::default() }, &self.app.rt.sys_dirs()).await?;
+            Ok(VolInfo {
+                name: bucket_info.name,
+                created: bucket_info.created,
+                deleted: bucket_info.deleted, // needed for site replication
+                ..Default::default()
+            })
         };
-
-        (VolInfo {
-            name: bucket_info.name,
-            created: bucket_info.created,
-            deleted: bucket_info.deleted, // needed for site replication
-            ..Default::default()
-        }, None)
+        reply(result.await)
     }
 
     // DeleteBucketHandler implements peer delete bucket call.
-    pub(crate) async fn delete_bucket_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        let bucket = mss.get_value(PEER_S3_BUCKET);
-        if is_sys_meta_bucket(&self.app.rt.sys_dirs(), &bucket) {
-            return (np, grid::new_remote_err(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
-        }
-
-        let force_delete = mss.get_value(PEER_S3_BUCKET_FORCE_DELETE) == "true";
-        let err = delete_bucket_local(&self.app.infra.drives, &Ctx::background(), &bucket, DeleteBucketOptions {
-            force: force_delete,
-            ..Default::default()
-        }).await;
-        if let Err(err) = err {
-            return (np, grid::new_remote_err(Some(&err)));
-        }
-
-        (np, None)
+    pub(crate) async fn delete_bucket_handler(&self, mss: &mut grid::MSS) -> PeerReply<grid::NoPayload> {
+        let result = async {
+            let bucket = self.named_bucket(mss)?;
+            let force = mss.get_value(PEER_S3_BUCKET_FORCE_DELETE) == "true";
+            delete_bucket_local(&self.app.infra.drives, &Ctx::background(), &bucket, DeleteBucketOptions { force, ..Default::default() }).await
+        };
+        no_payload(result.await)
     }
 
     // MakeBucketHandler implements peer create bucket call.
-    pub(crate) async fn make_bucket_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        let np = grid::NoPayload::default();
-        let bucket = mss.get_value(PEER_S3_BUCKET);
-        if is_sys_meta_bucket(&self.app.rt.sys_dirs(), &bucket) {
-            return (np, grid::new_remote_err(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
-        }
-
-        let force_create = mss.get_value(PEER_S3_BUCKET_FORCE_CREATE) == "true";
-        let err = make_bucket_local(&self.app.infra.drives, &Ctx::background(), &bucket, MakeBucketOptions {
-            force_create: force_create,
-            ..Default::default()
-        }).await;
-        if let Err(err) = err {
-            return (np, grid::new_remote_err(Some(&err)));
-        }
-
-        (np, None)
+    pub(crate) async fn make_bucket_handler(&self, mss: &mut grid::MSS) -> PeerReply<grid::NoPayload> {
+        let result = async {
+            let bucket = self.named_bucket(mss)?;
+            let force_create = mss.get_value(PEER_S3_BUCKET_FORCE_CREATE) == "true";
+            make_bucket_local(&self.app.infra.drives, &Ctx::background(), &bucket, MakeBucketOptions { force_create, ..Default::default() }).await
+        };
+        no_payload(result.await)
     }
 }
 

@@ -205,6 +205,12 @@ pub trait StorageAPI: Send + Sync {
     async fn read_all(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>>;
     fn get_disk_loc(&self) -> (isize, isize, isize); // Retrieve location indexes.
 
+    // The number of calls that are queued or running on the drive (a hung drive shows a count that does not drain). A
+    // drive that does not track its calls reports none.
+    fn waiting_calls(&self) -> u32 {
+        0
+    }
+
     // Go type assertion `disk.(*xlStorageDiskIDCheck)`: an implementation that wants to be found by
     // concrete type returns `Some(self)`; the default is "not that type".
     fn as_any_arc(self: Arc<Self>) -> Option<Arc<dyn std::any::Any + Send + Sync>> {
