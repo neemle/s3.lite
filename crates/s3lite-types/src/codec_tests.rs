@@ -187,6 +187,7 @@ fn file_info_stored() -> FileInfo {
         idx: 4,
         checksum: Some(vec![9]),
         versioned: true,
+        ..Default::default()
     }
 }
 
