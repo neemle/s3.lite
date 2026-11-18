@@ -5,6 +5,9 @@
 #[cfg(feature = "kafka-broker")]
 pub mod kafka_broker;
 
+#[cfg(feature = "scripted-http")]
+pub mod scripted_http;
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// Runs `f` and turns a panic into `Err(message)`.  Used by the panic-path tests of every crate that

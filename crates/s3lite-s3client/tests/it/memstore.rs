@@ -115,7 +115,7 @@ impl MemS3 {
     pub async fn start_tls() -> MemS3 {
         let state = Arc::new(Mutex::new(State { page_size: 1000, ..Default::default() }));
         let st = state.clone();
-        let fake = Fake::start_tls(move |request| handle(&st, request)).await;
+        let fake = crate::fake::start_tls(move |request| handle(&st, request)).await;
         MemS3 { fake, state }
     }
 

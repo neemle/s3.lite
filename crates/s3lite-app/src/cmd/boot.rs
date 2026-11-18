@@ -156,7 +156,8 @@ async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) {
         let _ = logger::add_system_target(&GLOBAL_CONTEXT, app.tele.console_sys.read().clone().unwrap()).await;
 
         // Set node name, only set for distributed setup.
-        app.tele.console_sys.read().as_ref().unwrap().set_node_name(&app.rt);
+        let named = app.tele.console_sys.read().as_ref().unwrap().set_node_name(&app.rt);
+        logger::fatal_if(named.err().as_ref(), "Unable to start console logging subsystem", &[]);
         if let Err(error) = &output {
             // We can only log here since we need globalConsoleSys initialized
             logger::log_fatal(error, "invalid --logrorate-dir option", &[]);

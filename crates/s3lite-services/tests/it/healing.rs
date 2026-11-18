@@ -1,0 +1,167 @@
+//! Healing of objects on real drives: shards and metadata that are missing, damaged or outdated are rebuilt from the others.
+use crate::drive_set::DriveSet;
+use s3lite_admin_types::{HEAL_DEEP_SCAN, HealOpts};
+use s3lite_ctx::Ctx;
+use s3lite_services::cmd::*;
+use std::path::PathBuf;
+
+const BUCKET: &str = "bkt";
+
+fn body_of(length: usize) -> Vec<u8> {
+    (0..length).map(|index| (index * 7 % 251) as u8).collect()
+}
+
+/// The first `part.1` below the directory of an object on a drive.
+fn shard_file(set: &DriveSet, drive: usize, object: &str) -> PathBuf {
+    let directory = set.directory(drive).join(BUCKET).join(object);
+    std::fs::read_dir(&directory)
+        .expect("object directory")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path().join("part.1"))
+        .find(|candidate| candidate.exists())
+        .expect("a shard file")
+}
+
+fn object_dir(set: &DriveSet, drive: usize, object: &str) -> PathBuf {
+    set.directory(drive).join(BUCKET).join(object)
+}
+
+async fn heal(set: &DriveSet, object: &str, options: HealOpts) -> (s3lite_admin_types::HealResultItem, Option<Error>) {
+    set.set.heal_object(&Ctx::background(), ObjectRef::new(BUCKET, object), "", options).await
+}
+
+fn states(drives: &s3lite_admin_types::HealResultDrives) -> Vec<String> {
+    drives.drives.iter().map(|drive| drive.state.clone()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_object_directory_that_vanished_from_one_drive_is_healed_back() {
+    let set = DriveSet::start("heal-missing").await;
+    let body = body_of(300_000);
+    set.put(BUCKET, "dir/obj", &body).await.unwrap();
+    std::fs::remove_dir_all(object_dir(&set, 0, "dir/obj")).unwrap();
+
+    let (result, error) = heal(&set, "dir/obj", HealOpts::default()).await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(result.object, "dir/obj");
+    assert_eq!(result.disk_count, 4);
+    assert!(states(&result.before).iter().any(|state| state == "missing"), "{:?}", states(&result.before));
+    assert!(states(&result.after).iter().all(|state| state == "ok"), "{:?}", states(&result.after));
+    assert!(object_dir(&set, 0, "dir/obj").join("xl.meta").exists());
+    assert_eq!(set.read(BUCKET, "dir/obj").await.unwrap(), body);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_damaged_shard_is_found_by_the_deep_scan_and_rewritten() {
+    let set = DriveSet::start("heal-bitrot").await;
+    let body = body_of(300_000);
+    set.put(BUCKET, "obj", &body).await.unwrap();
+    let shard = shard_file(&set, 1, "obj");
+    let original = std::fs::read(&shard).unwrap();
+    let mut damaged = original.clone();
+    let middle = damaged.len() / 2;
+    damaged[middle] ^= 0xff;
+    std::fs::write(&shard, &damaged).unwrap();
+
+    let (normal, error) = heal(&set, "obj", HealOpts::default()).await;
+    assert!(error.is_none(), "{error:?}");
+    assert!(states(&normal.before).iter().all(|state| state == "ok"), "a normal scan does not read the shards");
+    assert_eq!(std::fs::read(&shard).unwrap(), damaged);
+
+    let (deep, error) = heal(&set, "obj", HealOpts { scan_mode: HEAL_DEEP_SCAN, ..Default::default() }).await;
+    assert!(error.is_none(), "{error:?}");
+    assert!(states(&deep.before).iter().any(|state| state == "corrupt"), "{:?}", states(&deep.before));
+    assert_eq!(std::fs::read(&shard).unwrap(), original, "the shard is rebuilt from the others");
+    assert_eq!(set.read(BUCKET, "obj").await.unwrap(), body);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dry_run_reports_what_is_wrong_and_writes_nothing() {
+    let set = DriveSet::start("heal-dry").await;
+    set.put(BUCKET, "obj", &body_of(300_000)).await.unwrap();
+    std::fs::remove_dir_all(object_dir(&set, 2, "obj")).unwrap();
+
+    let (result, error) = heal(&set, "obj", HealOpts { dry_run: true, ..Default::default() }).await;
+    assert!(error.is_none(), "{error:?}");
+    assert!(states(&result.before).iter().any(|state| state == "missing"));
+    assert!(!object_dir(&set, 2, "obj").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_inline_object_is_healed_into_the_metadata_of_the_drive() {
+    let set = DriveSet::start("heal-inline").await;
+    let body = body_of(100);
+    set.put(BUCKET, "small", &body).await.unwrap();
+    std::fs::remove_dir_all(object_dir(&set, 3, "small")).unwrap();
+
+    let (_, error) = heal(&set, "small", HealOpts { no_lock: true, ..Default::default() }).await;
+    assert!(error.is_none(), "{error:?}");
+    assert!(object_dir(&set, 3, "small").join("xl.meta").exists());
+    assert_eq!(set.read(BUCKET, "small").await.unwrap(), body);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_object_that_exists_nowhere_is_reported_as_not_found() {
+    let set = DriveSet::start("heal-gone").await;
+    let (result, error) = heal(&set, "never-written", HealOpts::default()).await;
+    let error = error.expect("an error");
+    assert!(s3lite_errkit::find::<_, ObjectNotFound>(&error).is_some(), "{error}");
+    assert_eq!(result.bucket, BUCKET);
+    let (_, error) = set.set.heal_object(&Ctx::background(), ObjectRef::new(BUCKET, "never-written"), "9b3b5a52-2b0e-4f1e-8d57-3b6d6f8b1a11", HealOpts::default()).await;
+    let error = error.expect("an error");
+    assert!(s3lite_errkit::find::<_, VersionNotFound>(&error).is_some(), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_object_that_lost_its_metadata_on_most_drives_is_dangling_and_removed() {
+    let set = DriveSet::start("heal-dangling").await;
+    set.put(BUCKET, "obj", &body_of(300_000)).await.unwrap();
+    for drive in 0..3 {
+        std::fs::remove_dir_all(object_dir(&set, drive, "obj")).unwrap();
+    }
+    let (_, error) = heal(&set, "obj", HealOpts { dry_run: true, ..Default::default() }).await;
+    assert!(error.is_some());
+    assert!(object_dir(&set, 3, "obj").exists(), "a dry run keeps what is left");
+
+    let (_, error) = heal(&set, "obj", HealOpts::default()).await;
+    assert!(error.is_some());
+    assert!(!object_dir(&set, 3, "obj").exists(), "the remains of a dangling object are deleted");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_directory_object_is_healed_on_the_drive_that_lost_it() {
+    let set = DriveSet::start("heal-dir").await;
+    set.put(BUCKET, "folder/", b"").await.unwrap();
+    assert!(object_dir(&set, 0, "folder").exists());
+    std::fs::remove_dir_all(object_dir(&set, 0, "folder")).unwrap();
+    let (result, error) = heal(&set, "folder/", HealOpts::default()).await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(result.object, "folder/");
+    assert!(object_dir(&set, 0, "folder").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_drive_that_missed_an_overwrite_gets_the_new_version() {
+    let set = DriveSet::start("heal-outdated").await;
+    set.put(BUCKET, "obj", &body_of(300_000)).await.unwrap();
+    set.drives[0].go_offline();
+    let newer = body_of(200_000).into_iter().rev().collect::<Vec<u8>>();
+    set.put(BUCKET, "obj", &newer).await.unwrap();
+    set.drives[0].clear();
+
+    let (_, error) = heal(&set, "obj", HealOpts::default()).await;
+    assert!(error.is_none(), "{error:?}");
+    set.drives[1].go_offline();
+    set.drives[2].go_offline();
+    assert_eq!(set.read(BUCKET, "obj").await.unwrap(), newer, "drive 0 and drive 3 alone serve the new version");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_heal_whose_drive_cannot_take_the_data_fails() {
+    let set = DriveSet::start("heal-rename").await;
+    set.put(BUCKET, "obj", &body_of(300_000)).await.unwrap();
+    std::fs::remove_dir_all(object_dir(&set, 0, "obj")).unwrap();
+    set.drives[0].fail("rename_data", || StorageError::FaultyDisk);
+    let (_, error) = heal(&set, "obj", HealOpts::default()).await;
+    assert!(error.is_some());
+}

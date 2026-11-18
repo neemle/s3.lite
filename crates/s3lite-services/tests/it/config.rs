@@ -1,0 +1,118 @@
+//! The server configuration in the backend: load at start-up, the legacy config.json of the releases before the key-value
+//! format, and the history of the changes.
+use crate::support::TestServer;
+use s3lite_ctx::Ctx;
+use s3lite_services::cmd::*;
+
+/// The legacy config.json a Go server of the old key-value-less format wrote.
+const LEGACY_CONFIG: &str = include_str!("../../../../tests/fixtures/go_legacy/config_v33.json");
+
+fn config_object() -> &'static str {
+    "config/config.json"
+}
+
+async fn initialize(server: &TestServer) -> Result<()> {
+    let config_sys = server.app.cfg.config_sys.read().clone().expect("config sys");
+    config_sys.initialize(&*server.objects()).await
+}
+
+async fn store_config(server: &TestServer, data: &[u8]) {
+    let meta = server.objects().sys_dirs().meta().to_string();
+    server.put_object_with(&meta, config_object(), data, ObjectOptions::default()).await.expect("config.json");
+}
+
+async fn stored_config(server: &TestServer) -> Result<Vec<u8>> {
+    server.read_object(server.objects().sys_dirs().meta(), config_object()).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_legacy_config_json_in_the_backend_is_migrated_and_keeps_the_root_credentials() {
+    let server = TestServer::start("config-legacy").await;
+    store_config(&server, LEGACY_CONFIG.as_bytes()).await;
+    initialize(&server).await.expect("migration");
+    assert_eq!(server.app.iam.active_cred.read().access_key, "oracleroot");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_older_versions_of_the_legacy_config_are_brought_to_the_latest_one() {
+    for version in ["29", "30", "31", "32"] {
+        let server = TestServer::start(&format!("config-v{version}")).await;
+        store_config(&server, LEGACY_CONFIG.replacen("\"version\":\"33\"", &format!("\"version\":\"{version}\""), 1).as_bytes()).await;
+        initialize(&server).await.unwrap_or_else(|error| panic!("version {version}: {error}"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_config_json_that_is_not_a_config_is_replaced_by_a_fresh_one() {
+    let server = TestServer::start("config-garbage").await;
+    store_config(&server, b"[1,2").await;
+    initialize(&server).await.expect("a fresh config");
+    let stored = stored_config(&server).await.expect("saved");
+    serde_json::from_slice::<serde_json::Value>(&stored).expect("the fresh config is JSON");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missing_config_json_is_created_at_start_up() {
+    let server = TestServer::start("config-missing").await;
+    let meta = server.objects().sys_dirs().meta().to_string();
+    server.objects().delete_object(&Ctx::background(), &meta, config_object(), ObjectOptions::default()).await.expect("delete");
+    assert!(stored_config(&server).await.is_err());
+    initialize(&server).await.expect("fresh config");
+    assert!(stored_config(&server).await.is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_legacy_config_file_on_disk_is_read_before_the_backend() {
+    let server = TestServer::start("config-file").await;
+    let directory = std::env::temp_dir().join(format!("s3lite-config-dir-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    *server.app.rt.config_dir.write() = ConfigDir { path: directory.to_str().unwrap().to_string() };
+
+    std::fs::write(directory.join("config.json.deprecated"), LEGACY_CONFIG).unwrap();
+    initialize(&server).await.expect("deprecated file");
+    assert_eq!(server.app.iam.active_cred.read().access_key, "oracleroot");
+
+    std::fs::write(directory.join("config.json"), "{ not json").unwrap();
+    assert!(initialize(&server).await.is_err(), "a file that cannot be read stops the start-up");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_history_of_the_config_lists_reads_and_deletes_entries() {
+    let server = TestServer::start("config-history").await;
+    let (ctx, objects) = (Ctx::background(), server.objects());
+    let auth = AuthCtx::of(server.app);
+    for text in ["first", "second", "third"] {
+        save_server_config_history_with(&server.app.cfg, &ctx, &*objects, text.as_bytes().to_vec()).await.expect("save");
+    }
+    let all = list_server_config_history(&auth, &ctx, &*objects, true, 10).await.expect("list");
+    let mut texts: Vec<String> = all.iter().map(|entry| entry.data.clone()).collect();
+    texts.sort();
+    assert_eq!(texts, ["first", "second", "third"]);
+    assert!(all.windows(2).all(|pair| pair[0].create_time <= pair[1].create_time), "oldest first");
+
+    let limited = list_server_config_history(&auth, &ctx, &*objects, false, 2).await.expect("list");
+    assert_eq!(limited.len(), 2);
+    assert!(limited.iter().all(|entry| entry.data.is_empty()), "no data without the flag");
+
+    let restore_id = all[0].restore_id.clone();
+    assert_eq!(read_server_config_history(&auth, &ctx, &*objects, &restore_id).await.unwrap(), all[0].data.as_bytes());
+    del_server_config_history(&ctx, &*objects, &restore_id).await.expect("delete");
+    assert!(read_server_config_history(&auth, &ctx, &*objects, &restore_id).await.is_err());
+    assert_eq!(list_server_config_history(&auth, &ctx, &*objects, false, 10).await.unwrap().len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_server_config_is_saved_and_read_back_and_a_missing_one_gives_the_defaults() {
+    let server = TestServer::start("config-save").await;
+    let (ctx, objects) = (Ctx::background(), server.objects());
+    let current = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("stored config");
+    save_server_config_with(&server.app.cfg, &ctx, &*objects, &current).await.expect("save");
+    let again = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("read back");
+    assert_eq!(serde_json::to_value(&again).unwrap(), serde_json::to_value(&current).unwrap());
+
+    assert!(read_server_config_with(server.app, &ctx, &*objects, b"not json").await.is_err());
+    let meta = objects.sys_dirs().meta().to_string();
+    objects.delete_object(&ctx, &meta, config_object(), ObjectOptions::default()).await.expect("delete");
+    read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("defaults without a stored config");
+}

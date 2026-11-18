@@ -140,7 +140,7 @@ pub fn new_bucket_target_sys(ctx: Ctx, app: &'static AppState) -> Arc<BucketTarg
         arn_errs_map: parking_lot::Mutex::new(HashMap::new()),
         h_mutex: parking_lot::RwLock::new(()),
         hc: parking_lot::Mutex::new(HashMap::new()),
-        hc_client: new_hc_client(),
+        hc_client: HealthClient::new().expect("the client of the health probes"),
         a_mutex: parking_lot::RwLock::new(()),
         repl: &app.repl,
         buckets: &app.buckets,

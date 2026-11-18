@@ -114,7 +114,7 @@ pub async fn read_server_config_with(app: &AppState, ctx: &Ctx, obj_api: &dyn Ob
             Ok(content) => content,
             Err(error) => {
                 if s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                    ConfigApplier::new(app).lookup_configs(&mut srv_cfg, Some(obj_api)).await;
+                    ConfigApplier::new(app).lookup_configs(&mut srv_cfg, obj_api).await;
                     return Ok(srv_cfg);
                 }
                 return Err(error);
@@ -124,7 +124,7 @@ pub async fn read_server_config_with(app: &AppState, ctx: &Ctx, obj_api: &dyn Ob
         data = match decrypt_data_with(&auth, ctx, &data, &config_file).await {
             Ok(decrypted) => decrypted,
             Err(error) => {
-                ConfigApplier::new(app).lookup_configs(&mut srv_cfg, Some(obj_api)).await;
+                ConfigApplier::new(app).lookup_configs(&mut srv_cfg, obj_api).await;
                 return Err(error);
             }
         };
@@ -144,12 +144,8 @@ pub struct ConfigSys {
 
 impl ConfigSys {
     /// Init - initializes config system from config.json.
-    pub async fn initialize(&self, obj_api: Option<&dyn ObjectLayer>) -> Result<()> {
-        let Some(obj_api) = obj_api else {
-            return Err(RequestError::InvalidArgument.into());
-        };
-
-        init_config_with(self.app, Some(obj_api)).await
+    pub async fn initialize(&self, obj_api: &dyn ObjectLayer) -> Result<()> {
+        init_config_with(self.app, obj_api).await
     }
 }
 
@@ -160,19 +156,15 @@ pub fn new_config_sys_with(app: &'static AppState) -> ConfigSys {
 }
 
 /// Initialize and load config from remote etcd or local config directory
-pub(crate) async fn init_config_with(app: &AppState, obj_api: Option<&dyn ObjectLayer>) -> Result<()> {
+pub(crate) async fn init_config_with(app: &AppState, obj_api: &dyn ObjectLayer) -> Result<()> {
     bootstrap_trace_msg(app, "load the configuration");
     let res: Result<()> = async {
-        let Some(obj_api) = obj_api else {
-            return Err(PeerError::ServerNotInitialized.into());
-        };
-
         let mut srv_cfg = read_config_without_migrate_with(app, &GLOBAL_CONTEXT, obj_api).await?;
 
         bootstrap_trace_msg(app, "lookup the configuration");
 
         // Override any values from ENVs.
-        ConfigApplier::new(app).lookup_configs(&mut srv_cfg, Some(obj_api)).await;
+        ConfigApplier::new(app).lookup_configs(&mut srv_cfg, obj_api).await;
 
         // hold the mutex lock before a new config is assigned.
         ConfigApplier::new(app).set_server_config(srv_cfg);

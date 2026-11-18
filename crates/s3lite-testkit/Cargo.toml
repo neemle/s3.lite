@@ -10,9 +10,11 @@ publish = false
 [features]
 # An in-process Kafka broker (src/kafka_broker.rs) for the producer tests of s3lite-kafka, s3lite-notify and s3lite-logsink.
 kafka-broker = ["dep:tokio", "dep:rustls", "dep:tokio-rustls"]
+# A scripted HTTP/1.1 endpoint (src/scripted_http.rs): a handler closure answers every request, the requests are recorded.
+scripted-http = ["dep:tokio"]
 
 [dependencies]
-tokio = { workspace = true, features = ["net", "io-util", "rt", "macros"], optional = true }
+tokio = { workspace = true, features = ["net", "io-util", "rt", "macros", "time"], optional = true }
 rustls = { workspace = true, optional = true }
 tokio-rustls = { workspace = true, optional = true }
 

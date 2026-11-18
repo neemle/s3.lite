@@ -44,7 +44,7 @@ impl AdminAPIHandlers {
 
 /// Applies a changed config of a subsystem that can be applied while the server runs and tells the peers to reload it.
 pub(crate) async fn apply_dynamic(app: &'static AppState, _ctx: &Ctx, object_api: &dyn ObjectLayer, cfg: &config::Config, sub_sys: &str) -> Result<()> {
-    ConfigApplier::new(app).apply_dynamic_config_for_sub_sys(&GLOBAL_CONTEXT, Some(object_api), cfg, sub_sys).await?;
+    ConfigApplier::new(app).apply_dynamic_config_for_sub_sys(&GLOBAL_CONTEXT, object_api, cfg, sub_sys).await?;
     // Go ignores the per-peer errors.
     let _ = app.notify.notification_sys.signal_config_reload(sub_sys).await;
     Ok(())

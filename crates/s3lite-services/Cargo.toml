@@ -94,7 +94,7 @@ sysinfo = { workspace = true }
 procfs = { workspace = true }
 
 [dev-dependencies]
-s3lite-testkit = { path = "../s3lite-testkit" }
+s3lite-testkit = { path = "../s3lite-testkit", features = ["scripted-http"] }
 
 [lints]
 workspace = true

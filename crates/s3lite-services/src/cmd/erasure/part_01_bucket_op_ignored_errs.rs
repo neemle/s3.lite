@@ -21,9 +21,6 @@ pub(crate) static BUCKET_METADATA_OP_IGNORED_ERRS: LazyLock<Vec<StorageError>> =
     errors
 });
 
-// OfflineDisk represents an unavailable disk.
-pub static OFFLINE_DISK: Option<Arc<dyn StorageAPI>> = None; // zero value is nil
-
 // erasureObjects - Implements ER object layer.
 #[derive(Clone)]
 pub struct ErasureObjects {
