@@ -6,7 +6,7 @@ use s3lite_services::first_start::server::spec_from_process_env;
 const KEYS: [&str; 3] = ["S3LITE_DEFAULT_BUCKETS", "MINIO_DEFAULT_BUCKETS", "SILO_DEFAULT_BUCKETS"];
 
 fn bucket_names() -> Option<Vec<String>> {
-    spec_from_process_env("root-access").map(|s| s.buckets.into_iter().map(|b| b.name).collect())
+    spec_from_process_env("root-access").unwrap().map(|spec| spec.buckets.into_iter().map(|bucket| bucket.name).collect())
 }
 
 fn names(n: &str) -> Option<Vec<String>> {

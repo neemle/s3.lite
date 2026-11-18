@@ -41,6 +41,9 @@ impl TierConfigMgr {
     pub async fn add_entry(&self, _ctx: &Ctx, tier: admin_types::TierConfig, ignore_in_use: bool) -> Result<()> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
+        // The version, the name and the backend section of the type (Go validates them when it decodes the request).
+        tier.ensure_valid()?;
+
         // check if tier name is in all caps
         let tier_name = tier.name.clone();
         if tier_name != tier_name.to_uppercase() {
@@ -264,28 +267,21 @@ impl TierConfigMgr {
         Ok(())
     }
 
-    pub(crate) async fn refresh_tier_config(&self, ctx: &Ctx, obj_api: &dyn ObjectLayer) {
-        const TIER_CFG_REFRESH: Duration = Duration::from_secs(15 * 60);
-        let rand_interval = || -> Duration {
-            Duration::from_secs_f64(rand::random::<f64>() * 5.0)
-        };
-
+    pub async fn refresh_tier_config(&self, ctx: &Ctx, obj_api: &dyn ObjectLayer, schedule: RefreshSchedule) {
         // To avoid all s3.lite nodes reading the tier config object at the same
         // time.
-        let mut timer = Box::pin(tokio::time::sleep(TIER_CFG_REFRESH + rand_interval()));
         loop {
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return;
                 }
-                _ = &mut timer => {
+                () = tokio::time::sleep(schedule.next_wait()) => {
                     let error = self.reload(ctx, obj_api).await;
                     if let Err(error) = error {
                         tier_log_if(ctx, Some(&error), &[]);
                     }
                 }
             }
-            timer = Box::pin(tokio::time::sleep(TIER_CFG_REFRESH + rand_interval()));
         }
     }
 
@@ -303,30 +299,33 @@ impl TierConfigMgr {
         let (config, refresh_ctx) = (self.clone(), ctx.clone());
         spawn_supervised("tier config refresh", ctx.to_token(), move || {
             let (config, refresh_ctx, obj_api) = (config.clone(), refresh_ctx.clone(), obj_api.clone());
-            async move { config.refresh_tier_config(&refresh_ctx, &*obj_api).await }
+            async move { config.refresh_tier_config(&refresh_ctx, &*obj_api, RefreshSchedule::PRODUCTION).await }
         });
     }
 }
 
 /// Replaces the credentials of the tier configuration with the ones of the request.
 fn apply_new_credentials(config: &mut admin_types::TierConfig, tier_type: admin_types::TierType, creds: &admin_types::TierCreds) -> Result<()> {
-    if tier_type == admin_types::S3 {
-        apply_s3_credentials(config.s3.as_mut().unwrap(), creds);
-    } else if tier_type == admin_types::AZURE {
-        apply_azure_credentials(config.azure.as_mut().unwrap(), creds);
-    } else if tier_type == admin_types::GCS {
-        if creds.creds_json.is_empty() {
-            // creds.CredsJSON == nil
-            return Err(Error::new(ERR_TIER_MISSING_CREDENTIALS.clone()));
+    let invalid_config = || Error::new(ERR_TIER_INVALID_CONFIG.clone());
+    match tier_type {
+        admin_types::S3 => apply_s3_credentials(config.s3.as_mut().ok_or_else(invalid_config)?, creds),
+        admin_types::AZURE => apply_azure_credentials(config.azure.as_mut().ok_or_else(invalid_config)?, creds),
+        admin_types::GCS => {
+            if creds.creds_json.is_empty() {
+                // creds.CredsJSON == nil
+                return Err(Error::new(ERR_TIER_MISSING_CREDENTIALS.clone()));
+            }
+            config.gcs.as_mut().ok_or_else(invalid_config)?.creds = base64::engine::general_purpose::URL_SAFE.encode(&creds.creds_json);
         }
-        config.gcs.as_mut().unwrap().creds = base64::engine::general_purpose::URL_SAFE.encode(&creds.creds_json);
-    } else if tier_type == admin_types::SRV {
-        if creds.access_key.is_empty() || creds.secret_key.is_empty() {
-            return Err(Error::new(ERR_TIER_MISSING_CREDENTIALS.clone()));
+        admin_types::SRV => {
+            if creds.access_key.is_empty() || creds.secret_key.is_empty() {
+                return Err(Error::new(ERR_TIER_MISSING_CREDENTIALS.clone()));
+            }
+            let srv = config.srv.as_mut().ok_or_else(invalid_config)?;
+            srv.access_key = creds.access_key.clone();
+            srv.secret_key = creds.secret_key.clone();
         }
-        let srv = config.srv.as_mut().unwrap();
-        srv.access_key = creds.access_key.clone();
-        srv.secret_key = creds.secret_key.clone();
+        _ => {}
     }
     Ok(())
 }

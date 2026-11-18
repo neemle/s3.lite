@@ -60,3 +60,6 @@ impl TierConfigMgr {
 }
 
 // The msgp codecs of admin_types.TierConfig and its parts moved into s3lite-admin-types (crate::admin_types::tier_msgp), next to the types.
+
+#[cfg(test)]
+mod tests;

@@ -210,6 +210,11 @@ async fn scan_bucket_on_drive(app: &'static AppState, drive: &Arc<XlStorage>, ct
     let svc = ScannerService::of(app);
     let NsScanRequest { mut cache, updates, scan_mode, we_sleep } = request;
 
+    // return initialized object layer; object layer not initialized, return.
+    let Some(obj_api) = app.infra.object_layer() else {
+        return Err(PeerError::ServerNotInitialized.into());
+    };
+
     // Updates must be closed before we return.
     // defer xioutil.SafeClose(updates) -- the sender is moved into cache.Info.updates below / dropped on return.
 
@@ -222,10 +227,6 @@ async fn scan_bucket_on_drive(app: &'static AppState, drive: &Arc<XlStorage>, ct
     let object_lock = app.buckets.bucket_object_lock_sys.get_value(&cache.info.name).await.inspect_err(|error| scanner_log_once_if(ctx, Some(error), &cache.info.name, &[]))?;
     let versioning = app.buckets.bucket_versioning_sys.get_value(&cache.info.name).await.ok();
 
-    // return initialized object layer; object layer not initialized, return.
-    let Some(obj_api) = app.infra.object_layer() else {
-        return Err(PeerError::ServerNotInitialized.into());
-    };
     let (pool_index, set_index, _) = drive.get_disk_loc();
     let disks = obj_api.get_disks(pool_index as i32, set_index as i32)?;
 

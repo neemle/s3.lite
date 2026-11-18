@@ -53,32 +53,18 @@ pub(crate) fn optimal_part_size(object_size: i64) -> Result<i64> {
     Ok(part_size)
 }
 
-impl WarmBackendRemote {
-    // embedded warmBackendS3 delegation
-    pub(crate) fn to_object_error(&self, err: Option<anyhow::Error>, parameters: &[&str]) -> Option<anyhow::Error> {
-        self.warm_backend_s3.to_object_error(err, parameters)
-    }
-
-    pub(crate) fn get_dest(&self, object: &str) -> String {
-        self.warm_backend_s3.get_dest(object)
-    }
-}
-
 #[async_trait]
 impl WarmBackend for WarmBackendRemote {
     async fn put_with_meta(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
         let part_size = optimal_part_size(length)?;
-        let res = self.warm_backend_s3.client.put_object(&GLOBAL_CONTEXT, s3lite_s3client::ObjectUpload::new(&self.warm_backend_s3.bucket, &self.get_dest(object), reader, length), s3c::PutObjectOptions {
+        let res = self.warm_backend_s3.client.put_object(&GLOBAL_CONTEXT, s3lite_s3client::ObjectUpload::new(&self.warm_backend_s3.bucket, &self.warm_backend_s3.get_dest(object), reader, length), s3c::PutObjectOptions {
             storage_class: self.warm_backend_s3.storage_class.clone(),
             part_size: part_size as u64,
             disable_content_sha256: true,
             user_metadata: metadata,
             ..Default::default()
         }).await;
-        match res {
-            Ok(res) => Ok(RemoteVersionID(res.version_id)),
-            Err(error) => Err(self.to_object_error(Some(error), &[object]).unwrap()),
-        }
+        res.map(|uploaded| RemoteVersionID(uploaded.version_id)).map_err(|error| self.warm_backend_s3.object_error(error, object))
     }
 
     async fn put(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
