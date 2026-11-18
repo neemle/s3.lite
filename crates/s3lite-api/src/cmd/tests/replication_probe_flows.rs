@@ -237,26 +237,50 @@ async fn the_status_of_a_reset_is_refused_when_the_resync_state_cannot_be_read()
     assert!(status.text().contains("replication resync status not available"), "{}", status.text());
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn the_metrics_of_a_target_carry_its_bandwidth_once_it_replicated() {
-    let (source, target, arn) = replicating_pair("repl-metrics").await;
-    let limited = format!(r#"{{"arn":"{arn}","sourcebucket":"docs","endpoint":"{}","credentials":{{"accessKey":"{ROOT_ACCESS_KEY}","secretKey":"{ROOT_SECRET_KEY}"}},"targetbucket":"copy","secure":false,"type":"replication","region":"us-east-1","bandwidthlimit":200000000}}"#, target.address());
-    let updated = source.put("/api/v1/buckets/docs/replication-targets?update=true&bandwidth=true", limited).await;
-    assert_eq!(updated.status, 200, "{}", updated.text());
-    let before = source.get("/api/v1/buckets/docs/replication/metrics").await;
-    assert_eq!(before.status, 200, "{}", before.text());
-    assert!(before.json()["currStats"].get("Stats").is_none(), "nothing replicated yet: {}", before.text());
-    let upload = s3lite_s3client::ObjectUpload::new("docs", "report.txt", std::io::Cursor::new(b"report".to_vec()), 6);
-    source.s3_client().put_object(&Ctx::background(), upload, Default::default()).await.expect("the object is stored through the S3 front");
-    let mut replicated = serde_json::Value::Null;
+/// The metrics of the bucket once the stats of the target are in them (a replication happened), polled until `ready` says so.
+async fn metrics_when(source: &TestServer, arn: &str, ready: impl Fn(&serde_json::Value) -> bool) -> serde_json::Value {
+    let mut metrics = serde_json::Value::Null;
     for _ in 0..100 {
-        replicated = source.get("/api/v1/buckets/docs/replication/metrics").await.json();
-        if replicated["currStats"]["Stats"].get(&arn).is_some() {
+        metrics = source.get("/api/v1/buckets/docs/replication/metrics").await.json();
+        if ready(&metrics["currStats"]["Stats"][arn]) {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
-    assert_eq!(replicated["currStats"]["Stats"][&arn]["limitInBits"], 200_000_000, "{replicated}");
+    metrics
+}
+
+async fn replicate_object(source: &TestServer, name: &str) {
+    let upload = s3lite_s3client::ObjectUpload::new("docs", name, std::io::Cursor::new(b"report".to_vec()), 6);
+    source.s3_client().put_object(&Ctx::background(), upload, Default::default()).await.expect("the object is stored through the S3 front");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_metrics_of_a_target_carry_its_bandwidth_when_it_has_a_limit() {
+    let (source, target, arn) = replicating_pair("repl-metrics").await;
+    let before = source.get("/api/v1/buckets/docs/replication/metrics").await;
+    assert_eq!(before.status, 200, "{}", before.text());
+    assert!(before.json()["currStats"].get("Stats").is_none(), "nothing replicated yet: {}", before.text());
+    replicate_object(&source, "first.txt").await;
+    let unlimited = metrics_when(&source, &arn, |stat| !stat.is_null()).await;
+    assert_eq!(unlimited["currStats"]["Stats"][&arn]["limitInBits"], 0, "a target without a limit has none in its stats: {unlimited}");
+    let limited = format!(r#"{{"arn":"{arn}","sourcebucket":"docs","endpoint":"{}","credentials":{{"accessKey":"{ROOT_ACCESS_KEY}","secretKey":"{ROOT_SECRET_KEY}"}},"targetbucket":"copy","secure":false,"type":"replication","region":"us-east-1","bandwidthlimit":200000000}}"#, target.address());
+    let updated = source.put("/api/v1/buckets/docs/replication-targets?update=true&bandwidth=true", limited).await;
+    assert_eq!(updated.status, 200, "{}", updated.text());
+    replicate_object(&source, "second.txt").await;
+    let with_limit = metrics_when(&source, &arn, |stat| stat["limitInBits"] == 200_000_000).await;
+    assert_eq!(with_limit["currStats"]["Stats"][&arn]["limitInBits"], 200_000_000, "{with_limit}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_replication_calls_of_a_bucket_are_denied_to_a_user_without_the_actions() {
+    use super::identity_world::{Who, send_as, start_with_users};
+    let server = start_with_users("repl-denied").await;
+    server.make_bucket("docs").await;
+    for (method, path) in [("PUT", "reset"), ("GET", "reset-status"), ("GET", "metrics"), ("GET", "check")] {
+        let reply = send_as(&server, &Who::user("bob"), method, &format!("/api/v1/buckets/docs/replication/{path}"), "").await;
+        assert_eq!(reply.status, 403, "{method} {path}: {}", reply.text());
+    }
 }
 
 /// A value that cannot be encoded as JSON.

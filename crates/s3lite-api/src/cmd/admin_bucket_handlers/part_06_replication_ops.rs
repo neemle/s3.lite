@@ -5,6 +5,7 @@
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::super::*;
 use crate::domain::kernel::pathx;
+use crate::internal::bucket::bandwidth;
 use crate::internal::bucket::replication;
 use crate::pkg::policy;
 use crate::prelude::*;
@@ -79,7 +80,8 @@ fn resync_target_arn(call: &AdminCall, config: &replication::Config, (bucket, ar
         let why = format!("Remote target ARN {arn} missing or ineligible for replication resync");
         return Err(bad_request(call, bucket, why));
     }
-    if tgt_arns.len() > 1 && arn.is_empty() {
+    // A named ARN selects the rules of that target only, so several targets are the answer to no ARN.
+    if tgt_arns.len() > 1 {
         return Err(bad_request(call, bucket, "ARN should be specified for replication reset".to_string()));
     }
     Ok(tgt_arns[0].clone())
@@ -270,9 +272,10 @@ impl AdminAPIHandlers {
         self.existing_bucket(&call, &object_api, &bucket).await?;
         self.bucket_replication_config(&call, &bucket).await?;
         let mut stats = current_replication_stats(&self.app.repl).get_latest_replication_stats(&bucket).await;
-        let bw_rpt = self.app.notify.notification_sys.get_bandwidth_reports(&call.ctx, &[bucket]).await;
-        for (options, bw) in bw_rpt.bucket_stats.iter().filter(|(options, _)| !options.replication_arn.is_empty()) {
-            if let Some(state) = stats.replication_stats.stats.get_mut(&options.replication_arn) {
+        let bw_rpt = self.app.notify.notification_sys.get_bandwidth_reports(&call.ctx, &[bucket.clone()]).await;
+        for (arn, state) in stats.replication_stats.stats.iter_mut() {
+            let options = bandwidth::BucketOptions { name: bucket.clone(), replication_arn: arn.clone() };
+            if let Some(bw) = bw_rpt.bucket_stats.get(&options) {
                 state.band_width_limit_in_bytes_per_second = bw.limit_in_bytes_per_second;
                 state.current_bandwidth_in_bytes_per_second = bw.current_bandwidth_in_bytes_per_second;
             }
