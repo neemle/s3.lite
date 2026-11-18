@@ -57,12 +57,12 @@ impl XmlUnmarshaler for NoncurrentVersionExpiration {
             newer_noncurrent_versions: 0,
             max_noncurrent_versions: 0,
         };
-        while let Some(se) = decoder.next_start()? {
+        while let Some(se) = decoder.next_start() {
             match se.name.local.as_str() {
                 "NoncurrentDays" => decoder.decode_element(&mut value.noncurrent_days, &se)?,
                 "NewerNoncurrentVersions" => decoder.decode_element(&mut value.newer_noncurrent_versions, &se)?,
                 "MaxNoncurrentVersions" => decoder.decode_element(&mut value.max_noncurrent_versions, &se)?,
-                _ => decoder.skip()?,
+                _ => decoder.skip(),
             }
         }
         if value.max_noncurrent_versions > 0 {
@@ -136,11 +136,11 @@ impl XmlUnmarshaler for NoncurrentVersionTransition {
     fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, _start_element: &XmlStartElement) -> Result<()> {
         // type noncurrentVersionTransitionWrapper NoncurrentVersionTransition
         let mut value = NoncurrentVersionTransition::default();
-        while let Some(se) = decoder.next_start()? {
+        while let Some(se) = decoder.next_start() {
             match se.name.local.as_str() {
                 "NoncurrentDays" => decoder.decode_element(&mut value.noncurrent_days, &se)?,
                 "StorageClass" => decoder.decode_element(&mut value.storage_class, &se)?,
-                _ => decoder.skip()?,
+                _ => decoder.skip(),
             }
         }
         *self = value;
@@ -167,16 +167,9 @@ impl NoncurrentVersionTransition {
         Ok(())
     }
 
-    /// NextDue returns upcoming NoncurrentVersionTransition date for obj if
-    /// applicable, returns false otherwise.
-    pub(crate) fn next_due(&self, object: &ObjectOpts) -> (Timestamp, bool) {
-        if object.is_latest || self.storage_class == "" {
-            return (zero_time(), false);
-        }
-        // Days == 0 indicates immediate tiering, i.e object is eligible for tiering since it became noncurrent.
-        if self.noncurrent_days.0 == 0 {
-            return (object.successor_mod_time, true);
-        }
-        (expected_expiry_time(object.successor_mod_time, self.noncurrent_days.0), true)
+    /// NextDue returns the upcoming NoncurrentVersionTransition date for the noncurrent version `object`;
+    /// zero days mean immediate tiering, i.e the object is eligible since it became noncurrent.
+    pub(crate) fn next_due(&self, object: &ObjectOpts) -> Timestamp {
+        expected_expiry_time(object.successor_mod_time, self.noncurrent_days.0)
     }
 }

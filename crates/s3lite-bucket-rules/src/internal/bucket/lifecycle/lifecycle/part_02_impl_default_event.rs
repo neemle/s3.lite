@@ -131,8 +131,8 @@ fn expired_delete_marker_event(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
 }
 
 fn del_marker_expiration_event(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
-    let (due, ok) = rule.del_marker_expiration.next_due(ctx.obj);
-    (ok && is_due(ctx.now, due)).then(|| rule_event(DEL_MARKER_DELETE_ALL_VERSIONS_ACTION, rule, due))
+    let due = rule.del_marker_expiration.next_due(ctx.obj);
+    is_due(ctx.now, due).then(|| rule_event(DEL_MARKER_DELETE_ALL_VERSIONS_ACTION, rule, due))
 }
 
 fn noncurrent_expiration_event(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
@@ -160,8 +160,8 @@ fn noncurrent_transition_event(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
     }
     // Non current versions should be transitioned if their age exceeds non current days configuration
     // https://docs.aws.amazon.com/AmazonS3/latest/dev/intro-lifecycle-rules.html#intro-lifecycle-rules-actions
-    let (due, ok) = rule.noncurrent_version_transition.next_due(object);
-    (ok && is_due(ctx.now, due)).then(|| Event {
+    let due = rule.noncurrent_version_transition.next_due(object);
+    is_due(ctx.now, due).then(|| Event {
         storage_class: rule.noncurrent_version_transition.storage_class.clone(),
         ..rule_event(TRANSITION_VERSION_ACTION, rule, due)
     })
@@ -190,8 +190,8 @@ fn current_transition_event(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
     if ctx.obj.transition_status == TRANSITION_COMPLETE {
         return None;
     }
-    let (due, ok) = rule.transition.next_due(ctx.obj);
-    (ok && is_due(ctx.now, due)).then(|| Event {
+    let due = rule.transition.next_due(ctx.obj)?;
+    is_due(ctx.now, due).then(|| Event {
         storage_class: rule.transition.storage_class.clone(),
         ..rule_event(TRANSITION_ACTION, rule, due)
     })

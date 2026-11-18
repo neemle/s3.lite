@@ -14,12 +14,6 @@ pub struct FilterRule {
     pub value: String,
 }
 
-impl FilterRule {
-    pub fn is_empty(&self) -> bool {
-        self.name == "" && self.value == ""
-    }
-}
-
 // FilterRuleList - represents multiple <FilterRule>...</FilterRule>
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct FilterRuleList {
@@ -53,15 +47,12 @@ impl FilterRuleList {
         let mut prefix = String::new();
         let mut suffix = String::new();
 
+        // Every name was checked to be `prefix` or `suffix` when the configuration was read.
         for rule in self.rules.iter() {
-            match rule.name.as_str() {
-                "prefix" => {
-                    prefix = rule.value.clone();
-                }
-                "suffix" => {
-                    suffix = rule.value.clone();
-                }
-                _ => {}
+            if rule.name == "prefix" {
+                prefix = rule.value.clone();
+            } else {
+                suffix = rule.value.clone();
             }
         }
 

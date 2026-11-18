@@ -61,14 +61,6 @@ impl Destination {
         self.arn.starts_with(DESTINATION_ARN_SRV_PREFIX)
     }
 
-    /// UnmarshalXML - decodes XML data.
-    pub fn unmarshal_xml(&mut self, xml_str: &str) -> Result<()> {
-        // Make subtype to avoid recursive UnmarshalXML().
-        let dest: PlainDestination = quick_xml::de::from_str(xml_str)?;
-        *self = Destination::from_sub(dest)?;
-        Ok(())
-    }
-
     fn from_sub(dest: PlainDestination) -> Result<Destination> {
         let mut parsed_dest = parse_destination(&dest.bucket)?;
         if dest.storage_class != "" {

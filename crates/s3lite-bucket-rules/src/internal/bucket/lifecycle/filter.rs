@@ -10,15 +10,8 @@ use crate::prelude::*;
 
 // "s3client/pkg/tags"
 // TODO(port): S3 client tags.ParseObjectTags - approximated with url form decoding below.
-fn tags_parse_object_tags(text: &str) -> Result<HashMap<String, String>> {
-    let mut values = HashMap::new();
-    if text == "" {
-        return Ok(values);
-    }
-    for (k, value) in url::form_urlencoded::parse(text.as_bytes()) {
-        values.insert(k.into_owned(), value.into_owned());
-    }
-    Ok(values)
+fn tags_parse_object_tags(text: &str) -> HashMap<String, String> {
+    url::form_urlencoded::parse(text.as_bytes()).map(|(key, value)| (key.into_owned(), value.into_owned())).collect()
 }
 
 /// The predicates a lifecycle Filter can carry; exactly one may be specified.
@@ -100,7 +93,7 @@ impl XmlUnmarshaler for Filter {
     /// UnmarshalXML - decodes XML data.
     fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, _start: &XmlStartElement) -> Result<()> {
         self.set = true;
-        while let Some(se) = decoder.next_start()? {
+        while let Some(se) = decoder.next_start() {
             self.decode_child(decoder, &se)?;
         }
         Ok(())
@@ -216,9 +209,7 @@ impl Filter {
             return true;
         }
 
-        let Ok(tags_map) = tags_parse_object_tags(user_tags) else {
-            return false;
-        };
+        let tags_map = tags_parse_object_tags(user_tags);
 
         // Not enough tags on object to satisfy the rule filter's tags
         if tags_map.len() < cached_tags.len() {

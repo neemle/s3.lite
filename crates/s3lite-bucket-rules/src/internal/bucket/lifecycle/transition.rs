@@ -149,12 +149,12 @@ impl XmlUnmarshaler for Transition {
         // type transitionWrapper Transition ; var trw transitionWrapper
         let mut trw = Transition::default();
         trw.xml_name = start_element.name.clone();
-        while let Some(se) = decoder.next_start()? {
+        while let Some(se) = decoder.next_start() {
             match se.name.local.as_str() {
                 "Days" => decoder.decode_element(&mut trw.days, &se)?,
                 "Date" => decoder.decode_element(&mut trw.date, &se)?,
                 "StorageClass" => decoder.decode_element(&mut trw.storage_class, &se)?,
-                _ => decoder.skip()?,
+                _ => decoder.skip(),
             }
         }
         *self = trw;
@@ -190,21 +190,15 @@ impl Transition {
         self.storage_class == ""
     }
 
-    /// NextDue returns upcoming transition date for obj and true if applicable,
-    /// returns false otherwise.
-    pub(crate) fn next_due(&self, object: &ObjectOpts) -> (Timestamp, bool) {
-        if !object.is_latest || self.is_null() {
-            return (zero_time(), false);
+    /// NextDue returns the upcoming transition date for the latest version `object`, or `None` when the rule has no
+    /// transition; zero days mean immediate tiering, i.e the object is eligible since its creation.
+    pub(crate) fn next_due(&self, object: &ObjectOpts) -> Option<Timestamp> {
+        if self.is_null() {
+            return None;
         }
-
         if !self.is_date_null() {
-            return (self.date.time, true);
+            return Some(self.date.time);
         }
-
-        // Days == 0 indicates immediate tiering, i.e object is eligible for tiering since its creation.
-        if self.days.0 == 0 {
-            return (object.mod_time, true);
-        }
-        (expected_expiry_time(object.mod_time, self.days.0), true)
+        Some(expected_expiry_time(object.mod_time, self.days.0))
     }
 }

@@ -221,13 +221,13 @@ impl XmlUnmarshaler for Expiration {
         // type expirationWrapper Expiration ; var exp expirationWrapper
         let mut exp = Expiration::default();
         exp.xml_name = start_element.name.clone();
-        while let Some(se) = decoder.next_start()? {
+        while let Some(se) = decoder.next_start() {
             match se.name.local.as_str() {
                 "Days" => decoder.decode_element(&mut exp.days, &se)?,
                 "Date" => decoder.decode_element(&mut exp.date, &se)?,
                 "ExpiredObjectDeleteMarker" => decoder.decode_element(&mut exp.delete_marker, &se)?,
                 "ExpiredObjectAllVersions" => decoder.decode_element(&mut exp.delete_all, &se)?,
-                _ => decoder.skip()?,
+                _ => decoder.skip(),
             }
         }
         *self = exp;

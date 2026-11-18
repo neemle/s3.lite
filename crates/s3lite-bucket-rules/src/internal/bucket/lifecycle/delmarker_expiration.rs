@@ -36,10 +36,10 @@ impl XmlUnmarshaler for DelMarkerExpiration {
         // type delMarkerExpiration DelMarkerExpiration
         let mut dexp = DelMarkerExpiration::default();
         dexp.xml_name = start.name.clone();
-        while let Some(se) = dec.next_start()? {
+        while let Some(se) = dec.next_start() {
             match se.name.local.as_str() {
                 "Days" => dec.decode_element(&mut dexp.days, &se)?,
-                _ => dec.skip()?,
+                _ => dec.skip(),
             }
         }
 
@@ -69,13 +69,8 @@ impl XmlMarshaler for DelMarkerExpiration {
 }
 
 impl DelMarkerExpiration {
-    /// NextDue returns upcoming DelMarkerExpiration date for obj if
-    /// applicable, returns false otherwise.
-    pub(crate) fn next_due(&self, object: &ObjectOpts) -> (Timestamp, bool) {
-        if !object.is_latest || !object.delete_marker {
-            return (zero_time(), false);
-        }
-
-        (expected_expiry_time(object.mod_time, self.days), true)
+    /// NextDue returns the upcoming DelMarkerExpiration date for the latest delete marker `object`.
+    pub(crate) fn next_due(&self, object: &ObjectOpts) -> Timestamp {
+        expected_expiry_time(object.mod_time, self.days)
     }
 }

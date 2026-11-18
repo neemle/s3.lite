@@ -42,18 +42,6 @@ impl SourceSelectionCriteria {
         }
         Ok(())
     }
-
-    /// UnmarshalXML - decodes XML data.
-    pub fn unmarshal_xml(&mut self, xml_str: &str) -> Result<()> {
-        let source_selection_criteria = self;
-        // Make subtype to avoid recursive UnmarshalXML().
-        let mut ssc: PlainSourceSelectionCriteria = quick_xml::de::from_str(xml_str)?;
-        if ssc.replica_modifications.status.len() == 0 {
-            ssc.replica_modifications.status = ENABLED.to_string();
-        }
-        *source_selection_criteria = SourceSelectionCriteria { replica_modifications: ssc.replica_modifications };
-        Ok(())
-    }
 }
 
 impl<'de> Deserialize<'de> for SourceSelectionCriteria {

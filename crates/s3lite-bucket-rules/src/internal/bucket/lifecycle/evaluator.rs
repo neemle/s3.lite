@@ -129,7 +129,6 @@ impl Evaluator {
         }
         event
     }
-
     /// Eval will return a lifecycle event for each object in objs
     pub fn evaluate(&self, objs: &[ObjectOpts]) -> Result<Vec<Event>> {
         if objs.len() == 0 {

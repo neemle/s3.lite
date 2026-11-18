@@ -29,11 +29,6 @@ impl Clone for Error {
 }
 
 impl Error {
-    /// Unwrap the internal error.
-    pub fn unwrap(&self) -> Option<&anyhow::Error> {
-        self.err.as_ref()
-    }
-
     /// Error 'error' compatible method.
     pub fn error(&self) -> String {
         self.err.as_ref().map_or_else(

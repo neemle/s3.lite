@@ -1,14 +1,22 @@
 //! Integration tests of s3lite-bucket-rules: public contract only (`s3lite_bucket_rules::{domain, internal}`).
+mod clock_failure;
 mod common;
 mod cors;
 mod encryption;
 mod event_arn;
 mod event_config;
+mod event_extras;
 mod event_name;
 mod event_rules;
+mod lifecycle_documents;
+mod lifecycle_evaluator;
 mod lifecycle_eval;
 mod lifecycle_xml;
+mod lock_metadata;
+mod ntp_clock;
 mod object_lock;
 mod panics;
 mod replication;
+mod replication_rules;
+mod rules_extras;
 mod versioning;

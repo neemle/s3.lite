@@ -146,7 +146,7 @@ impl XmlUnmarshaler for Lifecycle {
             }
         }
         // Read tokens from the XML document in a stream.
-        while let Some(se) = decoder.next_start()? {
+        while let Some(se) = decoder.next_start() {
             self.decode_child(decoder, start, &se)?;
         }
         Ok(())
@@ -170,7 +170,7 @@ impl Lifecycle {
             "AccessTierQuota" => {
                 // Ignore the retired access-tier extension in stored configs.
                 // PUT uses this parser too, so it also accepts and drops it.
-                decoder.skip()?;
+                decoder.skip();
             }
             _ => {
                 return Err(anyhow!("expected element type <Rule> but have <{}>", se.name.local));

@@ -30,11 +30,6 @@ impl Clone for Error {
 }
 
 impl Error {
-    /// Unwrap the internal error.
-    pub fn unwrap(&self) -> Option<&anyhow::Error> {
-        self.err.as_ref()
-    }
-
     /// Error 'error' compatible method.
     pub fn error(&self) -> String {
         self.err.as_ref().map_or_else(
@@ -61,21 +56,6 @@ impl std::error::Error for Error {
 // this package so that the custom UnmarshalXML / MarshalXML methods can be ported line by line.
 // TODO(port): replace with a crate-wide encoding/xml shim if one appears in another chunk.
 // ---------------------------------------------------------------------------------------------
-
-/// io.EOF sentinel returned by xml_Decoder::Token
-#[derive(Debug)]
-pub(crate) struct XmlEof;
-impl std::fmt::Display for XmlEof {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "EOF")
-    }
-}
-impl std::error::Error for XmlEof {}
-
-/// err == io.EOF
-pub(crate) fn xml_is_eof(error: &anyhow::Error) -> bool {
-    error.downcast_ref::<XmlEof>().is_some()
-}
 
 /// encoding/xml.Name
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,18 +98,13 @@ pub trait XmlMarshaler {
     fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()>;
 }
 
-/// encoding/xml.Decoder over a pre-tokenised document.
-pub struct XmlDecoder {
-    pub(crate) tokens: Vec<XmlToken>,
-    pub pos: usize,
-    pub err: Option<String>,
-    /// true for decoders handed to UnmarshalXML: last token is the element's own end tag and
-    /// Token() reports io.EOF in front of it (Go's pushEOF)
-    pub barrier: bool,
+/// encoding/xml.Decoder input: the tokens of a whole document, and the syntax error that ended the tokenizing early.
+pub struct XmlDocument {
+    tokens: Vec<XmlToken>,
+    error: Option<String>,
 }
 
-pub(crate) fn xml_new_decoder<R: std::io::Read>(reader: R) -> XmlDecoder {
-    use quick_xml::events::Event;
+pub(crate) fn xml_new_decoder<R: std::io::Read>(reader: R) -> XmlDocument {
     let mut rd = quick_xml::Reader::from_reader(std::io::BufReader::new(reader));
     let mut buffer = Vec::new();
     let mut tokens = Vec::new();
@@ -141,22 +116,26 @@ pub(crate) fn xml_new_decoder<R: std::io::Read>(reader: R) -> XmlDecoder {
                 error = Some(format!("XML syntax error: {}", parse_error));
                 break;
             }
-            Ok(Event::Eof) => break,
             Ok(event) => event,
         };
-        if let Err(parse_error) = push_event_tokens(event, &mut tokens) {
-            error = Some(parse_error);
-            break;
+        match push_event_tokens(event, &mut tokens) {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(parse_error) => {
+                error = Some(parse_error);
+                break;
+            }
         }
     }
-    XmlDecoder { tokens, pos: 0, err: error, barrier: false }
+    XmlDocument { tokens, error }
 }
 
-/// Appends the tokens `event` stands for; the error is the syntax error message.
-fn push_event_tokens(event: quick_xml::events::Event, tokens: &mut Vec<XmlToken>) -> std::result::Result<(), String> {
+/// Appends the tokens `event` stands for and tells whether more events follow (`false` at the end of the document);
+/// the error is the syntax error message.
+fn push_event_tokens(event: quick_xml::events::Event, tokens: &mut Vec<XmlToken>) -> std::result::Result<bool, String> {
     use quick_xml::events::Event;
     match event {
-        Event::Eof => {}
+        Event::Eof => return Ok(false),
         Event::Start(tag) => {
             let n = tag.local_name().as_ref().to_string();
             tokens.push(XmlToken::StartElement(xml_start(&n)));
@@ -177,107 +156,101 @@ fn push_event_tokens(event: quick_xml::events::Event, tokens: &mut Vec<XmlToken>
         Event::Decl(_) | Event::PI(_) => tokens.push(XmlToken::ProcInst),
         Event::DocType(_) => tokens.push(XmlToken::Directive),
     }
-    Ok(())
+    Ok(true)
 }
 
-impl XmlDecoder {
-    /// Token returns the next XML token in the input stream; io.EOF at the end.
-    pub(crate) fn token(&mut self) -> Result<XmlToken> {
-        if self.barrier && self.pos + 1 >= self.tokens.len() {
-            return Err(anyhow::Error::new(XmlEof));
-        }
-        if self.pos < self.tokens.len() {
-            let current = self.tokens[self.pos].clone();
-            self.pos += 1;
-            return Ok(current);
-        }
-        if let Some(error) = &self.err {
-            return Err(anyhow::anyhow!("{}", error));
-        }
-        Err(anyhow::Error::new(XmlEof))
-    }
-
-    /// helper: next StartElement, skipping other tokens; None at (virtual) EOF.
-    pub(crate) fn next_start(&mut self) -> Result<Option<XmlStartElement>> {
-        loop {
-            match self.token() {
-                Ok(XmlToken::StartElement(se)) => return Ok(Some(se)),
-                Ok(_) => continue,
-                Err(error) if xml_is_eof(&error) => return Ok(None),
-                Err(error) => return Err(error),
-            }
-        }
-    }
-
-    /// Skip reads tokens until it has consumed the end element matching the most
-    /// recent start element already consumed.
-    pub fn skip(&mut self) -> Result<()> {
-        self.take_subtree().map(|_| ())
-    }
-
-    /// consumes the rest of the current element (children + matching end tag) and returns
-    /// the tokens [children..., end]
-    pub(super) fn take_subtree(&mut self) -> Result<Vec<XmlToken>> {
-        let mut depth = 1;
-        let mut out = Vec::new();
-        loop {
-            if self.pos >= self.tokens.len() {
-                return Err(self.truncated_document_error());
-            }
-            let token = self.tokens[self.pos].clone();
-            self.pos += 1;
-            match &token {
+/// Position of the end tag that closes the element whose start tag was read just before `tokens`; the length of
+/// `tokens` when the tokens end first.
+fn end_tag_position(tokens: &[XmlToken]) -> usize {
+    let mut depth = 1;
+    tokens
+        .iter()
+        .position(|token| {
+            match token {
                 XmlToken::StartElement(_) => depth += 1,
                 XmlToken::EndElement => depth -= 1,
                 _ => {}
             }
-            out.push(token);
-            if depth == 0 {
-                return Ok(out);
+            depth == 0
+        })
+        .unwrap_or(tokens.len())
+}
+
+impl XmlDocument {
+    /// Decode reads the first top level element into `target`.
+    pub fn decode_value<T: XmlUnmarshaler + ?Sized>(self, target: &mut T) -> Result<()> {
+        let first_start = self.tokens.iter().enumerate().find_map(|(index, token)| match token {
+            XmlToken::StartElement(start) => Some((index, start)),
+            _ => None,
+        });
+        let Some((index, start)) = first_start else {
+            return Err(self.error.map_or_else(|| anyhow::anyhow!("EOF"), |message| anyhow::anyhow!("{}", message)));
+        };
+        let content = &self.tokens[index + 1..];
+        let end = end_tag_position(content);
+        if end == content.len() {
+            let message = self.error.clone().unwrap_or_else(|| "XML syntax error: unexpected EOF".to_string());
+            return Err(anyhow::anyhow!("{}", message));
+        }
+        let mut decoder = XmlDecoder { tokens: content[..end].to_vec(), pos: 0 };
+        target.unmarshal_xml(&mut decoder, start)
+    }
+}
+
+/// encoding/xml.Decoder over the content of one element (without its own end tag).
+pub struct XmlDecoder {
+    tokens: Vec<XmlToken>,
+    pos: usize,
+}
+
+impl XmlDecoder {
+    /// The next start element of the content, skipping every other token; `None` at the end of the content.
+    pub(crate) fn next_start(&mut self) -> Option<XmlStartElement> {
+        while let Some(token) = self.tokens.get(self.pos) {
+            self.pos += 1;
+            if let XmlToken::StartElement(start) = token {
+                return Some(start.clone());
             }
         }
+        None
     }
 
-    /// The error for a document that ends inside an element.
-    fn truncated_document_error(&self) -> anyhow::Error {
-        match &self.err {
-            Some(error) => anyhow::anyhow!("{}", error),
-            None => anyhow::anyhow!("XML syntax error: unexpected EOF"),
-        }
+    /// Skip reads tokens until it has consumed the end element matching the most
+    /// recent start element already consumed.
+    pub fn skip(&mut self) {
+        self.take_content();
+    }
+
+    /// Consumes the rest of the element whose start tag was just read and returns its content without the end tag.
+    /// A document is checked to be balanced before decoding, so the end tag is always there.
+    fn take_content(&mut self) -> Vec<XmlToken> {
+        let rest = &self.tokens[self.pos..];
+        let end = end_tag_position(rest);
+        let content = rest[..end].to_vec();
+        self.pos = (self.pos + end + 1).min(self.tokens.len());
+        content
     }
 
     /// DecodeElement reads the next element (whose start has already been consumed) into v.
     pub fn decode_element<T: XmlUnmarshaler + ?Sized>(&mut self, target: &mut T, start: &XmlStartElement) -> Result<()> {
-        let sub = self.take_subtree()?;
-        let mut child_decoder = XmlDecoder { tokens: sub, pos: 0, err: None, barrier: true };
+        let content = self.take_content();
+        let mut child_decoder = XmlDecoder { tokens: content, pos: 0 };
         target.unmarshal_xml(&mut child_decoder, start)
-    }
-
-    /// Decode reads the next top level element into v.
-    pub fn decode_value<T: XmlUnmarshaler + ?Sized>(&mut self, target: &mut T) -> Result<()> {
-        loop {
-            match self.token()? {
-                XmlToken::StartElement(se) => return self.decode_element(target, &se),
-                _ => continue,
-            }
-        }
     }
 
     /// concatenated character data directly inside the current element (consumes the element).
     pub(crate) fn chardata(&mut self) -> String {
         let mut depth = 0;
         let mut text = String::new();
-        while self.pos < self.tokens.len() {
-            let token = self.tokens[self.pos].clone();
-            self.pos += 1;
+        for token in &self.tokens[self.pos..] {
             match token {
                 XmlToken::StartElement(_) => depth += 1,
-                XmlToken::EndElement if depth == 0 => break,
                 XmlToken::EndElement => depth -= 1,
-                XmlToken::CharData(characters) if depth == 0 => text.push_str(&characters),
+                XmlToken::CharData(characters) if depth == 0 => text.push_str(characters),
                 _ => {}
             }
         }
+        self.pos = self.tokens.len();
         text
     }
 }

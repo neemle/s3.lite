@@ -71,17 +71,6 @@ impl DeleteReplication {
         }
         Ok(())
     }
-
-    /// UnmarshalXML - decodes XML data.
-    pub fn unmarshal_xml(&mut self, xml_str: &str) -> Result<()> {
-        // Make subtype to avoid recursive UnmarshalXML().
-        let mut drep: PlainDeleteReplication = quick_xml::de::from_str(xml_str)?;
-        if drep.status.len() == 0 {
-            drep.status = DISABLED.to_string();
-        }
-        self.status = drep.status;
-        Ok(())
-    }
 }
 
 impl<'de> Deserialize<'de> for DeleteReplication {
@@ -124,17 +113,6 @@ impl ExistingObjectReplication {
         if existing_object_replication.status != DISABLED && existing_object_replication.status != ENABLED {
             return Err(err_clone(&ReplicationRuleError::InvalidExistingObjectReplicationStatus));
         }
-        Ok(())
-    }
-
-    /// UnmarshalXML - decodes XML data. Default to Disabled unless specified
-    pub fn unmarshal_xml(&mut self, xml_str: &str) -> Result<()> {
-        // Make subtype to avoid recursive UnmarshalXML().
-        let mut erep: PlainExistingObjectReplication = quick_xml::de::from_str(xml_str)?;
-        if erep.status.len() == 0 {
-            erep.status = DISABLED.to_string();
-        }
-        self.status = erep.status;
         Ok(())
     }
 }
@@ -213,21 +191,6 @@ impl Rule {
             return rule.filter.prefix.clone();
         }
         rule.filter.and.prefix.clone()
-    }
-
-    /// Tags - a rule can either have tag under <filter></filter> or under
-    /// <filter><and></and></filter>. This method returns all the tags from the
-    /// rule in the format tag1=value1&tag2=value2
-    pub fn tags(&self) -> String {
-        let rule = self;
-        if !rule.filter.tag.is_blank() {
-            return rule.filter.tag.to_string();
-        }
-        if rule.filter.and.tags.len() != 0 {
-            let tags: Vec<String> = rule.filter.and.tags.iter().map(std::string::ToString::to_string).collect();
-            return tags.join("&");
-        }
-        String::new()
     }
 
     /// Validate - validates the rule element

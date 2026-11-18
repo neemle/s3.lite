@@ -31,7 +31,7 @@ impl XmlUnmarshaler for And {
     /// default (reflection based) decoding of And
     fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
         self.xml_name = start.name.clone();
-        while let Some(se) = decoder.next_start()? {
+        while let Some(se) = decoder.next_start() {
             match se.name.local.as_str() {
                 "ObjectSizeGreaterThan" => decoder.decode_element(&mut self.object_size_greater_than, &se)?,
                 "ObjectSizeLessThan" => decoder.decode_element(&mut self.object_size_less_than, &se)?,
@@ -41,7 +41,7 @@ impl XmlUnmarshaler for And {
                     decoder.decode_element(&mut tag, &se)?;
                     self.tags.push(tag);
                 }
-                _ => decoder.skip()?,
+                _ => decoder.skip(),
             }
         }
         Ok(())

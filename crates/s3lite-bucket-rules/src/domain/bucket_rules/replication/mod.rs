@@ -5,10 +5,6 @@ mod and;
 pub use and::*;
 mod datatypes;
 pub use datatypes::*;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
-mod datatypes_gen;
-#[cfg(any())] // msgp-generated serializer: replace with serde/rmp derive on the types
-pub use datatypes_gen::*;
 mod destination;
 pub use destination::*;
 mod error;

@@ -37,7 +37,7 @@ impl XmlUnmarshaler for Tag {
     /// UnmarshalXML - decodes XML data.
     fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, _start: &XmlStartElement) -> Result<()> {
         let (mut key_already_parsed, mut value_already_parsed) = (false, false);
-        while let Some(se) = decoder.next_start()? {
+        while let Some(se) = decoder.next_start() {
             let mut text = String::new();
             decoder.decode_element(&mut text, &se)?;
             let (field, already_parsed) = match se.name.local.as_str() {

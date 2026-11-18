@@ -111,11 +111,6 @@ pub const RESYNC_REPLICATION_TYPE: Type = Type(6);
 pub const ALL_REPLICATION_TYPE: Type = Type(7);
 
 impl Type {
-    /// Valid returns true if replication type is set
-    pub fn valid(&self) -> bool {
-        self.0 > 0
-    }
-
     /// IsDataReplication returns true if content being replicated
     pub fn is_data_replication(&self) -> bool {
         let replication_type = *self;

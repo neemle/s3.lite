@@ -45,7 +45,7 @@ impl XmlUnmarshaler for Rule {
     /// default (reflection based) decoding of Rule
     fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
         self.xml_name = start.name.clone();
-        while let Some(se) = decoder.next_start()? {
+        while let Some(se) = decoder.next_start() {
             match se.name.local.as_str() {
                 "ID" => decoder.decode_element(&mut self.id, &se)?,
                 "Status" => decoder.decode_element(&mut self.status, &se)?,
@@ -56,7 +56,7 @@ impl XmlUnmarshaler for Rule {
                 "DelMarkerExpiration" => decoder.decode_element(&mut self.del_marker_expiration, &se)?,
                 "NoncurrentVersionExpiration" => decoder.decode_element(&mut self.noncurrent_version_expiration, &se)?,
                 "NoncurrentVersionTransition" => decoder.decode_element(&mut self.noncurrent_version_transition, &se)?,
-                _ => decoder.skip()?,
+                _ => decoder.skip(),
             }
         }
         Ok(())
@@ -172,16 +172,6 @@ impl Rule {
             return prefix;
         }
         String::new()
-    }
-
-    /// Tags - a rule can either have tag under <filter></filter> or under
-    /// <filter><and></and></filter>. This method returns all the tags from the
-    /// rule in the format tag1=value1&tag2=value2
-    pub fn tags(&self) -> String {
-        if !self.filter.tag.is_blank() {
-            return self.filter.tag.string();
-        }
-        self.filter.and.tags.iter().map(Tag::string).collect::<Vec<_>>().join("&")
     }
 
     /// Validate - validates the rule element
