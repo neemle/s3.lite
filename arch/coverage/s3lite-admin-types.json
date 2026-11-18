@@ -45,40 +45,10 @@
    "regions": [66, 67],
    "branches": [0, 0]
   },
-  "crates/s3lite-admin-types/src/client/part_01_admin_api_prefix.rs": {
-   "lines": [130, 130],
-   "functions": [12, 12],
-   "regions": [90, 92],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-admin-types/src/client/part_02_impl_admin_client.rs": {
-   "lines": [271, 271],
-   "functions": [33, 33],
-   "regions": [169, 187],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-admin-types/src/client/part_03_impl_anonymous_client.rs": {
-   "lines": [54, 54],
-   "functions": [6, 6],
-   "regions": [51, 51],
-   "branches": [0, 0]
-  },
   "crates/s3lite-admin-types/src/config_consts.rs": {
    "lines": [56, 56],
    "functions": [5, 5],
    "regions": [6, 6],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-admin-types/src/encrypt.rs": {
-   "lines": [108, 108],
-   "functions": [15, 15],
-   "regions": [85, 95],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-admin-types/src/estream.rs": {
-   "lines": [40, 40],
-   "functions": [10, 10],
-   "regions": [10, 10],
    "branches": [0, 0]
   },
   "crates/s3lite-admin-types/src/gomap.rs": {

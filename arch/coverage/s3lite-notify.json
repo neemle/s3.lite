@@ -105,18 +105,6 @@
    "regions": [8, 167],
    "branches": [0, 0]
   },
-  "crates/s3lite-notify/src/internal/event/target/kafka/part_03_wire.rs": {
-   "lines": [0, 454],
-   "functions": [0, 48],
-   "regions": [0, 473],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-notify/src/internal/event/target/kafka_scram_client_contrib.rs": {
-   "lines": [160, 207],
-   "functions": [21, 32],
-   "regions": [108, 145],
-   "branches": [0, 0]
-  },
   "crates/s3lite-notify/src/internal/event/target/mqtt.rs": {
    "lines": [46, 194],
    "functions": [2, 21],

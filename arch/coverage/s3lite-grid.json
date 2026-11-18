@@ -87,12 +87,6 @@
    "regions": [0, 6],
    "branches": [0, 0]
   },
-  "crates/s3lite-grid/src/internal/grid/env.rs": {
-   "lines": [26, 26],
-   "functions": [5, 5],
-   "regions": [15, 15],
-   "branches": [0, 0]
-  },
   "crates/s3lite-grid/src/internal/grid/errors.rs": {
    "lines": [0, 6],
    "functions": [0, 2],

@@ -57,18 +57,6 @@
    "regions": [64, 65],
    "branches": [0, 0]
   },
-  "crates/s3lite-config/src/internal/config/callhome/callhome.rs": {
-   "lines": [45, 45],
-   "functions": [5, 5],
-   "regions": [13, 13],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-config/src/internal/config/callhome/help.rs": {
-   "lines": [21, 21],
-   "functions": [2, 2],
-   "regions": [2, 2],
-   "branches": [0, 0]
-  },
   "crates/s3lite-config/src/internal/config/certs.rs": {
    "lines": [156, 156],
    "functions": [14, 14],
@@ -225,34 +213,10 @@
    "regions": [32, 32],
    "branches": [0, 0]
   },
-  "crates/s3lite-config/src/internal/config/subnet/config.rs": {
-   "lines": [69, 69],
-   "functions": [5, 5],
-   "regions": [23, 25],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-config/src/internal/config/subnet/help.rs": {
-   "lines": [31, 31],
-   "functions": [2, 2],
-   "regions": [2, 2],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-config/src/internal/config/subnet/subnet.rs": {
-   "lines": [12, 12],
-   "functions": [4, 4],
-   "regions": [4, 4],
-   "branches": [0, 0]
-  },
   "crates/s3lite-config/src/internal/config/trustedproxies.rs": {
    "lines": [52, 52],
    "functions": [5, 5],
    "regions": [43, 43],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-config/src/admin_types.rs": {
-   "lines": [53, 53],
-   "functions": [4, 4],
-   "regions": [5, 5],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/pkg/console.rs": {

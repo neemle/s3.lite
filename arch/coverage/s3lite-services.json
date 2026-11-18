@@ -2019,12 +2019,6 @@
    "regions": [0, 87],
    "branches": [0, 0]
   },
-  "crates/s3lite-services/src/cmd/post_policy_fan_out.rs": {
-   "lines": [0, 99],
-   "functions": [0, 4],
-   "regions": [0, 55],
-   "branches": [0, 0]
-  },
   "crates/s3lite-services/src/cmd/prepare_storage.rs": {
    "lines": [0, 257],
    "functions": [0, 16],
@@ -2415,40 +2409,16 @@
    "regions": [0, 1],
    "branches": [0, 0]
   },
-  "crates/s3lite-services/src/envs/erasure_env.rs": {
-   "lines": [0, 15],
-   "functions": [0, 5],
-   "regions": [0, 5],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-services/src/envs/metacache_env.rs": {
-   "lines": [0, 50],
-   "functions": [0, 9],
-   "regions": [0, 14],
-   "branches": [0, 0]
-  },
   "crates/s3lite-services/src/envs/mod.rs": {
    "lines": [0, 7],
    "functions": [0, 1],
    "regions": [0, 1],
    "branches": [0, 0]
   },
-  "crates/s3lite-services/src/envs/rpc_client_env.rs": {
-   "lines": [0, 24],
-   "functions": [0, 8],
-   "regions": [0, 8],
-   "branches": [0, 0]
-  },
   "crates/s3lite-services/src/envs/types_env.rs": {
    "lines": [9, 41],
    "functions": [3, 15],
    "regions": [3, 17],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-services/src/envs/xl_storage_env.rs": {
-   "lines": [0, 54],
-   "functions": [0, 18],
-   "regions": [0, 18],
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/internal/config/crypto.rs": {

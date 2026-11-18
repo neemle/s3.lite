@@ -189,12 +189,6 @@
    "regions": [94, 228],
    "branches": [0, 0]
   },
-  "crates/s3lite-xl-storage/src/env.rs": {
-   "lines": [59, 59],
-   "functions": [20, 20],
-   "regions": [24, 24],
-   "branches": [0, 0]
-  },
   "crates/s3lite-xl-storage/src/format_identity.rs": {
    "lines": [18, 18],
    "functions": [3, 3],

@@ -80,12 +80,6 @@
    "functions": [2, 2],
    "regions": [2, 2],
    "branches": [0, 0]
-  },
-  "crates/s3lite-etcd/src/pkg/etcd.rs": {
-   "lines": [62, 65],
-   "functions": [20, 21],
-   "regions": [32, 33],
-   "branches": [0, 0]
   }
  },
  "exempt": [],

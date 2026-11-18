@@ -139,20 +139,21 @@ fn an_unreadable_xl_meta_is_never_listed() {
 
 #[test]
 fn a_lifecycle_or_replication_config_asks_the_env_whether_to_skip() {
-    let e = env();
+    // A host of its own: the call log of the shared one is appended to by every parallel test that sets a lifecycle.
+    let e = Arc::new(FakeEnv::default());
     e.skip_names.lock().unwrap().insert("expired".to_string());
-    e.trigger_calls.lock().unwrap().clear();
 
-    let plain = opts("b");
+    let mut plain = opts("b");
+    plain.host = Some(e.clone());
     assert!(!skip(&plain, live("expired")), "no lifecycle: the hook is not consulted");
     assert!(e.trigger_calls.lock().unwrap().is_empty());
 
     let mut o = opts("b");
+    o.host = Some(e.clone());
     o.lifecycle = Some(Arc::new(Default::default()));
     assert!(skip(&o, live("expired")), "the hook said: expired");
     assert!(!skip(&o, live("fresh")));
     assert_eq!(*e.trigger_calls.lock().unwrap(), vec!["expired".to_string(), "fresh".to_string()]);
-    e.skip_names.lock().unwrap().clear();
 }
 
 #[test]

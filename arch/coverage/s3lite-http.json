@@ -75,12 +75,6 @@
    "regions": [30, 48],
    "branches": [0, 0]
   },
-  "crates/s3lite-http/src/internal/http/flush.rs": {
-   "lines": [0, 5],
-   "functions": [0, 1],
-   "regions": [0, 6],
-   "branches": [0, 0]
-  },
   "crates/s3lite-http/src/internal/http/listener.rs": {
    "lines": [238, 253],
    "functions": [30, 33],

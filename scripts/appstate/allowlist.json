@@ -67,8 +67,6 @@
      "HELP_DEPRECATED_SUB_SYS_MAP"
     ],
     "crates/s3lite-auth/src/jwt/parser/part_01_jwtgo.rs": [
-     "SigningMethodHS256",
-     "SigningMethodHS384",
      "SIGNING_METHOD_HS512",
      "BASE64_BUF_POOL",
      "HMAC_SIGNERS"

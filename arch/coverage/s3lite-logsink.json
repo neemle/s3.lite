@@ -87,12 +87,6 @@
    "regions": [56, 205],
    "branches": [0, 0]
   },
-  "crates/s3lite-logsink/src/internal/logger/target/kafka/kafka_scram_client_contrib.rs": {
-   "lines": [17, 47],
-   "functions": [1, 11],
-   "regions": [8, 28],
-   "branches": [0, 0]
-  },
   "crates/s3lite-logsink/src/internal/logger/target/testlogger/testlogger.rs": {
    "lines": [0, 145],
    "functions": [0, 33],
