@@ -122,7 +122,7 @@ impl DriveTmpCleanup<'_> {
 }
 
 // Cleans up tmp directory of the local disk.
-pub fn bg_format_erasure_cleanup_tmp(host: RootXlStorageHost, disk_path: &str, sys_dirs: &SysDirs) {
+pub(crate) fn bg_format_erasure_cleanup_tmp(host: RootXlStorageHost, disk_path: &str, sys_dirs: &SysDirs) {
     DriveTmpCleanup { host, disk_path, sys_dirs }.run();
 }
 
@@ -153,12 +153,12 @@ pub(crate) async fn is_server_resolvable(infra: &InfraState, endpoint: &Endpoint
 /// `waitForFormatErasure` / `connectLoadInitFormats`).
 #[derive(Clone, Copy)]
 pub(crate) struct FormatPool<'a> {
-    pub first_disk: bool,
-    pub endpoints: &'a Endpoints,
-    pub pool_count: usize,
-    pub set_count: usize,
-    pub set_drive_count: usize,
-    pub deployment_id: &'a str,
+    pub(crate) first_disk: bool,
+    pub(crate) endpoints: &'a Endpoints,
+    pub(crate) pool_count: usize,
+    pub(crate) set_count: usize,
+    pub(crate) set_drive_count: usize,
+    pub(crate) deployment_id: &'a str,
 }
 
 impl FormatPool<'_> {

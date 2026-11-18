@@ -329,7 +329,7 @@ pub use perf_tests::*;
 pub(crate) mod policy_strict;
 pub use policy_strict::*;
 pub(crate) mod prepare_storage;
-pub use prepare_storage::*;
+pub(crate) use prepare_storage::*;
 pub(crate) mod rebalancemetric_string;
 pub(crate) mod rebalstatus_string;
 pub(crate) mod replica_content;

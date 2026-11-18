@@ -168,7 +168,7 @@ impl NotificationSys {
 
     // SpeedTest run GET/PUT tests at input concurrency for requested object size,
     // optionally you can extend the tests longer with time.Duration.
-    pub async fn speed_test(&self, ctx: &Ctx, sopts: SpeedTestOpts) -> Vec<SpeedTestResult> {
+    pub(crate) async fn speed_test(&self, ctx: &Ctx, sopts: SpeedTestOpts) -> Vec<SpeedTestResult> {
         let (scheme, app, peer_ctx, peer_options) = (self.node_scheme(), self.app, ctx.clone(), sopts.clone());
         let peers = self.gather_from_peers(move |client| {
             let (ctx, options) = (peer_ctx.clone(), peer_options.clone());
@@ -208,7 +208,7 @@ impl NotificationSys {
 
     // ReloadSiteReplicationConfig - tells all peer s3.lite nodes to reload the
     // site-replication configuration.
-    pub async fn reload_site_replication_config(&self, ctx: &Ctx) -> Vec<Option<Error>> {
+    pub(crate) async fn reload_site_replication_config(&self, ctx: &Ctx) -> Vec<Option<Error>> {
         let peer_ctx = ctx.clone();
         let mut errs = self.gather_from_peers(move |client| {
             let ctx = peer_ctx.clone();

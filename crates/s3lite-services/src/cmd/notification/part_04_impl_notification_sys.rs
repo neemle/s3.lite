@@ -104,14 +104,14 @@ impl NotificationSys {
     }
 
     // ReloadPoolMeta reloads on disk updates on pool metadata
-    pub async fn reload_pool_meta(&self, ctx: &Ctx) {
+    pub(crate) async fn reload_pool_meta(&self, ctx: &Ctx) {
         let errs = self.call_peers(ctx, with_n_peers(self.peer_clients.len()), |client, ctx| Box::pin(async move { client.reload_pool_meta(&ctx).await })).await;
         log_peer_errors(ctx, &errs);
     }
 
     // DeleteUploadID notifies all the s3.lite nodes to remove the
     // given uploadID from cache
-    pub async fn delete_upload_id(&self, ctx: &Ctx, upload_id: &str) {
+    pub(crate) async fn delete_upload_id(&self, ctx: &Ctx, upload_id: &str) {
         let upload_id = upload_id.to_string();
         let errs = self.call_peers(ctx, with_n_peers(self.peer_clients.len()), move |client, ctx| {
             let upload_id = upload_id.clone();

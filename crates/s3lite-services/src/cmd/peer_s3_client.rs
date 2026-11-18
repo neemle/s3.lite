@@ -11,45 +11,45 @@ use s3lite_ctx::Ctx;
 
 pub use s3lite_rpc_client::cmd::peer_s3_client::*;
 
-pub struct LocalPeerS3Client {
-    pub node: Node,
-    pub pools: parking_lot::Mutex<Vec<i64>>,
+pub(crate) struct LocalPeerS3Client {
+    pub(crate) node: Node,
+    pub(crate) pools: parking_lot::Mutex<Vec<i64>>,
     // the drives of this node, which the bucket operations of this side run on
-    pub drives: Arc<LocalDrives>,
+    pub(crate) drives: Arc<LocalDrives>,
     // the system directory of the deployment
-    pub sys: SysDirs,
+    pub(crate) sys: SysDirs,
 }
 
 impl LocalPeerS3Client {
-    pub fn get_host(&self) -> String {
+    pub(crate) fn get_host(&self) -> String {
         self.node.host.clone()
     }
 
-    pub fn set_pools(&self, pools: Vec<i64>) {
+    pub(crate) fn set_pools(&self, pools: Vec<i64>) {
         *self.pools.lock() = pools;
     }
 
-    pub fn get_pools(&self) -> Vec<i64> {
+    pub(crate) fn get_pools(&self) -> Vec<i64> {
         self.pools.lock().clone()
     }
 
-    pub async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
+    pub(crate) async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
         list_buckets_local(&self.drives, ctx, options, &self.sys).await
     }
 
-    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    pub(crate) async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         heal_bucket_local(&self.drives, ctx, bucket, options, &self.sys).await
     }
 
-    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+    pub(crate) async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         get_bucket_info_local(&self.drives, ctx, bucket, options, &self.sys).await
     }
 
-    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+    pub(crate) async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         make_bucket_local(&self.drives, ctx, bucket, options).await
     }
 
-    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+    pub(crate) async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         delete_bucket_local(&self.drives, ctx, bucket, options).await
     }
 }
@@ -84,10 +84,10 @@ impl PeerS3Client for LocalPeerS3Client {
 
 // S3PeerSys - S3 peer call system.
 pub struct S3PeerSys {
-    pub peer_clients: Vec<Option<Arc<dyn PeerS3Client>>>, // Excludes self
-    pub pools_count: usize,
+    pub(crate) peer_clients: Vec<Option<Arc<dyn PeerS3Client>>>, // Excludes self
+    pub(crate) pools_count: usize,
     // the heal state buckets that lost quorum are queued on
-    pub heal: &'static HealState,
+    pub(crate) heal: &'static HealState,
 }
 
 // NewS3PeerSys - creates new S3 peer calls.
@@ -199,7 +199,7 @@ impl S3PeerSys {
     }
 
     // HealBucket - heals buckets at node level
-    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    pub(crate) async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         let options = self.plan_bucket_heal(ctx, bucket, options).await;
 
         let (healed, mut errs) = self
@@ -265,7 +265,7 @@ impl S3PeerSys {
     // ListBuckets lists buckets across all nodes and returns a consistent view:
     //   - Return an error when a pool cannot return N/2+1 valid bucket information
     //   - For each pool, check if the bucket exists in N/2+1 nodes before including it in the final result
-    pub async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
+    pub(crate) async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Vec<BucketInfo>> {
         let (node_buckets, mut errs) = self
             .fan_out(|client| {
                 let (ctx, options) = (ctx.clone(), options.clone());
@@ -291,7 +291,7 @@ impl S3PeerSys {
     }
 
     // GetBucketInfo returns bucket stat info about bucket on disk across all peers
-    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
+    pub(crate) async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         let (bucket_infos, mut errs) = self
             .fan_out(|client| {
                 let (ctx, bucket, options) = (ctx.clone(), bucket.to_string(), options.clone());
@@ -307,7 +307,7 @@ impl S3PeerSys {
     }
 
     // MakeBucket creates bucket across all peers
-    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
+    pub(crate) async fn make_bucket(&self, ctx: &Ctx, bucket: &str, options: MakeBucketOptions) -> Result<()> {
         let (_, mut errs) = self
             .fan_out(|client| {
                 let (ctx, bucket, options) = (ctx.clone(), bucket.to_string(), options.clone());
@@ -321,7 +321,7 @@ impl S3PeerSys {
     }
 
     // DeleteBucket deletes bucket across all peers
-    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
+    pub(crate) async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, options: DeleteBucketOptions) -> Result<()> {
         let (_, mut errs) = self
             .fan_out(|client| {
                 let (ctx, bucket, options) = (ctx.clone(), bucket.to_string(), options.clone());
@@ -341,7 +341,7 @@ impl S3PeerSys {
 }
 
 // newPeerS3Clients creates new peer clients.
-pub fn new_peer_s3_clients(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> Vec<Option<Arc<dyn PeerS3Client>>> {
+pub(crate) fn new_peer_s3_clients(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> Vec<Option<Arc<dyn PeerS3Client>>> {
     let nodes = endpoints.get_nodes();
     let mut peers: Vec<Option<Arc<dyn PeerS3Client>>> = Vec::with_capacity(nodes.len());
     for node in nodes.iter() {

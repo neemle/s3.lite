@@ -15,7 +15,7 @@ pub(crate) const MRF_OPS_QUEUE_SIZE: usize = 100000;
 pub(crate) const HEAL_DIR: &str = ".heal";
 pub(crate) static HEAL_MRF_DIR: LazyLock<String> =
     LazyLock::new(|| format!("{}{}{}{}{}", BUCKET_META_PREFIX, SLASH_SEPARATOR, HEAL_DIR, SLASH_SEPARATOR, "mrf"));
-pub const HEAL_MRF_META_FORMAT: u16 = 1;
+pub(crate) const HEAL_MRF_META_FORMAT: u16 = 1;
 pub(crate) const HEAL_MRF_META_VERSION_V1: u16 = 1;
 
 /// PartialOperation is a successful upload/delete of an object
@@ -45,17 +45,17 @@ pub struct PartialOperation {
 /// mrfState sncapsulates all the information
 /// related to the global background MRF.
 pub struct MrfState {
-    pub op_ch: tokio::sync::mpsc::Sender<PartialOperation>,
+    pub(crate) op_ch: tokio::sync::mpsc::Sender<PartialOperation>,
     // receiving half of opCh (Go channels are shared; Rust splits them)
     pub op_ch_rx: tokio::sync::Mutex<tokio::sync::mpsc::Receiver<PartialOperation>>,
 
-    pub closed: AtomicI32,
-    pub closing: AtomicI32,
+    pub(crate) closed: AtomicI32,
+    pub(crate) closing: AtomicI32,
     // sync.WaitGroup: outstanding addPartialOp calls
-    pub wg: AtomicI64,
+    pub(crate) wg: AtomicI64,
     // Cancelled by shutdown(): wakes healRoutine, which would otherwise hold opChRx while waiting for the next
     // item (Go: close(opCh) wakes the receiver) and block shutdown's own access to the queue.
-    pub quit: tokio_util::sync::CancellationToken,
+    pub(crate) quit: tokio_util::sync::CancellationToken,
 }
 
 pub(crate) fn new_mrf_state() -> MrfState {

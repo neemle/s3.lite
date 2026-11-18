@@ -27,30 +27,30 @@ pub fn new_ns_lock(is_dist_erasure: bool) -> Arc<NsLockMap> {
 }
 
 /// nsLock - provides primitives for locking critical namespace regions.
-pub struct NsLock {
+pub(crate) struct NsLock {
     pub r#ref: AtomicI32,
     // embedded *lsync.LRWMutex
-    pub lrw_mutex: lsync::LRWMutex,
+    pub(crate) lrw_mutex: lsync::LRWMutex,
 }
 
 /// nsLockMap - namespace lock map, provides primitives to Lock,
 /// Unlock, RLock and RUnlock.
 pub struct NsLockMap {
     /// Indicates if namespace is part of a distributed setup.
-    pub is_dist_erasure: bool,
+    pub(crate) is_dist_erasure: bool,
     // lockMap guarded by lockMapMutex (Go keeps them as two fields; merged here)
-    pub lock_map: PLMutex<HashMap<String, Arc<NsLock>>>,
+    pub(crate) lock_map: PLMutex<HashMap<String, Arc<NsLock>>>,
 }
 
 
 /// One request for a namespace lock: the resource, who asks for it and for how long.
-pub struct LockRequest<'a> {
-    pub volume: &'a str,
-    pub path: &'a str,
-    pub lock_source: &'a str,
-    pub ops_id: &'a str,
-    pub read_lock: bool,
-    pub timeout: Duration,
+pub(crate) struct LockRequest<'a> {
+    pub(crate) volume: &'a str,
+    pub(crate) path: &'a str,
+    pub(crate) lock_source: &'a str,
+    pub(crate) ops_id: &'a str,
+    pub(crate) read_lock: bool,
+    pub(crate) timeout: Duration,
 }
 
 impl NsLockMap {
@@ -81,7 +81,7 @@ impl NsLockMap {
     }
 
     /// Lock the namespace resource.
-    pub async fn lock(&self, ctx: &Ctx, request: &LockRequest<'_>) -> bool {
+    pub(crate) async fn lock(&self, ctx: &Ctx, request: &LockRequest<'_>) -> bool {
         let resource = path_join(&[request.volume, request.path]);
         let ns_lock = self.acquire_entry(&resource);
 
@@ -101,7 +101,7 @@ impl NsLockMap {
     }
 
     /// Unlock the namespace resource.
-    pub fn unlock(&self, volume: &str, path: &str, read_lock: bool) {
+    pub(crate) fn unlock(&self, volume: &str, path: &str, read_lock: bool) {
         let resource = path_join(&[volume, path]);
         let Some(ns_lock) = self.lock_map.lock().get(&resource).cloned() else {
             return;
@@ -116,9 +116,9 @@ impl NsLockMap {
 }
 
 /// dsync's distributed lock instance.
-pub struct DistLockInstance {
-    pub rw_mutex: dsync::DRWMutex,
-    pub ops_id: String,
+pub(crate) struct DistLockInstance {
+    pub(crate) rw_mutex: dsync::DRWMutex,
+    pub(crate) ops_id: String,
 }
 
 #[async_trait]
@@ -197,18 +197,18 @@ impl RWLocker for DistLockInstance {
 }
 
 /// localLockInstance - frontend/top-level interface for namespace locks.
-pub struct LocalLockInstance {
-    pub ns: Arc<NsLockMap>,
-    pub volume: String,
-    pub paths: Vec<String>,
-    pub ops_id: String,
+pub(crate) struct LocalLockInstance {
+    pub(crate) ns: Arc<NsLockMap>,
+    pub(crate) volume: String,
+    pub(crate) paths: Vec<String>,
+    pub(crate) ops_id: String,
 }
 
 impl NsLockMap {
     /// NewNSLock - returns a lock instance for a given volume and
     /// path. The returned lockInstance object encapsulates the nsLockMap,
     /// volume, path and operation ID.
-    pub fn new_ns_lock(
+    pub(crate) fn new_ns_lock(
         self: &Arc<Self>,
         lockers: Arc<dyn Fn() -> (Vec<Option<Arc<dyn dsync::NetLocker>>>, String) + Send + Sync>,
         volume: &str,

@@ -71,7 +71,7 @@ impl RWLocker for LocalLockInstance {
 // TODO(port): runtime.Caller(n)/FuncForPC have no direct equivalent; reports the immediate
 // caller's file:line via #[track_caller] and leaves the function name empty.
 #[track_caller]
-pub fn get_source(_n: usize) -> String {
+pub(crate) fn get_source(_n: usize) -> String {
     let loc = std::panic::Location::caller();
     let func_name = "";
     let filename = std::path::Path::new(loc.file())

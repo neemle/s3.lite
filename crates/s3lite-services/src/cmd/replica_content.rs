@@ -34,10 +34,10 @@ async fn digest_replica_content(open: &ReplicaContentOpenFn) -> Result<(u64, Vec
 
 /// A replicated version about to replace stored data: its address, its metadata and a way to read its content.
 pub(crate) struct IncomingReplica {
-    pub bucket: String,
-    pub object: String,
-    pub info: ObjectInfo,
-    pub open_content: ReplicaContentOpenFn,
+    pub(crate) bucket: String,
+    pub(crate) object: String,
+    pub(crate) info: ObjectInfo,
+    pub(crate) open_content: ReplicaContentOpenFn,
 }
 
 /// A protected stored version next to the replica that wants to replace it.
@@ -172,14 +172,14 @@ impl ErasureServerPools {
 
 /// A replica version staged for commit: its place, the erasure shards that hold it and the options of the write.
 pub(crate) struct StagedReplica<'a> {
-    pub bucket: &'a str,
-    pub object: &'a str,
-    pub stage_bucket: &'a str,
-    pub stage_object: &'a str,
+    pub(crate) bucket: &'a str,
+    pub(crate) object: &'a str,
+    pub(crate) stage_bucket: &'a str,
+    pub(crate) stage_object: &'a str,
     /// In erasure shard order, as passed to renameData.
-    pub metadata: &'a [FileInfo],
-    pub disks: &'a [Option<Arc<dyn StorageAPI>>],
-    pub options: &'a ObjectOptions,
+    pub(crate) metadata: &'a [FileInfo],
+    pub(crate) disks: &'a [Option<Arc<dyn StorageAPI>>],
+    pub(crate) options: &'a ObjectOptions,
 }
 
 /// The owned state of a staged replica, from which its content is opened any number of times.

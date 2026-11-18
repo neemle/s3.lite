@@ -4,12 +4,11 @@ use crate::prelude::*;
 use crate::admin_types;
 use crate::pkg::net as xnet;
 use s3lite_ctx::Ctx;
-use s3lite_urlkit as url;
 use super::*;
 
 impl NotificationSys {
     // DeletePolicy - deletes policy across all peers.
-    pub async fn delete_policy(&self, ctx: &Ctx, policy_name: &str) -> Vec<NotificationPeerErr> {
+    pub(crate) async fn delete_policy(&self, ctx: &Ctx, policy_name: &str) -> Vec<NotificationPeerErr> {
         let policy_name = policy_name.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let policy_name = policy_name.clone();
@@ -18,7 +17,7 @@ impl NotificationSys {
     }
 
     // LoadPolicy - reloads a specific modified policy across all peers
-    pub async fn load_policy(&self, ctx: &Ctx, policy_name: &str) -> Vec<NotificationPeerErr> {
+    pub(crate) async fn load_policy(&self, ctx: &Ctx, policy_name: &str) -> Vec<NotificationPeerErr> {
         let policy_name = policy_name.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let policy_name = policy_name.clone();
@@ -27,7 +26,7 @@ impl NotificationSys {
     }
 
     // LoadPolicyMapping - reloads a policy mapping across all peers
-    pub async fn load_policy_mapping(&self, ctx: &Ctx, user_or_group: &str, user_type: IAMUserType, is_group: bool) -> Vec<NotificationPeerErr> {
+    pub(crate) async fn load_policy_mapping(&self, ctx: &Ctx, user_or_group: &str, user_type: IAMUserType, is_group: bool) -> Vec<NotificationPeerErr> {
         let user_or_group = user_or_group.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let user_or_group = user_or_group.clone();
@@ -36,7 +35,7 @@ impl NotificationSys {
     }
 
     // DeleteUser - deletes a specific user across all peers
-    pub async fn delete_user(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
+    pub(crate) async fn delete_user(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
         let access_key = access_key.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let access_key = access_key.clone();
@@ -45,7 +44,7 @@ impl NotificationSys {
     }
 
     // LoadUser - reloads a specific user across all peers
-    pub async fn load_user_by_access_key(&self, ctx: &Ctx, access_key: &str, temp: bool) -> Vec<NotificationPeerErr> {
+    pub(crate) async fn load_user_by_access_key(&self, ctx: &Ctx, access_key: &str, temp: bool) -> Vec<NotificationPeerErr> {
         let access_key = access_key.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let access_key = access_key.clone();
@@ -54,7 +53,7 @@ impl NotificationSys {
     }
 
     // LoadGroup - loads a specific group on all peers.
-    pub async fn load_group(&self, ctx: &Ctx, group: &str) -> Vec<NotificationPeerErr> {
+    pub(crate) async fn load_group(&self, ctx: &Ctx, group: &str) -> Vec<NotificationPeerErr> {
         let group = group.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let group = group.clone();
@@ -63,7 +62,7 @@ impl NotificationSys {
     }
 
     // DeleteServiceAccount - deletes a specific service account across all peers
-    pub async fn delete_service_account(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
+    pub(crate) async fn delete_service_account(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
         let access_key = access_key.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let access_key = access_key.clone();
@@ -72,7 +71,7 @@ impl NotificationSys {
     }
 
     // LoadServiceAccount - reloads a specific service account across all peers
-    pub async fn load_service_account(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
+    pub(crate) async fn load_service_account(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
         let access_key = access_key.to_string();
         self.call_peers(ctx, with_n_peers(self.peer_clients.len()).with_retries(1), move |client, ctx| {
             let access_key = access_key.clone();
@@ -144,35 +143,8 @@ impl NotificationSys {
     }
 
     // VerifyBinary - asks remote peers to verify the checksum
-    pub async fn verify_binary(&self, ctx: &Ctx, update: &BinaryUpdate<'_>) -> Vec<NotificationPeerErr> {
-        // FIXME: network calls made in this manner such as one goroutine per node,
-        // can easily eat into the internode bandwidth. This function would be mostly
-        // TX saturating, however there are situations where a RX might also saturate.
-        // To avoid these problems we must split the work at scale. With 1000 node
-        // setup becoming a reality we must try to shard the work properly such as
-        // pick 10 nodes that precisely can send those 100 requests the first node
-        // in the 10 node shard would coordinate between other 9 shards to get the
-        // rest of the `99*9` requests.
-        //
-        // This essentially splits the workload properly and also allows for network
-        // utilization to be optimal, instead of blindly throttling the way we are
-        // doing below. However the changes that are needed here are a bit involved,
-        // further discussion advised. Remove this comment and remove the worker model
-        // for this function in future.
-        let max_workers = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2; // runtime.GOMAXPROCS(0) / 2
-        let (url, sha256_sum, release_info, binary) = (update.url.clone(), update.sha256_sum.to_vec(), update.release_info.to_string(), update.binary.to_vec());
-        self.call_peers(ctx, with_n_peers_throttled(self.peer_clients.len(), max_workers), move |client, ctx| {
-            let (url, sha256_sum, release_info, binary) = (url.clone(), sha256_sum.clone(), release_info.clone(), binary.clone());
-            Box::pin(async move {
-                client.verify_binary(&ctx, &BinaryRelease { url: &url, sha256_sum: &sha256_sum, release_info: &release_info }, crate::internal::rest::RequestBody::BytesReader(Bytes::from(binary))).await
-            })
-        }).await
-    }
 
     // CommitBinary - asks remote peers to overwrite the old binary with the new one
-    pub async fn commit_binary(&self, ctx: &Ctx) -> Vec<NotificationPeerErr> {
-        self.call_peers(ctx, with_n_peers(self.peer_clients.len()), |client, ctx| Box::pin(async move { client.commit_binary(&ctx).await })).await
-    }
 
     // SignalConfigReload reloads requested sub-system on a remote peer dynamically.
     pub async fn signal_config_reload(&self, sub_sys: &str) -> Vec<NotificationPeerErr> {
@@ -219,12 +191,4 @@ async fn download_peer_profiles(client: Arc<PeerRESTClient>, ctx: Ctx, zip: Arc<
     }
     ctx.cancel();
     Ok(())
-}
-
-/// A binary update the peers are asked to verify: where it comes from, its checksum and release information, its bytes.
-pub struct BinaryUpdate<'a> {
-    pub url: &'a url::URL,
-    pub sha256_sum: &'a [u8],
-    pub release_info: &'a str,
-    pub binary: &'a [u8],
 }
