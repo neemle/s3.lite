@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// Per call drive operation timeout of a node whose drive config was never loaded (`config/drive` default `30s`).
-pub const DEFAULT_DRIVE_MAX_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const DEFAULT_DRIVE_MAX_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// What the clients ask of their host process.
 pub trait RpcClientHost: Send + Sync + 'static {

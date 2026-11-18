@@ -86,7 +86,7 @@ impl storageRESTClient {
 // where we keep old *Readers
 // TODO(port): bpool::Pool<*msgp.Reader>; msgp.Reader is replaced by an in-memory cursor (the msgp codecs of the
 // *_gen.rs files decode from the buffered bytes).
-pub type MsgpReader = std::io::Cursor<Vec<u8>>;
+pub(crate) type MsgpReader = std::io::Cursor<Vec<u8>>;
 
 /// MsgpType is implemented by the types that have a Go msgp codec (the inherent MarshalMsg/UnmarshalMsg of the
 /// *_gen.rs files) so that the REST call sites can encode and decode them generically.
@@ -141,7 +141,7 @@ pub fn msgpDecodeBytes<T: MsgpType>(raw: &[u8]) -> Result<T> {
 // mspNewReader returns a *Reader that reads from the provided reader.
 // The reader will be buffered.
 // Return with readMsgpReaderPoolPut when done.
-pub async fn msgpNewReader(r: &mut (dyn AsyncRead + Unpin + Send)) -> Result<MsgpReader> {
+pub(crate) async fn msgpNewReader(r: &mut (dyn AsyncRead + Unpin + Send)) -> Result<MsgpReader> {
     // TODO(port): streaming decode; whole stream is buffered here.
     let mut buf = Vec::new();
     r.read_to_end(&mut buf).await?;

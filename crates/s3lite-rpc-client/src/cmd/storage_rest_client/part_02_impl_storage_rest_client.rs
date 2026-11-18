@@ -28,7 +28,7 @@ impl RestReq {
     }
 
     /// A call with a body of `length` bytes (-1 when unknown).
-    pub fn withBody(values: Values, body: rest::RequestBody, length: i64) -> RestReq {
+    pub(crate) fn withBody(values: Values, body: rest::RequestBody, length: i64) -> RestReq {
         RestReq { values, body: Some(body), length }
     }
 }
@@ -74,13 +74,13 @@ impl storageRESTClient {
 
     // Wrapper to restClient.CallWithMethod to handle network errors, in case of network error the connection is disconnected
     // and a healthcheck routine gets invoked that would reconnect.
-    pub async fn callGet(&self, ctx: &Ctx, rpcMethod: &str, req: RestReq) -> Result<StorageRespBody> {
+    pub(crate) async fn callGet(&self, ctx: &Ctx, rpcMethod: &str, req: RestReq) -> Result<StorageRespBody> {
         self.restCall(ctx, "GET", rpcMethod, req).await
     }
 
     // Wrapper to restClient.Call to handle network errors, in case of network error the connection is disconnected
     // and a healthcheck routine gets invoked that would reconnect.
-    pub async fn call(&self, ctx: &Ctx, rpcMethod: &str, req: RestReq) -> Result<StorageRespBody> {
+    pub(crate) async fn call(&self, ctx: &Ctx, rpcMethod: &str, req: RestReq) -> Result<StorageRespBody> {
         self.restCall(ctx, "POST", rpcMethod, req).await
     }
 

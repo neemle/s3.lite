@@ -16,7 +16,7 @@ use crate::pkg::net as xnet;
 
 // Response body returned by the rest client (io.ReadCloser). The rest client hands out a blocking
 // io.ReadCloser; this wrapper exposes it as a tokio AsyncRead and keeps the Closer for DrainBody.
-pub struct StorageRespBody(pub Box<dyn xioutil::IoReadCloser + Send>);
+pub(crate) struct StorageRespBody(pub Box<dyn xioutil::IoReadCloser + Send>);
 
 impl StorageRespBody {
     // xhttp.DrainBody(respBody)
@@ -38,7 +38,7 @@ impl AsyncRead for StorageRespBody {
 }
 
 // Request body adapter: an AsyncRead as the blocking io.ReadCloser the rest client expects.
-pub struct SyncReqBody(pub Box<dyn AsyncRead + Unpin + Send>);
+pub(crate) struct SyncReqBody(pub Box<dyn AsyncRead + Unpin + Send>);
 
 impl std::io::Read for SyncReqBody {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {

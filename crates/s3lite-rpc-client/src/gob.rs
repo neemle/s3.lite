@@ -45,10 +45,6 @@ impl<W: std::io::Write> Encoder<W> {
         Ok(self.w.write_all(&frame)?)
     }
 
-    /// EncodeValue is Encode.
-    pub fn EncodeValue<T: serde::Serialize + ?Sized>(&mut self, v: &T) -> Result<()> {
-        self.Encode(v)
-    }
 }
 
 /// A Decoder manages the receipt of type and data information read from the remote side of a connection.
@@ -101,23 +97,10 @@ impl<R: Read> Decoder<R> {
         rmp_serde::from_slice::<T>(&body).map_err(|e| anyhow!("gob: decode: {e}"))
     }
 
-    /// DecodeInto reads the next value from the input stream and stores it in v.
-    pub fn DecodeInto<T: DeserializeOwned>(&mut self, v: &mut T) -> Result<()> {
-        *v = self.Decode::<T>()?;
-        Ok(())
-    }
-
-    /// DecodeValue is DecodeInto.
-    pub fn DecodeValue<T: DeserializeOwned>(&mut self, v: &mut T) -> Result<()> {
-        self.DecodeInto(v)
-    }
 }
 
 /// Register records a type, identified by a value for that type, under its internal type name (no-op here).
 pub fn Register<T>(_value: T) {}
-
-/// RegisterName is Register with an explicit name (no-op here).
-pub fn RegisterName<T>(_name: &str, _value: T) {}
 
 #[cfg(test)]
 mod tests {

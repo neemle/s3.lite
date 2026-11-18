@@ -13,7 +13,7 @@ use serde_json::Value;
 
 /// Type description of a gob value (the Go type, by structure).
 #[derive(Clone, Debug)]
-pub enum Schema {
+pub(crate) enum Schema {
     Int,
     Uint,
     Bytes,
@@ -564,7 +564,7 @@ fn replicationMRF() -> Schema {
 }
 
 /// schema_for returns the Go type of a Rust type (`std::any::type_name`) that crosses to Go nodes in gob format.
-pub fn schema_for(rust_type: &str) -> Option<Schema> {
+pub(crate) fn schema_for(rust_type: &str) -> Option<Schema> {
     let short = rust_type.rsplit("::").next().unwrap_or(rust_type);
     match short {
         "DriveSpeedTestResult" => Some(driveSpeedTestResult()),
@@ -592,7 +592,7 @@ fn json_fields(f: &[(&'static str, &'static str, Schema)], v: &Value) -> Result<
 }
 
 /// to_val converts the JSON form of a Rust value into a gob value of type `s` (null and missing members are zero).
-pub fn to_val(s: &Schema, v: &Value) -> Result<Val> {
+pub(crate) fn to_val(s: &Schema, v: &Value) -> Result<Val> {
     Ok(match s {
         S::Int => Val::Int(v.as_i64().unwrap_or(0)),
         S::Uint => Val::Uint(v.as_u64().unwrap_or(0)),
@@ -627,7 +627,7 @@ fn struct_json(f: &[(&'static str, &'static str, Schema)], vals: &[(String, Val)
 }
 
 /// from_val converts a decoded gob value into the JSON form of the Rust type `s` describes (absent members are zero).
-pub fn from_val(s: &Schema, v: &Val) -> Value {
+pub(crate) fn from_val(s: &Schema, v: &Val) -> Value {
     match (s, v) {
         (S::Int, Val::Int(i)) => Value::from(*i),
         (S::Int, Val::Uint(u)) => Value::from(*u as i64),
@@ -650,7 +650,7 @@ fn map_json(k: &Schema, e: &Schema, m: &[(Val, Val)]) -> Value {
 }
 
 /// encode_value is the gob bytes of `v` when the Rust type is one of the Go types (None otherwise).
-pub fn encode_value<T: serde::Serialize + ?Sized>(enc: &mut Encoder, v: &T) -> Option<Result<Vec<u8>>> {
+pub(crate) fn encode_value<T: serde::Serialize + ?Sized>(enc: &mut Encoder, v: &T) -> Option<Result<Vec<u8>>> {
     let schema = schema_for(std::any::type_name::<T>())?;
     let json = match serde_json::to_value(v) {
         Ok(j) => j,
@@ -660,7 +660,7 @@ pub fn encode_value<T: serde::Serialize + ?Sized>(enc: &mut Encoder, v: &T) -> O
 }
 
 /// decode_value reads the next gob value as `T` when the Rust type is one of the Go types (None otherwise).
-pub fn decode_value<T: serde::de::DeserializeOwned, R: Read>(dec: &mut Decoder, r: &mut R) -> Option<Result<T>> {
+pub(crate) fn decode_value<T: serde::de::DeserializeOwned, R: Read>(dec: &mut Decoder, r: &mut R) -> Option<Result<T>> {
     let schema = schema_for(std::any::type_name::<T>())?;
     let json = match dec.decode(r) {
         Ok(val) => from_val(&schema, &val),

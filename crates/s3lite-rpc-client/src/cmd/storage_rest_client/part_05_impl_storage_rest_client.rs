@@ -344,7 +344,7 @@ pub fn erase_writer_lifetime<'a>(w: &'a mut (dyn tokio::io::AsyncWrite + Unpin +
     unsafe { std::mem::transmute(b) }
 }
 
-pub fn erase_reader_lifetime<'a>(r: &'a mut (dyn tokio::io::AsyncRead + Unpin + Send)) -> Box<dyn tokio::io::AsyncRead + Unpin + Send> {
+pub(crate) fn erase_reader_lifetime<'a>(r: &'a mut (dyn tokio::io::AsyncRead + Unpin + Send)) -> Box<dyn tokio::io::AsyncRead + Unpin + Send> {
     let b: Box<dyn tokio::io::AsyncRead + Unpin + Send + 'a> = Box::new(r);
     // SAFETY(port): see above.
     unsafe { std::mem::transmute(b) }

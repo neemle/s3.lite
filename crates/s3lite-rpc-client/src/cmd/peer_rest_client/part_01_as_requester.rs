@@ -19,7 +19,7 @@ pub fn asRequester(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Re
     conn.as_ref().map(|c| &**c as &dyn grid::Requester)
 }
 
-pub fn asStreamer(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Streamer> {
+pub(crate) fn asStreamer(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Streamer> {
     conn.as_ref().map(|c| &**c as &dyn grid::Streamer)
 }
 

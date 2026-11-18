@@ -204,7 +204,7 @@ impl peerS3Client for remotePeerS3Client {
 
 // healBucketPeerMSS encodes the bucket heal options a peer applies to its
 // local drives. Peers that predate the dry-run key ignore it.
-pub fn healBucketPeerMSS(bucket: &str, opts: &admin_types::HealOpts) -> grid::MSS {
+pub(crate) fn healBucketPeerMSS(bucket: &str, opts: &admin_types::HealOpts) -> grid::MSS {
     grid::NewMSSWith(HashMap::from([
         (peerS3Bucket.to_string(), bucket.to_string()),
         (peerS3BucketDeleted.to_string(), opts.Remove.to_string()),

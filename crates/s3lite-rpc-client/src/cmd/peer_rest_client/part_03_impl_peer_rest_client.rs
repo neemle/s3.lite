@@ -60,7 +60,7 @@ impl peerRESTClient {
         Ok(())
     }
 
-    pub async fn doTrace(&self, ctx: &grid::Ctx, traceCh: &mpsc::Sender<Vec<u8>>, traceOpts: admin_types::ServiceTraceOpts) {
+    pub(crate) async fn doTrace(&self, ctx: &grid::Ctx, traceCh: &mpsc::Sender<Vec<u8>>, traceOpts: admin_types::ServiceTraceOpts) {
         let gridConn = (self.gridConn)();
         if gridConn.is_none() {
             return;
@@ -99,7 +99,7 @@ impl peerRESTClient {
         });
     }
 
-    pub async fn doConsoleLog(&self, ctx: &grid::Ctx, kind: admin_types::LogMask, logCh: &mpsc::Sender<Vec<u8>>) {
+    pub(crate) async fn doConsoleLog(&self, ctx: &grid::Ctx, kind: admin_types::LogMask, logCh: &mpsc::Sender<Vec<u8>>) {
         let conn = (self.gridConn)();
         let st = consoleLogRPC.Call(ctx.clone(), asStreamer(&conn), grid::NewMSSWith(HashMap::from([
             (peerRESTLogMask.to_string(), (kind.0 as isize).to_string()),
