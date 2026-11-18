@@ -1,5 +1,5 @@
 //! The native `Timestamp` operations (`+`/`-` with a `Duration`, `truncate`, `round`, `add_date`, `saturating_duration_since`,
-//! `to_rfc3339_nano`, `to_rfc3339`) against the same Go table `go_time_diff` checks the Go layout engine with: what Go's
+//! `to_rfc3339_nano`, `to_rfc3339`) against the Go table of crates/s3lite-s3select/tests/fixtures/go_time: what Go's
 //! `Time.Add/Truncate/Round/AddDate/Sub/Format` gave for each instant must be what the std/chrono-shaped API gives.
 use s3lite_time::Timestamp;
 use std::time::Duration;
@@ -81,4 +81,42 @@ fn since_the_zero_time_saturates_like_go() {
     assert_eq!(Timestamp::default().elapsed().as_nanos(), i64::MAX as u128);
     assert_eq!(Timestamp::now().elapsed().as_secs(), 0);
     assert_eq!((Timestamp::now() + HOUR).elapsed(), Duration::ZERO, "an instant in the future has not elapsed");
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename = "X")]
+struct XmlDoc {
+    #[serde(rename = "T")]
+    t: Timestamp,
+}
+
+/// What Go's `time`, `encoding/json`, `encoding/xml` and tinylib/msgp make of each instant of the table is what the
+/// `Timestamp` writes and reads (the wire forms: JSON, XML and msgpack of the zero time, the epoch, far past and future).
+#[test]
+fn wire_forms_match_go() {
+    let fx: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
+    let mut bad: Vec<String> = Vec::new();
+    for c in fx["cases"].as_array().unwrap() {
+        let name = c["name"].as_str().unwrap();
+        let t = build(&c["spec"]);
+        let mut chk = |what: &str, got: String, want: String| {
+            if got != want {
+                bad.push(format!("{name} {what}: rust {got:?} go {want:?}"));
+            }
+        };
+        chk("isZero", t.is_zero().to_string(), c["isZero"].to_string());
+        chk("Unix", t.unix().to_string(), c["unix"].to_string());
+        chk("UnixNano", t.unix_nanos().to_string(), c["unixNano"].to_string());
+        if !c["jsonErr"].as_bool().unwrap() {
+            chk("serde_json", serde_json::to_string(&t).unwrap(), c["json"].as_str().unwrap().to_string());
+            chk("xml", quick_xml::se::to_string(&XmlDoc { t }).unwrap(), c["xml"].as_str().unwrap().to_string());
+            let back: Timestamp = serde_json::from_str(c["json"].as_str().unwrap()).unwrap();
+            chk("serde_json_back", format!("{:?}", pair(back)), format!("{:?}", pair(t)));
+        }
+        chk("msgp", hex::encode(s3lite_msgp::append_time(Vec::new(), t)), c["msgp"].as_str().unwrap().to_string());
+        let raw = hex::decode(c["msgp"].as_str().unwrap()).unwrap();
+        let (back, rest) = s3lite_msgp::read_time_bytes(&raw).unwrap();
+        chk("msgp_back", format!("{:?}{}", pair(back), rest.len()), format!("{:?}0", pair(t)));
+    }
+    assert!(bad.is_empty(), "{} differences from Go:\n{}", bad.len(), bad.join("\n"));
 }

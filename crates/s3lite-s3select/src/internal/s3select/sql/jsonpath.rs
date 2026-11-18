@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 
 use crate::internal::s3select::jstream;
-use crate::vendor::simdjson;
 
 // Sentinel errors: Go `var errX = errors.New(..)` -> fn returning a fresh anyhow error.
 pub(crate) fn err_key_lookup() -> Error { anyhow!("Cannot look up key in non-object value") }
@@ -46,13 +45,7 @@ fn jsonpath_key_eval(key: &str, rest: &[Arc<JSONPathElement>], va: &AnyVal) -> R
             None => Ok((Some(Arc::new(Missing {})), false)),
         };
     }
-    let Some(kvs) = va.downcast_ref::<simdjson::Object>() else { return Err(err_key_lookup()) };
-    let Some(element) = kvs.find_key(key, None) else {
-        // Key not found - return nil result
-        return Ok((Some(Arc::new(Missing {})), false));
-    };
-    let val = iter_to_value(element.iter)?;
-    jsonpath_eval(rest, &val)
+    Err(err_key_lookup())
 }
 
 fn jsonpath_index_eval(index: usize, rest: &[Arc<JSONPathElement>], va: &AnyVal) -> Result<(Any, bool)> {
@@ -64,7 +57,7 @@ fn jsonpath_index_eval(index: usize, rest: &[Arc<JSONPathElement>], va: &AnyVal)
 }
 
 fn jsonpath_object_wildcard_eval(rest: &[Arc<JSONPathElement>], value: &Any, va: &AnyVal) -> Result<(Any, bool)> {
-    if va.downcast_ref::<jstream::KVS>().is_none() && va.downcast_ref::<simdjson::Object>().is_none() {
+    if va.downcast_ref::<jstream::KVS>().is_none() {
         return Err(err_wildcard_object_lookup());
     }
     if !rest.is_empty() {

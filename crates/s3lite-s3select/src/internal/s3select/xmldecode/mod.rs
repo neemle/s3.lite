@@ -15,4 +15,7 @@ mod rawtoken;
 mod tables;
 mod unmarshal;
 
-pub use decoder::{Attr, Decoder, EndElement, Name, StartElement, Token, XmlErr};
+pub use decoder::{Decoder, Name, StartElement, Token, XmlErr};
+
+#[cfg(test)]
+mod tests;

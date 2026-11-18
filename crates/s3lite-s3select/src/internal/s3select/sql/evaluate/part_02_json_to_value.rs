@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::s3select::jstream;
-use crate::vendor::simdjson;
 use super::*;
 
 // jsonScalarToValue converts the scalar json types (string, numbers, bool).
@@ -39,10 +38,6 @@ pub(crate) fn json_to_value(result: &Any) -> Result<Box<Value>> {
             destination[i] = *value;
         }
         return Ok(from_array(destination));
-    } else if let Some(object) = node.downcast_ref::<simdjson::Object>() {
-        let elems = object.parse_text(None)?;
-        let bs = elems.marshal_json()?;
-        return Ok(from_bytes(bs));
     } else if let Some(rval) = node.downcast_ref::<Vec<Value>>() {
         return Ok(from_array(rval.clone()));
     } else if node.downcast_ref::<Missing>().is_some() {
@@ -61,10 +56,8 @@ impl PrimaryTerm {
             return self.list_expr.as_ref().unwrap().eval_node(record, table_alias);
         } else if self.sub_expression.is_some() {
             return self.sub_expression.as_ref().unwrap().eval_node(record, table_alias);
-        } else if self.func_call.is_some() {
-            return self.func_call.as_ref().unwrap().eval_node(record, table_alias);
         }
-        Err(err_invalid_ast_node())
+        self.func_call.as_ref().unwrap().eval_node(record, table_alias)
     }
 }
 

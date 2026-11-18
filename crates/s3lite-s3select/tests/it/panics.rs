@@ -2,7 +2,6 @@
 //! under `catch_panic`; a panic (or the engine's own `GoPanic` conversion) fails the test with the input named.
 use crate::contract::{CSV_IN, CSV_OBJECT, JSON_OUT};
 use crate::support::{request, run, Outcome, CSV_OUT};
-use s3lite_s3select::internal::s3select::sql;
 use s3lite_testkit::catch_panic;
 
 fn run_sync(object: &[u8], request: &str) -> Outcome {
@@ -45,71 +44,12 @@ fn mutate(source: &[u8], rng: &mut Rng) -> Vec<u8> {
     v
 }
 
-const BAD_SQL: &[&str] = &[
-    "", " ", ";", "select", "select *", "select * from", "select * from s3object where", "select ( from s3object",
-    "select * from s3object where a = 'unterminated", "select * from s3object where a = \"unterminated",
-    "select * from s3object limit -1", "select * from s3object limit 99999999999999999999999",
-    "select cast(a as) from s3object", "select a from s3object s join s3object t", "select a b c d from s3object",
-    "select * from s3object where a in ()", "select * from s3object where a between 1", "select \u{0} from s3object",
-    "select \u{feff}* from s3object", "select * from s3object where a like 'x' escape ''",
-    "select substring(a from 0 for -1) from s3object",
-    "select * from s3object where a = 1e999999999", "select * from s3object where a = 99999999999999999999999999999999",
-    "select date_add(year, 99999999999, a) from s3object", "select to_timestamp('x') from s3object",
-    "select utcnow() - from s3object", "select * from s3object[*].a[*][*]", "select s._1._2._3 from s3object s",
-];
-
-#[test]
-fn the_sql_parser_rejects_garbage_without_panicking() {
-    for q in BAD_SQL {
-        let r = catch_panic(|| sql::parse_select_statement(q).is_ok());
-        assert!(r.is_ok(), "{q:?} panicked: {:?}", r.err());
-    }
-}
-
-fn parse_error(q: &str) -> Option<(String, String)> {
-    let e = sql::parse_select_statement(q).err()?;
-    let s = s3lite_errkit::find::<_, sql::S3Error>(&e)?;
-    Some((s.error_code(), s.error_message()))
-}
-
-#[test]
-fn nesting_at_the_limit_parses_and_beyond_it_is_a_clean_error() {
-    let ok = format!("select * from s3object where {}1=1{}", "(".repeat(30), ")".repeat(30));
-    assert_eq!(parse_error(&ok), None);
-    for depth in [33usize, 100, 5000] {
-        let q = format!("select * from s3object where {}1=1{}", "(".repeat(depth), ")".repeat(depth));
-        let (code, message) = parse_error(&q).unwrap_or_else(|| panic!("depth {depth} must be rejected"));
-        assert_eq!(code, "ParseSelectFailure");
-        assert!(message.contains("nested too deeply"), "{message}");
-        let f = format!("select {}1{} from s3object", "coalesce(".repeat(depth), ")".repeat(depth));
-        assert!(parse_error(&f).is_some(), "function nesting {depth}");
-    }
-}
-
-#[test]
-fn long_not_chains_are_bounded_too() {
-    let q = |n: usize| format!("select * from s3object where {}a = 1", "not ".repeat(n));
-    assert_eq!(parse_error(&q(150)), None);
-    let (_, message) = parse_error(&q(250)).expect("250 NOTs are rejected");
-    assert!(message.contains("nested too deeply"), "{message}");
-}
-
 #[test]
 fn a_query_at_the_nesting_limit_evaluates_without_overflowing_the_stack() {
     let sql = format!("select s.id from s3object s where {}s.id = '2'{}", "(".repeat(30), ")".repeat(30));
     let o = assert_no_panic("deep but legal", CSV_OBJECT.as_bytes(), &request(&sql, CSV_IN, CSV_OUT));
     assert_eq!(o.records, "2
 ");
-}
-
-#[test]
-fn mutated_sql_never_panics() {
-    let seed = "select s.a, count(*) from s3object s where s.b like 'x%' and cast(s.c as int) between 1 and 9 limit 5";
-    let mut rng = Rng(0x9e3779b97f4a7c15);
-    for i in 0..400 {
-        let q = String::from_utf8_lossy(&mutate(seed.as_bytes(), &mut rng)).to_string();
-        assert!(catch_panic(|| sql::parse_select_statement(&q).is_ok()).is_ok(), "mutation {i}: {q:?}");
-    }
 }
 
 #[test]

@@ -9,3 +9,6 @@ mod request_xml;
 pub use part_01_record_reader::*;
 pub use part_02_scan_range_nilable::*;
 pub use part_03_impl_s3_select::*;
+
+#[cfg(test)]
+mod object_reader_tests;

@@ -43,7 +43,7 @@ pub(super) fn parse_uint64(text: &str) -> Result<u64> {
     }
     let mut n: u64 = 0;
     for character in text.chars() {
-        let digit = character.to_digit(10).filter(|_| character.is_ascii_digit()).ok_or_else(syntax)? as u64;
+        let digit = character.to_digit(10).ok_or_else(syntax)? as u64;
         n = match n.checked_mul(10).and_then(|product| product.checked_add(digit)) {
             Some(product) => product,
             None => return Err(anyhow!("strconv.ParseUint: parsing {}: value out of range", quote(text))),

@@ -2,10 +2,8 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::s3select::jstream;
-use crate::vendor::simdjson;
 use super::*;
 
-pub(crate) fn err_invalid_ast_node() -> Error { anyhow!("invalid AST Node") }
 pub(crate) fn err_expected_bool() -> Error { anyhow!("expected bool") }
 pub(crate) fn err_like_non_str_arg() -> Error { anyhow!("LIKE clause requires string arguments") }
 pub(crate) fn err_like_invalid_escape() -> Error { anyhow!("LIKE clause has invalid ESCAPE character") }
@@ -104,10 +102,8 @@ impl ConditionOperand {
             rhs.between.as_ref().unwrap().eval_between_node(record, &mut op_val, table_alias)
         } else if rhs.like.is_some() {
             rhs.like.as_ref().unwrap().eval_like_node(record, &mut op_val, table_alias)
-        } else if rhs.in_.is_some() {
-            rhs.in_.as_ref().unwrap().eval_in_node(record, &mut op_val, table_alias)
         } else {
-            Err(err_invalid_ast_node())
+            rhs.in_.as_ref().unwrap().eval_in_node(record, &mut op_val, table_alias)
         }
     }
 }
@@ -219,10 +215,8 @@ impl In {
     pub(crate) fn eval_in_node(&self, record: Option<&dyn Record>, lhs: &mut Value, table_alias: &str) -> Result<Box<Value>> {
         let elt_val = if let Some(jp) = self.j_path_expr.as_ref() {
             jp.eval_node(record, table_alias)?
-        } else if let Some(list) = self.list_expr.as_ref() {
-            list.eval_node(record, table_alias)?
         } else {
-            return Err(err_invalid_ast_node());
+            self.list_expr.as_ref().unwrap().eval_node(record, table_alias)?
         };
         let rhs: Value = *elt_val;
 
@@ -299,9 +293,7 @@ impl JSONPath {
         }
         let mut path_expr = self.strip_table_alias(alias);
         let (_, raw_val) = record.unwrap().raw();
-        let is_obj = raw_val.as_ref().is_some_and(|value| {
-            value.downcast_ref::<jstream::KVS>().is_some() || value.downcast_ref::<simdjson::Object>().is_some()
-        });
+        let is_obj = raw_val.as_ref().is_some_and(|value| value.downcast_ref::<jstream::KVS>().is_some());
         if is_obj {
             let row_val = raw_val;
             if path_expr.is_empty() {

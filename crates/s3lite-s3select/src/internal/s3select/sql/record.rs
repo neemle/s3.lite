@@ -3,8 +3,6 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::vendor::simdjson;
-
 // Go `any` (interface{}): None is Go nil, otherwise a shared dynamically typed payload.
 // Callers "type switch" with downcast_ref::<T>().
 pub type Any = Option<Arc<dyn std::any::Any + Send + Sync>>;
@@ -56,47 +54,6 @@ pub trait Record: std::any::Any + Send {
     fn into_any(self: Box<Self>) -> Box<dyn std::any::Any>;
 }
 
-// IterToValue converts a simdjson Iter to its underlying value.
-// Objects are returned as simdjson.Object
-// Arrays are returned as []interface{} with parsed values.
-pub(crate) fn iter_to_value(iter: simdjson::Iter) -> Result<Any> {
-    Ok(match iter.type_() {
-        simdjson::Type::String => any_payload(iter.string()?),
-        simdjson::Type::Float => any_payload(iter.float()?),
-        simdjson::Type::Int => any_payload(iter.int()?),
-        // Can't fit into int, convert to float.
-        simdjson::Type::Uint => match iter.int() {
-            Err(_) => any_payload(iter.float()?),
-            Ok(value) => any_payload(value),
-        },
-        simdjson::Type::Bool => any_payload(iter.bool()?),
-        simdjson::Type::Object => any_payload(iter.object(None)?),
-        simdjson::Type::Array => iter_array_to_value(&iter)?,
-        simdjson::Type::Null => None,
-        _ => return Err(anyhow!("IterToValue: unknown JSON type: {}", iter.type_().string())),
-    })
-}
-
-fn any_payload<T: std::any::Any + Send + Sync>(value: T) -> Any {
-    Some(Arc::new(value))
-}
-
-fn iter_array_to_value(iter: &simdjson::Iter) -> Result<Any> {
-    let arr = iter.array(None)?;
-    let mut iter = arr.iter();
-    let mut destination: Vec<Any> = Vec::new();
-    let mut next = simdjson::Iter::default();
-    loop {
-        let typ = iter.advance_iter(&mut next)?;
-        if typ == simdjson::Type::None {
-            break;
-        }
-        let value = iter_to_value(next.clone())?;
-        destination.push(value);
-    }
-    Ok(any_payload(destination))
-}
-
 // anyScalarToJSON converts the scalar payloads of AnyToJSON; None when `a` is not a scalar.
 fn any_scalar_to_json(any: &(dyn std::any::Any + Send + Sync)) -> Option<serde_json::Value> {
     if let Some(x) = any.downcast_ref::<String>() {
@@ -135,12 +92,6 @@ pub(crate) fn any_to_json(value: &Any) -> serde_json::Value {
     }
     if let Some(x) = any.downcast_ref::<Vec<(Any, Any)>>() {
         return any_pairs_to_json(x);
-    }
-    if let Some(object) = any.downcast_ref::<simdjson::Object>()
-        && let Ok(bytes) = object.clone().parse_text(None).and_then(|element| element.marshal_json())
-        && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes)
-    {
-        return value;
     }
     // sql.Missing{} is an empty struct: json.Marshal writes {}
     if any.downcast_ref::<Missing>().is_some() {

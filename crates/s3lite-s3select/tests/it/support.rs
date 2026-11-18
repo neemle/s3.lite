@@ -2,7 +2,7 @@
 //! event-stream the engine writes.
 use parking_lot::Mutex;
 use s3lite_kernel::internal::ioutil::{IoCloser, IoReadCloser};
-use s3lite_s3select::internal::s3select::{as_select_error, new_object_read_seek_closer, new_s3_select};
+use s3lite_s3select::internal::s3select::{as_select_error, new_object_read_seek_closer, new_s3_select, SelectRequest};
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
 use std::sync::Arc;
@@ -118,13 +118,18 @@ type NewReader = s3lite_s3select::internal::s3select::ObjectReadSeekCloser;
 
 /// Runs one request over `object`. A rejected request (decode, validation or `Open`) is `request_error`.
 pub async fn run(object: &[u8], request: &str) -> Outcome {
-    let mut sel = match new_s3_select(&mut Cursor::new(request.as_bytes().to_vec())) {
-        Ok(s) => s,
-        Err(e) => return rejected(&e),
-    };
-    if let Err(e) = sel.open(Box::new(object_reader(object.to_vec()))) {
-        return rejected(&e);
+    match new_s3_select(&mut Cursor::new(request.as_bytes().to_vec())) {
+        Ok(parsed) => run_parsed(object, &parsed).await,
+        Err(error) => rejected(&error),
     }
+}
+
+/// Runs a parsed request over `object`.
+pub async fn run_parsed(object: &[u8], request: &SelectRequest) -> Outcome {
+    let mut sel = match request.open(Box::new(object_reader(object.to_vec()))) {
+        Ok(sel) => sel,
+        Err(error) => return rejected(&error),
+    };
     let out = Arc::new(Mutex::new(Vec::new()));
     let w: Arc<Mutex<Box<dyn std::io::Write + Send>>> = Arc::new(Mutex::new(Box::new(Collect { out: out.clone() })));
     let r = sel.evaluate(w).await;

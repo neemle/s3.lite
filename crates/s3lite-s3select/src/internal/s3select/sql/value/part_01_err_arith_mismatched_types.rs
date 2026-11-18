@@ -118,11 +118,6 @@ fn marshal_array_json(items: &[Value]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-fn repr_array(x: &[Value]) -> String {
-    let items: Vec<String> = x.iter().map(Value::repr).collect();
-    format!("[{}]:ARRAY", items.join(","))
-}
-
 impl Value {
     // MarshalJSON provides json marshaling of values.
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
@@ -161,21 +156,6 @@ impl Value {
             ValueData::Bytes(_) => "BYTES".to_string(),
             ValueData::Array(_) => "ARRAY".to_string(),
             ValueData::Missing => "MISSING".to_string(),
-        }
-    }
-
-    // Repr returns a string representation of value.
-    pub fn repr(&self) -> String {
-        match &self.value {
-            ValueData::Nil => ":NULL".to_string(),
-            ValueData::Bool(x) => format!("{}:{}", x, self.get_type_string()),
-            ValueData::Int64(x) => format!("{}:{}", x, self.get_type_string()),
-            ValueData::Float64(x) => format!("{}:{}", format_float_g(*x), self.get_type_string()),
-            ValueData::Time(x) => format!("{x}:TIMESTAMP"),
-            ValueData::String(x) => format!("\"{}\":{}", x, self.get_type_string()),
-            ValueData::Bytes(x) => format!("\"{}\":BYTES", String::from_utf8_lossy(x)),
-            ValueData::Array(x) => repr_array(x),
-            ValueData::Missing => ":MISSING".to_string(),
         }
     }
 }

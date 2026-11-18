@@ -128,7 +128,7 @@ async fn run(object: Vec<u8>, request: &[u8]) -> Value {
         // the handler refuses an empty body before it decodes anything
         return err_result(400, "EmptyRequestBody", "Request body cannot be empty.");
     }
-    let mut sel = match new_s3_select(&mut Cursor::new(request.to_vec())) {
+    let parsed = match new_s3_select(&mut Cursor::new(request.to_vec())) {
         Ok(s) => s,
         Err(e) => {
             return match as_select_error(&e) {
@@ -151,12 +151,15 @@ async fn run(object: Vec<u8>, request: &[u8]) -> Value {
         }),
         size,
     );
-    if let Err(e) = sel.open(Box::new(rsc)) {
-        return match as_select_error(&e) {
-            Some((code, message, status)) => err_result(status, &code, &message),
-            None => err_result(500, "InternalError", &format!("We encountered an internal error, please try again.: cause({e})")),
-        };
-    }
+    let mut sel = match parsed.open(Box::new(rsc)) {
+        Ok(sel) => sel,
+        Err(e) => {
+            return match as_select_error(&e) {
+                Some((code, message, status)) => err_result(status, &code, &message),
+                None => err_result(500, "InternalError", &format!("We encountered an internal error, please try again.: cause({e})")),
+            };
+        }
+    };
     let out = Arc::new(Mutex::new(Vec::new()));
     let w: Arc<Mutex<Box<dyn std::io::Write + Send>>> = Arc::new(Mutex::new(Box::new(Collect { out: out.clone() })));
     let r = sel.evaluate(w).await;

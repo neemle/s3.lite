@@ -1,6 +1,6 @@
 //! Go zero time in the structs that derive Default (DOS-83, spec node "Go zero time semantics (DOS-83)").
 //!
-//! The Go `time.Time` table (`go_time_diff`) lives with the Go layout engine in crates/s3lite-s3select/tests.
+//! The Go `time.Time` table (`go_time_native`) lives in crates/s3lite-s3select/tests.
 use s3lite_time::Timestamp;
 
 // ---- structs that derive Default carry Go's zero time, not the Unix epoch ----

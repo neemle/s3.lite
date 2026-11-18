@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 
 use crate::internal::s3select::jstream;
-use crate::vendor::simdjson;
 
 pub(crate) fn err_bad_limit_specified() -> Error { anyhow!("Limit value must be a positive integer") }
 
@@ -178,41 +177,23 @@ fn eval_from_kvs(mut input: Box<dyn Record>, path: &[Arc<JSONPathElement>], raw_
     Ok(vec![input])
 }
 
-fn eval_from_object(mut input: Box<dyn Record>, path: &[Arc<JSONPathElement>], raw_val: &Any) -> Result<Vec<Box<dyn Record>>> {
-    let (txed_rec, _) = jsonpath_eval(path, raw_val)?;
-
-    if txed_rec.as_ref().is_some_and(|any| any.downcast_ref::<simdjson::Object>().is_some()) {
-        input.replace(txed_rec.clone())?;
-    } else if let Some(found) = txed_rec.as_ref().and_then(|any| any.downcast_ref::<Vec<Any>>()) {
-        return records_from_array(&*input, found);
-    } else {
-        input.reset();
-        // Go: &Value{value: v}; here the dynamic value is converted via jsonToValue.
-        input = input.set("_1", json_to_value(&txed_rec)?)?;
-    }
-    Ok(vec![input])
-}
-
 impl SelectStatement {
     // EvalFrom evaluates the From clause on the input record. It only
     // applies to JSON input data format (currently).
-    pub(crate) fn eval_from(&self, format: &str, input: Box<dyn Record>) -> Result<Vec<Box<dyn Record>>> {
+    pub(crate) fn eval_from(&self, json_input: bool, input: Box<dyn Record>) -> Result<Vec<Box<dyn Record>>> {
         let from = self.select_ast.as_ref().unwrap().from.as_ref().unwrap();
         if !from.has_keypath() {
             return Ok(vec![input]);
         }
         let (_, raw_val) = input.raw();
 
-        if format != "json" {
+        if !json_input {
             return Err(err_data_source(anyhow!("path not supported")).into());
         }
         let path_expr = &from.table.as_ref().unwrap().path_expr;
         let is_kvs = raw_val.as_ref().is_some_and(|any| any.downcast_ref::<jstream::KVS>().is_some());
-        let is_obj = raw_val.as_ref().is_some_and(|any| any.downcast_ref::<simdjson::Object>().is_some());
         if is_kvs {
             eval_from_kvs(input, &path_expr[1..], &raw_val)
-        } else if is_obj {
-            eval_from_object(input, &path_expr[1..], &raw_val)
         } else {
             Err(err_data_source(anyhow!("unexpected non JSON input")).into())
         }

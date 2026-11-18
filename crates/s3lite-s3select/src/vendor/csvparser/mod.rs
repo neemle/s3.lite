@@ -11,3 +11,7 @@ mod part_01_err_bare_quote;
 mod part_02_impl_writer;
 mod part_03_go_reader;
 pub use part_01_err_bare_quote::*;
+#[cfg(test)]
+mod reader_tests;
+#[cfg(test)]
+mod writer_tests;

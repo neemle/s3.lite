@@ -4,7 +4,6 @@ use crate::prelude::*;
 use super::super::scanner::Scanner;
 use super::super::scratch::Scratch;
 use std::io::Read;
-use std::sync::atomic::{AtomicI64, Ordering};
 use crossbeam_channel::{bounded, Receiver, Sender};
 use parking_lot::Mutex as PMutex;
 
@@ -174,12 +173,11 @@ pub(super) fn num_value(f: f64) -> serde_json::Value {
 /// JSON values
 ///
 /// NOTE(port): in Go the Decoder is shared between the caller and the decoding goroutine; here the
-/// internals live in decoderCore, which moves into the goroutine on Stream(). err and pos are shared.
+/// internals live in decoderCore, which moves into the goroutine on Stream(). err is shared.
 pub struct Decoder {
     pub(super) core: Option<Box<DecoderCore>>,
     pub(super) meta_ch: Receiver<Box<MetaValue>>,
     pub(super) err: Arc<PMutex<Option<s3lite_errkit::Shared>>>,
-    pub(super) pos: Arc<AtomicI64>,
 }
 
 pub(crate) struct DecoderCore {
@@ -194,7 +192,6 @@ pub(crate) struct DecoderCore {
     pub(super) scratch: Scratch,
     pub(super) meta_ch: Sender<Box<MetaValue>>,
     pub(super) err: Arc<PMutex<Option<s3lite_errkit::Shared>>>,
-    pub(super) pos_shared: Arc<AtomicI64>,
 
     // follow line position to add context to errors
     pub(super) line_no: isize,
@@ -220,7 +217,6 @@ impl std::ops::DerefMut for DecoderCore {
 pub fn new_decoder(reader: Box<dyn Read + Send>, emit_depth: isize) -> Decoder {
     let (meta_tx, meta_rx) = bounded::<Box<MetaValue>>(128);
     let error = Arc::new(PMutex::new(None));
-    let pos = Arc::new(AtomicI64::new(0));
     let mut core = DecoderCore {
         scanner: new_scanner(reader),
         emit_depth: emit_depth,
@@ -232,7 +228,6 @@ pub fn new_decoder(reader: Box<dyn Read + Send>, emit_depth: isize) -> Decoder {
         scratch: Scratch { data: vec![0u8; 1024], fill: 0 },
         meta_ch: meta_tx,
         err: error.clone(),
-        pos_shared: pos.clone(),
         line_no: 0,
         line_start: 0,
     };
@@ -240,7 +235,7 @@ pub fn new_decoder(reader: Box<dyn Read + Send>, emit_depth: isize) -> Decoder {
         core.emit_depth = 0;
         core.emit_recursive = true;
     }
-    Decoder { core: Some(Box::new(core)), meta_ch: meta_rx, err: error, pos }
+    Decoder { core: Some(Box::new(core)), meta_ch: meta_rx, err: error }
 }
 
 impl Decoder {
@@ -261,27 +256,12 @@ impl Decoder {
         self
     }
 
-    /// Recursive enables emitting all values at a depth higher than the
-    /// configured emit depth; e.g. if an array is found at emit depth, all
-    /// values within the array are emitted to the stream, then the array
-    /// containing those values is emitted.
-    pub fn recursive(mut self) -> Self {
-        self.core.as_mut().unwrap().emit_recursive = true;
-        self
-    }
-
     /// Stream begins decoding from the underlying reader and returns a
     /// streaming MetaValue channel for JSON values at the configured emitDepth.
     pub(crate) fn stream(&mut self) -> Receiver<Box<MetaValue>> {
         let mut core = self.core.take().expect("Stream called twice");
         std::thread::spawn(move || core.decode());
         self.meta_ch.clone()
-    }
-
-    /// Pos returns the number of bytes consumed from the underlying reader
-    /// TODO(port): only updated at value boundaries of the top level loop
-    pub fn pos(&self) -> isize {
-        self.pos.load(Ordering::SeqCst) as isize
     }
 
     /// Err returns the most recent decoder error if any, or nil

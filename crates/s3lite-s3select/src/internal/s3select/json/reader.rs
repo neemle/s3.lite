@@ -79,7 +79,7 @@ impl Reader {
 }
 
 /// NewReader - creates new JSON reader using readCloser.
-pub(crate) fn new_reader(read_closer: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> Reader {
+pub(crate) fn new_reader(read_closer: Box<dyn IoReadCloser + Send>) -> Reader {
     let read_closer = std::sync::Arc::new(SyncReadCloser { rc: PMutex::new(Some(read_closer)) });
     // io.LimitReader(readCloser, maxDocumentSize)
     let limited = SharedSyncRC(read_closer.clone()).take(MAX_DOCUMENT_SIZE);

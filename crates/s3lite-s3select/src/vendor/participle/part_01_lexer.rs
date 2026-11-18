@@ -16,7 +16,6 @@ pub(crate) mod lexer {
     pub struct Token {
         pub type_: String,
         pub value: String,
-        pub offset: usize,
         pub line: usize,
         pub column: usize,
     }
@@ -49,10 +48,10 @@ pub(crate) mod lexer {
                 let rest = &input[pos.offset..];
                 let (ttype, mlen) = self.match_token(rest, &pos)?;
                 let text = &rest[..mlen];
-                out.extend(ttype.map(|token_type| Token { type_: token_type, value: text.to_string(), offset: pos.offset, line: pos.line, column: pos.col }));
+                out.extend(ttype.map(|token_type| Token { type_: token_type, value: text.to_string(), line: pos.line, column: pos.col }));
                 pos.advance(text);
             }
-            out.push(Token { type_: "EOF".to_string(), value: String::new(), offset: pos.offset, line: pos.line, column: pos.col });
+            out.push(Token { type_: "EOF".to_string(), value: String::new(), line: pos.line, column: pos.col });
             Ok(out)
         }
 
@@ -94,20 +93,14 @@ pub(crate) mod lexer {
         }
     }
 
-    /// lexer.Regexp creates a lexer definition from a regular expression.
-    /// Each named sub-expression in the regular expression matches a token. Anonymous sub-expressions
-    /// will be matched and discarded.
-    pub(crate) fn regexp(pattern: &str) -> Result<Definition> {
-        let re = regex::Regex::new(&format!("^(?:{pattern})")).map_err(|error| anyhow!("{error}"))?;
-        let names: Vec<String> = re.capture_names().map(|n| n.unwrap_or("").to_string()).collect();
-        Ok(Definition { re: StdArc::new(re), names: StdArc::new(names) })
-    }
-
-    /// lexer.Must panics if the definition could not be built.
-    pub fn must(def: Result<Definition>) -> Definition {
-        match def {
-            Ok(definition) => definition,
-            Err(error) => panic!("{}", error),
+    impl Definition {
+        /// lexer.Regexp creates a lexer definition from a regular expression, which is a constant of the program.
+        /// Each named sub-expression in the regular expression matches a token. Anonymous sub-expressions
+        /// will be matched and discarded.
+        pub(crate) fn new(pattern: &str) -> Definition {
+            let re = regex::Regex::new(&format!("^(?:{pattern})")).expect("the lexer pattern is a regular expression");
+            let names: Vec<String> = re.capture_names().map(|name| name.unwrap_or("").to_string()).collect();
+            Definition { re: StdArc::new(re), names: StdArc::new(names) }
         }
     }
 }
@@ -121,74 +114,31 @@ pub trait Grammar: Sized + Default {
     fn parse_root(ctx: &mut Ctx) -> Option<Self>;
 }
 
-/// participle.Option
-#[derive(Debug, Clone)]
-pub enum ParserOption {
-    Lexer(lexer::Definition),
-    CaseInsensitive(Vec<String>),
-    UseLookahead(usize),
-    Elide(Vec<String>),
-    /// The compiled participle grammar deciding accept / reject and the error texts (see `engine`).
-    Engine(StdArc<engine::Grammar>),
-}
-
-pub(crate) fn lexer(def: &lexer::Definition) -> ParserOption {
-    ParserOption::Lexer(def.clone())
-}
-
-pub(crate) fn case_insensitive(tokens: &str) -> ParserOption {
-    ParserOption::CaseInsensitive(vec![tokens.to_string()])
-}
-
-pub fn engine(group: StdArc<engine::Grammar>) -> ParserOption {
-    ParserOption::Engine(group)
-}
-
 /// participle.Parser
 pub struct Parser<T> {
-    pub(super) lexer: lexer::Definition,
-    pub(super) case_insensitive: HashSet<String>,
-    pub(super) engine: Option<StdArc<engine::Grammar>>,
-    pub(super) _m: PhantomData<fn() -> T>,
-}
-
-/// participle.Build
-pub fn build<T: Grammar>(options: Vec<ParserOption>) -> Result<Parser<T>> {
-    let mut def: Option<lexer::Definition> = None;
-    let mut ci: HashSet<String> = HashSet::new();
-    let mut eng = None;
-    for option in options {
-        match option {
-            ParserOption::Engine(group) => eng = Some(group),
-            ParserOption::Lexer(definition) => def = Some(definition),
-            ParserOption::CaseInsensitive(types) => {
-                for type_name in types {
-                    ci.insert(type_name);
-                }
-            }
-            _ => {}
-        }
-    }
-    let lexer = def.ok_or_else(|| anyhow!("participle: a lexer must be provided"))?;
-    Ok(Parser { lexer, case_insensitive: ci, engine: eng, _m: PhantomData })
-}
-
-/// participle.MustBuild
-pub(crate) fn must_build<T: Grammar>(options: Vec<ParserOption>) -> Parser<T> {
-    match build::<T>(options) {
-        Ok(parser) => parser,
-        Err(error) => panic!("{}", error),
-    }
+    lexer: lexer::Definition,
+    case_insensitive: HashSet<String>,
+    engine: StdArc<engine::Grammar>,
+    _m: PhantomData<fn() -> T>,
 }
 
 impl<T: Grammar> Parser<T> {
+    /// participle.MustBuild: the parser of a lexer and a compiled grammar; the token types in `case_insensitive` match
+    /// their literals in any case.
+    pub(crate) fn new(lexer: lexer::Definition, case_insensitive: &[&str], engine: engine::Grammar) -> Parser<T> {
+        Parser {
+            lexer,
+            case_insensitive: case_insensitive.iter().map(ToString::to_string).collect(),
+            engine: StdArc::new(engine),
+            _m: PhantomData,
+        }
+    }
+
     /// ParseString parses s into v.
     pub fn parse_string(&self, text: &str, target: &mut T) -> Result<()> {
         let toks = self.lexer.lex(text)?;
         check_nesting(&toks)?;
-        if let Some(group) = &self.engine {
-            engine::parse(group, &toks, &self.case_insensitive).map_err(|message| anyhow!("{message}"))?;
-        }
+        engine::parse(&self.engine, &toks, &self.case_insensitive).map_err(|message| anyhow!("{message}"))?;
         let mut ctx = Ctx { toks: &toks, pos: 0, far: 0, ci: &self.case_insensitive };
         match T::parse_root(&mut ctx) {
             Some(result) => {
@@ -203,17 +153,6 @@ impl<T: Grammar> Parser<T> {
         }
     }
 
-    /// ParseBytes parses b into v.
-    pub fn parse_bytes(&self, bytes: &[u8], target: &mut T) -> Result<()> {
-        self.parse_string(&String::from_utf8_lossy(bytes), target)
-    }
-
-    /// Parse reads all of r and parses it into v.
-    pub fn parse_text(&self, reader: &mut dyn std::io::Read, target: &mut T) -> Result<()> {
-        let mut text = String::new();
-        reader.read_to_string(&mut text)?;
-        self.parse_string(&text, target)
-    }
 }
 
 // ---------------------------------------------------------------------------------------------

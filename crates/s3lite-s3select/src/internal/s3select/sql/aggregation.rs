@@ -179,15 +179,14 @@ impl ConditionOperand {
                 return rhs.in_.as_ref().unwrap().list_expr.as_ref().unwrap().aggregate_row(record, table_alias);
             }
             Ok(())
-        } else if rhs.like.is_some() {
-            rhs.like.as_ref().unwrap().pattern.as_ref().unwrap().aggregate_row(record, table_alias)?;
+        } else {
+            let like = rhs.like.as_ref().unwrap();
+            like.pattern.as_ref().unwrap().aggregate_row(record, table_alias)?;
             // NOTE: Go would nil-deref here when there is no ESCAPE clause; guard instead.
-            match rhs.like.as_ref().unwrap().escape_char.as_ref() {
+            match like.escape_char.as_ref() {
                 Some(ec) => ec.aggregate_row(record, table_alias),
                 None => Ok(()),
             }
-        } else {
-            Err(err_invalid_ast_node())
         }
     }
 }

@@ -3,106 +3,87 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::internal::s3select::xmldecode::{Decoder, StartElement};
+use crate::internal::s3select::xmldecode::Decoder;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-pub const DOCUMENT: &str = "document";
-pub const LINES: &str = "lines";
+const DEFAULT_RECORD_DELIMITER: &str = "\n";
 
-pub(crate) const DEFAULT_RECORD_DELIMITER: &str = "\n";
-
-/// ReaderArgs - represents elements inside <InputSerialization><JSON/> in request XML.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct ReaderArgs {
-    pub content_type: String, // xml:"Type"
-    pub unmarshaled: bool,
+/// How the JSON input is laid out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JsonType {
+    /// one document, possibly spread over lines, or several documents one after another
+    Document,
+    /// one document per line
+    Lines,
 }
 
-impl ReaderArgs {
-    /// IsEmpty - returns whether reader args is empty or not.
-    pub fn is_blank(&self) -> bool {
-        !self.unmarshaled
+impl JsonType {
+    fn from_text(text: &str) -> Result<JsonType> {
+        match text.to_lowercase().as_str() {
+            "document" => Ok(JsonType::Document),
+            "lines" => Ok(JsonType::Lines),
+            other => Err(Error::new(err_invalid_json_type(anyhow!("invalid ContentType '{other}'")))),
+        }
     }
 }
 
+/// ReaderArgs - represents elements inside <InputSerialization><JSON/> in request XML.
+#[derive(Debug, Clone)]
+pub(crate) struct ReaderArgs {
+    pub content_type: JsonType,
+}
+
 impl ReaderArgs {
-    /// UnmarshalXML - decodes XML data.
-    pub fn unmarshal_xml(&mut self, decoder: &mut Decoder, _start: &StartElement) -> Result<()> {
-        // Make subtype to avoid recursive UnmarshalXML().
-        // type subReaderArgs ReaderArgs
-        let mut parsed_args = ReaderArgs::default();
-        decoder.decode_struct(|decoder, se| {
-            if se.name.local != "Type" {
+    /// UnmarshalXML - decodes the child elements of <JSON> from the token stream.
+    pub(crate) fn from_tokens(decoder: &mut Decoder) -> Result<ReaderArgs> {
+        let mut content_type = String::new();
+        decoder.decode_struct(|decoder, start| {
+            if start.name.local != "Type" {
                 return Ok(false);
             }
-            parsed_args.content_type = decoder.decode_string()?;
+            content_type = decoder.decode_string()?;
             Ok(true)
         })?;
-
-        parsed_args.content_type = parsed_args.content_type.to_lowercase();
-        match parsed_args.content_type.as_str() {
-            DOCUMENT | LINES => {}
-            _ => {
-                return Err(Error::new(err_invalid_json_type(anyhow!("invalid ContentType '{}'", parsed_args.content_type))));
-            }
-        }
-
-        *self = parsed_args;
-        self.unmarshaled = true;
-        Ok(())
+        Ok(ReaderArgs { content_type: JsonType::from_text(&content_type)? })
     }
 }
 
 /// WriterArgs - represents elements inside <OutputSerialization><JSON/> in request XML.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(crate) struct WriterArgs {
-    pub record_delimiter: String, // xml:"RecordDelimiter"
-    pub unmarshaled: bool,
+    pub record_delimiter: String,
 }
 
 impl WriterArgs {
-    /// IsEmpty - returns whether writer args is empty or not.
-    pub fn is_blank(&self) -> bool {
-        !self.unmarshaled
-    }
-}
-
-impl WriterArgs {
-    /// UnmarshalXML - decodes XML data.
-    pub fn unmarshal_xml(&mut self, decoder: &mut Decoder, _start: &StartElement) -> Result<()> {
-        // Make subtype to avoid recursive UnmarshalXML().
-        // type subWriterArgs WriterArgs
-        let mut parsed_args = WriterArgs::default();
-        decoder.decode_struct(|decoder, se| {
-            if se.name.local != "RecordDelimiter" {
+    /// UnmarshalXML - decodes the child elements of <JSON> from the token stream.
+    pub(crate) fn from_tokens(decoder: &mut Decoder) -> Result<WriterArgs> {
+        let mut record_delimiter = String::new();
+        decoder.decode_struct(|decoder, start| {
+            if start.name.local != "RecordDelimiter" {
                 return Ok(false);
             }
-            parsed_args.record_delimiter = decoder.decode_string()?;
+            record_delimiter = decoder.decode_string()?;
             Ok(true)
         })?;
+        WriterArgs::with_record_delimiter(record_delimiter)
+    }
 
-        match parsed_args.record_delimiter.len() {
-            0 => {
-                parsed_args.record_delimiter = DEFAULT_RECORD_DELIMITER.to_string();
-            }
-            1 | 2 => {}
-            _ => {
-                return Err(anyhow!("invalid RecordDelimiter '{}'", parsed_args.record_delimiter));
-            }
+    /// An empty delimiter selects the default, up to two bytes are taken as they are.
+    fn with_record_delimiter(record_delimiter: String) -> Result<WriterArgs> {
+        match record_delimiter.len() {
+            0 => Ok(WriterArgs { record_delimiter: DEFAULT_RECORD_DELIMITER.to_string() }),
+            1 | 2 => Ok(WriterArgs { record_delimiter }),
+            _ => Err(anyhow!("invalid RecordDelimiter '{record_delimiter}'")),
         }
-
-        *self = parsed_args;
-        self.unmarshaled = true;
-        Ok(())
     }
 }
 
-// serde based decoding (used through the select request decoder; mirrors UnmarshalXML above).
-#[derive(Deserialize, Default)]
+// serde based decoding (used through the restore request decoder; mirrors the token stream decoding above).
+#[derive(Deserialize)]
 #[serde(rename = "subReaderArgsDe")]
 struct SubReaderArgsDe {
     #[serde(rename = "Type", default)]
@@ -112,18 +93,13 @@ struct SubReaderArgsDe {
 impl<'de> Deserialize<'de> for ReaderArgs {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let sub = SubReaderArgsDe::deserialize(deserializer)?;
-        let content_type = sub.content_type.unwrap_or_default().to_lowercase();
-        match content_type.as_str() {
-            DOCUMENT | LINES => {}
-            _ => {
-                return Err(<D::Error as serde::de::Error>::custom(err_invalid_json_type(anyhow!("invalid ContentType '{content_type}'")).error_message()));
-            }
-        }
-        Ok(ReaderArgs { content_type: content_type, unmarshaled: true })
+        let content_type = JsonType::from_text(&sub.content_type.unwrap_or_default())
+            .map_err(|error| <D::Error as serde::de::Error>::custom(error.to_string()))?;
+        Ok(ReaderArgs { content_type })
     }
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize)]
 #[serde(rename = "subWriterArgsDe")]
 struct SubWriterArgsDe {
     #[serde(rename = "RecordDelimiter", default)]
@@ -133,12 +109,6 @@ struct SubWriterArgsDe {
 impl<'de> Deserialize<'de> for WriterArgs {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let sub = SubWriterArgsDe::deserialize(deserializer)?;
-        let mut delim = sub.record_delimiter.unwrap_or_default();
-        match delim.len() {
-            0 => delim = DEFAULT_RECORD_DELIMITER.to_string(),
-            1 | 2 => {}
-            _ => return Err(<D::Error as serde::de::Error>::custom(format!("invalid RecordDelimiter '{delim}'"))),
-        }
-        Ok(WriterArgs { record_delimiter: delim, unmarshaled: true })
+        WriterArgs::with_record_delimiter(sub.record_delimiter.unwrap_or_default()).map_err(<D::Error as serde::de::Error>::custom)
     }
 }

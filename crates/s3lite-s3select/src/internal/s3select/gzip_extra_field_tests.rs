@@ -2,7 +2,7 @@
 //! the io.ReadFull error identities of Go (nothing read = EOF, cut inside = ErrUnexpectedEOF) and still decodes a
 //! stream whose header carries a large extra field.
 use flate2::{Compression, GzBuilder};
-use s3lite_s3select::internal::s3select::{gzip_new_reader, CompErr};
+use super::{gzip_new_reader, CompErr};
 use std::io::{Cursor, Read, Write};
 
 fn gz_with_extra(extra: &[u8], payload: &[u8]) -> Vec<u8> {

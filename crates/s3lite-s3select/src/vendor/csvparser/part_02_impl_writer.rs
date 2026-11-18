@@ -27,15 +27,11 @@ impl<'a> Writer<'a> {
             }
             self.write_quoted(field);
         }
-        if self.use_crlf {
-            self.buf.extend_from_slice(b"\r\n");
-        } else {
-            self.buf.push(b'\n');
-        }
+        self.buf.push(b'\n');
         Ok(())
     }
 
-    // writeQuoted writes the field in quotes, escaping the quote characters and converting the line breaks.
+    // writeQuoted writes the field in quotes, escaping the quote characters.
     fn write_quoted(&mut self, field: &str) {
         // a NUL quote character is an ordinary quote character (S3 Select output with an empty <QuoteCharacter/>)
         self.put(self.quote);
@@ -49,12 +45,6 @@ impl<'a> Writer<'a> {
         if character == self.quote {
             self.put(self.quote_escape);
             self.put(character);
-        } else if character == '\r' {
-            if !self.use_crlf {
-                self.put(character);
-            }
-        } else if character == '\n' && self.use_crlf {
-            self.buf.extend_from_slice(b"\r\n");
         } else {
             self.put(character);
         }

@@ -5,3 +5,6 @@ mod part_01_bytes_buffer;
 mod part_02_impl_message_writer;
 pub(crate) use part_01_bytes_buffer::*;
 pub(crate) use part_02_impl_message_writer::*;
+
+#[cfg(test)]
+mod tests;

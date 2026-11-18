@@ -96,7 +96,7 @@ impl Reader {
     /// If an error is returned no goroutines have been started and r.err will have been set.
     pub(crate) fn start_readers(&mut self, new_reader: NewCsvReader) -> Result<()> {
         let reader = self;
-        if reader.args.file_header_info != NONE {
+        if reader.args.file_header_info != FileHeaderInfo::None {
             reader.read_header(&new_reader)?;
         }
 
@@ -153,7 +153,7 @@ impl Reader {
             Err(err) => return Err(self.fail_header_read(err)),
         };
 
-        if self.args.file_header_info == USE {
+        if self.args.file_header_info == FileHeaderInfo::Use {
             // Copy column names since records will be reused.
             let columns: Vec<String> = record.iter().cloned().collect();
             self.column_names = Some(Arc::new(columns));
@@ -374,9 +374,6 @@ pub(crate) const MAX_CHARS_PER_RECORD: usize = 1 << 20;
 
 /// NewReader - creates new CSV reader using readCloser.
 pub(crate) fn new_reader(read_closer: Box<dyn IoReadCloser + Send>, args: &ReaderArgs) -> Result<Reader> {
-    if args.is_blank() {
-        panic!("empty args passed {args:?}");
-    }
     let args = Arc::new(args.clone());
     let read_closer: Arc<PMutex<Box<dyn IoReadCloser + Send>>> = Arc::new(PMutex::new(read_closer));
     let csv_in = delimited_input(&read_closer, &args);
@@ -417,25 +414,13 @@ fn delimited_input(read_closer: &Arc<PMutex<Box<dyn IoReadCloser + Send>>>, args
     })
 }
 
-// Assume args are validated by ReaderArgs.UnmarshalXML()
 fn csv_parser_factory(args: Arc<ReaderArgs>) -> NewCsvReader {
     Arc::new(move |reader: Box<dyn Read + Send>| -> csv::Reader {
         let mut ret = csv::new_reader(reader);
-        ret.comma = args.field_delimiter.chars().next().unwrap();
-        ret.comment = args.comment_character.chars().next().unwrap();
-        ret.quote = Vec::new();
-        if args.quote_character.chars().count() > 0 {
-            // Add the first rune of args.QuoteCharacter
-            ret.quote.push(args.quote_character.chars().next().unwrap());
-        }
-        ret.quote_escape = args.quote_escape_character.chars().next().unwrap();
-        ret.fields_per_record = -1;
-        // If LazyQuotes is true, a quote may appear in an unquoted field and a
-        // non-doubled quote may appear in a quoted field.
-        ret.lazy_quotes = true;
-        // We do not trim leading space to keep consistent with s3.
-        ret.trim_leading_space = false;
-        ret.reuse_record = true;
+        ret.comma = args.field_delimiter;
+        ret.comment = args.comment_character;
+        ret.quote = args.quote_character;
+        ret.quote_escape = args.quote_escape_character;
         ret
     })
 }

@@ -21,7 +21,6 @@ use crate::prelude::*;
 // Fatal error for query processing.
 pub(crate) fn err_nested_aggregation() -> Error { anyhow!("Cannot nest aggregations") }
 pub(crate) fn err_function_not_implemented() -> Error { anyhow!("Function is not yet implemented") }
-pub(crate) fn err_unexpected_invalid_node() -> Error { anyhow!("Unexpected node value") }
 pub(crate) fn err_invalid_keypath() -> Error { anyhow!("A provided keypath is invalid") }
 
 // qProp contains analysis info about an SQL term.
@@ -137,13 +136,13 @@ impl ConditionRHS {
             result.combine(self.between.as_ref().unwrap().end.as_ref().unwrap().analyze(select));
         } else if self.in_.is_some() {
             result.combine(self.in_.as_ref().unwrap().analyze(select));
-        } else if self.like.is_some() {
-            result.combine(self.like.as_ref().unwrap().pattern.as_ref().unwrap().analyze(select));
-            if self.like.as_ref().unwrap().escape_char.is_some() {
-                result.combine(self.like.as_ref().unwrap().escape_char.as_ref().unwrap().analyze(select));
-            }
         } else {
-            result = QProp { err: Some(err_unexpected_invalid_node()), ..Default::default() };
+            // the grammar leaves LIKE as the one alternative left
+            let like = self.like.as_ref().unwrap();
+            result.combine(like.pattern.as_ref().unwrap().analyze(select));
+            if let Some(escape) = like.escape_char.as_ref() {
+                result.combine(escape.analyze(select));
+            }
         }
         result
     }
@@ -161,10 +160,8 @@ impl In {
                     return QProp { err: Some(err_invalid_keypath()), ..Default::default() };
                 }
             QProp { is_row_func: true, ..Default::default() }
-        } else if self.list_expr.is_some() {
-            self.list_expr.as_ref().unwrap().analyze(select)
         } else {
-            QProp { err: Some(err_unexpected_invalid_node()), ..Default::default() }
+            self.list_expr.as_ref().unwrap().analyze(select)
         }
     }
 }
@@ -222,10 +219,8 @@ impl PrimaryTerm {
             result = self.list_expr.as_ref().unwrap().analyze(select);
         } else if self.sub_expression.is_some() {
             result = self.sub_expression.as_ref().unwrap().analyze(select);
-        } else if self.func_call.is_some() {
-            result = self.func_call.as_ref().unwrap().analyze(select);
         } else {
-            result = QProp { err: Some(err_unexpected_invalid_node()), ..Default::default() };
+            result = self.func_call.as_ref().unwrap().analyze(select);
         }
         result
     }

@@ -107,9 +107,8 @@ fn eval_simple_fn(func_name: &str, arg_vals: Vec<Box<Value>>) -> Result<Box<Valu
         SQL_FN_CHAR_LENGTH | SQL_FN_CHARACTER_LENGTH => charlen(&mut first_arg(arg_vals)),
         SQL_FN_LOWER => lower_case(&mut first_arg(arg_vals)),
         SQL_FN_UPPER => upper_case(&mut first_arg(arg_vals)),
-        SQL_FN_UTC_NOW => handle_utc_now(),
-        // TO_STRING, TO_TIMESTAMP: TODO: implement
-        _ => Err(err_not_implemented()),
+        // the analysis of the statement refused every other function (TO_STRING and TO_TIMESTAMP are not implemented)
+        _ => handle_utc_now(),
     }
 }
 
@@ -305,8 +304,6 @@ pub(crate) const CAST_INT: &str = "INT";
 pub(crate) const CAST_INTEGER: &str = "INTEGER";
 pub(crate) const CAST_STRING: &str = "STRING";
 pub(crate) const CAST_FLOAT: &str = "FLOAT";
-pub(crate) const CAST_DECIMAL: &str = "DECIMAL";
-pub(crate) const CAST_NUMERIC: &str = "NUMERIC";
 pub(crate) const CAST_TIMESTAMP: &str = "TIMESTAMP";
 
 impl Expression {
@@ -338,8 +335,6 @@ impl Expression {
                 let flag = bool_cast(&value)?;
                 Ok(from_bool(flag))
             }
-
-            CAST_DECIMAL | CAST_NUMERIC => Err(err_unimplemented_cast()),
 
             _ => Err(err_unimplemented_cast()),
         }

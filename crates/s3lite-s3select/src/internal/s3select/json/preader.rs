@@ -321,7 +321,7 @@ pub(crate) const MAX_CHARS_PER_RECORD: usize = 1 << 20;
 
 /// NewPReader - creates new parallel JSON reader using readCloser.
 /// Should only be used for LINES types.
-pub(crate) fn new_p_reader(read_closer: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> PReader {
+pub(crate) fn new_p_reader(read_closer: Box<dyn IoReadCloser + Send>) -> PReader {
     let read_closer: Arc<PMutex<Box<dyn IoReadCloser + Send>>> = Arc::new(PMutex::new(read_closer));
     let mut reader = PReader {
         buf: Arc::new(PMutex::new(bufio_new_reader_size(Box::new(SharedRC(read_closer.clone())), JSON_SPLIT_SIZE * 2))),

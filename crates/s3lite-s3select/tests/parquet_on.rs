@@ -1,6 +1,5 @@
 //! Parquet input with the server switch on (`S3LITE_API_SELECT_PARQUET=on`). The engine reads the switch once per
 //! process, so these tests have their own test binary: the `it` binary pins the switch-off behaviour.
-#![cfg(feature = "parquet")]
 #[path = "it/support.rs"]
 mod support;
 

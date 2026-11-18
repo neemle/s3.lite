@@ -83,15 +83,15 @@ impl OutputLocation {
 
 // SelectParameters specifies sql select parameters
 // The embedded s3select.S3Select is shared (Arc): it is immutable once parsed and cannot be deep-cloned.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct SelectParameters {
     // embedded s3select.S3Select
-    pub s3_select: Arc<s3select::S3Select>,
+    pub s3_select: Arc<s3select::SelectRequest>,
 }
 
 impl std::ops::Deref for SelectParameters {
-    type Target = s3select::S3Select;
-    fn deref(&self) -> &s3select::S3Select {
+    type Target = s3select::SelectRequest;
+    fn deref(&self) -> &s3select::SelectRequest {
         &self.s3_select
     }
 }
@@ -118,8 +118,7 @@ impl Serialize for SelectParameters {
 impl<'de> Deserialize<'de> for SelectParameters {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let sub = s3select::SubS3Select::deserialize(deserializer)?;
-        let mut sel = s3select::S3Select::default();
-        sel.from_sub(sub).map_err(serde::de::Error::custom)?;
+        let sel = s3select::SelectRequest::from_sub(sub).map_err(serde::de::Error::custom)?;
         Ok(SelectParameters { s3_select: Arc::new(sel) })
     }
 }

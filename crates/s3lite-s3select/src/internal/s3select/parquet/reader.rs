@@ -1,151 +1,225 @@
-//! PORT OF go-src/internal/s3select/parquet/reader.go (142 lines)
-#![warn(unused_must_use)]
+//! Parquet input: the rows of the file as records (github.com/minio parquet reader of S3 Select over the `parquet` crate's
+//! record API). The whole object is read into memory. Every leaf column of the schema is a field of the record, named by its
+//! dotted path in the schema; a value is the plain value of the column, except for what the annotations of the column
+//! turn into a timestamp (a DATE, a TIMESTAMP in UTC); a column inside a LIST or a MAP is null, a repeated column is an array.
 use super::*;
 use crate::prelude::*;
 
-// Copyright (c) 2015-2021 MinIO, Inc. (AGPLv3, see go-src)
-
-use crate::vendor::parquetgo;
-use crate::vendor::parquetgo::parquet as parquettypes;
 use crate::internal::s3select::json as jsonfmt;
 use crate::internal::s3select::jstream;
 use crate::internal::s3select::sql;
+use ::parquet::basic::{ConvertedType, LogicalType, TimeUnit};
+use ::parquet::file::reader::{FileReader as _, SerializedFileReader};
+use ::parquet::record::{Field, Row};
+use ::parquet::schema::types::BasicTypeInfo;
+
+/// The unit of a timestamp.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Unit {
+    Millis,
+    Micros,
+    Nanos,
+}
+
+impl Unit {
+    fn of(unit: &TimeUnit) -> Unit {
+        match unit {
+            TimeUnit::MILLIS => Unit::Millis,
+            TimeUnit::MICROS => Unit::Micros,
+            TimeUnit::NANOS => Unit::Nanos,
+        }
+    }
+}
+
+/// What the annotations of a column say its integers mean.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Meaning {
+    /// plain numbers
+    Plain,
+    /// days since the epoch
+    Date,
+    /// a count of the unit since the epoch, in UTC
+    Timestamp(Unit),
+}
+
+impl Meaning {
+    /// LogicalType annotations if present override the deprecated ConvertedType annotations. Ref:
+    /// https://github.com/apache/parquet-format/blob/master/LogicalTypes.md
+    fn of(info: &BasicTypeInfo) -> Meaning {
+        match info.logical_type_ref() {
+            Some(LogicalType::Date) => Meaning::Date,
+            // only UTC normalized timestamps are supported, others stay integers
+            Some(LogicalType::Timestamp(timestamp)) if timestamp.is_adjusted_to_u_t_c => Meaning::Timestamp(Unit::of(&timestamp.unit)),
+            Some(LogicalType::Timestamp(_)) => Meaning::Plain,
+            Some(_) => match info.converted_type() {
+                ConvertedType::TIMESTAMP_MILLIS => Meaning::Timestamp(Unit::Millis),
+                ConvertedType::TIMESTAMP_MICROS => Meaning::Timestamp(Unit::Micros),
+                _ => Meaning::Plain,
+            },
+            None if info.converted_type() == ConvertedType::DATE => Meaning::Date,
+            None => Meaning::Plain,
+        }
+    }
+}
+
+/// A leaf column of the schema.
+struct Column {
+    /// the dotted path, the name of the field of the record
+    name: String,
+    path: Vec<String>,
+    meaning: Meaning,
+}
+
+/// The rows of the file, read ahead: a damaged page keeps failing at the same place, so the first error ends the rows.
+type Rows = std::vec::IntoIter<Result<Row>>;
 
 // Reader implements reading records from parquet input.
 pub struct Reader {
-    pub closer: Box<dyn crate::internal::s3select::ReadSeekCloser>,
-    pub(crate) file_reader: parquetgo::FileReader,
+    closer: Box<dyn crate::internal::s3select::ReadSeekCloser>,
+    columns: Vec<Column>,
+    rows: Rows,
 }
 
-// NewParquetReader creates a Reader2 from a io.ReadSeekCloser.
-pub(crate) fn new_parquet_reader(rsc: Box<dyn crate::internal::s3select::ReadSeekCloser>, _: Option<&ReaderArgs>) -> Result<Reader> {
+// NewParquetReader creates a Reader from a io.ReadSeekCloser.
+pub(crate) fn new_parquet_reader(rsc: Box<dyn crate::internal::s3select::ReadSeekCloser>) -> Result<Reader> {
     let mut rsc = rsc;
-    let fr = match (|| -> Result<parquetgo::FileReader> {
-        // Load the whole content (the parquet reader works on an in-memory buffer).
-        std::io::Seek::seek(&mut rsc, std::io::SeekFrom::Start(0))?;
-        let mut buffer: Vec<u8> = Vec::new();
-        std::io::Read::read_to_end(&mut *rsc, &mut buffer)?;
-        parquetgo::new_file_reader_from_bytes(buffer)
-    })() {
-        Ok(fr) => fr,
-        Err(error) => return Err(err_parquet_parsing_error(error).into()),
-    };
+    let loaded = std::io::Seek::seek(&mut rsc, std::io::SeekFrom::Start(0))
+        .map_err(Error::new)
+        .and_then(|_| {
+            // Load the whole content (the parquet reader works on an in-memory buffer).
+            let mut buffer: Vec<u8> = Vec::new();
+            std::io::Read::read_to_end(&mut *rsc, &mut buffer)?;
+            load(buffer)
+        });
+    match loaded {
+        Ok((columns, rows)) => Ok(Reader { closer: rsc, columns, rows }),
+        Err(error) => Err(err_parquet_parsing_error(error).into()),
+    }
+}
 
-    Ok(Reader { closer: rsc, file_reader: fr })
+/// The columns and the rows of a file. The decoder of the `parquet` crate indexes into pages it has not validated, so a
+/// damaged file can panic it: that is reported as an error of the request, not a panic of the caller.
+fn load(buffer: Vec<u8>) -> Result<(Vec<Column>, Rows)> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read_file(buffer))) {
+        Ok(loaded) => loaded,
+        Err(_) => Err(anyhow!("parquet: damaged file (a page could not be decoded)")),
+    }
+}
+
+fn read_file(buffer: Vec<u8>) -> Result<(Vec<Column>, Rows)> {
+    let reader = SerializedFileReader::new(bytes::Bytes::from(buffer))?;
+    let columns = reader
+        .metadata()
+        .file_metadata()
+        .schema_descr()
+        .columns()
+        .iter()
+        .map(|column| Column {
+            name: column.path().parts().join("."),
+            path: column.path().parts().to_vec(),
+            meaning: Meaning::of(column.self_type().get_basic_info()),
+        })
+        .collect();
+    let mut rows = Vec::new();
+    for row in reader.get_row_iter(None)? {
+        let failed = row.is_err();
+        rows.push(row.map_err(Error::from));
+        if failed {
+            break;
+        }
+    }
+    Ok((columns, rows.into_iter()))
 }
 
 impl Reader {
-    pub fn close(&mut self) -> Result<()> {
+    pub(crate) fn close(&mut self) -> Result<()> {
         self.closer.close()
     }
 
     // Read returns io.EOF (as an anyhow error, see s3lite_rt::io::EOF) at end of input.
-    pub fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        let next_row = match self.file_reader.next_row() {
-            Ok(reader) => reader,
-            Err(error) if s3lite_errkit::is_stream_end(&error) => return Err(error),
-            Err(error) => return Err(err_parquet_parsing_error(error).into()),
+    pub(crate) fn read_into(&mut self, destination: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+        let row = match self.rows.next() {
+            Some(Ok(row)) => row,
+            Some(Err(error)) => return Err(err_parquet_parsing_error(error).into()),
+            None => return Err(Error::new(s3lite_errkit::StreamEnd)),
         };
 
-        let kvs = self.row_to_kvs(&next_row)?;
+        // every column in schema order, null for the columns the row has no value for
+        let mut kvs = jstream::KVS::default();
+        for column in &self.columns {
+            let value = field_of(&row, &column.path).map_or(serde_json::Value::Null, |field| convert(field, column.meaning));
+            kvs.0.push(jstream::KV { key: column.name.clone(), value });
+        }
 
         // Reuse destination if we can.
-        let mut dst_rec = jsonfmt::reuse_record(destination);
-        dst_rec.select_format = sql::SELECT_FMT_PARQUET;
-        dst_rec.kvs = kvs;
-        Ok(dst_rec)
-    }
-
-    // the record of one row: every column in schema order, null for the columns the row has no value for
-    fn row_to_kvs(&self, next_row: &HashMap<String, parquetgo::Value>) -> Result<jstream::KVS> {
-        let mut kvs = jstream::KVS::default();
-        for col in self.file_reader.columns() {
-            let mut value: sql::Any = None;
-            if let Some(column_value) = next_row.get(&col.flat_name()) {
-                value = convert_from_annotation(col.element(), column_value).map_err(err_parquet_parsing_error)?;
-            }
-            kvs.0.push(jstream::KV { key: col.flat_name(), value: sql::any_to_json(&value) });
-        }
-        Ok(kvs)
+        let mut record = jsonfmt::reuse_record(destination);
+        record.select_format = sql::SELECT_FMT_PARQUET;
+        record.kvs = kvs;
+        Ok(record)
     }
 }
 
-// convertFromAnnotation - converts values based on the Parquet column's type
-// annotations. LogicalType annotations if present override the deprecated
-// ConvertedType annotations. Ref:
-// https://github.com/apache/parquet-format/blob/master/LogicalTypes.md
-pub(crate) fn convert_from_annotation(se: Option<&parquettypes::SchemaElement>, value: &parquetgo::Value) -> Result<sql::Any> {
-    let Some(se) = se else { return Ok(value.to_any()) };
-
-    match value {
-        // TODO: only strings are supported in s3select output (not
-        // binary arrays) - perhaps we need to check the annotation to
-        // ensure it's UTF8 encoded.
-        parquetgo::Value::Bytes(val) => Ok(Some(Arc::new(String::from_utf8_lossy(val).into_owned()))),
-        // TODO: This is returned for the parquet INT96 type. We just
-        // treat it same as []byte (but AWS S3 treats it as a large int)
-        // - fix this later.
-        parquetgo::Value::Int96(val) => Ok(Some(Arc::new(String::from_utf8_lossy(&val[..]).into_owned()))),
-        parquetgo::Value::Int32(val) => Ok(convert_int32(se, *val as i64)),
-        parquetgo::Value::Int64(val) => convert_int64(se, *val),
-        parquetgo::Value::Float32(val) => Ok(Some(Arc::new(*val as f64))),
-        _ => Ok(value.to_any()),
+/// The field of the leaf at `path`: down through the groups of the row.
+fn field_of<'row>(row: &'row Row, path: &[String]) -> Option<&'row Field> {
+    let (first, rest) = path.split_first()?;
+    let field = row.get_column_iter().find(|(name, _)| name.as_str() == first.as_str()).map(|(_, field)| field)?;
+    match (field, rest.is_empty()) {
+        (field, true) => Some(field),
+        (Field::Group(group), false) => field_of(group, rest),
+        _ => None,
     }
+}
+
+/// The value of a field. The integers are what `meaning` says they are; the unsigned ones wrap like the Go reader's.
+fn convert(field: &Field, meaning: Meaning) -> serde_json::Value {
+    match field {
+        Field::Bool(flag) => serde_json::Value::Bool(*flag),
+        Field::Byte(value) => day_or_number(i64::from(*value), meaning),
+        Field::Short(value) => day_or_number(i64::from(*value), meaning),
+        Field::Int(value) => day_or_number(i64::from(*value), meaning),
+        Field::UByte(value) => day_or_number(i64::from(*value), meaning),
+        Field::UShort(value) => day_or_number(i64::from(*value), meaning),
+        Field::UInt(value) => day_or_number(i64::from(*value as i32), meaning),
+        Field::Date(days) => day_or_number(i64::from(*days), meaning),
+        Field::Long(value) | Field::TimestampMillis(value) | Field::TimestampMicros(value) => time_or_number(*value, meaning),
+        Field::ULong(value) => time_or_number(*value as i64, meaning),
+        Field::Float(value) => float(f64::from(*value)),
+        Field::Double(value) => float(*value),
+        Field::Str(text) => serde_json::Value::String(text.clone()),
+        Field::Bytes(bytes) => serde_json::Value::String(String::from_utf8_lossy(bytes.data()).into_owned()),
+        Field::Decimal(decimal) => serde_json::Value::String(String::from_utf8_lossy(decimal.data()).into_owned()),
+        Field::ListInternal(list) => serde_json::Value::Array(list.elements().iter().map(|element| convert(element, Meaning::Plain)).collect()),
+        // nulls, groups and maps inside lists
+        _ => serde_json::Value::Null,
+    }
+}
+
+fn float(value: f64) -> serde_json::Value {
+    serde_json::Number::from_f64(value).map_or(serde_json::Value::Null, serde_json::Value::Number)
 }
 
 // an INT32 column: a DATE annotation makes it a timestamp (days since the epoch), otherwise it stays an integer
-fn convert_int32(se: &parquettypes::SchemaElement, value: i64) -> sql::Any {
-    let is_date = match se.get_logical_type() {
-        Some(logical_type) => logical_type.is_set_date(),
-        None => se.get_converted_type() == parquettypes::CONVERTED_TYPE_DATE,
-    };
-    if !is_date {
-        return Some(Arc::new(value));
+fn day_or_number(value: i64, meaning: Meaning) -> serde_json::Value {
+    match (meaning, chrono::Duration::try_days(value)) {
+        (Meaning::Date, Some(days)) => timestamp_after_epoch(days).unwrap_or_else(|| serde_json::Value::from(value)),
+        _ => serde_json::Value::from(value),
     }
-    let date = chrono::DateTime::from_timestamp(60 * 60 * 24 * value, 0).unwrap().fixed_offset();
-    Some(Arc::new(sql::format_sql_timestamp(date)))
 }
 
 // an INT64 column: a timestamp annotation makes it a timestamp, otherwise it stays an integer
-fn convert_int64(se: &parquettypes::SchemaElement, value: i64) -> Result<sql::Any> {
-    let Some(logical_type) = se.get_logical_type() else { return Ok(Some(Arc::new(value))) };
-    match logical_type.get_timestamp() {
-        Some(ts) => logical_timestamp(&ts, value),
-        None => Ok(converted_timestamp(se, value)),
-    }
-}
-
-// the timestamp (since the epoch) after `duration`, in the SQL timestamp format
-fn timestamp_after_epoch(duration: chrono::Duration) -> sql::Any {
-    let at = (chrono::DateTime::from_timestamp(0, 0).unwrap() + duration).fixed_offset();
-    Some(Arc::new(sql::format_sql_timestamp(at)))
-}
-
-// a TIMESTAMP logical type; only UTC normalized timestamps are supported, others stay integers.
-fn logical_timestamp(ts: &parquettypes::TimestampType, value: i64) -> Result<sql::Any> {
-    if !ts.is_adjusted_to_utc {
-        return Ok(Some(Arc::new(value)));
-    }
-    let duration = if ts.unit.is_set_nanos() {
-        chrono::Duration::nanoseconds(value)
-    } else if ts.unit.is_set_millis() {
-        chrono::Duration::milliseconds(value)
-    } else if ts.unit.is_set_micros() {
-        chrono::Duration::microseconds(value)
-    } else {
-        return Err(anyhow!("Invalid LogicalType annotation found"));
+fn time_or_number(value: i64, meaning: Meaning) -> serde_json::Value {
+    let duration = match meaning {
+        Meaning::Timestamp(Unit::Millis) => chrono::Duration::try_milliseconds(value),
+        Meaning::Timestamp(Unit::Micros) => chrono::Duration::try_microseconds(value),
+        Meaning::Timestamp(Unit::Nanos) => Some(chrono::Duration::nanoseconds(value)),
+        _ => None,
     };
-    Ok(timestamp_after_epoch(duration))
+    duration.and_then(timestamp_after_epoch).unwrap_or_else(|| serde_json::Value::from(value))
 }
 
-// the deprecated TIMESTAMP_MILLIS / TIMESTAMP_MICROS converted types
-fn converted_timestamp(se: &parquettypes::SchemaElement, value: i64) -> sql::Any {
-    let converted = se.get_converted_type();
-    if converted == parquettypes::CONVERTED_TYPE_TIMESTAMP_MILLIS {
-        return timestamp_after_epoch(chrono::Duration::milliseconds(value));
-    }
-    if converted == parquettypes::CONVERTED_TYPE_TIMESTAMP_MICROS {
-        return timestamp_after_epoch(chrono::Duration::microseconds(value));
-    }
-    Some(Arc::new(value))
+// the timestamp (since the epoch) after `duration`, in the SQL timestamp format; None beyond the years a timestamp has
+fn timestamp_after_epoch(duration: chrono::Duration) -> Option<serde_json::Value> {
+    let epoch = chrono::DateTime::UNIX_EPOCH;
+    let at = epoch.checked_add_signed(duration)?.fixed_offset();
+    Some(serde_json::Value::String(sql::format_sql_timestamp(at)))
 }

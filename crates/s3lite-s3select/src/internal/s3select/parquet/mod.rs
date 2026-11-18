@@ -4,8 +4,6 @@
 mod args;
 pub(crate) use args::*;
 mod errors;
-pub use errors::*;
-#[cfg(feature = "parquet")]
+pub(crate) use errors::*;
 mod reader;
-#[cfg(feature = "parquet")]
-pub use reader::*;
+pub(crate) use reader::*;

@@ -8,96 +8,65 @@ use crate::internal::s3select::json;
 use crate::internal::s3select::sql;
 use super::*;
 
-/// Go methods on a possibly-nil *ScanRange.
-pub trait ScanRangeNilable {
-    fn ensure_valid(&self) -> Result<()>;
-    fn start_len(&self) -> Result<(i64, i64)>;
-}
-
-impl ScanRangeNilable for Option<ScanRange> {
-    fn ensure_valid(&self) -> Result<()> {
-        match self {
-            None => Ok(()),
-            Some(range) => range.ensure_valid(),
-        }
-    }
-
-    fn start_len(&self) -> Result<(i64, i64)> {
-        match self {
-            None => Ok((0, -1)),
-            Some(range) => range.start_len(),
-        }
-    }
+/// The part of the object a request reads: from an offset, the last bytes, or a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ScanRange {
+    /// from the byte `start` to the end
+    From(u64),
+    /// the last `length` bytes
+    Suffix(u64),
+    /// the bytes `start..=end`
+    Between { start: u64, end: u64 },
 }
 
 impl ScanRange {
-    /// Validate if the scan range is valid.
-    pub fn ensure_valid(&self) -> Result<()> {
-        let range = self;
-        if range.start.is_none() && range.end.is_none() {
+    /// Validate the scan range of a request.
+    pub(crate) fn new(args: ScanRangeArgs) -> Result<ScanRange> {
+        match (args.start, args.end) {
             // This parameter is optional, but when specified, it must not be empty.
             // Ref: https://docs.aws.amazon.com/AmazonS3/latest/API/API_SelectObjectContent.html#AmazonS3-SelectObjectContent-request-ScanRange
-            return Err(anyhow!("ScanRange: No Start or End specified"));
+            (None, None) => Err(anyhow!("ScanRange: No Start or End specified")),
+            (Some(start), None) => Ok(ScanRange::From(start)),
+            (None, Some(end)) => Ok(ScanRange::Suffix(end)),
+            (Some(start), Some(end)) if start > end => Err(anyhow!("ScanRange: Start cannot be after end")),
+            (Some(start), Some(end)) => Ok(ScanRange::Between { start, end }),
         }
-        if range.start.is_none() || range.end.is_none() {
-            return Ok(());
-        }
-        if range.start.unwrap() > range.end.unwrap() {
-            return Err(anyhow!("ScanRange: Start cannot be after end"));
-        }
-        Ok(())
     }
 
-    /// StartLen returns start offset plus length from range.
+    /// StartLen returns start offset plus length from range (a negative offset counts from the end, a length of -1
+    /// reads to the end).
     pub(crate) fn start_len(&self) -> Result<(i64, i64)> {
-        let range = self;
-        range.ensure_valid()?;
-
-        if range.end.is_none() && range.start.is_none() {
-            // Not valid, but should be caught above.
-            return Ok((0, -1));
-        }
-        if range.end.is_none() {
-            let start = range.start.unwrap() as i64;
-            if start < 0 {
-                return Err(anyhow!("ScanRange: Start after EOF"));
+        match *self {
+            ScanRange::From(start) => {
+                let start = start as i64;
+                if start < 0 {
+                    return Err(anyhow!("ScanRange: Start after EOF"));
+                }
+                Ok((start, -1))
             }
-            return Ok((start, -1));
-        }
-        if range.start.is_none() {
-            // Suffix length
-            let end = range.end.unwrap() as i64;
-            if end < 0 {
-                return Err(anyhow!("ScanRange: End bigger than file"));
+            ScanRange::Suffix(length) => {
+                let length = length as i64;
+                if length < 0 {
+                    return Err(anyhow!("ScanRange: End bigger than file"));
+                }
+                Ok((-length, -1))
             }
-            // Suffix length
-            return Ok((-end, -1));
+            ScanRange::Between { start, end } => Ok((start as i64, (end as i64).wrapping_sub(start as i64).wrapping_add(1))),
         }
-        let start = range.start.unwrap() as i64;
-        let end = range.end.unwrap() as i64;
-        Ok((start, end - start + 1))
     }
 }
 
-/// S3Select - filters the contents on a simple structured query language (SQL) statement. It
-/// represents elements inside <SelectRequest/> in request XML specified in detail at
-/// https://docs.aws.amazon.com/AmazonS3/latest/API/RESTObjectSELECTContent.html.
-#[derive(Default)]
-pub struct S3Select {
-    pub xml_name: s3lite_xmlio::Name,
+/// S3Select - filters the contents on a simple structured query language (SQL) statement. This is the request, parsed
+/// and validated: it represents elements inside <SelectRequest/> in request XML specified in detail at
+/// https://docs.aws.amazon.com/AmazonS3/latest/API/RESTObjectSELECTContent.html. It is immutable and can be shared;
+/// `open` starts one run of it over an object.
+pub struct SelectRequest {
     pub expression: String,
     pub expression_type: String,
-    pub input: InputSerialization,
-    pub output: OutputSerialization,
-    pub(crate) progress: RequestProgress,
-    pub scan_range: Option<ScanRange>,
-
-    // Go shares *S3Select across goroutines (e.g. inside a RestoreObjectRequest held by ObjectOptions). The parsed
-    // statement caches evaluation state in RefCells and the record reader is `Send` only: both sit behind a Mutex,
-    // which is `Sync` for any `Send` value. They are only used through `&mut S3Select` (`Mutex::get_mut`, no locking).
-    pub statement: Option<PMutex<sql::SelectStatement>>,
-    pub progress_reader: Option<Arc<ProgressReader>>,
-    pub record_reader: Option<PMutex<Box<dyn RecordReader>>>,
+    input: InputSerialization,
+    output: OutputSerialization,
+    progress: RequestProgress,
+    scan_range: Option<ScanRange>,
 }
 
 /// Make subtype to avoid recursive UnmarshalXML().
@@ -105,108 +74,79 @@ pub struct S3Select {
 #[serde(rename = "subS3Select")]
 pub struct SubS3Select {
     #[serde(rename = "Expression", default)]
-    pub expression: String,
+    pub(crate) expression: String,
     #[serde(rename = "ExpressionType", default)]
-    pub expression_type: String,
+    pub(crate) expression_type: String,
     #[serde(rename = "InputSerialization", default)]
-    pub input: InputSerialization,
+    pub(crate) input: Option<InputSerialization>,
     #[serde(rename = "OutputSerialization", default)]
-    pub output: OutputSerialization,
+    pub(crate) output: Option<OutputSerialization>,
     #[serde(rename = "RequestProgress", default)]
     pub(crate) progress: RequestProgress,
     #[serde(rename = "ScanRange", default)]
-    pub scan_range: Option<ScanRange>,
+    pub(crate) scan_range: Option<ScanRangeArgs>,
 }
 
 pub(crate) static LEGACY_XML_NAME: &str = "SelectObjectContentRequest";
 
-impl S3Select {
-    pub fn from_sub(&mut self, mut parsed_s3_select: SubS3Select) -> Result<()> {
-        if let Err(error) = parsed_s3_select.scan_range.ensure_valid() {
-            return Err(err_invalid_scan_range_parameter(Some(error)).into());
-        }
-        parsed_s3_select.expression_type = parsed_s3_select.expression_type.to_lowercase();
-        if parsed_s3_select.expression_type != "sql" {
-            return Err(err_invalid_expression_type(Some(anyhow!("invalid expression type '{}'", parsed_s3_select.expression_type))).into());
-        }
-
-        if parsed_s3_select.input.is_blank() {
-            return Err(err_missing_required_parameter(Some(anyhow!("InputSerialization must be provided"))).into());
-        }
-
-        if parsed_s3_select.output.is_blank() {
-            return Err(err_missing_required_parameter(Some(anyhow!("OutputSerialization must be provided"))).into());
-        }
-
-        let statement = sql::parse_select_statement(&parsed_s3_select.expression)?;
-
-        *self = S3Select {
-            xml_name: Default::default(),
-            expression: parsed_s3_select.expression,
-            expression_type: parsed_s3_select.expression_type,
-            input: parsed_s3_select.input,
-            output: parsed_s3_select.output,
-            progress: parsed_s3_select.progress,
-            scan_range: parsed_s3_select.scan_range,
-            statement: Some(PMutex::new(statement)),
-            progress_reader: None,
-            record_reader: None,
+impl SelectRequest {
+    /// Validates the decoded request: scan range, expression type, both serializations and the SQL.
+    pub fn from_sub(parsed_s3_select: SubS3Select) -> Result<SelectRequest> {
+        let scan_range = match parsed_s3_select.scan_range {
+            Some(args) => Some(ScanRange::new(args).map_err(|error| err_invalid_scan_range_parameter(Some(error)))?),
+            None => None,
         };
-        Ok(())
-    }
+        let expression_type = parsed_s3_select.expression_type.to_lowercase();
+        if expression_type != "sql" {
+            return Err(err_invalid_expression_type(Some(anyhow!("invalid expression type '{expression_type}'"))).into());
+        }
 
-    /// newRun returns a fresh S3Select for one evaluation of this (parsed) request: same query and serialization
-    /// settings, with its own runtime state (progress/record reader), so Open/Evaluate/Close need no access to the
-    /// shared, immutable request.
-    pub fn new_run(&self) -> Result<S3Select> {
-        let statement = sql::parse_select_statement(&self.expression)?;
-        Ok(S3Select {
-            xml_name: self.xml_name.clone(),
-            expression: self.expression.clone(),
-            expression_type: self.expression_type.clone(),
-            input: self.input.clone(),
-            output: self.output.clone(),
-            progress: self.progress.clone(),
-            scan_range: self.scan_range.clone(),
-            statement: Some(PMutex::new(statement)),
-            progress_reader: None,
-            record_reader: None,
+        let Some(input) = parsed_s3_select.input else {
+            return Err(err_missing_required_parameter(Some(anyhow!("InputSerialization must be provided"))).into());
+        };
+        let Some(output) = parsed_s3_select.output else {
+            return Err(err_missing_required_parameter(Some(anyhow!("OutputSerialization must be provided"))).into());
+        };
+
+        sql::parse_select_statement(&parsed_s3_select.expression)?;
+
+        Ok(SelectRequest {
+            expression: parsed_s3_select.expression,
+            expression_type,
+            input,
+            output,
+            progress: parsed_s3_select.progress,
+            scan_range,
         })
     }
 
-    pub(crate) fn output_record(&self) -> Box<dyn sql::Record> {
-        match self.output.format.as_str() {
-            CSV_FORMAT => return Box::new(csv::new_record()),
-            JSON_FORMAT => return Box::new(json::new_record(sql::SELECT_FMT_JSON)),
-            _ => {}
-        }
-
-        panic!("unknown output format '{}'", self.output.format);
-    }
-
-    pub(crate) fn get_progress(&self) -> (i64, i64) {
-        if let Some(pr) = &self.progress_reader {
-            return pr.stats();
-        }
-
-        (-1, -1)
-    }
-
-    /// Open - opens S3 object by using callback for SQL selection query.
+    /// Open - opens S3 object by using callback for SQL selection query: one run of the request over the object.
     /// Currently CSV, JSON and Apache Parquet formats are supported.
-    pub fn open(&mut self, rsc: Box<dyn ReadSeekCloser>) -> Result<()> {
-        let (offset, length) = self.scan_range.start_len()?;
+    pub fn open(&self, rsc: Box<dyn ReadSeekCloser>) -> Result<S3Select> {
+        // The statement keeps the state of its evaluation, so every run parses its own.
+        let statement = sql::parse_select_statement(&self.expression)?;
+        let (offset, length) = match &self.scan_range {
+            Some(range) => range.start_len()?,
+            None => (0, -1),
+        };
         let start = scan_start(offset);
-        match self.input.format.as_str() {
-            CSV_FORMAT => self.open_csv(rsc, start, length),
-            JSON_FORMAT => self.open_json(rsc, start, length),
-            PARQUET_FORMAT => self.open_parquet(rsc, offset, length),
-            _ => Err(anyhow!("unknown input format '{}'", self.input.format)),
-        }
+        let (record_reader, progress_reader) = match &self.input.format {
+            InputFormat::Csv(args) => self.open_csv(rsc, start, length, args)?,
+            InputFormat::Json(args) => self.open_json(rsc, start, length, args)?,
+            InputFormat::Parquet(_) => (self.open_parquet(rsc, offset, length)?, None),
+        };
+        Ok(S3Select {
+            statement: PMutex::new(statement),
+            json_input: matches!(self.input.format, InputFormat::Json(_)),
+            output: self.output.format.clone(),
+            progress_enabled: self.progress.enabled,
+            progress_reader,
+            record_reader: PMutex::new(record_reader),
+        })
     }
 
     // the scan range of the input, decompressed and counted for the progress statistics
-    fn open_progress_reader(&mut self, mut rsc: Box<dyn ReadSeekCloser>, start: std::io::SeekFrom, length: i64) -> Result<()> {
+    fn open_progress_reader(&self, mut rsc: Box<dyn ReadSeekCloser>, start: std::io::SeekFrom, length: i64) -> Result<Arc<ProgressReader>> {
         std::io::Seek::seek(&mut rsc, start)?;
         let shared = Arc::new(PMutex::new(rsc));
         let mut rc: Box<dyn IoReadCloser + Send> = Box::new(SharedReadSeekCloser(shared.clone()));
@@ -214,71 +154,45 @@ impl S3Select {
             rc = Box::new(new_limited_read_closer(rc, length));
         }
 
-        match new_progress_reader(Some(rc), self.input.compression_type) {
-            Ok(pr) => self.progress_reader = Some(pr),
-            Err(error) => {
-                self.progress_reader = None;
-                let _ = shared.lock().close();
-                return Err(error);
-            }
-        }
-        Ok(())
+        new_progress_reader(rc, self.input.compression_type).inspect_err(|_| {
+            let _ = shared.lock().close();
+        })
     }
 
-    // the progress reader as the input of a record reader
-    fn progress_input(&self) -> Box<dyn IoReadCloser + Send> {
-        Box::new(ProgressReaderHandle(self.progress_reader.clone().unwrap()))
-    }
-
-    fn open_csv(&mut self, rsc: Box<dyn ReadSeekCloser>, start: std::io::SeekFrom, length: i64) -> Result<()> {
-        self.open_progress_reader(rsc, start, length)?;
-
-        match csv::new_reader(self.progress_input(), &self.input.csv_args) {
-            Ok(reader) => self.record_reader = Some(PMutex::new(Box::new(reader))),
-            Err(error) => {
-                self.record_reader = None;
-                return Err(self.close_after_csv_reader_error(error));
-            }
+    fn open_csv(&self, rsc: Box<dyn ReadSeekCloser>, start: std::io::SeekFrom, length: i64, args: &csv::ReaderArgs) -> Result<(Box<dyn RecordReader>, Option<Arc<ProgressReader>>)> {
+        let progress_reader = self.open_progress_reader(rsc, start, length)?;
+        match csv::new_reader(Box::new(ProgressReaderHandle(progress_reader.clone())), args) {
+            Ok(reader) => Ok((Box::new(reader), Some(progress_reader))),
+            Err(error) => Err(self.close_after_csv_reader_error(&progress_reader, error)),
         }
-        Ok(())
     }
 
     // The CSV reader could not be created: closes all reader resources opened so far and returns
     // the error to report (compressor errors become InvalidCompressionFormat errors).
-    fn close_after_csv_reader_error(&self, err: Error) -> Error {
+    fn close_after_csv_reader_error(&self, progress_reader: &ProgressReader, err: Error) -> Error {
         // Close all reader resources opened so far.
-        let _ = self.progress_reader.as_ref().unwrap().close();
+        let _ = progress_reader.close();
 
-        // var stErr bzip2.StructuralError
-        // if errors.As(err, &stErr) {
         // the compressor sentinels can only come from a compressor: never for CompressionType NONE
-        if self.input.compression_type != NONE_TYPE && errors_is_compressor_err(&err, self.input.compression_type) {
+        if self.input.compression_type != CompressionType::None && errors_is_compressor_err(&err, self.input.compression_type) {
             return err_invalid_compression(Some(err), self.input.compression_type).into();
         }
-        // Test these compressor errors
-        // errs := []error{gzip.ErrHeader, gzip.ErrChecksum, s2.ErrCorrupt, s2.ErrUnsupported, s2.ErrCRC,
-        //  zstd.ErrBlockTooSmall, zstd.ErrMagicMismatch, zstd.ErrWindowSizeExceeded, zstd.ErrUnknownDictionary, zstd.ErrWindowSizeTooSmall,
-        //  lz4.ErrInvalidFrame, lz4.ErrInvalidBlockChecksum, lz4.ErrInvalidFrameChecksum, lz4.ErrInvalidFrameChecksum,
-        //  lz4.ErrInvalidHeaderChecksum, lz4.ErrInvalidSourceShortBuffer, lz4.ErrInternalUnhandledState}
-        // for _, e := range errs { if errors.Is(err, e) { return errInvalidCompression } }
         err
     }
 
-    fn open_json(&mut self, rsc: Box<dyn ReadSeekCloser>, start: std::io::SeekFrom, length: i64) -> Result<()> {
-        self.open_progress_reader(rsc, start, length)?;
-
-        if self.input.json_args.content_type.eq_ignore_ascii_case("lines") {
+    fn open_json(&self, rsc: Box<dyn ReadSeekCloser>, start: std::io::SeekFrom, length: i64, args: &json::ReaderArgs) -> Result<(Box<dyn RecordReader>, Option<Arc<ProgressReader>>)> {
+        let progress_reader = self.open_progress_reader(rsc, start, length)?;
+        let input = Box::new(ProgressReaderHandle(progress_reader.clone()));
+        let record_reader: Box<dyn RecordReader> = match args.content_type {
             // PReader enforces the S3 Select per-record size limit while splitting lines.
-            self.record_reader = Some(PMutex::new(Box::new(json::new_p_reader(self.progress_input(), &self.input.json_args))));
-        } else {
+            json::JsonType::Lines => Box::new(json::new_p_reader(input)),
             // Document mode.
-            self.record_reader = Some(PMutex::new(Box::new(json::new_reader(self.progress_input(), &self.input.json_args))));
-        }
-
-        Ok(())
+            json::JsonType::Document => Box::new(json::new_reader(input)),
+        };
+        Ok((record_reader, Some(progress_reader)))
     }
 
-    fn open_parquet(&mut self, rsc: Box<dyn ReadSeekCloser>, offset: i64, length: i64) -> Result<()> {
+    fn open_parquet(&self, rsc: Box<dyn ReadSeekCloser>, offset: i64, length: i64) -> Result<Box<dyn RecordReader>> {
         if !*PARQUET_SUPPORT {
             return Err(anyhow!("parquet format parsing not enabled on server"));
         }
@@ -286,77 +200,101 @@ impl S3Select {
             // Offsets do not make sense in parquet files.
             return Err(anyhow!("parquet format does not support offsets"));
         }
-        match new_parquet_reader(rsc, &self.input.parquet_args) {
-            Ok(reader) => {
-                self.record_reader = Some(PMutex::new(reader));
-                Ok(())
-            }
-            Err(error) => {
-                self.record_reader = None;
-                Err(error)
-            }
+        new_parquet_reader(rsc)
+    }
+}
+
+/// The bytes scanned and processed so far, (-1, -1) when the input does not count them.
+pub(crate) fn stats_of(progress_reader: &Option<Arc<ProgressReader>>) -> (i64, i64) {
+    match progress_reader {
+        Some(progress_reader) => progress_reader.stats(),
+        None => (-1, -1),
+    }
+}
+
+/// One run of a select request over an object: reads the records, evaluates the statement and writes the answer.
+pub struct S3Select {
+    // Go shares *S3Select across goroutines. The parsed statement caches evaluation state in RefCells and the record
+    // reader is `Send` only: both sit behind a Mutex, which is `Sync` for any `Send` value. They are only used through
+    // `&mut S3Select` (`Mutex::get_mut`, no locking).
+    pub(super) statement: PMutex<sql::SelectStatement>,
+    pub(super) json_input: bool,
+    output: OutputFormat,
+    pub(super) progress_enabled: bool,
+    /// None for Parquet, which is read whole
+    pub(super) progress_reader: Option<Arc<ProgressReader>>,
+    pub(super) record_reader: PMutex<Box<dyn RecordReader>>,
+}
+
+impl S3Select {
+    pub(crate) fn output_record(&self) -> Box<dyn sql::Record> {
+        match self.output {
+            OutputFormat::Csv(_) => Box::new(csv::new_record()),
+            OutputFormat::Json(_) => Box::new(json::new_record(sql::SELECT_FMT_JSON)),
         }
+    }
+
+    pub(crate) fn get_progress(&self) -> (i64, i64) {
+        stats_of(&self.progress_reader)
     }
 
     pub(crate) fn marshal(&self, buffer: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
         let start = buffer.length();
-        let res = self.marshal_record(buffer, record);
+        let res = match &self.output {
+            OutputFormat::Csv(args) => Self::marshal_csv(buffer, record, args),
+            OutputFormat::Json(args) => Self::marshal_json(buffer, record, args),
+        };
         // a CSV field keeps the bytes of a string that is not UTF-8 (JSON output has written U+FFFD for them already)
-        if self.output.format.as_str() == CSV_FORMAT
-            && let Some(fixed) = rawbytes::restore(&buffer.bytes()[start..], true) {
-                buffer.truncate_to(start);
-                std::io::Write::write_all(buffer, &fixed).ok();
-            }
+        if matches!(self.output, OutputFormat::Csv(_))
+            && let Some(fixed) = rawbytes::restore(&buffer.bytes()[start..], true)
+        {
+            buffer.truncate_to(start);
+            std::io::Write::write_all(buffer, &fixed).ok();
+        }
         res
     }
 
-    fn marshal_record(&self, buffer: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
-        match self.output.format.as_str() {
-            CSV_FORMAT => self.marshal_csv(buffer, record),
-            JSON_FORMAT => self.marshal_json(buffer, record),
-            _ => panic!("unknown output format '{}'", self.output.format),
-        }
-    }
-
-    fn marshal_csv(&self, buffer: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+    fn marshal_csv(buffer: &mut BytesBuffer, record: &dyn sql::Record, args: &csv::WriterArgs) -> Result<()> {
         // Use bufio Writer to prevent csv.Writer from allocating a new buffer.
         let mut bufio_writer = BUFIO_WRITER_POOL.get_value();
-        let res = self.write_csv_record(&mut bufio_writer, buffer, record);
+        let res = Self::write_csv_record(&mut bufio_writer, buffer, record, args);
         bufio_writer.reset();
         BUFIO_WRITER_POOL.put(bufio_writer);
         res
     }
 
-    fn write_csv_record(&self, bufio_writer: &mut BufioWriter, buffer: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+    fn write_csv_record(bufio_writer: &mut BufioWriter, buffer: &mut BytesBuffer, record: &dyn sql::Record, args: &csv::WriterArgs) -> Result<()> {
         bufio_writer.reset();
-        record.write_csv(bufio_writer, self.csv_write_opts()?)?;
+        record.write_csv(bufio_writer, Self::csv_write_opts(args)?)?;
         bufio_writer.flush_pending(buffer)?;
         if buffer.bytes()[buffer.length() - 1] == b'\n' {
             buffer.truncate_to(buffer.length() - 1);
         }
-        buffer.write_string(&self.output.csv_args.record_delimiter);
+        buffer.write_string(&args.record_delimiter);
 
         Ok(())
     }
 
-    fn csv_write_opts(&self) -> Result<sql::WriteCSVOpts> {
+    fn csv_write_opts(args: &csv::WriterArgs) -> Result<sql::WriteCSVOpts> {
         // Go indexes []rune(arg)[0] here: an empty delimiter is a runtime panic (index out of range)
-        let first = |text: &str| text.chars().next().ok_or_else(|| Error::new(GoPanic("runtime error: index out of range [0] with length 0".to_string())));
+        let Some(field_delimiter) = args.field_delimiter else {
+            return Err(Error::new(GoPanic("runtime error: index out of range [0] with length 0".to_string())));
+        };
         Ok(sql::WriteCSVOpts {
-            field_delimiter: first(&self.output.csv_args.field_delimiter)?,
-            quote: first(&self.output.csv_args.quote_character)?,
-            quote_escape: first(&self.output.csv_args.quote_escape_character)?,
-            always_quote: self.output.csv_args.quote_fields.eq_ignore_ascii_case("always"),
+            field_delimiter,
+            quote: args.quote_character,
+            quote_escape: args.quote_escape_character,
+            always_quote: args.always_quote,
         })
     }
 
-    fn marshal_json(&self, buffer: &mut BytesBuffer, record: &dyn sql::Record) -> Result<()> {
+    fn marshal_json(buffer: &mut BytesBuffer, record: &dyn sql::Record, args: &json::WriterArgs) -> Result<()> {
         record.write_json(buffer)?;
         // Trim trailing newline from non-simd output
         if buffer.bytes()[buffer.length() - 1] == b'\n' {
             buffer.truncate_to(buffer.length() - 1);
         }
-        buffer.write_string(&self.output.json_args.record_delimiter);
+        buffer.write_string(&args.record_delimiter);
 
         Ok(())
     }

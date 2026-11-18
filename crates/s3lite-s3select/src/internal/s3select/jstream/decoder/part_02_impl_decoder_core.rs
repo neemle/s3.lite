@@ -22,14 +22,12 @@ impl DecoderCore {
         self.skip_spaces();
         while self.remaining() > 0 {
             let (_, error) = self.emit_any();
-            self.pos_shared.store(self.pos, Ordering::SeqCst);
             if let Some(error) = error {
                 *self.err.lock() = Some(s3lite_errkit::Shared::new(error));
                 break;
             }
             self.skip_spaces();
         }
-        self.pos_shared.store(self.pos, Ordering::SeqCst);
     }
 
     pub(crate) fn emit_any(&mut self) -> (serde_json::Value, Option<Error>) {

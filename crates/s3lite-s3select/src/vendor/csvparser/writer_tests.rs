@@ -1,7 +1,7 @@
 //! csvparser Writer semantics S3 Select output depends on (DOS-83): a NUL quote character (what an empty
 //! `<QuoteCharacter/>` in OutputSerialization selects) is an ordinary quote character, and an invalid field delimiter is an
 //! error. Both came out of the end-to-end probe against the Go server (select_probe.py case out14).
-use s3lite_s3select::vendor::csvparser::new_writer;
+use super::new_writer;
 
 fn write(comma: char, quote: char, escape: char, always: bool, rec: &[&str]) -> (String, bool) {
     let mut out: Vec<u8> = Vec::new();

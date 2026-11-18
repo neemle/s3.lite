@@ -5,6 +5,7 @@
 use super::super::*;
 use anyhow::{anyhow, Result};
 use crate::internal::s3select::xmldecode::{Decoder, Name, StartElement};
+use crate::internal::s3select::{csv, json, parquet};
 use super::*;
 
 /// decodeRequest is `xml.NewDecoder(r).Decode(&S3Select{})` up to (and including) the checks of S3Select.UnmarshalXML
@@ -41,11 +42,11 @@ fn select_field(decoder: &mut Decoder, se: &StartElement, out: &mut SubS3Select)
     match se.name.local.as_str() {
         "Expression" => out.expression = decoder.decode_string()?,
         "ExpressionType" => out.expression_type = decoder.decode_string()?,
-        "InputSerialization" => decoder.unmarshal_interface(|decoder| out.input.unmarshal_tok(decoder))?,
-        "OutputSerialization" => decoder.unmarshal_interface(|decoder| out.output.unmarshal_tok(decoder))?,
+        "InputSerialization" => decoder.unmarshal_interface(|decoder| Ok(out.input = Some(InputSerialization::from_tokens(decoder)?)))?,
+        "OutputSerialization" => decoder.unmarshal_interface(|decoder| Ok(out.output = Some(OutputSerialization::from_tokens(decoder)?)))?,
         "RequestProgress" => decoder.decode_struct(|decoder, se| progress_field(decoder, se, &mut out.progress))?,
         "ScanRange" => {
-            let sr = out.scan_range.get_or_insert_with(ScanRange::default);
+            let sr = out.scan_range.get_or_insert_with(ScanRangeArgs::default);
             decoder.decode_struct(|decoder, se| scan_range_field(decoder, se, sr))?
         }
         _ => return Ok(false),
@@ -62,7 +63,7 @@ fn progress_field(decoder: &mut Decoder, se: &StartElement, out: &mut RequestPro
 }
 
 // Start and End are *uint64: a repeated element overwrites the value the first one allocated
-fn scan_range_field(decoder: &mut Decoder, se: &StartElement, out: &mut ScanRange) -> Result<bool> {
+fn scan_range_field(decoder: &mut Decoder, se: &StartElement, out: &mut ScanRangeArgs) -> Result<bool> {
     match se.name.local.as_str() {
         "Start" => out.start = Some(decoder.decode_uint64()?),
         "End" => out.end = Some(decoder.decode_uint64()?),
@@ -72,56 +73,55 @@ fn scan_range_field(decoder: &mut Decoder, se: &StartElement, out: &mut ScanRang
 }
 
 impl CompressionType {
-    /// UnmarshalXML - decodes XML data (token stream version).
-    pub(super) fn unmarshal_tok(&mut self, decoder: &mut Decoder) -> Result<()> {
+    /// UnmarshalXML - decodes the text of <CompressionType> from the token stream.
+    fn from_tokens(decoder: &mut Decoder) -> Result<CompressionType> {
         let text = match decoder.decode_string() {
             Ok(text) => text,
             Err(error) => return Err(err_malformed_xml(Some(error)).into()),
         };
-        *self = CompressionType::from_string(&text)?;
-        Ok(())
+        CompressionType::from_string(&text)
     }
 }
 
 impl InputSerialization {
-    /// UnmarshalXML - decodes XML data (token stream version).
-    pub(super) fn unmarshal_tok(&mut self, decoder: &mut Decoder) -> Result<()> {
+    /// UnmarshalXML - decodes the child elements of <InputSerialization> from the token stream.
+    fn from_tokens(decoder: &mut Decoder) -> Result<InputSerialization> {
         // Make subtype to avoid recursive UnmarshalXML().
         let mut parsed_input = SubInputSerialization::default();
-        if let Err(error) = decoder.decode_struct(|decoder, se| input_field(decoder, se, &mut parsed_input)) {
+        if let Err(error) = decoder.decode_struct(|decoder, start| input_field(decoder, start, &mut parsed_input)) {
             return Err(err_malformed_xml(Some(error)).into());
         }
-        self.from_sub(parsed_input)
+        parsed_input.into_input()
     }
 }
 
-fn input_field(decoder: &mut Decoder, se: &StartElement, out: &mut SubInputSerialization) -> Result<bool> {
-    match se.name.local.as_str() {
-        "CompressionType" => decoder.unmarshal_interface(|decoder| out.compression_type.unmarshal_tok(decoder))?,
-        "CSV" => decoder.unmarshal_interface(|decoder| out.csv_args.unmarshal_xml(decoder, se))?,
-        "JSON" => decoder.unmarshal_interface(|decoder| out.json_args.unmarshal_xml(decoder, se))?,
-        "Parquet" => decoder.unmarshal_interface(|decoder| out.parquet_args.unmarshal_xml(decoder, se))?,
+fn input_field(decoder: &mut Decoder, start: &StartElement, out: &mut SubInputSerialization) -> Result<bool> {
+    match start.name.local.as_str() {
+        "CompressionType" => decoder.unmarshal_interface(|decoder| Ok(out.compression_type = Some(CompressionType::from_tokens(decoder)?)))?,
+        "CSV" => decoder.unmarshal_interface(|decoder| Ok(out.csv = Some(csv::ReaderArgs::from_tokens(decoder)?)))?,
+        "JSON" => decoder.unmarshal_interface(|decoder| Ok(out.json = Some(json::ReaderArgs::from_tokens(decoder)?)))?,
+        "Parquet" => decoder.unmarshal_interface(|decoder| Ok(out.parquet = Some(parquet::ReaderArgs::from_tokens(decoder)?)))?,
         _ => return Ok(false),
     }
     Ok(true)
 }
 
 impl OutputSerialization {
-    /// UnmarshalXML - decodes XML data (token stream version).
-    pub(super) fn unmarshal_tok(&mut self, decoder: &mut Decoder) -> Result<()> {
+    /// UnmarshalXML - decodes the child elements of <OutputSerialization> from the token stream.
+    fn from_tokens(decoder: &mut Decoder) -> Result<OutputSerialization> {
         // Make subtype to avoid recursive UnmarshalXML().
         let mut parsed_output = SubOutputSerialization::default();
-        if let Err(error) = decoder.decode_struct(|decoder, se| output_field(decoder, se, &mut parsed_output)) {
+        if let Err(error) = decoder.decode_struct(|decoder, start| output_field(decoder, start, &mut parsed_output)) {
             return Err(err_malformed_xml(Some(error)).into());
         }
-        self.from_sub(parsed_output)
+        parsed_output.into_output()
     }
 }
 
-fn output_field(decoder: &mut Decoder, se: &StartElement, out: &mut SubOutputSerialization) -> Result<bool> {
-    match se.name.local.as_str() {
-        "CSV" => decoder.unmarshal_interface(|decoder| out.csv_args.unmarshal_xml(decoder, se))?,
-        "JSON" => decoder.unmarshal_interface(|decoder| out.json_args.unmarshal_xml(decoder, se))?,
+fn output_field(decoder: &mut Decoder, start: &StartElement, out: &mut SubOutputSerialization) -> Result<bool> {
+    match start.name.local.as_str() {
+        "CSV" => decoder.unmarshal_interface(|decoder| Ok(out.csv = Some(csv::WriterArgs::from_tokens(decoder)?)))?,
+        "JSON" => decoder.unmarshal_interface(|decoder| Ok(out.json = Some(json::WriterArgs::from_tokens(decoder)?)))?,
         _ => return Ok(false),
     }
     Ok(true)
