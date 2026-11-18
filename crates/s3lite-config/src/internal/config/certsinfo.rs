@@ -67,9 +67,9 @@ pub fn certificate_text(cert: &[u8]) -> String {
 
     // Validity information
     buffer.push_str(&color::blue(&format!("{:4}Validity\n", "")));
-    let fmt_time = |t: ASN1Time| -> String {
+    let fmt_time = |time: ASN1Time| -> String {
         // http.TimeFormat
-        let dt = chrono::DateTime::<chrono::Utc>::from_timestamp(t.timestamp(), 0).unwrap_or_default();
+        let dt = chrono::DateTime::<chrono::Utc>::from_timestamp(time.timestamp(), 0).unwrap_or_default();
         dt.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
     };
     buffer.push_str(&color::bold(&format!("{:8}Not Before: {}\n", "", fmt_time(cert.validity().not_before))));

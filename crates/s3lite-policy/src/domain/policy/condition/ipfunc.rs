@@ -12,8 +12,8 @@ pub struct IpNet {
 
 fn to_16(ip: &IpAddr) -> Vec<u8> {
     match ip {
-        IpAddr::V4(a) => a.to_ipv6_mapped().octets().to_vec(),
-        IpAddr::V6(a) => a.octets().to_vec(),
+        IpAddr::V4(address) => address.to_ipv6_mapped().octets().to_vec(),
+        IpAddr::V6(address) => address.octets().to_vec(),
     }
 }
 
@@ -22,7 +22,7 @@ fn to4(ip: &[u8]) -> Option<Vec<u8>> {
     if ip.len() == 4 {
         return Some(ip.to_vec());
     }
-    if ip.len() == 16 && ip[..10].iter().all(|b| *b == 0) && ip[10] == 0xff && ip[11] == 0xff {
+    if ip.len() == 16 && ip[..10].iter().all(|byte| *byte == 0) && ip[10] == 0xff && ip[11] == 0xff {
         return Some(ip[12..].to_vec());
     }
     None
@@ -35,11 +35,11 @@ pub fn parse_ip(text: &str) -> Option<Vec<u8>> {
 
 /// cidr_mask - net.CIDRMask(ones, bits).
 fn cidr_mask(ones: usize, bits: usize) -> Vec<u8> {
-    let mut m = vec![0u8; bits / 8];
+    let mut mask = vec![0u8; bits / 8];
     for i in 0..ones {
-        m[i / 8] |= 0x80 >> (i % 8);
+        mask[i / 8] |= 0x80 >> (i % 8);
     }
-    m
+    mask
 }
 
 /// dtoi - net.dtoi: the leading decimal digits of s, their count and whether there were any (and not too many).
@@ -47,11 +47,11 @@ fn dtoi(text: &str) -> (usize, usize, bool) {
     const BIG: usize = 0xFFFFFF;
     let mut n = 0usize;
     let mut i = 0usize;
-    for b in text.bytes() {
-        if !b.is_ascii_digit() {
+    for byte in text.bytes() {
+        if !byte.is_ascii_digit() {
             break;
         }
-        n = n * 10 + (b - b'0') as usize;
+        n = n * 10 + (byte - b'0') as usize;
         if n >= BIG {
             return (BIG, i, false);
         }
@@ -73,49 +73,49 @@ pub fn parse_cidr(text: &str) -> std::result::Result<IpNet, String> {
     if !ok || i != mask.len() || n > bits {
         return Err(error());
     }
-    let m = cidr_mask(n, bits);
+    let mask_bytes = cidr_mask(n, bits);
     let ip16 = to_16(&ip);
     let masked: Vec<u8> = if bits == 32 {
         // an IPv4 address parsed by netip has its 4in6 form; IP.Mask(4 byte mask) takes the 4 byte form
-        ip16[12..].iter().zip(m.iter()).map(|(a, b)| a & b).collect()
+        ip16[12..].iter().zip(mask_bytes.iter()).map(|(ip_byte, mask_byte)| ip_byte & mask_byte).collect()
     } else {
-        ip16.iter().zip(m.iter()).map(|(a, b)| a & b).collect()
+        ip16.iter().zip(mask_bytes.iter()).map(|(ip_byte, mask_byte)| ip_byte & mask_byte).collect()
     };
-    Ok(IpNet { ip: masked, mask: m })
+    Ok(IpNet { ip: masked, mask: mask_bytes })
 }
 
 impl IpNet {
     /// String - net.IPNet.String(): "ip/ones" (the form used by the function's String and marshalling).
     pub fn string(&self) -> String {
-        let Some((nn, m)) = self.number_and_mask() else {
+        let Some((nn, mask)) = self.number_and_mask() else {
             return "<nil>".to_string();
         };
-        let ones = m.iter().map(|b| b.count_ones()).sum::<u32>();
+        let ones = mask.iter().map(|byte| byte.count_ones()).sum::<u32>();
         let ip = if nn.len() == 4 {
             format!("{}.{}.{}.{}", nn[0], nn[1], nn[2], nn[3])
         } else {
-            let mut a = [0u8; 16];
-            a.copy_from_slice(&nn);
-            go_ipv6_string(&a)
+            let mut address = [0u8; 16];
+            address.copy_from_slice(&nn);
+            go_ipv6_string(&address)
         };
         format!("{}/{}", ip, ones)
     }
 
     /// Contains - net.IPNet.Contains.
     pub fn includes(&self, ip: &[u8]) -> bool {
-        let Some((nn, m)) = self.number_and_mask() else {
+        let Some((nn, mask)) = self.number_and_mask() else {
             return false;
         };
         let ip = to4(ip).unwrap_or_else(|| ip.to_vec());
         if ip.len() != nn.len() {
             return false;
         }
-        nn.iter().zip(ip.iter()).zip(m.iter()).all(|((a, b), m)| a & m == b & m)
+        nn.iter().zip(ip.iter()).zip(mask.iter()).all(|((network_byte, ip_byte), mask)| network_byte & mask == ip_byte & mask)
     }
 
     fn number_and_mask(&self) -> Option<(Vec<u8>, Vec<u8>)> {
         let ip = match to4(&self.ip) {
-            Some(v) => v,
+            Some(ipv4) => ipv4,
             None => {
                 if self.ip.len() != 16 {
                     return None;
@@ -123,19 +123,19 @@ impl IpNet {
                 self.ip.clone()
             }
         };
-        let m = match (self.mask.len(), ip.len()) {
+        let mask = match (self.mask.len(), ip.len()) {
             (4, 4) | (16, 16) => self.mask.clone(),
             (16, 4) => self.mask[12..].to_vec(),
             _ => return None,
         };
-        Some((ip, m))
+        Some((ip, mask))
     }
 }
 
 /// go_ipv6_string - net.IP.String() of a 16 byte address (callers pass addresses that are not IPv4-mapped: those
 /// have been reduced to their four byte form by `number_and_mask`).
-fn go_ipv6_string(a: &[u8; 16]) -> String {
-    std::net::Ipv6Addr::from(*a).to_string()
+fn go_ipv6_string(address: &[u8; 16]) -> String {
+    std::net::Ipv6Addr::from(*address).to_string()
 }
 
 /// IpAddrFunc - IP address function. It checks whether the value of the key in the given values is in an IP
@@ -152,8 +152,8 @@ impl IpAddrFunc {
     fn eval(&self, values: &HashMap<String, Vec<String>>) -> bool {
         let rvalues = get_values_by_key(values, &self.k);
         let mut ips = Vec::new();
-        for s in rvalues.iter() {
-            match parse_ip(s) {
+        for rvalue in rvalues.iter() {
+            match parse_ip(rvalue) {
                 Some(ip) => ips.push(ip),
                 None => return false,
             }
@@ -172,33 +172,33 @@ impl IpAddrFunc {
 
     /// String - string representation (sorted network list).
     pub fn string(&self) -> String {
-        let mut v: Vec<String> = self.values.iter().map(IpNet::string).collect();
-        v.sort();
-        format!("{}:{}:[{}]", self.n, self.k, v.join(" "))
+        let mut texts: Vec<String> = self.values.iter().map(IpNet::string).collect();
+        texts.sort();
+        format!("{}:{}:[{}]", self.n, self.k, texts.join(" "))
     }
 
     /// toMap - map representation of this function.
     pub fn to_map(&self) -> HashMap<Key, ValueSet> {
-        let mut m = HashMap::new();
+        let mut values = HashMap::new();
         if self.k.is_valid() {
-            m.insert(self.k.clone(), new_value_set(self.values.iter().map(|v| Value::Str(v.string()))));
+            values.insert(self.k.clone(), new_value_set(self.values.iter().map(|network| Value::Str(network.string()))));
         }
-        m
+        values
     }
 }
 
 fn values_to_ip_nets(n: &str, values: &ValueSet) -> std::result::Result<Vec<IpNet>, String> {
     let mut nets = Vec::new();
-    for v in values.0.iter() {
-        let mut s = match v {
-            Value::Str(s) => s.clone(),
-            _ => return Err(format!("value {} must be string representation of CIDR for {} condition", v, n)),
+    for value in values.0.iter() {
+        let mut text = match value {
+            Value::Str(text) => text.clone(),
+            _ => return Err(format!("value {} must be string representation of CIDR for {} condition", value, n)),
         };
         // If you specify an IP address without the associated routing prefix, IAM uses the default prefix value of /32.
-        if !s.contains('/') {
-            s.push_str("/32");
+        if !text.contains('/') {
+            text.push_str("/32");
         }
-        nets.push(parse_cidr(&s).map_err(|_| format!("value {} must be CIDR string for {} condition", s, n))?);
+        nets.push(parse_cidr(&text).map_err(|_| format!("value {} must be CIDR string for {} condition", text, n))?);
     }
     Ok(nets)
 }

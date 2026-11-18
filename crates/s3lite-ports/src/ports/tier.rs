@@ -10,13 +10,13 @@ pub trait WarmBackend: Send + Sync {
     async fn put(
         &self,
         object: &str,
-        r: Box<dyn tokio::io::AsyncRead + Unpin + Send>,
+        reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>,
         length: i64,
     ) -> Result<RemoteVersionID>;
     async fn put_with_meta(
         &self,
         object: &str,
-        r: Box<dyn tokio::io::AsyncRead + Unpin + Send>,
+        reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>,
         length: i64,
         metadata: HashMap<String, String>,
     ) -> Result<RemoteVersionID>;

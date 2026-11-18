@@ -118,12 +118,12 @@ async fn listen_os_signals(app: App) {
         tokio::spawn(exit_on_sighup());
     }
     loop {
-        let s = tokio::select! {
+        let signal_number = tokio::select! {
             _ = sigint.recv() => 2,
             _ = sigterm.recv() => 15,
             _ = sigquit.recv() => 3,
         };
-        let _ = app.life.os_signal_ch.0.try_send(s);
+        let _ = app.life.os_signal_ch.0.try_send(signal_number);
     }
 }
 
@@ -363,8 +363,8 @@ async fn serve_http(app: App, http_server: Arc<xhttp::Server>) {
             return;
         }
     };
-    if let Err(e) = serve_fn().await {
-        let _ = app.life.http_server_error_ch.0.send(e);
+    if let Err(error) = serve_fn().await {
+        let _ = app.life.http_server_error_ch.0.send(error);
     }
 }
 
@@ -393,7 +393,7 @@ async fn freeze_for_sync_boot(app: App) {
 async fn new_object_layer(app: App) -> Obj {
     bootstrap_trace(app, "newObjectLayer", async {
         match create_object_layer(app, &GLOBAL_CONTEXT, app.rt.endpoints.read().clone()).await {
-            Ok(o) => o,
+            Ok(object_layer) => object_layer,
             Err(error) => {
                 log_fatal_errs(&error, &Endpoint::default(), true);
                 unreachable!()
@@ -424,10 +424,10 @@ async fn wait_for_quorum(app: App, new_object: &Obj) {
                 logger::info(&result.string(), &[]);
                 break;
             }
-            let d = Duration::from_secs_f64(rand::random::<f64>());
-            logger::info("Waiting for quorum READ healthcheck to succeed retrying in %s.. possible cause unhealthy sets", &[&format!("{d:?}")]);
+            let duration = Duration::from_secs_f64(rand::random::<f64>());
+            logger::info("Waiting for quorum READ healthcheck to succeed retrying in %s.. possible cause unhealthy sets", &[&format!("{duration:?}")]);
             logger::info(&result.string(), &[]);
-            tokio::time::sleep(d).await;
+            tokio::time::sleep(duration).await;
             result = new_object.health(&Ctx::background(), HealthOptions { no_logging: true, ..Default::default() }).await;
         }
     }).await;
@@ -437,8 +437,8 @@ async fn wait_for_quorum(app: App, new_object: &Obj) {
 async fn init_server_config(app: App, new_object: &Obj, warnings: &Warnings) -> Option<Error> {
     let err = bootstrap_trace(app, "initServerConfig", async {
         let mut err: Option<Error> = None;
-        if let Err(e) = initialize_server_config(app, GLOBAL_CONTEXT.clone(), new_object.clone()).await {
-            err = Some(config_init_failure(e));
+        if let Err(error) = initialize_server_config(app, GLOBAL_CONTEXT.clone(), new_object.clone()).await {
+            err = Some(config_init_failure(error));
         }
         err
     }).await;
@@ -449,20 +449,20 @@ async fn init_server_config(app: App, new_object: &Obj, warnings: &Warnings) -> 
 }
 
 /// A config error that is the user's to fix ends the server; anything else is logged and carried on.
-fn config_init_failure(e: Error) -> Error {
+fn config_init_failure(error: Error) -> Error {
     // For any config error, we don't need to drop into safe-mode
     // instead its a user error and should be fixed by user.
-    if fatal_server_config_error(&e) {
-        logger::fatal_if(Some(&e), "Unable to initialize the server", &[]);
+    if fatal_server_config_error(&error) {
+        logger::fatal_if(Some(&error), "Unable to initialize the server", &[]);
     }
 
     // If context was canceled
-    if logger::errors_is_msg(&e, "context canceled") {
-        logger::fatal_if(Some(&e), "Server startup canceled upon user request", &[]);
+    if logger::errors_is_msg(&error, "context canceled") {
+        logger::fatal_if(Some(&error), "Server startup canceled upon user request", &[]);
     }
 
-    boot_log_if(&GLOBAL_CONTEXT, Some(&e), &[]);
-    e
+    boot_log_if(&GLOBAL_CONTEXT, Some(&error), &[]);
+    error
 }
 
 fn warn_default_credentials(app: App, warnings: &Warnings) {
@@ -514,8 +514,8 @@ fn spawn_background_init(app: App, new_object: Obj, warnings: Warnings, err: Opt
         print_warnings(app, &new_object, &warnings);
 
         // deferred (reverse order): t.Stop(); bootstrapTrace(app, "unfreezeServices", unfreezeServices)
-        if let Some(t) = sync_boot_warning {
-            t.abort();
+        if let Some(token) = sync_boot_warning {
+            token.abort();
         }
         if app.rt.enable_sync_boot.load(Ordering::SeqCst) {
             bootstrap_trace(app, "unfreezeServices", async { app.life.unfreeze_services(); }).await;
@@ -539,8 +539,8 @@ fn sync_boot_warning_timer(app: App, warnings: &Warnings) -> Option<tokio::task:
 /// Data scanner, background replication, the ILM worker pool, transition state and tier configuration.
 async fn init_background_services(app: App, new_object: &Obj) {
     bootstrap_trace(app, "initDataScanner", async {
-        let v = env::get_value("_S3LITE_SCANNER", config::ENABLE_ON);
-        if v == config::ENABLE_ON {
+        let scanner_mode = env::get_value("_S3LITE_SCANNER", config::ENABLE_ON);
+        if scanner_mode == config::ENABLE_ON {
             init_data_scanner(ScannerService::of(app), GLOBAL_CONTEXT.clone(), new_object.clone());
         }
     }).await;
@@ -576,8 +576,8 @@ fn spawn_tier_config_init(app: App, new_object: Obj) {
 async fn list_buckets_for_init(app: App, new_object: &Obj) -> Vec<String> {
     bootstrap_trace(app, "initBucketTargets", async {
         let event_notifier = app.notify.event_notifier.read().clone().unwrap();
-        let r = event_notifier.init_bucket_targets(&GLOBAL_CONTEXT, Some(new_object.clone())).await;
-        boot_log_if(&GLOBAL_CONTEXT, r.as_ref().err(), &[]);
+        let init_result = event_notifier.init_bucket_targets(&GLOBAL_CONTEXT, Some(new_object.clone())).await;
+        boot_log_if(&GLOBAL_CONTEXT, init_result.as_ref().err(), &[]);
     }).await;
 
     // List buckets to initialize bucket metadata sub-sys.
@@ -588,7 +588,7 @@ async fn list_buckets_for_init(app: App, new_object: &Obj) -> Vec<String> {
 async fn list_bucket_names(new_object: &Obj) -> Vec<String> {
     loop {
         let buckets_list = match new_object.list_buckets(&GLOBAL_CONTEXT, BucketOptions { no_metadata: true, ..Default::default() }).await {
-            Ok(b) => b,
+            Ok(buckets) => buckets,
             Err(error) => {
                 if config_retriable_errors(Some(&error)) {
                     logger::info("Waiting for list buckets to succeed to initialize buckets.. possible cause (%v)", &[&error]);
@@ -600,7 +600,7 @@ async fn list_bucket_names(new_object: &Obj) -> Vec<String> {
             }
         };
 
-        return buckets_list.iter().map(|b| b.name.clone()).collect();
+        return buckets_list.iter().map(|buckets| buckets.name.clone()).collect();
     }
 }
 
@@ -666,7 +666,7 @@ async fn init_server_client(app: App) {
         region = "us-east-1".to_string();
     }
     bootstrap_trace(app, "globalSrvClient", async {
-        let r = s3c::new(&app.rt.local_node_name.read(), s3c::Options {
+        let client_result = s3c::new(&app.rt.local_node_name.read(), s3c::Options {
             creds: credentials::new_static_v4(&app.iam.active_cred.read().access_key, &app.iam.active_cred.read().secret_key, ""),
             secure: app.rt.is_tls.load(Ordering::SeqCst),
             transport: app.repl.remote_target_transport.read().clone(),
@@ -674,8 +674,8 @@ async fn init_server_client(app: App) {
             max_retries: s3c::NO_RETRIES,
             ..Default::default()
         });
-        logger::fatal_if(r.as_ref().err(), "Unable to initialize the internal S3 client", &[]);
-        *app.rt.srv_client.write() = r.ok().map(Arc::new);
+        logger::fatal_if(client_result.as_ref().err(), "Unable to initialize the internal S3 client", &[]);
+        *app.rt.srv_client.write() = client_result.ok().map(Arc::new);
     }).await;
 }
 
@@ -692,12 +692,12 @@ fn print_debug_environment() {
         config::ENV_ROOT_USER,
         config::ENV_ROOT_PASSWORD,
     ];
-    for (k, v) in std::env::vars() {
+    for (k, value) in std::env::vars() {
         // Do not print sensitive creds in debug, under whichever spelling they are set.
         if ks.contains(&s3lite_kernel::pkg::envname::canonical(&k).as_ref()) {
             continue;
         }
-        println!("{k}={v}");
+        println!("{k}={value}");
     }
     println!("======");
 }

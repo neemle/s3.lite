@@ -59,7 +59,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
         let versioned = app.buckets.bucket_versioning_sys.prefix_enabled(&bucket, &object).await;
         let version_suspended = app.buckets.bucket_versioning_sys.prefix_suspended(&bucket, &object).await;
 
-        let mut gr = match ObjectLayer::get_object_n_info(&object_api, ctx, ObjectRef::new(&bucket, &object), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, ObjectOptions {
+        let mut gr = match ObjectLayer::get_object_n_info(&object_api, ctx, ObjectRef::new(&bucket, &object), ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, ObjectOptions {
             version_id: ri.version_id.clone(),
             versioned: versioned,
             version_suspended: version_suspended,

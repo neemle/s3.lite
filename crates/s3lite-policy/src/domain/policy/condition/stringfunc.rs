@@ -6,14 +6,14 @@ use crate::domain::kernel::set::StringSet;
 /// substitute - replaces the policy variables (${aws:username}, ${jwt:sub}, ...) of a condition value with the first
 /// request value of the key; empty values are not supported for policy variables (Go indexes `rvalues[0]` and panics on an empty list;
 /// here an empty list means no replacement).
-pub fn substitute(v: &str, values: &HashMap<String, Vec<String>>) -> String {
-    let mut v = v.to_string();
+pub fn substitute(text: &str, values: &HashMap<String, Vec<String>>) -> String {
+    let mut text = text.to_string();
     for key in COMMON_KEYS.iter() {
-        if let Some(first) = values.get(&key.name()).and_then(|r| r.first()).filter(|f| !f.is_empty()) {
-            v = v.replace(&key.var_name(), first);
+        if let Some(first) = values.get(&key.name()).and_then(|entries| entries.first()).filter(|f| !f.is_empty()) {
+            text = text.replace(&key.var_name(), first);
         }
     }
-    v
+    text
 }
 
 /// like_decision - the outcome of one request value of a StringLike evaluation, if it already decides the result:
@@ -41,7 +41,7 @@ pub struct StringFunc {
 impl StringFunc {
     fn eval_set(&self, values: &HashMap<String, Vec<String>>) -> bool {
         let mut rvalues = StringSet(get_values_by_key(values, &self.k).into_iter().collect());
-        let mut fvalues = self.values.apply_func(|v| substitute(v, values));
+        let mut fvalues = self.values.apply_func(|value| substitute(value, values));
         if self.ignore_case {
             rvalues = rvalues.apply_func(go_to_lower);
             fvalues = fvalues.apply_func(go_to_lower);
@@ -55,10 +55,10 @@ impl StringFunc {
 
     fn eval_like(&self, values: &HashMap<String, Vec<String>>) -> bool {
         let rvalues = get_values_by_key(values, &self.k);
-        let fvalues = self.values.apply_func(|v| substitute(v, values));
+        let fvalues = self.values.apply_func(|value| substitute(value, values));
         let all = self.n.qualifier == FOR_ALL_VALUES;
-        for v in rvalues.iter() {
-            let matched = !fvalues.func_match(wildcard::match_, v).is_blank();
+        for value in rvalues.iter() {
+            let matched = !fvalues.func_match(wildcard::match_, value).is_blank();
             if let Some(result) = like_decision(all, matched) {
                 return result;
             }
@@ -77,15 +77,15 @@ impl StringFunc {
 
     /// String - string representation (equality and statement hashing use it).
     pub fn string(&self) -> String {
-        let quoted: Vec<String> = self.values.0.iter().map(|v| go_quote(v)).collect();
+        let quoted: Vec<String> = self.values.0.iter().map(|value| go_quote(value)).collect();
         format!("{}:{}:[{}]", self.n, self.k, quoted.join(" "))
     }
 
     /// toMap - map representation of this function.
     pub fn to_map(&self) -> HashMap<Key, ValueSet> {
-        let mut m = HashMap::new();
+        let mut value_map = HashMap::new();
         if !self.k.is_valid() {
-            return m;
+            return value_map;
         }
         let mut values = new_value_set(std::iter::empty());
         for value in self.values.0.iter() {
@@ -95,8 +95,8 @@ impl StringFunc {
                 values.add_entry(new_string_value(value));
             }
         }
-        m.insert(self.k.clone(), values);
-        m
+        value_map.insert(self.k.clone(), values);
+        value_map
     }
 }
 
@@ -104,7 +104,7 @@ fn values_to_string_slice(n: &str, values: &ValueSet) -> std::result::Result<Vec
     let mut out = Vec::new();
     for value in values.0.iter() {
         match value {
-            Value::Str(s) => out.push(s.clone()),
+            Value::Str(text) => out.push(text.clone()),
             _ => return Err(format!("value must be a string for {} condition", n)),
         }
     }
@@ -143,14 +143,14 @@ fn validate_exact_values(n: &str, key: &Key, text: &str) -> std::result::Result<
 }
 
 fn validate_string_values(n: &str, key: &Key, values: &StringSet) -> std::result::Result<(), String> {
-    for s in values.0.iter() {
+    for text in values.0.iter() {
         if key.is(S3_X_AMZ_COPY_SOURCE) {
-            validate_copy_source(n, s)?;
+            validate_copy_source(n, text)?;
         }
         if n == STRING_LIKE || n == STRING_NOT_LIKE {
             continue;
         }
-        validate_exact_values(n, key, s)?;
+        validate_exact_values(n, key, text)?;
     }
     Ok(())
 }
@@ -188,7 +188,7 @@ fn new_string_func(n: &str, key: Key, values: &ValueSet, qualifier: &str, flags:
 }
 
 fn string_values(values: &[String]) -> ValueSet {
-    new_value_set(values.iter().map(|v| Value::Str(v.clone())))
+    new_value_set(values.iter().map(|text| Value::Str(text.clone())))
 }
 
 /// newStringEqualsFunc - returns new StringEquals function.
@@ -288,11 +288,11 @@ pub fn go_base64_decode(text: &str) -> std::result::Result<Vec<u8>, usize> {
     Ok(out)
 }
 
-fn b64_val(c: u8) -> Option<u32> {
-    match c {
-        b'A'..=b'Z' => Some((c - b'A') as u32),
-        b'a'..=b'z' => Some((c - b'a') as u32 + 26),
-        b'0'..=b'9' => Some((c - b'0') as u32 + 52),
+fn b64_val(character: u8) -> Option<u32> {
+    match character {
+        b'A'..=b'Z' => Some((character - b'A') as u32),
+        b'a'..=b'z' => Some((character - b'a') as u32 + 26),
+        b'0'..=b'9' => Some((character - b'0') as u32 + 52),
         b'+' => Some(62),
         b'/' => Some(63),
         _ => None,
@@ -338,42 +338,42 @@ fn read_padding(source: &[u8], mut si: usize, j: usize) -> std::result::Result<(
 
 /// read_quantum - Go's decodeQuantum up to the conversion: the symbols of the next quantum (StdEncoding, padded).
 fn read_quantum(source: &[u8], mut si: usize) -> std::result::Result<Quantum, usize> {
-    let mut q = Quantum { dbuf: [0; 4], dlen: 4, si, trailing: None };
+    let mut quantum = Quantum { dbuf: [0; 4], dlen: 4, si, trailing: None };
     let mut j = 0usize;
     while j < 4 {
         if si == source.len() {
-            return if j == 0 { Ok(Quantum { dlen: 0, si, ..q }) } else { Err(si - j) };
+            return if j == 0 { Ok(Quantum { dlen: 0, si, ..quantum }) } else { Err(si - j) };
         }
-        let c = source[si];
+        let character = source[si];
         si += 1;
-        if let Some(v) = b64_val(c) {
-            q.dbuf[j] = v;
+        if let Some(value) = b64_val(character) {
+            quantum.dbuf[j] = value;
             j += 1;
-        } else if c == b'\n' || c == b'\r' {
+        } else if character == b'\n' || character == b'\r' {
             continue;
-        } else if c != b'=' {
+        } else if character != b'=' {
             return Err(si - 1);
         } else {
             let (next, trailing) = read_padding(source, si, j)?;
-            return Ok(Quantum { dlen: j, si: next, trailing, ..q });
+            return Ok(Quantum { dlen: j, si: next, trailing, ..quantum });
         }
     }
-    q.si = si;
-    Ok(q)
+    quantum.si = si;
+    Ok(quantum)
 }
 
 /// decode_quantum - Go's (*Encoding).decodeQuantum for StdEncoding (padding, not strict): appends up to 3 bytes.
 fn decode_quantum(source: &[u8], si: usize, out: &mut Vec<u8>) -> std::result::Result<usize, usize> {
-    let q = read_quantum(source, si)?;
-    if q.dlen == 0 {
-        return Ok(q.si);
+    let quantum = read_quantum(source, si)?;
+    if quantum.dlen == 0 {
+        return Ok(quantum.si);
     }
-    let value = (q.dbuf[0] << 18) | (q.dbuf[1] << 12) | (q.dbuf[2] << 6) | q.dbuf[3];
+    let value = (quantum.dbuf[0] << 18) | (quantum.dbuf[1] << 12) | (quantum.dbuf[2] << 6) | quantum.dbuf[3];
     let bytes = [(value >> 16) as u8, (value >> 8) as u8, value as u8];
-    out.extend_from_slice(&bytes[..q.dlen - 1]);
-    match q.trailing {
-        Some(e) => Err(e),
-        None => Ok(q.si),
+    out.extend_from_slice(&bytes[..quantum.dlen - 1]);
+    match quantum.trailing {
+        Some(error) => Err(error),
+        None => Ok(quantum.si),
     }
 }
 

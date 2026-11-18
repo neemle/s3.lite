@@ -56,11 +56,11 @@ pub fn lookup_config(kvs: &config::KVS) -> Result<Config> {
     config::check_valid_keys(config::DRIVE_SUB_SYS, &kvs, &DEFAULT_KVS, &[])?;
 
     // if not set. Get default value from environment
-    let d = env::get_value(ENV_MAX_DRIVE_TIMEOUT, &env::get_value(ENV_MAX_DRIVE_TIMEOUT_LEGACY, &env::get_value(ENV_MAX_DISK_TIMEOUT_LEGACY, &kvs.get_with_default(MAX_TIMEOUT, &DEFAULT_KVS))));
-    if d == "" {
+    let timeout_text = env::get_value(ENV_MAX_DRIVE_TIMEOUT, &env::get_value(ENV_MAX_DRIVE_TIMEOUT_LEGACY, &env::get_value(ENV_MAX_DISK_TIMEOUT_LEGACY, &kvs.get_with_default(MAX_TIMEOUT, &DEFAULT_KVS))));
+    if timeout_text == "" {
         cfg.max_timeout = Duration::from_secs(30);
     } else {
-        let dur = s3lite_time::parse_duration(&d).unwrap_or(Duration::ZERO);
+        let dur = s3lite_time::parse_duration(&timeout_text).unwrap_or(Duration::ZERO);
         if dur < Duration::from_secs(1) {
             cfg.max_timeout = Duration::from_secs(30);
         } else {
@@ -70,16 +70,16 @@ pub fn lookup_config(kvs: &config::KVS) -> Result<Config> {
     Ok(cfg)
 }
 
-pub fn get_max_timeout(t: Duration) -> Duration {
-    if t > Duration::from_secs(1) {
-        return t;
+pub fn get_max_timeout(timeout: Duration) -> Duration {
+    if timeout > Duration::from_secs(1) {
+        return timeout;
     }
     // get default value
-    let d = env::get_value(ENV_MAX_DRIVE_TIMEOUT_LEGACY, &env::get_value(ENV_MAX_DISK_TIMEOUT_LEGACY, ""));
-    if d == "" {
+    let timeout_text = env::get_value(ENV_MAX_DRIVE_TIMEOUT_LEGACY, &env::get_value(ENV_MAX_DISK_TIMEOUT_LEGACY, ""));
+    if timeout_text == "" {
         return Duration::from_secs(30);
     }
-    let dur = s3lite_time::parse_duration(&d).unwrap_or(Duration::ZERO);
+    let dur = s3lite_time::parse_duration(&timeout_text).unwrap_or(Duration::ZERO);
     if dur < Duration::from_secs(1) {
         return Duration::from_secs(30);
     }

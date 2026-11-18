@@ -105,13 +105,13 @@ pub fn enabled(kvs: &config::KVS) -> bool {
 }
 
 // purgeRemovedKeys - deletes the keys that are not supported anymore from the default target.
-fn purge_removed_keys(s: &mut config::Config) {
-    let mut kvs = s.kv(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT).clone();
+fn purge_removed_keys(server_config: &mut config::Config) {
+    let mut kvs = server_config.kv(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT).clone();
     if kvs.len() > 0 {
         for k in REMOVED_KEYS {
             kvs.delete(k);
         }
-        s.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().insert(config::DEFAULT.to_string(), kvs);
+        server_config.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().insert(config::DEFAULT.to_string(), kvs);
     }
 }
 
@@ -119,7 +119,7 @@ fn purge_removed_keys(s: &mut config::Config) {
 fn connection_config(ldap_server: String, srv_record_name: String, root_c_as: Option<Arc<rustls::RootCertStore>>) -> ldap::Config {
     // Set ServerName in TLS config for proper certificate validation
     let host = match crate::pkg::net::split_host_and_port(&ldap_server) {
-        Ok((h, _)) => h,
+        Ok((host_name, _)) => host_name,
         Err(_) => ldap_server.clone(),
     };
 
@@ -141,92 +141,92 @@ fn connection_config(ldap_server: String, srv_record_name: String, root_c_as: Op
 }
 
 // setBoolOpt - sets the flag from the value of a config parameter, if one is given.
-fn set_bool_opt(v: &str, flag: &mut bool) -> Result<()> {
-    if v != "" {
-        *flag = config::parse_bool(v)?;
+fn set_bool_opt(text: &str, flag: &mut bool) -> Result<()> {
+    if text != "" {
+        *flag = config::parse_bool(text)?;
     }
     Ok(())
 }
 
 // applySettings - fills the config from the values of the config parameters; returns whether the enable flag was
 // explicitly set.
-fn apply_settings(l: &mut Config, get_cfg_val: &dyn Fn(&str) -> String) -> Result<bool> {
+fn apply_settings(config: &mut Config, get_cfg_val: &dyn Fn(&str) -> String) -> Result<bool> {
     // Parse explicitly set enable=on/off flag.
-    let v = get_cfg_val(config::ENABLE);
-    set_bool_opt(&v, &mut l.ldap.enabled)?;
+    let enabled = get_cfg_val(config::ENABLE);
+    set_bool_opt(&enabled, &mut config.ldap.enabled)?;
 
-    l.sts_expiry_duration = DEFAULT_LDAP_EXPIRY;
+    config.sts_expiry_duration = DEFAULT_LDAP_EXPIRY;
 
     // LDAP connection configuration
-    set_bool_opt(&get_cfg_val(SERVER_INSECURE), &mut l.ldap.server_insecure)?;
-    set_bool_opt(&get_cfg_val(SERVER_START_TLS), &mut l.ldap.server_start_tls)?;
-    set_bool_opt(&get_cfg_val(TLS_SKIP_VERIFY), &mut l.ldap.tls.as_mut().unwrap().insecure_skip_verify)?;
+    set_bool_opt(&get_cfg_val(SERVER_INSECURE), &mut config.ldap.server_insecure)?;
+    set_bool_opt(&get_cfg_val(SERVER_START_TLS), &mut config.ldap.server_start_tls)?;
+    set_bool_opt(&get_cfg_val(TLS_SKIP_VERIFY), &mut config.ldap.tls.as_mut().unwrap().insecure_skip_verify)?;
 
     // Lookup bind user configuration
-    l.ldap.lookup_bind_dn = get_cfg_val(LOOKUP_BIND_DN);
-    l.ldap.lookup_bind_password = get_cfg_val(LOOKUP_BIND_PASSWORD);
+    config.ldap.lookup_bind_dn = get_cfg_val(LOOKUP_BIND_DN);
+    config.ldap.lookup_bind_password = get_cfg_val(LOOKUP_BIND_PASSWORD);
 
     // User DN search configuration
-    l.ldap.user_dn_search_filter = get_cfg_val(USER_DN_SEARCH_FILTER);
-    l.ldap.user_dn_search_base_dist_name = get_cfg_val(USER_DN_SEARCH_BASE_DN);
-    l.ldap.user_dn_attributes = get_cfg_val(USER_DN_ATTRIBUTES);
+    config.ldap.user_dn_search_filter = get_cfg_val(USER_DN_SEARCH_FILTER);
+    config.ldap.user_dn_search_base_dist_name = get_cfg_val(USER_DN_SEARCH_BASE_DN);
+    config.ldap.user_dn_attributes = get_cfg_val(USER_DN_ATTRIBUTES);
 
     // Group search params configuration
-    l.ldap.group_search_filter = get_cfg_val(GROUP_SEARCH_FILTER);
-    l.ldap.group_search_base_dist_name = get_cfg_val(GROUP_SEARCH_BASE_DN);
-    l.set_sts_trusted_proxies(&get_cfg_val(STS_TRUSTED_PROXIES))?;
-    Ok(v != "")
+    config.ldap.group_search_filter = get_cfg_val(GROUP_SEARCH_FILTER);
+    config.ldap.group_search_base_dist_name = get_cfg_val(GROUP_SEARCH_BASE_DN);
+    config.set_sts_trusted_proxies(&get_cfg_val(STS_TRUSTED_PROXIES))?;
+    Ok(enabled != "")
 }
 
 /// Lookup - initializes LDAP config, overrides config, if any ENV values are set.
-pub fn lookup(s: &mut config::Config, root_c_as: Option<Arc<rustls::RootCertStore>>) -> (Config, Option<Error>) {
-    let mut l = Config::default();
+pub fn lookup(server_config: &mut config::Config, root_c_as: Option<Arc<rustls::RootCertStore>>) -> (Config, Option<Error>) {
+    let mut config = Config::default();
 
     // Purge all removed keys first
-    purge_removed_keys(s);
+    purge_removed_keys(server_config);
 
-    if let Err(err) = s.check_valid_keys(config::IDENTITY_LDAP_SUB_SYS, &REMOVED_KEYS.iter().map(std::string::ToString::to_string).collect::<Vec<String>>()) {
-        return (l, Some(err));
+    if let Err(err) = server_config.check_valid_keys(config::IDENTITY_LDAP_SUB_SYS, &REMOVED_KEYS.iter().map(std::string::ToString::to_string).collect::<Vec<String>>()) {
+        return (config, Some(err));
     }
 
     let get_cfg_val = |cfg_param: &str| -> String {
         // As parameters are already validated, we skip checking
         // if the config param was found.
-        let (value, _, _) = s.resolve_config_param(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT, cfg_param, false);
+        let (value, _, _) = server_config.resolve_config_param(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT, cfg_param, false);
         value
     };
 
     let ldap_server = get_cfg_val(SERVER_ADDR);
     if ldap_server == "" {
-        return (l, None);
+        return (config, None);
     }
-    l.ldap = connection_config(ldap_server, get_cfg_val(SRV_RECORD_NAME), root_c_as);
+    config.ldap = connection_config(ldap_server, get_cfg_val(SRV_RECORD_NAME), root_c_as);
 
-    let is_enable_flag_explicitly_set = match apply_settings(&mut l, &get_cfg_val) {
+    let is_enable_flag_explicitly_set = match apply_settings(&mut config, &get_cfg_val) {
         Ok(explicit) => explicit,
-        Err(err) => return (l, Some(err)),
+        Err(err) => return (config, Some(err)),
     };
 
     // If enable flag was not explicitly set, we treat it as implicitly set at
     // this point as necessary configuration is available.
-    if !is_enable_flag_explicitly_set && !l.ldap.enabled {
-        l.ldap.enabled = true;
+    if !is_enable_flag_explicitly_set && !config.ldap.enabled {
+        config.ldap.enabled = true;
     }
     // Validate and test configuration.
-    let val_result = l.ldap.ensure_valid();
+    let val_result = config.ldap.ensure_valid();
     if !val_result.is_ok() {
         // Set to false if configuration fails to validate.
-        l.ldap.enabled = false;
-        return (l, Some(anyhow::Error::new(val_result)));
+        config.ldap.enabled = false;
+        return (config, Some(anyhow::Error::new(val_result)));
     }
 
-    (l, None)
+    (config, None)
 }
 
 impl Config {
     /// GetConfigList - returns a list of LDAP configurations.
-    pub fn get_config_list(&self, s: &config::Config) -> Result<Vec<admin_types::IDPListItem>> {
-        let ldap_configs = s.get_available_targets(config::IDENTITY_LDAP_SUB_SYS)?;
+    pub fn get_config_list(&self, server_config: &config::Config) -> Result<Vec<admin_types::IDPListItem>> {
+        let ldap_configs = server_config.get_available_targets(config::IDENTITY_LDAP_SUB_SYS)?;
 
         // For now, ldapConfigs will only have a single entry for the default
         // configuration.
@@ -252,12 +252,12 @@ pub(crate) fn err_provider_config_not_found() -> Error {
 
 impl Config {
     /// GetConfigInfo - returns config details for an LDAP configuration.
-    pub fn get_config_info(&self, s: &config::Config, cfg_name: &str) -> Result<Vec<admin_types::IDPCfgInfo>> {
+    pub fn get_config_info(&self, server_config: &config::Config, cfg_name: &str) -> Result<Vec<admin_types::IDPCfgInfo>> {
         // For now only a single LDAP config is supported.
         if cfg_name != admin_types::DEFAULT {
             return Err(err_provider_config_not_found());
         }
-        let kvsrcs = s.get_resolved_config_params(config::IDENTITY_LDAP_SUB_SYS, cfg_name, true)?;
+        let kvsrcs = server_config.get_resolved_config_params(config::IDENTITY_LDAP_SUB_SYS, cfg_name, true)?;
 
         let mut res: Vec<admin_types::IDPCfgInfo> = Vec::with_capacity(kvsrcs.len());
         for kvsrc in kvsrcs {
@@ -275,7 +275,7 @@ impl Config {
         }
 
         // sort the structs by the key
-        res.sort_by(|a, b| a.key.cmp(&b.key));
+        res.sort_by(|left, right| left.key.cmp(&right.key));
 
         Ok(res)
     }

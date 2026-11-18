@@ -8,7 +8,7 @@ use num_bigint::BigUint;
 #[derive(Clone, Debug)]
 pub enum CryptoPublicKey {
     /// *rsa.PublicKey
-    Rsa { n: BigUint, e: i64 },
+    Rsa { n: BigUint, public_exponent: i64 },
     /// *ecdsa.PublicKey (Curve = "P-224" | "P-256" | "P-384" | "P-521")
     Ecdsa { curve: String, x: BigUint, y: BigUint },
     /// ed25519.PublicKey
@@ -20,11 +20,11 @@ impl CryptoPublicKey {
     pub fn to_jwt_key(&self) -> crate::internal::jwt_v4::PublicKey {
         use crate::internal::jwt_v4 as jwt;
         match self {
-            CryptoPublicKey::Rsa { n: modulus, e: exponent } => {
+            CryptoPublicKey::Rsa { n: modulus, public_exponent: exponent } => {
                 let n = rsa::BigUint::from_bytes_be(&modulus.to_bytes_be());
-                let e = rsa::BigUint::from(*exponent as u64);
+                let exponent_big = rsa::BigUint::from(*exponent as u64);
                 // Go keeps an invalid *rsa.PublicKey and fails in the verification: an unusable key never verifies.
-                match rsa::RsaPublicKey::new(n, e) {
+                match rsa::RsaPublicKey::new(n, exponent_big) {
                     Ok(k) => jwt::PublicKey::Rsa(k),
                     Err(_) => jwt::PublicKey::Ecdsa(jwt::EcdsaPublicKey::Invalid),
                 }
@@ -32,7 +32,7 @@ impl CryptoPublicKey {
             CryptoPublicKey::Ecdsa { curve, x, y } => {
                 jwt::PublicKey::Ecdsa(jwt::EcdsaPublicKey::from_xy(curve, &x.to_bytes_be(), &y.to_bytes_be()))
             }
-            CryptoPublicKey::Ed25519(b) => jwt::PublicKey::Ed25519(b.clone()),
+            CryptoPublicKey::Ed25519(bytes) => jwt::PublicKey::Ed25519(bytes.clone()),
         }
     }
 }
@@ -59,11 +59,11 @@ pub struct JWKS {
     #[serde(rename = "y", default, skip_serializing_if = "String::is_empty")]
     pub y: String,
     #[serde(rename = "d", default, skip_serializing_if = "String::is_empty")]
-    pub d: String,
+    pub private_exponent: String,
     #[serde(rename = "n", default, skip_serializing_if = "String::is_empty")]
     pub n: String,
     #[serde(rename = "e", default, skip_serializing_if = "String::is_empty")]
-    pub e: String,
+    pub public_exponent: String,
     #[serde(rename = "k", default, skip_serializing_if = "String::is_empty")]
     pub k: String,
 }
@@ -78,21 +78,21 @@ pub(crate) fn err_malformed_jwkec_key() -> Error {
 impl JWKS {
     fn decode_rsa_key(&self) -> Result<CryptoPublicKey> {
         let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
-        if self.n == "" || self.e == "" {
+        if self.n == "" || self.public_exponent == "" {
             return Err(err_malformed_jwkrsa_key());
         }
 
         // decode exponent
-        let ebuf = b64.decode(&self.e).map_err(|_| err_malformed_jwkrsa_key())?;
+        let ebuf = b64.decode(&self.public_exponent).map_err(|_| err_malformed_jwkrsa_key())?;
 
         let nbuf = b64.decode(&self.n).map_err(|_| err_malformed_jwkrsa_key())?;
 
         let n = BigUint::from_bytes_be(&nbuf);
-        let e = BigUint::from_bytes_be(&ebuf);
+        let exponent_value = BigUint::from_bytes_be(&ebuf);
 
         use num_traits::ToPrimitive;
         Ok(CryptoPublicKey::Rsa {
-            e: e.to_i64().unwrap_or(0),
+            public_exponent: exponent_value.to_i64().unwrap_or(0),
             n: n,
         })
     }

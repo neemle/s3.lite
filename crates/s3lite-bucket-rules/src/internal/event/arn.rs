@@ -25,8 +25,8 @@ impl Serialize for ARN {
 
 impl<'de> Deserialize<'de> for ARN {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        parse_arn(&s).map_err(serde::de::Error::custom)
+        let text = String::deserialize(deserializer)?;
+        parse_arn(&text).map_err(serde::de::Error::custom)
     }
 }
 

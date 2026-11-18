@@ -66,11 +66,11 @@ impl Key {
 
 pub fn get_item_count(key: &str) -> (i32, Option<Error>) {
     let count = 1;
-    let v: Vec<&str> = key.split(':').collect();
-    if v.len() == 2 {
-        return match v[0].parse::<i32>() {
+    let parts: Vec<&str> = key.split(':').collect();
+    if parts.len() == 2 {
+        return match parts[0].parse::<i32>() {
             Ok(n) => (n, None),
-            Err(e) => (0, Some(anyhow!(e))),
+            Err(error) => (0, Some(anyhow!(error))),
         };
     }
     (count, None)
@@ -85,8 +85,8 @@ pub fn parse_key(k: &str) -> Key {
     }
     key.item_count = get_item_count(k).0;
     if key.item_count > 1 {
-        let p = format!("{}:", key.item_count);
-        key.name = key.name.strip_prefix(p.as_str()).unwrap_or(&key.name).to_string();
+        let prefix = format!("{}:", key.item_count);
+        key.name = key.name.strip_prefix(prefix.as_str()).unwrap_or(&key.name).to_string();
     }
     let values: Vec<&str> = key.name.split('.').collect();
     if values.len() == 2 {
@@ -140,7 +140,7 @@ async fn send_key(target: &Arc<dyn Target>, key: Key, done_ch: &CancellationToke
         let error = target.send_from_store(key.clone());
         let error = match error {
             Ok(()) => break,
-            Err(e) => e,
+            Err(send_error) => send_error,
         };
 
         logger(

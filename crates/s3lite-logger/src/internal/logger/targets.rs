@@ -44,28 +44,28 @@ impl TargetsList {
     }
 
     // contains reports whether t is already registered.
-    pub fn contains(&self, t: &Arc<dyn Target>) -> bool {
+    pub fn contains(&self, target: &Arc<dyn Target>) -> bool {
         let list = self.mu.read();
 
-        Self::index_of(&list, t) >= 0
+        Self::index_of(&list, target) >= 0
     }
 
     // addIfAbsent appends t unless it is already registered.
     // Returns true if t was added.
-    pub fn add_if_absent(&self, t: Arc<dyn Target>) -> bool {
+    pub fn add_if_absent(&self, target: Arc<dyn Target>) -> bool {
         let mut list = self.mu.write();
 
-        if Self::index_of(&list, &t) >= 0 {
+        if Self::index_of(&list, &target) >= 0 {
             return false;
         }
-        list.push(t);
+        list.push(target);
         true
     }
 
     // indexOf must be called with tl.mu held.
-    pub fn index_of(list: &Vec<Arc<dyn Target>>, t: &Arc<dyn Target>) -> isize {
+    pub fn index_of(list: &Vec<Arc<dyn Target>>, target: &Arc<dyn Target>) -> isize {
         for (i, existing) in list.iter().enumerate() {
-            if Arc::ptr_eq(existing, t) {
+            if Arc::ptr_eq(existing, target) {
                 return i as isize;
             }
         }
@@ -111,20 +111,20 @@ pub fn current_stats() -> HashMap<String, types::TargetStats> {
     let mut count: HashMap<String, i64> = HashMap::with_capacity(sys.len() + audit.len());
 
     // Add system and audit.
-    for t in sys.iter() {
-        let mut key = t.type_().string().to_lowercase();
+    for target in sys.iter() {
+        let mut key = target.type_().string().to_lowercase();
         let n = *count.get(&key).unwrap_or(&0);
         *count.entry(key.clone()).or_insert(0) += 1;
         key = format!("sys_{key}_{n}");
-        res.insert(key, t.stats());
+        res.insert(key, target.stats());
     }
 
-    for t in audit.iter() {
-        let mut key = t.type_().string().to_lowercase();
+    for target in audit.iter() {
+        let mut key = target.type_().string().to_lowercase();
         let n = *count.get(&key).unwrap_or(&0);
         *count.entry(key.clone()).or_insert(0) += 1;
         key = format!("audit_{key}_{n}");
-        res.insert(key, t.stats());
+        res.insert(key, target.stats());
     }
 
     res
@@ -134,24 +134,24 @@ pub fn current_stats() -> HashMap<String, types::TargetStats> {
 // list of enabled loggers. Adding a target that is already
 // registered is a no-op, so callers may safely re-register
 // long-lived targets such as the console logger.
-pub async fn add_system_target(ctx: &Ctx, t: Arc<dyn Target>) -> Result<()> {
+pub async fn add_system_target(ctx: &Ctx, target: Arc<dyn Target>) -> Result<()> {
     let _g = SYSTEM_TARGET_INIT_MU.lock().await;
 
-    if SYSTEM_TARGETS.contains(&t) {
+    if SYSTEM_TARGETS.contains(&target) {
         return Ok(());
     }
 
-    t.initialize(ctx).await?;
+    target.initialize(ctx).await?;
 
-    if t.type_() == types::TARGET_CONSOLE {
+    if target.type_() == types::TARGET_CONSOLE {
         // consoleTgt.CompareAndSwap(nil, &t)
-        let mut c = CONSOLE_TGT.write();
-        if c.is_none() {
-            *c = Some(t.clone());
+        let mut console_target = CONSOLE_TGT.write();
+        if console_target.is_none() {
+            *console_target = Some(target.clone());
         }
     }
 
-    SYSTEM_TARGETS.add_if_absent(t);
+    SYSTEM_TARGETS.add_if_absent(target);
     Ok(())
 }
 
@@ -159,11 +159,11 @@ pub async fn add_system_target(ctx: &Ctx, t: Arc<dyn Target>) -> Result<()> {
 //
 //	group1 contains all targets of type t
 //	group2 contains the remaining targets
-pub fn split_targets(targets: &Vec<Arc<dyn Target>>, t: types::TargetType) -> (Vec<Arc<dyn Target>>, Vec<Arc<dyn Target>>) {
+pub fn split_targets(targets: &Vec<Arc<dyn Target>>, target_type: types::TargetType) -> (Vec<Arc<dyn Target>>, Vec<Arc<dyn Target>>) {
     let mut group1: Vec<Arc<dyn Target>> = Vec::new();
     let mut group2: Vec<Arc<dyn Target>> = Vec::new();
     for target in targets.iter() {
-        if target.type_() == t {
+        if target.type_() == target_type {
             group1.push(target.clone());
         } else {
             group2.push(target.clone());

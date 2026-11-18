@@ -66,13 +66,13 @@ pub(crate) fn log_ignore_error(err: Option<&Error>) -> bool {
 
 // errors_Is_msg - stand-in for errors.Is(err, sentinel): walks the error chain comparing messages.
 pub fn errors_is_msg(err: &Error, message: &str) -> bool {
-    err.chain().any(|c| c.to_string() == message)
+    err.chain().any(|cause| cause.to_string() == message)
 }
 
 // errors_Is - stand-in for errors.Is(err, target)
 pub fn error_matches(err: &Error, target: &Error) -> bool {
-    let t = target.to_string();
-    err.chain().any(|c| c.to_string() == t)
+    let target_text = target.to_string();
+    err.chain().any(|cause| cause.to_string() == target_text)
 }
 
 // fmt_Sprintf - minimal stand-in for fmt.Sprintf (verbs consume args in order).
@@ -80,17 +80,17 @@ pub fn fmt_sprintf(format: &str, args: &[&dyn std::fmt::Display]) -> String {
     let mut out = String::new();
     let mut it = format.chars().peekable();
     let mut ai = 0usize;
-    while let Some(c) = it.next() {
-        if c != '%' {
-            out.push(c);
+    while let Some(character) = it.next() {
+        if character != '%' {
+            out.push(character);
             continue;
         }
         while it.next_if(|n| "+-# 0123456789.".contains(*n)).is_some() {}
         match it.next() {
             None => out.push_str("%!(NOVERB)"),
             Some('%') => out.push('%'),
-            Some(v) => {
-                out.push_str(&format_verb(v, args.get(ai)));
+            Some(value) => {
+                out.push_str(&format_verb(value, args.get(ai)));
                 ai += usize::from(ai < args.len());
             }
         }
@@ -101,8 +101,8 @@ pub fn fmt_sprintf(format: &str, args: &[&dyn std::fmt::Display]) -> String {
 // formatVerb renders the argument of one verb; `%q` quotes it, a missing argument is reported in the output.
 fn format_verb(verb: char, arg: Option<&&dyn std::fmt::Display>) -> String {
     let Some(arg) = arg else { return format!("%!{verb}(MISSING)") };
-    let s = arg.to_string();
-    if verb == 'q' { format!("{s:?}") } else { s }
+    let text = arg.to_string();
+    if verb == 'q' { format!("{text:?}") } else { text }
 }
 
 // fmt_Sprint - stand-in for fmt.Sprint(args...)

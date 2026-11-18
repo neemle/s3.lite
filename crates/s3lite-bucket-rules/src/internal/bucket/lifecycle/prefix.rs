@@ -19,21 +19,21 @@ pub struct Prefix {
 
 impl XmlUnmarshaler for Prefix {
     /// UnmarshalXML - decodes XML data.
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
-        let mut s = String::new();
-        d.decode_element(&mut s, start)?;
-        *self = Prefix { string: s, set: true, unused: () };
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
+        let mut text = String::new();
+        decoder.decode_element(&mut text, start)?;
+        *self = Prefix { string: text, set: true, unused: () };
         Ok(())
     }
 }
 
 impl XmlMarshaler for Prefix {
     /// MarshalXML - decodes XML data.
-    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
         if !self.set {
             return Ok(());
         }
-        e.encode_element(&self.string, start_element)
+        encoder.encode_element(&self.string, start_element)
     }
 }
 

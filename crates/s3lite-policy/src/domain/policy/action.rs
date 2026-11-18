@@ -18,48 +18,48 @@ static SUPPORTED_VECTORS_SET: LazyLock<HashSet<&'static str>> = LazyLock::new(||
 
 /// SupportedActions - list of all supported actions.
 pub fn supported_actions() -> Vec<Action> {
-    SUPPORTED_ACTIONS.iter().map(|s| Action(s)).collect()
+    SUPPORTED_ACTIONS.iter().map(|name| Action(name)).collect()
 }
 
 /// SupportedObjectActions - list of all supported object actions.
 pub fn supported_object_actions() -> Vec<Action> {
-    SUPPORTED_OBJECT_ACTIONS.iter().map(|s| Action(s)).collect()
+    SUPPORTED_OBJECT_ACTIONS.iter().map(|name| Action(name)).collect()
 }
 
 /// SupportedAdminActions - list of all supported admin actions.
 pub fn supported_admin_actions() -> Vec<AdminAction> {
-    SUPPORTED_ADMIN_ACTIONS.iter().map(|s| AdminAction(s)).collect()
+    SUPPORTED_ADMIN_ACTIONS.iter().map(|name| AdminAction(name)).collect()
 }
 
 /// AdminActionsWithResource - admin actions that operate on a bucket resource.
 pub fn admin_actions_with_resource() -> Vec<AdminAction> {
-    ADMIN_ACTIONS_WITH_RESOURCE.iter().map(|s| AdminAction(s)).collect()
+    ADMIN_ACTIONS_WITH_RESOURCE.iter().map(|name| AdminAction(name)).collect()
 }
 
 /// supportedKMSActions - list of all supported KMS actions.
 pub fn supported_kms_actions() -> Vec<KMSAction> {
-    SUPPORTED_KMS_ACTIONS.iter().map(|s| AdminAction(s)).collect()
+    SUPPORTED_KMS_ACTIONS.iter().map(|name| AdminAction(name)).collect()
 }
 
 /// supportedSTSActions - list of all supported STS actions.
 pub fn supported_sts_actions() -> Vec<Action> {
-    SUPPORTED_STS_ACTIONS.iter().map(|s| Action(s)).collect()
+    SUPPORTED_STS_ACTIONS.iter().map(|name| Action(name)).collect()
 }
 
 /// SupportedTableActions - list of all supported S3 Tables actions.
 pub fn supported_table_actions() -> Vec<Action> {
-    SUPPORTED_TABLE_ACTIONS.iter().map(|s| Action(s)).collect()
+    SUPPORTED_TABLE_ACTIONS.iter().map(|name| Action(name)).collect()
 }
 
 /// SupportedVectorsActions - list of all supported S3 Vectors actions.
 pub fn supported_vectors_actions() -> Vec<Action> {
-    SUPPORTED_VECTORS_ACTIONS.iter().map(|s| Action(s)).collect()
+    SUPPORTED_VECTORS_ACTIONS.iter().map(|name| Action(name)).collect()
 }
 
 impl Action {
     /// Match - matches action name with action patter.
-    pub fn match_(&self, a: Action) -> bool {
-        wildcard::match_(self.0, a.0)
+    pub fn match_(&self, action: Action) -> bool {
+        wildcard::match_(self.0, action.0)
     }
 
     /// IsValid - checks if action is valid or not.
@@ -86,8 +86,8 @@ const ADMIN_ACTION_PREFIX: &str = "admin:";
 
 impl AdminAction {
     /// Match - matches action name with action pattern.
-    pub fn match_(&self, a: AdminAction) -> bool {
-        wildcard::match_(self.0, a.0)
+    pub fn match_(&self, action: AdminAction) -> bool {
+        wildcard::match_(self.0, action.0)
     }
 
     /// HasResource - reports whether the action (or pattern) covers a bucket-scoped admin action.
@@ -98,7 +98,7 @@ impl AdminAction {
         if !wildcard::has(self.0) {
             return false;
         }
-        ADMIN_ACTIONS_WITH_RESOURCE.iter().any(|a| wildcard::match_(self.0, a))
+        ADMIN_ACTIONS_WITH_RESOURCE.iter().any(|candidate| wildcard::match_(self.0, candidate))
     }
 
     /// IsValid - checks if action is valid or not.
@@ -162,8 +162,8 @@ fn keyset(extras: &[&str]) -> condition::KeySet {
     for k in condition::COMMON_KEYS.iter() {
         set.add_entry(k.to_key());
     }
-    for e in extras {
-        set.add_entry(condition::KeyName::from(*e).to_key());
+    for extra in extras {
+        set.add_entry(condition::KeyName::from(*extra).to_key());
     }
     set
 }
@@ -192,22 +192,22 @@ impl ActionConditionKeyMap {
 
 /// IAMActionConditionKeyMap - holds mapping of supported condition key for an action.
 pub static IAM_ACTION_CONDITION_KEY_MAP: LazyLock<ActionConditionKeyMap> = LazyLock::new(|| {
-    let mut m = BTreeMap::new();
+    let mut keys = BTreeMap::new();
     for (act, extras) in IAM_ACTION_CONDITION_KEY_EXTRAS.iter() {
         let set = if *act == ALL_ACTIONS.0 { all_keys(&condition::ALL_SUPPORTED_KEYS) } else { keyset(extras) };
-        m.insert(Action(act), set);
+        keys.insert(Action(act), set);
     }
-    ActionConditionKeyMap(m)
+    ActionConditionKeyMap(keys)
 });
 
 /// VectorsActionConditionKeyMap - the condition keys of each S3 Vectors action (the common keys).
 pub static VECTORS_ACTION_CONDITION_KEY_MAP: LazyLock<BTreeMap<Action, condition::KeySet>> = LazyLock::new(|| {
-    SUPPORTED_VECTORS_ACTIONS.iter().map(|a| (Action(a), keyset(&[]))).collect()
+    SUPPORTED_VECTORS_ACTIONS.iter().map(|action| (Action(action), keyset(&[]))).collect()
 });
 
 /// tableActionConditionKeyMap - the condition keys of each S3 Tables action.
 pub(super) static TABLE_ACTION_CONDITION_KEY_MAP: LazyLock<BTreeMap<Action, condition::KeySet>> = LazyLock::new(|| {
-    TABLE_ACTION_CONDITION_KEY_EXTRAS.iter().map(|(a, extras)| (Action(a), keyset(extras))).collect()
+    TABLE_ACTION_CONDITION_KEY_EXTRAS.iter().map(|(action, extras)| (Action(action), keyset(extras))).collect()
 });
 
 /// adminActionConditionKeyMap lookup: every supported admin action accepts AllSupportedAdminKeys.

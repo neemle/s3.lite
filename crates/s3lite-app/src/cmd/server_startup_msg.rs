@@ -35,18 +35,18 @@ fn sprintf_s(format_str: &str, text: &str) -> String {
 fn net_split_host_port(hostport: &str) -> Result<(String, String)> {
     if let Some(rest) = hostport.strip_prefix('[') {
         let Some(end) = rest.find(']') else { bail!("missing ']' in address") };
-        let h = &rest[..end];
+        let host = &rest[..end];
         let after = &rest[end + 1..];
         match after.strip_prefix(':') {
-            Some(p) => return Ok((h.to_string(), p.to_string())),
+            Some(port) => return Ok((host.to_string(), port.to_string())),
             None => bail!("missing port in address"),
         }
     }
     match hostport.matches(':').count() {
         0 => bail!("missing port in address"),
         1 => {
-            let (h, p) = hostport.rsplit_once(':').unwrap();
-            Ok((h.to_string(), p.to_string()))
+            let (host, port) = hostport.rsplit_once(':').unwrap();
+            Ok((host.to_string(), port.to_string()))
         }
         _ => bail!("too many colons in address"),
     }
@@ -90,11 +90,11 @@ pub(crate) fn print_startup_message(app: App, api_endpoints: Vec<String>, err: O
 
 // Returns true if input is IPv6
 pub(crate) fn is_i_pv6(host: &str) -> bool {
-    let h = match net_split_host_port(host) {
-        Ok((h, _)) => h,
+    let host_part = match net_split_host_port(host) {
+        Ok((host_part, _)) => host_part,
         Err(_) => host.to_string(),
     };
-    match h.parse::<std::net::IpAddr>() {
+    match host_part.parse::<std::net::IpAddr>() {
         Ok(std::net::IpAddr::V6(v6)) => v6.to_ipv4_mapped().is_none(),
         _ => false,
     }
@@ -113,22 +113,22 @@ pub(crate) fn strip_standard_ports(api_endpoints: Vec<String>, host: &str) -> Ve
         if xnet::parse_httpurl(api_endpoint).is_err() {
             continue;
         }
-        let Ok(mut u) = url::Url::parse(api_endpoint) else { continue };
-        let hostname = u.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']').to_string();
+        let Ok(mut endpoint_url) = url::Url::parse(api_endpoint) else { continue };
+        let hostname = endpoint_url.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']').to_string();
         if host == "" && is_i_pv6(&hostname) {
             // Skip all IPv6 endpoints
             continue;
         }
-        let port = u.port().map(|p| p.to_string()).unwrap_or_default();
-        if port == "80" && u.scheme() == "http" || port == "443" && u.scheme() == "https" {
+        let port = endpoint_url.port().map(|port_number| port_number.to_string()).unwrap_or_default();
+        if port == "80" && endpoint_url.scheme() == "http" || port == "443" && endpoint_url.scheme() == "https" {
             // u.Host = u.Hostname()
-            let _ = u.set_port(None);
+            let _ = endpoint_url.set_port(None);
         }
-        let mut s = u.to_string();
-        if !api_endpoint.ends_with('/') && s.ends_with('/') && u.path() == "/" {
-            s.pop();
+        let mut rendered = endpoint_url.to_string();
+        if !api_endpoint.ends_with('/') && rendered.ends_with('/') && endpoint_url.path() == "/" {
+            rendered.pop();
         }
-        new_api_endpoints[i] = s;
+        new_api_endpoints[i] = rendered;
     }
     new_api_endpoints
 }

@@ -8,12 +8,12 @@ pub(crate) const ENV_IAM_OPA_URL: &str = "S3LITE_IAM_OPA_URL";
 pub(crate) const ENV_IAM_OPA_AUTH_TOKEN: &str = "S3LITE_IAM_OPA_AUTHTOKEN";
 
 // SetPolicyOPAConfig - One time migration code needed, for migrating from older config to new for PolicyOPAConfig.
-pub fn set_policy_opa_config(s: &mut config::Config, opa_args: &Args) {
-    if opa_args.url.as_ref().is_none_or(|u| u.string() == "") {
+pub fn set_policy_opa_config(server_config: &mut config::Config, opa_args: &Args) {
+    if opa_args.url.as_ref().is_none_or(|url| url.string() == "") {
         // Do not enable if opaArgs was empty.
         return;
     }
-    s.get_mut(config::POLICY_OPA_SUB_SYS).unwrap().insert(
+    server_config.get_mut(config::POLICY_OPA_SUB_SYS).unwrap().insert(
         config::DEFAULT.to_string(),
         config::KVS(vec![
             config::KV {

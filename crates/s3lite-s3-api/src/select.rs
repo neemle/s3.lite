@@ -159,7 +159,7 @@ fn object_reader(rd: &Read, ctx: &Ctx, size: i64) -> ObjectReadSeekCloser {
             let rs = HTTPRangeSpec { is_suffix_length: false, start: offset, end: -1 };
             let mut options = options.clone();
             options.no_lock = true;
-            let request = ReadRequest { rs: Some(rs), h: header.clone() };
+            let request = ReadRequest { rs: Some(rs), headers: header.clone() };
             // The segment reader is sync (io.ReadCloser); bridge the async object layer call.
             let gr = block_on_sync(objects.get_object_n_info(&ctx, ObjectRef::new(&bucket, &key), request, options))?;
             let reader: Box<dyn IoReadCloser + Send> = Box::new(SyncGetObjectReader(gr));

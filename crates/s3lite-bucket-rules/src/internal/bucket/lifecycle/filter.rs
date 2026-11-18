@@ -11,14 +11,14 @@ use crate::prelude::*;
 // "s3client/pkg/tags"
 // TODO(port): S3 client tags.ParseObjectTags - approximated with url form decoding below.
 fn tags_parse_object_tags(text: &str) -> Result<HashMap<String, String>> {
-    let mut m = HashMap::new();
+    let mut values = HashMap::new();
     if text == "" {
-        return Ok(m);
+        return Ok(values);
     }
-    for (k, v) in url::form_urlencoded::parse(text.as_bytes()) {
-        m.insert(k.into_owned(), v.into_owned());
+    for (k, value) in url::form_urlencoded::parse(text.as_bytes()) {
+        values.insert(k.into_owned(), value.into_owned());
     }
-    Ok(m)
+    Ok(values)
 }
 
 /// The predicates a lifecycle Filter can carry; exactly one may be specified.
@@ -68,40 +68,40 @@ pub struct Filter {
 impl XmlMarshaler for Filter {
     /// MarshalXML - produces the xml representation of the Filter struct
     /// only one of Prefix, And and Tag should be present in the output.
-    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
         let f = self;
         if !f.set {
             return Ok(());
         }
 
-        e.encode_start(&start)?;
+        encoder.encode_start(&start)?;
 
         if !f.and.is_empty() {
-            e.encode_element(&f.and, xml_start("And"))?;
+            encoder.encode_element(&f.and, xml_start("And"))?;
         } else if !f.tag.is_blank() {
-            e.encode_element(&f.tag, xml_start("Tag"))?;
+            encoder.encode_element(&f.tag, xml_start("Tag"))?;
         } else {
             // Always print Prefix field when both And & Tag are empty
-            e.encode_element(&f.prefix, xml_start("Prefix"))?;
+            encoder.encode_element(&f.prefix, xml_start("Prefix"))?;
 
             if f.object_size_less_than > 0 {
-                e.encode_element(&f.object_size_less_than, xml_start("ObjectSizeLessThan"))?;
+                encoder.encode_element(&f.object_size_less_than, xml_start("ObjectSizeLessThan"))?;
             }
             if f.object_size_greater_than > 0 {
-                e.encode_element(&f.object_size_greater_than, xml_start("ObjectSizeGreaterThan"))?;
+                encoder.encode_element(&f.object_size_greater_than, xml_start("ObjectSizeGreaterThan"))?;
             }
         }
 
-        e.encode_end(&start.name)
+        encoder.encode_end(&start.name)
     }
 }
 
 impl XmlUnmarshaler for Filter {
     /// UnmarshalXML - decodes XML data.
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, _start: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, _start: &XmlStartElement) -> Result<()> {
         self.set = true;
-        while let Some(se) = d.next_start()? {
-            self.decode_child(d, &se)?;
+        while let Some(se) = decoder.next_start()? {
+            self.decode_child(decoder, &se)?;
         }
         Ok(())
     }
@@ -109,36 +109,36 @@ impl XmlUnmarshaler for Filter {
 
 impl Filter {
     /// Decodes the child element `se` into the matching predicate of the filter.
-    fn decode_child(&mut self, d: &mut XmlDecoder, se: &XmlStartElement) -> Result<()> {
+    fn decode_child(&mut self, decoder: &mut XmlDecoder, se: &XmlStartElement) -> Result<()> {
         match se.name.local.as_str() {
             "Prefix" => {
-                let mut p = Prefix::default();
-                d.decode_element(&mut p, se)?;
-                self.prefix = p;
+                let mut prefix = Prefix::default();
+                decoder.decode_element(&mut prefix, se)?;
+                self.prefix = prefix;
             }
             "And" => {
                 let mut and = And::default();
-                d.decode_element(&mut and, se)?;
+                decoder.decode_element(&mut and, se)?;
                 self.and = and;
                 self.and_set = true;
             }
             "Tag" => {
                 let mut tag = Tag::default();
-                d.decode_element(&mut tag, se)?;
+                decoder.decode_element(&mut tag, se)?;
                 self.tag = tag;
                 self.tag_set = true;
             }
-            "ObjectSizeLessThan" => self.object_size_less_than = decode_size(d, se)?,
-            "ObjectSizeGreaterThan" => self.object_size_greater_than = decode_size(d, se)?,
+            "ObjectSizeLessThan" => self.object_size_less_than = decode_size(decoder, se)?,
+            "ObjectSizeGreaterThan" => self.object_size_greater_than = decode_size(decoder, se)?,
             _ => return Err(err_unknown_xml_tag()),
         }
         Ok(())
     }
 }
 
-fn decode_size(d: &mut XmlDecoder, se: &XmlStartElement) -> Result<i64> {
+fn decode_size(decoder: &mut XmlDecoder, se: &XmlStartElement) -> Result<i64> {
     let mut size: i64 = 0;
-    d.decode_element(&mut size, se)?;
+    decoder.decode_element(&mut size, se)?;
     Ok(size)
 }
 
@@ -198,9 +198,9 @@ impl Filter {
             return cached.clone();
         }
         let mut cache: HashMap<String, String> = HashMap::new();
-        for t in self.and.tags.iter().chain(std::iter::once(&self.tag)) {
-            if !t.is_blank() {
-                cache.insert(t.key.clone(), t.value.clone());
+        for tag in self.and.tags.iter().chain(std::iter::once(&self.tag)) {
+            if !tag.is_blank() {
+                cache.insert(tag.key.clone(), tag.value.clone());
             }
         }
         cache

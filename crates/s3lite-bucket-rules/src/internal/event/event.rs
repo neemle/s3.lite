@@ -16,8 +16,8 @@ pub const AMZ_TIME_FORMAT_CHRONO: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 // StoreExtension - file extension of an event file in store
 pub const STORE_EXTENSION: &str = ".event";
 
-fn is_zero_i64(v: &i64) -> bool {
-    *v == 0
+fn is_zero_i64(number: &i64) -> bool {
+    *number == 0
 }
 
 // Identity represents access key who caused the event.
@@ -82,8 +82,8 @@ pub struct Source {
 }
 
 // encoding/json writes map keys sorted.
-fn sorted_map<S: serde::Serializer>(map: &HashMap<String, String>, s: S) -> std::result::Result<S::Ok, S::Error> {
-    s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
+fn sorted_map<S: serde::Serializer>(map: &HashMap<String, String>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    serializer.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
 }
 
 // Event represents event notification information defined in

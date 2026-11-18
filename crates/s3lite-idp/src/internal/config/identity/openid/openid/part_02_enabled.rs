@@ -36,10 +36,10 @@ impl Config {
         }
         // h := sha256.New()  (internal/hash/sha256 -> sha2::Sha256)
         use sha2::Digest;
-        let mut h = sha2::Sha256::new();
+        let mut hasher = sha2::Sha256::new();
         for (arn, prov_cfg) in &self.arn_provider_cfgs_map {
-            h.update(prov_cfg.client_secret.as_bytes());
-            let hashed_secret = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(h.finalize_reset());
+            hasher.update(prov_cfg.client_secret.as_bytes());
+            let hashed_secret = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hasher.finalize_reset());
             let settings = provider_settings(prov_cfg, hashed_secret);
             if *arn != *DUMMY_ROLE_ARN {
                 res.roles.get_or_insert_with(HashMap::new).insert(arn.string(), settings);
@@ -66,7 +66,7 @@ impl Config {
         // mapped.
         let arn_val = arn::parse_text(role_arn).unwrap_or_default();
         // A role without a vendor provider has no user directory to ask (Go would call a nil interface).
-        let Some((p_cfg, prov)) = self.arn_provider_cfgs_map.get(&arn_val).and_then(|p| p.provider.as_ref().map(|v| (p, v))) else {
+        let Some((p_cfg, prov)) = self.arn_provider_cfgs_map.get(&arn_val).and_then(|provider_cfg| provider_cfg.provider.as_ref().map(|provider| (provider_cfg, provider))) else {
             // Without any specific logic for a provider, all accounts
             // are always enabled.
             return Ok(provider::User { id: userid.to_string(), enabled: true, ..Default::default() });
@@ -86,8 +86,8 @@ impl Config {
         if !self.enabled {
             return false;
         }
-        for (_, v) in &self.arn_provider_cfgs_map {
-            if v.provider.is_some() {
+        for (_, provider_cfg) in &self.arn_provider_cfgs_map {
+            if provider_cfg.provider.is_some() {
                 return true;
             }
         }
@@ -97,8 +97,8 @@ impl Config {
     /// GetRoleInfo - returns ARN to policies map if a role policy based openID
     /// provider is configured. Otherwise returns nil.
     pub fn get_role_info(&self) -> Option<&HashMap<arn::ARN, String>> {
-        for (_, p) in &self.arn_provider_cfgs_map {
-            if p.role_policy != "" {
+        for (_, provider_cfg) in &self.arn_provider_cfgs_map {
+            if provider_cfg.role_policy != "" {
                 return Some(&self.role_arn_policy_map);
             }
         }
@@ -115,7 +115,7 @@ pub fn get_default_expiration(dsecs: &str) -> Result<Duration> {
         .map_or_else(|_| Duration::from_secs(3600), s3lite_time::SignedDuration::to_std);
     if timeout == "" && dsecs != "" {
         let expiry_secs: i64 = match dsecs.parse::<i64>() {
-            Ok(v) => v,
+            Ok(seconds) => seconds,
             Err(_) => return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry)),
         };
 

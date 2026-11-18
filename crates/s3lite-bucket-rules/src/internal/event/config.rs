@@ -176,8 +176,8 @@ struct QueueXML {
 
 impl<'de> Deserialize<'de> for Queue {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let q = QueueXML::deserialize(deserializer)?;
-        Ok(Queue { common: Common { id: q.id, filter: q.filter, events: q.events }, arn: q.arn })
+        let queue = QueueXML::deserialize(deserializer)?;
+        Ok(Queue { common: Common { id: queue.id, filter: queue.filter, events: queue.events }, arn: queue.arn })
     }
 }
 
@@ -317,8 +317,8 @@ impl Config {
         let parsed_config: Config = quick_xml::de::from_str(xml)?;
 
         // Go validates nested elements while decoding (FilterRule, FilterRuleList and Queue UnmarshalXML), in document order.
-        for q in parsed_config.queue_list.iter() {
-            q.validate_elements()?;
+        for queue in parsed_config.queue_list.iter() {
+            queue.validate_elements()?;
         }
 
         // Empty queue list means user wants to delete the notification configuration.

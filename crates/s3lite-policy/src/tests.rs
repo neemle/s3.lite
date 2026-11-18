@@ -5,8 +5,8 @@ use crate::domain::policy::condition::{kn, new_function, KeyName, Name, new_key,
 fn an_operator_without_a_constructor_is_reported() {
     // every name of `Names` has a constructor, so only a hand-built Name can reach this arm
     let values = new_value_set([new_string_value("a")]);
-    let e = new_function(&Name::plain("Bogus"), new_key(AWS_USERNAME, ""), &values).unwrap_err();
-    assert_eq!(e, "condition Bogus is not handled");
+    let error = new_function(&Name::plain("Bogus"), new_key(AWS_USERNAME, ""), &values).unwrap_err();
+    assert_eq!(error, "condition Bogus is not handled");
     assert!(new_function(&Name::plain("StringEquals"), new_key(AWS_USERNAME, ""), &values).is_ok());
 }
 

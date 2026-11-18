@@ -47,7 +47,7 @@ pub fn to_entry(
 
 // The first value of a header ("" when it is absent): Go's `Header.Get`.
 fn first_value(headers: &http::HeaderMap, name: &str) -> String {
-    headers.get(name).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default()
+    headers.get(name).map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned()).unwrap_or_default()
 }
 
 // The headers by their canonical names, repeated ones joined with a comma.
@@ -55,7 +55,7 @@ fn header_map(headers: &http::HeaderMap) -> HashMap<String, String> {
     headers.keys()
         .map(|name| {
             let values: Vec<String> =
-                headers.get_all(name).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).collect();
+                headers.get_all(name).iter().map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned()).collect();
             (canonical_mime_key(name.as_str()), values.join(","))
         })
         .collect()
@@ -72,9 +72,9 @@ fn response_header_map(headers: &http::HeaderMap) -> HashMap<String, String> {
 
 // The query parameters, repeated ones joined with a comma (Go's `URL.Query()` joined by `strings.Join(v, ",")`).
 fn query_map(raw_query: &str) -> HashMap<String, String> {
-    let mut q: HashMap<String, Vec<String>> = HashMap::new();
-    for (k, v) in url::form_urlencoded::parse(raw_query.as_bytes()) {
-        q.entry(k.into_owned()).or_default().push(v.into_owned());
+    let mut query: HashMap<String, Vec<String>> = HashMap::new();
+    for (k, value) in url::form_urlencoded::parse(raw_query.as_bytes()) {
+        query.entry(k.into_owned()).or_default().push(value.into_owned());
     }
-    q.into_iter().map(|(k, v)| (k, v.join(","))).collect()
+    query.into_iter().map(|(k, value)| (k, value.join(","))).collect()
 }

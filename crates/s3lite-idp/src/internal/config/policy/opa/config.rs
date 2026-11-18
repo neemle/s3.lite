@@ -75,7 +75,7 @@ impl Args {
         let so: SubArgs = serde_json::from_slice(data)?;
 
         let oa = so;
-        if oa.url.as_ref().is_none_or(|u| u.string() == "") {
+        if oa.url.as_ref().is_none_or(|url| url.string() == "") {
             *self = oa;
             return Ok(());
         }
@@ -114,9 +114,9 @@ pub async fn lookup_config(kv: &config::KVS, transport: Option<reqwest::Client>,
         auth_token = env::get_value(ENV_POLICY_OPA_AUTH_TOKEN, &kv.get_value(AUTH_TOKEN));
     }
 
-    let u = xnet::parse_httpurl(&opa_url)?;
+    let parsed_url = xnet::parse_httpurl(&opa_url)?;
     args = Args {
-        url: Some(u),
+        url: Some(parsed_url),
         auth_token: auth_token,
         transport: transport,
         close_resp_fn: close_resp_fn,
@@ -128,7 +128,7 @@ pub async fn lookup_config(kv: &config::KVS, transport: Option<reqwest::Client>,
 // New - initializes opa policy engine connector.
 pub fn new(args: Args) -> Option<Opa> {
     // No opa args.
-    if args.url.as_ref().is_none_or(|u| u.scheme == "" && args.auth_token == "") {
+    if args.url.as_ref().is_none_or(|url| url.scheme == "" && args.auth_token == "") {
         return None;
     }
     let client = args.transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport

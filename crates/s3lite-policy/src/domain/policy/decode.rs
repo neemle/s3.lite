@@ -7,176 +7,231 @@ use serde::de::Deserializer;
 
 type JR<T> = std::result::Result<T, JsonErr>;
 
-/// decode_object - walks the members of an object into the fields `names` of a struct; `f` decodes one field.
-fn decode_object<F>(dec: &mut Dec, entries: &[(String, Node)], names: &[&'static str], mut f: F)
-where
-    F: FnMut(&mut Dec, usize, &Node),
-{
-    for (k, v) in entries {
-        match field_index(names, k) {
-            None => {
-                if dec.disallow {
-                    dec.fail(JsonErr::msg(format!("json: unknown field {}", go_quote(k))));
-                }
-            }
-            Some(i) => {
-                dec.push(k);
-                f(dec, i, v);
-                dec.pop();
+/// DocumentDecoder - one decoder run over a JSON document: the error state of the run (`Dec`) and the bytes of the
+/// document, from which the condition decoders read the raw text of a member.
+pub(super) struct DocumentDecoder<'a> {
+    errors: &'a mut Dec,
+    data: &'a [u8],
+}
+
+impl<'a> DocumentDecoder<'a> {
+    pub(super) fn new(errors: &'a mut Dec, data: &'a [u8]) -> Self {
+        DocumentDecoder { errors, data }
+    }
+
+    /// object - walks the members of an object into the fields `names` of a struct; `f` decodes one field.
+    fn object<F>(&mut self, entries: &[(String, Node)], names: &[&'static str], mut f: F)
+    where
+        F: FnMut(&mut Self, usize, &Node),
+    {
+        for (k, value) in entries {
+            let Some(i) = field_index(names, k) else {
+                self.unknown_field(k);
+                continue;
+            };
+            self.errors.push(k);
+            f(self, i, value);
+            self.errors.pop();
+        }
+    }
+
+    /// unknown_field - a member the struct has no field for: an error only when unknown fields are disallowed.
+    fn unknown_field(&mut self, name: &str) {
+        if self.errors.disallow {
+            self.errors.fail(JsonErr::msg(format!("json: unknown field {}", go_quote(name))));
+        }
+    }
+
+    /// string_field - a string-kind field: null leaves the value, a non-string is a type error.
+    fn string_field(&mut self, node: &Node, ty: &str) -> Option<String> {
+        match &node.k {
+            K::Str(text) => Some(text.clone()),
+            K::Null => None,
+            _ => {
+                self.errors.type_err(node.kind(), ty);
+                None
             }
         }
     }
-}
 
-/// dec_string - a string-kind field: null leaves the value, a non-string is a type error.
-fn dec_string(dec: &mut Dec, node: &Node, ty: &str) -> Option<String> {
-    match &node.k {
-        K::Str(s) => Some(s.clone()),
-        K::Null => None,
-        _ => {
-            dec.type_err(node.kind(), ty);
-            None
+    /// method_result - the outcome of a custom unmarshaler: an error is recorded, decoding goes on.
+    fn method_result<T: Default>(&mut self, outcome: JR<T>) -> T {
+        outcome.unwrap_or_else(|error| {
+            self.errors.fail(error);
+            T::default()
+        })
+    }
+
+    /// slice - a slice field: null is nil, an array decodes every element, anything else is a type error.
+    fn slice<T>(&mut self, node: &Node, ty: &str, mut element: impl FnMut(&mut Self, &Node) -> T) -> Vec<T> {
+        match &node.k {
+            K::Null => Vec::new(),
+            K::Arr(elems) => elems
+                .iter()
+                .enumerate()
+                .map(|(i, item)| {
+                    self.errors.push(&i.to_string());
+                    let decoded = element(self, item);
+                    self.errors.pop();
+                    decoded
+                })
+                .collect(),
+            _ => {
+                self.errors.type_err(node.kind(), ty);
+                Vec::new()
+            }
         }
+    }
+
+    /// head - the ID and Version members shared by Policy and BucketPolicy.
+    fn head(&mut self, id: &mut ID, version: &mut String, i: usize, node: &Node) -> bool {
+        match i {
+            0 => *id = self.string_field(node, "policy.ID").map_or_else(|| id.clone(), ID),
+            1 => *version = self.string_field(node, "string").unwrap_or_else(|| version.clone()),
+            _ => return false,
+        }
+        true
+    }
+
+    /// statement_field - one member of a Statement object.
+    fn statement_field(&mut self, state: &mut Statement, i: usize, node: &Node) {
+        match i {
+            0 => state.sid = self.string_field(node, "policy.ID").map_or_else(|| state.sid.clone(), ID),
+            1 => state.effect = self.string_field(node, "policy.Effect").map_or(state.effect, |text| Effect(intern(&text))),
+            2 => state.actions = actionset_from_node(node),
+            3 => state.not_actions = actionset_from_node(node),
+            4 => state.resources = self.method_result(resourceset_from_node(node)),
+            5 => state.not_resources = self.method_result(resourceset_from_node(node)),
+            _ => state.conditions = self.method_result(condition::functions_from_node(node, self.data)),
+        }
+    }
+
+    /// statement - decoding into a Statement struct.
+    pub(super) fn statement(&mut self, node: &Node) -> Statement {
+        let mut state = Statement::default();
+        match &node.k {
+            K::Null => {}
+            K::Obj(entries) => self.object(entries, &STATEMENT_FIELDS, |decoder, i, value| decoder.statement_field(&mut state, i, value)),
+            _ => self.errors.type_err(node.kind(), "policy.Statement"),
+        }
+        state
+    }
+
+    /// policy - decoding into the subPolicy struct of Policy.UnmarshalJSON / ParseConfigStrict.
+    pub(super) fn policy(&mut self, node: &Node) -> Policy {
+        let mut policy = Policy::default();
+        match &node.k {
+            K::Null => {}
+            K::Obj(entries) => self.object(entries, &POLICY_FIELDS, |decoder, i, value| {
+                if !decoder.head(&mut policy.id, &mut policy.version, i, value) {
+                    policy.statements = decoder.slice(value, "[]policy.Statement", |inner, element| inner.statement(element));
+                }
+            }),
+            _ => self.errors.type_err(node.kind(), "policy.subPolicy"),
+        }
+        policy
+    }
+
+    fn bucket_statement_field(&mut self, state: &mut BPStatement, i: usize, node: &Node) {
+        match i {
+            0 => state.sid = self.string_field(node, "policy.ID").map_or_else(|| state.sid.clone(), ID),
+            1 => state.effect = self.string_field(node, "policy.Effect").map_or(state.effect, |text| Effect(intern(&text))),
+            2 => state.principal = self.method_result(decode_principal(node)),
+            3 => state.actions = actionset_from_node(node),
+            4 => state.not_actions = actionset_from_node(node),
+            5 => state.resources = self.method_result(resourceset_from_node(node)),
+            6 => state.not_resources = self.method_result(resourceset_from_node(node)),
+            _ => state.conditions = self.method_result(condition::functions_from_node(node, self.data)),
+        }
+    }
+
+    fn bucket_statement(&mut self, node: &Node) -> BPStatement {
+        let mut state = BPStatement::default();
+        match &node.k {
+            K::Null => {}
+            K::Obj(entries) => {
+                self.object(entries, &BP_STATEMENT_FIELDS, |decoder, i, value| decoder.bucket_statement_field(&mut state, i, value))
+            }
+            _ => self.errors.type_err(node.kind(), "policy.BPStatement"),
+        }
+        state
+    }
+
+    /// bucket_policy - decoding into the subPolicy struct of BucketPolicy.
+    pub(super) fn bucket_policy(&mut self, node: &Node) -> BucketPolicy {
+        let mut policy = BucketPolicy::default();
+        match &node.k {
+            K::Null => {}
+            K::Obj(entries) => self.object(entries, &POLICY_FIELDS, |decoder, i, value| {
+                if !decoder.head(&mut policy.id, &mut policy.version, i, value) {
+                    policy.statements = decoder.slice(value, "[]policy.BPStatement", |inner, element| inner.bucket_statement(element));
+                }
+            }),
+            _ => self.errors.type_err(node.kind(), "policy.subPolicy"),
+        }
+        policy
     }
 }
 
 /// stringset_from_node - set.StringSet.UnmarshalJSON: an array of anything or a single value, every element
 /// printed with %v; it never fails.
 fn stringset_from_node(node: &Node) -> Vec<String> {
-    let mut v: Vec<String> = match &node.k {
+    let mut texts: Vec<String> = match &node.k {
         K::Null => Vec::new(),
         K::Arr(elems) => elems.iter().map(sprint_node).collect(),
         _ => vec![sprint_node(node)],
     };
-    v.sort();
-    v.dedup();
-    v
+    texts.sort();
+    texts.dedup();
+    texts
 }
 
 fn actionset_from_node(node: &Node) -> ActionSet {
-    ActionSet(stringset_from_node(node).iter().map(|s| Action(intern(s))).collect())
+    ActionSet(stringset_from_node(node).iter().map(|name| Action(intern(name))).collect())
 }
 
 fn resourceset_from_node(node: &Node) -> JR<ResourceSet> {
     let mut rs = ResourceSet::default();
-    for s in stringset_from_node(node) {
+    for name in stringset_from_node(node) {
         // strings are unique here (stringset_from_node) and every resource prints as exactly one string, so a
         // resource cannot repeat
-        rs.add_entry(parse_resource(&s).map_err(|e| JsonErr::msg(e.to_string()))?);
+        rs.add_entry(parse_resource(&name).map_err(|error| JsonErr::msg(error.to_string()))?);
     }
     Ok(rs)
-}
-
-/// method_result - the outcome of a custom unmarshaler: an error is recorded, decoding goes on.
-fn method_result<T: Default>(dec: &mut Dec, r: JR<T>) -> T {
-    r.unwrap_or_else(|e| {
-        dec.fail(e);
-        T::default()
-    })
 }
 
 /// decode_principal - Principal.UnmarshalJSON.
 fn decode_principal(node: &Node) -> JR<Principal> {
     if let K::Obj(entries) = &node.k {
-        let mut dec = Dec::new("subPrincipal", true);
-        let mut p = Principal::default();
-        decode_object(&mut dec, entries, &["AWS"], |_, _, v| {
-            p.aws = set::create_string_set(stringset_from_node(v));
+        let mut errors = Dec::new("subPrincipal", true);
+        let mut principal = Principal::default();
+        DocumentDecoder::new(&mut errors, &[]).object(entries, &["AWS"], |_, _, value| {
+            principal.aws = set::create_string_set(stringset_from_node(value));
         });
-        return dec.finish(p);
+        return errors.finish(principal);
     }
-    let s = match &node.k {
-        K::Str(s) => s.clone(),
+    let text = match &node.k {
+        K::Str(text) => text.clone(),
         K::Null => String::new(),
         _ => return Err(JsonErr::type_err(node.kind(), "string")),
     };
-    if s != "*" {
-        return Err(JsonErr::msg(format!("invalid principal '{}'", s)));
+    if text != "*" {
+        return Err(JsonErr::msg(format!("invalid principal '{}'", text)));
     }
     Ok(new_principal("*"))
 }
 
 const STATEMENT_FIELDS: [&str; 7] = ["Sid", "Effect", "Action", "NotAction", "Resource", "NotResource", "Condition"];
-
-/// decode_statement_field - one member of a Statement object.
-fn decode_statement_field(dec: &mut Dec, state: &mut Statement, i: usize, v: &Node, data: &[u8]) {
-    match i {
-        0 => state.sid = dec_string(dec, v, "policy.ID").map_or_else(|| state.sid.clone(), ID),
-        1 => state.effect = dec_string(dec, v, "policy.Effect").map_or(state.effect, |s| Effect(intern(&s))),
-        2 => state.actions = actionset_from_node(v),
-        3 => state.not_actions = actionset_from_node(v),
-        4 => state.resources = method_result(dec, resourceset_from_node(v)),
-        5 => state.not_resources = method_result(dec, resourceset_from_node(v)),
-        _ => state.conditions = method_result(dec, condition::functions_from_node(v, data)),
-    }
-}
-
-/// decode_statement - decoding into a Statement struct.
-fn decode_statement(dec: &mut Dec, node: &Node, data: &[u8]) -> Statement {
-    let mut state = Statement::default();
-    match &node.k {
-        K::Null => {}
-        K::Obj(entries) => decode_object(dec, entries, &STATEMENT_FIELDS, |dec, i, v| decode_statement_field(dec, &mut state, i, v, data)),
-        _ => dec.type_err(node.kind(), "policy.Statement"),
-    }
-    state
-}
-
-/// decode_slice - a slice field: null is nil, an array decodes every element, anything else is a type error.
-fn decode_slice<T>(dec: &mut Dec, node: &Node, ty: &str, mut element: impl FnMut(&mut Dec, &Node) -> T) -> Vec<T> {
-    match &node.k {
-        K::Null => Vec::new(),
-        K::Arr(elems) => elems
-            .iter()
-            .enumerate()
-            .map(|(i, e)| {
-                dec.push(&i.to_string());
-                let v = element(dec, e);
-                dec.pop();
-                v
-            })
-            .collect(),
-        _ => {
-            dec.type_err(node.kind(), ty);
-            Vec::new()
-        }
-    }
-}
-
 const POLICY_FIELDS: [&str; 3] = ["ID", "Version", "Statement"];
-
-/// decode_head - the ID and Version members shared by Policy and BucketPolicy.
-fn decode_head(dec: &mut Dec, id: &mut ID, version: &mut String, i: usize, v: &Node) -> bool {
-    match i {
-        0 => *id = dec_string(dec, v, "policy.ID").map_or_else(|| id.clone(), ID),
-        1 => *version = dec_string(dec, v, "string").unwrap_or_else(|| version.clone()),
-        _ => return false,
-    }
-    true
-}
-
-/// decode_policy - decoding into the subPolicy struct of Policy.UnmarshalJSON / ParseConfigStrict.
-pub(super) fn decode_policy(dec: &mut Dec, node: &Node, data: &[u8]) -> Policy {
-    let mut p = Policy::default();
-    match &node.k {
-        K::Null => {}
-        K::Obj(entries) => decode_object(dec, entries, &POLICY_FIELDS, |dec, i, v| {
-            if !decode_head(dec, &mut p.id, &mut p.version, i, v) {
-                p.statements = decode_slice(dec, v, "[]policy.Statement", |d, e| decode_statement(d, e, data));
-            }
-        }),
-        _ => dec.type_err(node.kind(), "policy.subPolicy"),
-    }
-    p
-}
+const BP_STATEMENT_FIELDS: [&str; 8] = ["Sid", "Effect", "Principal", "Action", "NotAction", "Resource", "NotResource", "Condition"];
 
 /// policy_from_node - Policy.UnmarshalJSON on the value `node`: decode, then drop duplicate statements.
 pub(super) fn policy_from_node(node: &Node, data: &[u8]) -> std::result::Result<Policy, String> {
-    let mut dec = Dec::new("subPolicy", false);
-    let p = decode_policy(&mut dec, node, data);
-    let mut p = dec.finish(p).map_err(|e| e.text())?;
-    p.remove_duplicate_statements();
-    Ok(p)
+    let mut errors = Dec::new("subPolicy", false);
+    let decoded = DocumentDecoder::new(&mut errors, data).policy(node);
+    let mut decoded = errors.finish(decoded).map_err(|error| error.text())?;
+    decoded.remove_duplicate_statements();
+    Ok(decoded)
 }
 
 /// policy_from_json - json.Unmarshal(data, &policy).
@@ -185,56 +240,14 @@ pub(super) fn policy_from_json(data: &[u8]) -> std::result::Result<Policy, Strin
     policy_from_node(&node, data)
 }
 
-const BP_STATEMENT_FIELDS: [&str; 8] = ["Sid", "Effect", "Principal", "Action", "NotAction", "Resource", "NotResource", "Condition"];
-
-fn decode_bp_statement_field(dec: &mut Dec, state: &mut BPStatement, i: usize, v: &Node, data: &[u8]) {
-    match i {
-        0 => state.sid = dec_string(dec, v, "policy.ID").map_or_else(|| state.sid.clone(), ID),
-        1 => state.effect = dec_string(dec, v, "policy.Effect").map_or(state.effect, |s| Effect(intern(&s))),
-        2 => state.principal = method_result(dec, decode_principal(v)),
-        3 => state.actions = actionset_from_node(v),
-        4 => state.not_actions = actionset_from_node(v),
-        5 => state.resources = method_result(dec, resourceset_from_node(v)),
-        6 => state.not_resources = method_result(dec, resourceset_from_node(v)),
-        _ => state.conditions = method_result(dec, condition::functions_from_node(v, data)),
-    }
-}
-
-fn decode_bp_statement(dec: &mut Dec, node: &Node, data: &[u8]) -> BPStatement {
-    let mut state = BPStatement::default();
-    match &node.k {
-        K::Null => {}
-        K::Obj(entries) => {
-            decode_object(dec, entries, &BP_STATEMENT_FIELDS, |dec, i, v| decode_bp_statement_field(dec, &mut state, i, v, data))
-        }
-        _ => dec.type_err(node.kind(), "policy.BPStatement"),
-    }
-    state
-}
-
-/// decode_bucket_policy - decoding into the subPolicy struct of BucketPolicy.
-pub(super) fn decode_bucket_policy(dec: &mut Dec, node: &Node, data: &[u8]) -> BucketPolicy {
-    let mut p = BucketPolicy::default();
-    match &node.k {
-        K::Null => {}
-        K::Obj(entries) => decode_object(dec, entries, &POLICY_FIELDS, |dec, i, v| {
-            if !decode_head(dec, &mut p.id, &mut p.version, i, v) {
-                p.statements = decode_slice(dec, v, "[]policy.BPStatement", |d, e| decode_bp_statement(d, e, data));
-            }
-        }),
-        _ => dec.type_err(node.kind(), "policy.subPolicy"),
-    }
-    p
-}
-
 /// bucket_policy_from_node - BucketPolicy.UnmarshalJSON: decode, validate, drop duplicate statements.
 pub(super) fn bucket_policy_from_node(node: &Node, data: &[u8]) -> std::result::Result<BucketPolicy, String> {
-    let mut dec = Dec::new("subPolicy", false);
-    let p = decode_bucket_policy(&mut dec, node, data);
-    let mut p = dec.finish(p).map_err(|e| e.text())?;
-    p.is_valid().map_err(|e| e.to_string())?;
-    p.remove_duplicate_statements();
-    Ok(p)
+    let mut errors = Dec::new("subPolicy", false);
+    let decoded = DocumentDecoder::new(&mut errors, data).bucket_policy(node);
+    let mut decoded = errors.finish(decoded).map_err(|error| error.text())?;
+    decoded.is_valid().map_err(|error| error.to_string())?;
+    decoded.remove_duplicate_statements();
+    Ok(decoded)
 }
 
 /// bucket_policy_from_json - json.Unmarshal(data, &bucketPolicy).
@@ -267,9 +280,9 @@ impl<'de> serde::Deserialize<'de> for Statement {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Statement, D::Error> {
         let data = raw_text(deserializer)?;
         let node = unmarshal_node(&data).map_err(serde::de::Error::custom)?;
-        let mut dec = Dec::new("Statement", false);
-        let state = decode_statement(&mut dec, &node, &data);
-        dec.finish(state).map_err(|e| serde::de::Error::custom(e.text()))
+        let mut errors = Dec::new("Statement", false);
+        let state = DocumentDecoder::new(&mut errors, &data).statement(&node);
+        errors.finish(state).map_err(|error| serde::de::Error::custom(error.text()))
     }
 }
 
@@ -285,14 +298,14 @@ impl<'de> serde::Deserialize<'de> for ResourceSet {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<ResourceSet, D::Error> {
         let data = raw_text(deserializer)?;
         let node = unmarshal_node(&data).map_err(serde::de::Error::custom)?;
-        resourceset_from_node(&node).map_err(|e| serde::de::Error::custom(e.text()))
+        resourceset_from_node(&node).map_err(|error| serde::de::Error::custom(error.text()))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Resource {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Resource, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        parse_resource(&s).map_err(|e| serde::de::Error::custom(e.to_string()))
+        let text = String::deserialize(deserializer)?;
+        parse_resource(&text).map_err(|error| serde::de::Error::custom(error.to_string()))
     }
 }
 
@@ -300,13 +313,13 @@ impl<'de> serde::Deserialize<'de> for Principal {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Principal, D::Error> {
         let data = raw_text(deserializer)?;
         let node = unmarshal_node(&data).map_err(serde::de::Error::custom)?;
-        decode_principal(&node).map_err(|e| serde::de::Error::custom(e.text()))
+        decode_principal(&node).map_err(|error| serde::de::Error::custom(error.text()))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Effect {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Effect, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        Ok(Effect(intern(&s)))
+        let text = String::deserialize(deserializer)?;
+        Ok(Effect(intern(&text)))
     }
 }

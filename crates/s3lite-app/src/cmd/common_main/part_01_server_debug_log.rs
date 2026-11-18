@@ -48,8 +48,8 @@ pub fn init(app: App) {
     logger::register_error(Arc::new(|intro_msg: &str, err: &Error, json_flag: bool| config::fmt_error(intro_msg, Some(err), json_flag)));
 
     // t, _ := srvVersionToReleaseTime(Version); if !t.IsZero()
-    if let Ok(t) = srv_version_to_release_time(VERSION) {
-        app.rt.version_unix.store(t.timestamp() as u64, Ordering::SeqCst);
+    if let Ok(release_time) = srv_version_to_release_time(VERSION) {
+        app.rt.version_unix.store(release_time.timestamp() as u64, Ordering::SeqCst);
     }
 
     app.rt.is_cicd.store(env::get_value("S3LITE_CI_CD", "") != "" || env::get_value("CI", "") != "", Ordering::SeqCst);

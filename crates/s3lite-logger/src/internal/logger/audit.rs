@@ -30,16 +30,16 @@ pub fn set_audit_entry(ctx: &Ctx, audit: Arc<audit::Entry>) -> Ctx {
 
 // GetAuditEntry returns Audit entry if set.
 pub fn get_audit_entry(ctx: &Ctx) -> Option<Arc<audit::Entry>> {
-    if let Some(r) = ctx.value::<Arc<audit::Entry>>() {
-        return Some(r);
+    if let Some(entry) = ctx.value::<Arc<audit::Entry>>() {
+        return Some(entry);
     }
-    let r = audit::Entry {
+    let entry = audit::Entry {
         version: internalAudit::VERSION.to_string(),
         deployment_id: deployment_id(),
         time: Timestamp::now(),
         ..Default::default()
     };
-    Some(Arc::new(r))
+    Some(Arc::new(entry))
 }
 
 // AuditLogWith - logs audit logs to all audit targets. `call` is the request with its response; without it the entry of
@@ -60,16 +60,16 @@ pub fn audit_log_with(
             let Some(entry) = incoming_entry(ctx, call, claims, response) else { return };
             entry
         }
-        None => get_audit_entry(ctx).map(|e| (*e).clone()).unwrap_or_default(),
+        None => get_audit_entry(ctx).map(|audit_entry| (*audit_entry).clone()).unwrap_or_default(),
     };
 
     // Send audit logs only to http targets.
-    for t in audit_tgts.iter() {
-        if let Err(error) = t.deliver_entry(ctx, &entry) {
+    for target in audit_tgts.iter() {
+        if let Err(error) = target.deliver_entry(ctx, &entry) {
             log_once_if(
                 ctx,
                 "logging",
-                Some(&anyhow!("Unable to send audit event(s) to the target `{}`: {}", t.string(), error)),
+                Some(&anyhow!("Unable to send audit event(s) to the target `{}`: {}", target.string(), error)),
                 "send-audit-event-failure",
                 &[],
             );
@@ -131,7 +131,7 @@ fn fill_api(entry: &mut audit::Entry, req_info: &ReqInfo, input_bytes: i64, resp
 // The tags of the request as the entry lists them. The read lock is held, so `reqInfo.GetTagsMap()` cannot be used.
 fn tags_of(req_info: &ReqInfo) -> HashMap<String, serde_json::Value> {
     let tags_guard = req_info.r_lock(); // reqInfo.RLock(); defer reqInfo.RUnlock()
-    tags_guard.iter().map(|t| (t.key.clone(), serde_json::Value::String(t.val.clone()))).collect()
+    tags_guard.iter().map(|tag| (tag.key.clone(), serde_json::Value::String(tag.val.clone()))).collect()
 }
 
 // Go's `http.StatusText`: the http crate's reasons, except for the three codes whose reason Go spells differently.
@@ -140,6 +140,6 @@ fn status_text(code: u16) -> &'static str {
         413 => "Request Entity Too Large",
         414 => "Request URI Too Long",
         416 => "Requested Range Not Satisfiable",
-        _ => http::StatusCode::from_u16(code).ok().and_then(|s| s.canonical_reason()).unwrap_or(""),
+        _ => http::StatusCode::from_u16(code).ok().and_then(|status| status.canonical_reason()).unwrap_or(""),
     }
 }

@@ -74,15 +74,15 @@ impl Evaluator {
 
         let ret = objlock::get_object_retention_meta(&object.user_defined);
         if ret.mode.valid() && (ret.mode == *objlock::RET_COMPLIANCE || ret.mode == *objlock::RET_GOVERNANCE) {
-            let t = match objlock::utc_now_ntp() {
-                Ok(t) => t,
+            let now = match objlock::utc_now_ntp() {
+                Ok(now) => now,
                 Err(_err) => {
                     // it is safe to assume that the object is locked when
                     // we can't get the current time
                     return true;
                 }
             };
-            if ret.retain_until_date.time.is_some_and(|d| d > t) {
+            if ret.retain_until_date.time.is_some_and(|retain_until| retain_until > now) {
                 return true;
             }
         }

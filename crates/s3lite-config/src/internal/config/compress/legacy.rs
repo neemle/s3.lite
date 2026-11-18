@@ -15,12 +15,12 @@ pub(crate) const ENV_COMPRESS_EXTENSIONS_LEGACY: &str = "S3LITE_COMPRESS_EXTENSI
 pub(crate) const ENV_COMPRESS_MIME_TYPES_LEGACY2: &str = "S3LITE_COMPRESS_MIME_TYPES";
 
 // SetCompressionConfig - One time migration code needed, for migrating from older config to new for Compression.
-pub fn set_compression_config(s: &mut config::Config, cfg: Config) {
+pub fn set_compression_config(server_config: &mut config::Config, cfg: Config) {
     if !cfg.enabled {
         // No need to save disabled settings in new config.
         return;
     }
-    s.entry(config::COMPRESSION_SUB_SYS.to_string()).or_default().insert(config::DEFAULT.to_string(), config::KVS(vec![
+    server_config.entry(config::COMPRESSION_SUB_SYS.to_string()).or_default().insert(config::DEFAULT.to_string(), config::KVS(vec![
         config::KV {
             key: config::ENABLE.to_string(),
             value: config::ENABLE_ON.to_string(),

@@ -117,20 +117,20 @@ impl<'a> SortInterface for SortStringSlice<'a> {
 // the range [0:size] will remain in sorted order. Uniq, following a
 // sort.Sort call, can be used to prepare arbitrary inputs for use as sets.
 pub(crate) fn uniq(data: &mut dyn SortInterface) -> usize {
-    let (mut p, l) = (0usize, data.length());
-    if l <= 1 {
-        return l;
+    let (mut position, length) = (0usize, data.length());
+    if length <= 1 {
+        return length;
     }
-    for i in 1..l {
-        if !data.less(p, i) {
+    for i in 1..length {
+        if !data.less(position, i) {
             continue;
         }
-        p += 1;
-        if p < i {
-            data.swap(p, i);
+        position += 1;
+        if position < i {
+            data.swap(position, i);
         }
     }
-    p + 1
+    position + 1
 }
 
 // Remove any duplicates and return unique entries.
@@ -142,8 +142,8 @@ pub(crate) fn unique_entries(mut paths: Vec<String>) -> Vec<String> {
 }
 
 // filepath.Join(a, b) stand-in
-pub fn filepath_join(a: &str, b: &str) -> String {
-    std::path::Path::new(a).join(b).to_string_lossy().to_string()
+pub fn filepath_join(left: &str, right: &str) -> String {
+    std::path::Path::new(left).join(right).to_string_lossy().to_string()
 }
 
 // Init sets the trimStrings to possible GOPATHs
@@ -214,21 +214,21 @@ pub(crate) fn backtrace_frames() -> Vec<(String, String, u32)> {
     let mut frames: Vec<(String, String, u32)> = Vec::new();
     let mut current: Option<String> = None;
     for line in bt.lines() {
-        let l = line.trim();
-        if let Some(rest) = l.strip_prefix("at ") {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("at ") {
             let mut it = rest.rsplitn(3, ':');
             let _col = it.next();
-            let ln = it.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+            let ln = it.next().and_then(|part| part.parse::<u32>().ok()).unwrap_or(0);
             let file = it.next().unwrap_or("").to_string();
             if let Some(name) = current.take() {
                 frames.push((name, file, ln));
             }
-        } else if let Some(index) = l.find(": ")
-            && l[..index].chars().all(|c| c.is_ascii_digit()) && index > 0 {
+        } else if let Some(index) = trimmed.find(": ")
+            && trimmed[..index].chars().all(|character| character.is_ascii_digit()) && index > 0 {
                 if let Some(name) = current.take() {
                     frames.push((name, String::new(), 0));
                 }
-                current = Some(l[index + 2..].to_string());
+                current = Some(trimmed[index + 2..].to_string());
             }
     }
     if let Some(name) = current.take() {
@@ -289,9 +289,9 @@ pub fn hash_string(input: &str) -> String {
         k[i] = u64::from_le_bytes(MAGIC_HIGHWAY_HASH256_KEY[i * 8..i * 8 + 8].try_into().unwrap());
     }
     let hh = highway::HighwayHasher::new(highway::Key(k));
-    let h = hh.hash256(input.as_bytes()); // hh.Write([]byte(input)); hh.Sum(nil)
+    let digest = hh.hash256(input.as_bytes()); // hh.Write([]byte(input)); hh.Sum(nil)
     let mut sum: Vec<u8> = Vec::with_capacity(32);
-    for w in h.iter() {
+    for w in digest.iter() {
         sum.extend_from_slice(&w.to_le_bytes());
     }
     hex::encode(sum)
@@ -333,14 +333,14 @@ pub fn log_if_not(ctx: &Ctx, subsystem: &str, err: Option<&Error>, ignored: &[&d
 }
 
 pub(crate) fn err_to_entry(ctx: &Ctx, subsystem: &str, err: &Error, err_kind: &[&str]) -> log::Entry {
-    let l: String;
+    let text: String;
     if ANON_FLAG.load(Ordering::SeqCst) {
-        l = std::any::type_name::<Error>().to_string(); // reflect.TypeOf(err).String()
+        text = std::any::type_name::<Error>().to_string(); // reflect.TypeOf(err).String()
     } else {
-        l = format!("{} ({})", err, std::any::type_name::<Error>());
+        text = format!("{} ({})", err, std::any::type_name::<Error>());
     }
     let trace = get_trace(3);
-    build_log_entry(ctx, subsystem, &l, if trace.is_empty() { None } else { Some(trace) }, err_kind)
+    build_log_entry(ctx, subsystem, &text, if trace.is_empty() { None } else { Some(trace) }, err_kind)
 }
 
 pub(crate) fn log_to_entry(ctx: &Ctx, subsystem: &str, message: &str, err_kind: &[&str]) -> log::Entry {

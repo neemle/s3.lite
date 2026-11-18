@@ -8,10 +8,10 @@ use super::*;
 
 impl<'de> Deserialize<'de> for RetentionDate {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        let mut r = RetentionDate::default();
-        r.unmarshal_xml(&s).map_err(serde::de::Error::custom)?;
-        Ok(r)
+        let text = String::deserialize(deserializer)?;
+        let mut date = RetentionDate::default();
+        date.unmarshal_xml(&text).map_err(serde::de::Error::custom)?;
+        Ok(date)
     }
 }
 
@@ -28,8 +28,8 @@ pub struct ObjectRetention {
     pub retain_until_date: RetentionDate,
 }
 
-pub(super) fn is_empty_mode(m: &RetMode) -> bool {
-    m.0.is_empty()
+pub(super) fn is_empty_mode(mode: &RetMode) -> bool {
+    mode.0.is_empty()
 }
 
 impl std::fmt::Display for ObjectRetention {
@@ -59,15 +59,15 @@ pub fn parse_object_retention(reader: &mut dyn std::io::Read) -> Result<ObjectRe
         return Err(err_of(&ObjectLockError::MalformedXML));
     }
 
-    let t = match utc_now_ntp() {
-        Ok(t) => t,
+    let now = match utc_now_ntp() {
+        Ok(now) => now,
         Err(error) => {
             lock_log_if(error);
             return Err(err_of(&ObjectLockError::PastObjectLockRetainDate));
         }
     };
 
-    if !ret.retain_until_date.is_zero() && ret.retain_until_date.before(t) {
+    if !ret.retain_until_date.is_zero() && ret.retain_until_date.before(now) {
         return Err(err_of(&ObjectLockError::PastObjectLockRetainDate));
     }
 
@@ -91,7 +91,7 @@ pub fn is_object_lock_legal_hold_requested(headers: &http::HeaderMap) -> bool {
 }
 
 pub(super) fn hget(headers: &http::HeaderMap, key: &str) -> String {
-    headers.get(key).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+    headers.get(key).and_then(|value| value.to_str().ok()).unwrap_or("").to_string()
 }
 
 /// IsObjectLockGovernanceBypassSet returns true if object lock governance bypass header is set.
@@ -124,15 +124,15 @@ pub fn parse_object_lock_retention_headers(headers: &http::HeaderMap, allow_past
     let Ok(ret_date) = amztime::iso8601_parse(&date_str) else {
         return Err(err_of(&ObjectLockError::InvalidRetentionDate));
     };
-    let t = match utc_now_ntp() {
-        Ok(t) => t,
+    let now = match utc_now_ntp() {
+        Ok(now) => now,
         Err(error) => {
             lock_log_if(error);
             return Err(err_of(&ObjectLockError::PastObjectLockRetainDate));
         }
     };
 
-    if ret_date < t && !allow_past_retain_date {
+    if ret_date < now && !allow_past_retain_date {
         return Err(err_of(&ObjectLockError::PastObjectLockRetainDate));
     }
 
@@ -140,15 +140,15 @@ pub fn parse_object_lock_retention_headers(headers: &http::HeaderMap, allow_past
 }
 
 pub(crate) fn lookup_meta_fold(metadata: &HashMap<String, String>, key: &str) -> (String, bool) {
-    if let Some(v) = metadata.get(&key.to_lowercase()) {
-        return (v.clone(), true);
+    if let Some(value) = metadata.get(&key.to_lowercase()) {
+        return (value.clone(), true);
     }
-    if let Some(v) = metadata.get(key) {
-        return (v.clone(), true);
+    if let Some(value) = metadata.get(key) {
+        return (value.clone(), true);
     }
-    for (k, v) in metadata.iter() {
+    for (k, value) in metadata.iter() {
         if k.eq_ignore_ascii_case(key) {
-            return (v.clone(), true);
+            return (value.clone(), true);
         }
     }
     (String::new(), false)
@@ -168,8 +168,8 @@ pub fn get_object_retention_meta(metadata: &HashMap<String, String>) -> ObjectRe
 
     let (till_str, ok) = lookup_meta_fold(metadata, AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE);
     if ok
-        && let Ok(t) = amztime::iso8601_parse(&till_str) {
-            retain_till = RetentionDate { time: Some(Timestamp(t.with_timezone(&Utc))) };
+        && let Ok(until) = amztime::iso8601_parse(&till_str) {
+            retain_till = RetentionDate { time: Some(Timestamp(until.with_timezone(&Utc))) };
         }
     ObjectRetention { xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), mode: mode, retain_until_date: retain_till }
 }
@@ -207,8 +207,8 @@ pub struct ObjectLegalHold {
     pub status: LegalHoldStatus,
 }
 
-pub(super) fn is_empty_status(m: &LegalHoldStatus) -> bool {
-    m.0.is_empty()
+pub(super) fn is_empty_status(status: &LegalHoldStatus) -> bool {
+    status.0.is_empty()
 }
 
 /// The next start element of the document; `None` at its end.

@@ -50,16 +50,16 @@ impl Config {
             return Ok(DEFAULT_EXPIRY);
         }
 
-        let d: i64 = match dsecs.parse() {
-            Ok(d) => d,
+        let seconds: i64 = match dsecs.parse() {
+            Ok(seconds) => seconds,
             Err(_) => return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry)),
         };
 
         // time.Duration(d) * time.Second; negative durations are always out of range
-        if d < 0 {
+        if seconds < 0 {
             return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry));
         }
-        let dur = Duration::from_secs(d as u64);
+        let dur = Duration::from_secs(seconds as u64);
 
         if dur < MIN_EXPIRY || dur > MAX_EXPIRY {
             return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry));
@@ -73,11 +73,11 @@ impl Config {
 pub fn lookup(kvs: &KVS) -> Result<Config> {
     config::check_valid_keys(config::IDENTITY_TLS_SUB_SYS, kvs, &DEFAULT_KVS, &[])?;
     let mut cfg = Config::default();
-    let v = env::get_value(ENV_IDENTITY_TLS_ENABLED, "");
-    if v == "" {
+    let enabled = env::get_value(ENV_IDENTITY_TLS_ENABLED, "");
+    if enabled == "" {
         return Ok(cfg);
     }
-    cfg.enabled = config::parse_bool(&v)?;
+    cfg.enabled = config::parse_bool(&enabled)?;
     cfg.insecure_skip_verify = config::parse_bool(&env::get_value(ENV_IDENTITY_TLS_SKIP_VERIFY, &kvs.get_value(SKIP_VERIFY)))?;
     Ok(cfg)
 }

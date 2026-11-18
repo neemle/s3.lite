@@ -64,8 +64,8 @@ impl Writer {
     // Write writes p into the current file, rotating if necessary.
     // Write is non-blocking, if the writer's queue is not full.
     // Write is blocking otherwise.
-    pub fn write_from(&self, p: &[u8]) -> std::io::Result<usize> {
-        self.pw.write_from(p)
+    pub fn write_from(&self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.pw.write_from(buffer)
     }
 
     // Close closes the writer.
@@ -144,8 +144,8 @@ impl Writer {
     }
 
     pub(crate) fn close_current_file(&self) -> Result<()> {
-        let mut g = self.f.lock();
-        if let Some(lf) = g.as_mut() {
+        let mut guard = self.f.lock();
+        if let Some(lf) = guard.as_mut() {
             match lf.file.take() {
                 Some(file) => {
                     drop(file); // w.f.Close()
@@ -165,12 +165,12 @@ impl Writer {
         }
 
         let old_lg_file = self.f.lock().as_ref().map(|lf| lf.name.clone()).unwrap_or_default();
-        let mut r = std::fs::File::open(&old_lg_file)?;
+        let mut reader = std::fs::File::open(&old_lg_file)?;
 
         let gw = std::fs::File::create(old_lg_file.clone() + ".gz")?;
 
         let mut wc = flate2::write::GzEncoder::new(gw, flate2::Compression::default());
-        std::io::copy(&mut r, &mut wc)?;
+        std::io::copy(&mut reader, &mut wc)?;
 
         let gw = wc.finish()?;
 
@@ -179,7 +179,7 @@ impl Writer {
 
         // close everything before we delete.
         drop(gw);
-        drop(r);
+        drop(reader);
 
         // Attempt to remove after all fd's are closed.
         std::fs::remove_file(&old_lg_file)?;
@@ -223,9 +223,9 @@ impl Writer {
 }
 
 // var stdErrEnc = json.NewEncoder(os.Stderr)
-pub(crate) fn std_err_enc_encode(v: &log::Entry) {
-    if let Ok(s) = serde_json::to_string(v) {
-        let _ = writeln!(std::io::stderr(), "{s}");
+pub(crate) fn std_err_enc_encode(entry: &log::Entry) {
+    if let Ok(text) = serde_json::to_string(entry) {
+        let _ = writeln!(std::io::stderr(), "{text}");
     }
 }
 

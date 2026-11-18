@@ -17,7 +17,7 @@ fn is_user_dn_missing(connection: &mut ldap::Conn, dn: &str, filter: &str) -> Re
         ..Default::default()
     };
     match connection.search_entries(&search_request) {
-        Ok(r) => Ok(r.entries.is_empty()),
+        Ok(response) => Ok(response.entries.is_empty()),
         // Object does not exist error?
         Err(error) if ldap::is_error_with_code(&error, 32) => Ok(true),
         Err(error) => Err(error),
@@ -36,7 +36,7 @@ impl Config {
 
         // Lookup user DN
         let lookup_res = match self.ldap.lookup_username(&mut connection, username) {
-            Ok(r) => r,
+            Ok(lookup) => lookup,
             Err(error) => {
                 let err_ret = anyhow!("Unable to find user DN: {}", error);
                 return Err(err_ret);
@@ -84,7 +84,7 @@ impl Config {
     // lookupLoginName - the user of a login (short) username; None if the directory has no such user.
     fn lookup_login_name(&self, connection: &mut ldap::Conn, username: &str) -> Result<Option<xldap::DNSearchResult>> {
         match self.ldap.lookup_username(connection, username) {
-            Ok(r) => Ok(Some(r)),
+            Ok(lookup) => Ok(Some(lookup)),
             Err(error) if is_user_dn_not_found_error(Some(&error)) => Ok(None),
             Err(error) => Err(anyhow!("Unable to find user DN: {}", error)),
         }
@@ -103,7 +103,7 @@ impl Config {
     pub fn get_validated_group_dn(&self, connection: Option<&mut ldap::Conn>, group_dn: &str) -> Result<(Option<xldap::DNSearchResult>, bool)> {
         let mut own_conn: ldap::Conn;
         let connection: &mut ldap::Conn = match connection {
-            Some(c) => c,
+            Some(existing) => existing,
             None => {
                 own_conn = self.ldap.open_connection()?;
                 // defer conn.Close()
@@ -142,7 +142,7 @@ impl Config {
 
         // Check that DN exists in the LDAP directory.
         let search_res = match xldap::lookup_dn(connection, dn, attributes) {
-            Ok(r) => r,
+            Ok(search) => search,
             Err(error) => return Err(anyhow!("Error looking up DN {}: {}", dn, error)),
         };
         let Some(search_res) = search_res else {
@@ -180,19 +180,19 @@ impl Config {
         let (lookup_res, short_username) = if !self.parses_as_dn(username) {
             // We consider it as a login username and attempt to check it exists in
             // the directory.
-            let Some(r) = self.lookup_login_name(&mut connection, username)? else {
+            let Some(lookup) = self.lookup_login_name(&mut connection, username)? else {
                 return Ok(None);
             };
-            (r, username)
+            (lookup, username)
         } else {
             // Since the username parses as a valid DN, check that it exists and is
             // under a configured base DN in the LDAP directory.
-            let (r, is_under_base_dn) = self.get_validated_user_dn(&mut connection, username)?;
+            let (lookup, is_under_base_dn) = self.get_validated_user_dn(&mut connection, username)?;
             if !is_under_base_dn {
                 // Go: fmt.Errorf("Unable to find user DN: %w", err) with err == nil
                 return Err(anyhow!("Unable to find user DN: %!w(<nil>)"));
             }
-            (r.unwrap(), "")
+            (lookup.unwrap(), "")
         };
 
         let groups = self.ldap.search_for_user_groups(&mut connection, short_username, &lookup_res.actual_dn)?;
@@ -210,7 +210,7 @@ impl Config {
 
         // Lookup user DN
         let lookup_result = match self.ldap.lookup_username(&mut connection, username) {
-            Ok(r) => r,
+            Ok(lookup) => lookup,
             Err(error) => {
                 let err_ret = anyhow!("Unable to find user DN: {}", error);
                 if is_user_dn_not_found_error(Some(&error)) {
@@ -241,12 +241,12 @@ impl Config {
             return Ok(self.sts_expiry_duration);
         }
 
-        let d: i64 = match dsecs.parse::<i64>() {
-            Ok(d) => d,
+        let seconds: i64 = match dsecs.parse::<i64>() {
+            Ok(seconds) => seconds,
             Err(_) => return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry)),
         };
 
-        let dur = Duration::from_secs(d as u64);
+        let dur = Duration::from_secs(seconds as u64);
 
         if dur < MIN_LDAP_EXPIRY || dur > MAX_LDAP_EXPIRY {
             return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry));

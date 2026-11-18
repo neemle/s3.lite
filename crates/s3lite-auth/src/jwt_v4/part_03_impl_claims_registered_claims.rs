@@ -70,8 +70,8 @@ pub struct StandardClaims {
     pub subject: String,
 }
 
-pub(super) fn is_zero_i64(v: &i64) -> bool {
-    *v == 0
+pub(super) fn is_zero_i64(number: &i64) -> bool {
+    *number == 0
 }
 
 impl StandardClaims {
@@ -218,13 +218,13 @@ impl Token {
     /// SigningString generates the signing string. This is the most expensive part of the whole deal.
     /// Unless you need this for something special, just go straight for SignedString.
     pub fn signing_string(&self) -> Result<String> {
-        let h = serde_json::to_vec(&self.header)?;
-        let c = if self.claims_json.is_empty() {
+        let header_json = serde_json::to_vec(&self.header)?;
+        let claims_bytes = if self.claims_json.is_empty() {
             serde_json::to_vec(&self.claims)?
         } else {
             self.claims_json.clone()
         };
-        Ok(format!("{}.{}", encode_segment(&h), encode_segment(&c)))
+        Ok(format!("{}.{}", encode_segment(&header_json), encode_segment(&claims_bytes)))
     }
 }
 
@@ -300,7 +300,7 @@ impl Parser {
         if self.valid_methods.is_empty() {
             return Ok(());
         }
-        let alg = token.method.as_ref().map(|m| m.alg()).unwrap_or_default();
+        let alg = token.method.as_ref().map(|method| method.alg()).unwrap_or_default();
         if self.valid_methods.contains(&alg) {
             return Ok(());
         }
@@ -360,9 +360,9 @@ fn signature_error(token: &Token, parts: &[String], key: &dyn Any) -> Option<any
 }
 
 /// malformed - wraps a decoding error into a "malformed" validation error.
-fn malformed(e: anyhow::Error) -> anyhow::Error {
+fn malformed(error: anyhow::Error) -> anyhow::Error {
     anyhow::Error::new(ValidationError {
-        inner: Some(e),
+        inner: Some(error),
         errors: VALIDATION_ERROR_MALFORMED,
         text: String::new(),
     })
@@ -371,16 +371,16 @@ fn malformed(e: anyhow::Error) -> anyhow::Error {
 /// parse_header_segment - decodes the base64 JSON header segment of a token.
 fn parse_header_segment(token_string: &str, segment: &str) -> Result<Map<String, Value>> {
     let header_bytes = match decode_segment(segment) {
-        Ok(b) => b,
+        Ok(bytes) => bytes,
         Err(_) if token_string.starts_with("Bearer ") => {
             return Err(v_err(
                 "tokenstring should not contain 'bearer '",
                 VALIDATION_ERROR_MALFORMED,
             ));
         }
-        Err(e) => return Err(malformed(e)),
+        Err(error) => return Err(malformed(error)),
     };
-    serde_json::from_slice(&header_bytes).map_err(|e| malformed(e.into()))
+    serde_json::from_slice(&header_bytes).map_err(|error| malformed(error.into()))
 }
 
 /// signing_method_of - the signing method named by the header's "alg" member.
@@ -397,13 +397,13 @@ fn signing_method_of(header: &Map<String, Value>) -> Result<Arc<dyn SigningMetho
 
 /// lookup_key - asks `keyFunc` for the verification key; any non-validation error becomes "unverifiable".
 fn lookup_key<K: Any, F: Fn(&Token) -> Result<K>>(token: &Token, key_func: F) -> Result<K> {
-    key_func(token).map_err(|e| {
+    key_func(token).map_err(|error| {
         // keyFunc returned an error
-        if e.downcast_ref::<ValidationError>().is_some() {
-            return e;
+        if error.downcast_ref::<ValidationError>().is_some() {
+            return error;
         }
         anyhow::Error::new(ValidationError {
-            inner: Some(e),
+            inner: Some(error),
             errors: VALIDATION_ERROR_UNVERIFIABLE,
             text: String::new(),
         })
@@ -418,7 +418,7 @@ fn validate_claims<C: Claims + ?Sized>(claims: &C) -> ValidationError {
     // If the Claims Valid returned an error, check if it is a validation error,
     // If it was another error type, create a ValidationError with a generic ClaimsInvalid flag set
     match error.downcast::<ValidationError>() {
-        Ok(e) => e,
+        Ok(validation_error) => validation_error,
         Err(error) => ValidationError {
             inner: Some(error),
             errors: VALIDATION_ERROR_CLAIMS_INVALID,

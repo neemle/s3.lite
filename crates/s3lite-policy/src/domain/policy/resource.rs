@@ -38,7 +38,7 @@ pub static ARN_PREFIX_TO_TYPE: [(&str, ResourceARNType); 4] = [
 impl ResourceARNType {
     /// String - the prefix of the type ("" for an unknown type).
     pub fn string(&self) -> &'static str {
-        ARN_PREFIX_TO_TYPE.iter().find(|(_, t)| t == self).map(|(p, _)| *p).unwrap_or("")
+        ARN_PREFIX_TO_TYPE.iter().find(|(_, kind)| kind == self).map(|(prefix, _)| *prefix).unwrap_or("")
     }
 }
 
@@ -61,27 +61,27 @@ pub fn new_s3_tables_resource(pattern: &str) -> Resource {
 
 /// ParseResource - parses string to Resource.
 pub fn parse_resource(text: &str) -> Result<Resource> {
-    let mut r = Resource::default();
-    for (k, v) in ARN_PREFIX_TO_TYPE.iter() {
+    let mut resource = Resource::default();
+    for (k, kind) in ARN_PREFIX_TO_TYPE.iter() {
         if text == *k {
             // all pattern
-            r.type_ = RESOURCE_ARN_ALL;
-            r.pattern = k.to_string();
+            resource.type_ = RESOURCE_ARN_ALL;
+            resource.pattern = k.to_string();
             continue;
         }
         if let Some(rem) = text.strip_prefix(*k) {
-            r.type_ = *v;
-            r.pattern = rem.to_string();
+            resource.type_ = *kind;
+            resource.pattern = rem.to_string();
             break;
         }
     }
-    if r.type_ == UNKNOWN_ARN {
+    if resource.type_ == UNKNOWN_ARN {
         return Err(perr!("invalid resource '{}'", text));
     }
-    if r.pattern.starts_with('/') {
+    if resource.pattern.starts_with('/') {
         return Err(perr!("invalid resource '{}' - starts with '/' will not match a bucket", text));
     }
-    Ok(r)
+    Ok(resource)
 }
 
 /// isTableResourceString - reports whether s has the form bucket/<bucket-name>/(table|view)[/<id>].
@@ -102,7 +102,7 @@ impl Resource {
         if self.type_ != RESOURCE_ARN_ALL || self.pattern == RESOURCE_ARN_ALL.string() {
             return false;
         }
-        ARN_PREFIX_TO_TYPE.iter().any(|(p, _)| *p == self.pattern)
+        ARN_PREFIX_TO_TYPE.iter().any(|(prefix, _)| *prefix == self.pattern)
     }
 
     fn is_kms(&self) -> bool {
@@ -215,10 +215,10 @@ fn substitute_variables(pattern: &str, index: usize, values: &HashMap<String, Ve
             remain = &remain[1..];
             continue;
         }
-        let key_ends = remain.iter().position(|b| *b == b'}');
+        let key_ends = remain.iter().position(|byte| *byte == b'}');
         // If no curly brackets, emit as-is.
         let key_ends = match key_ends {
-            Some(e) if remain[1] == b'{' => e,
+            Some(key_end) if remain[1] == b'{' => key_end,
             _ => {
                 pat.push(b'$');
                 remain = &remain[1..];
@@ -235,7 +235,7 @@ fn substitute_variables(pattern: &str, index: usize, values: &HashMap<String, Ve
 /// push_variable - the replacement of one ${key}: the first request value when the key is a known common key.
 fn push_variable(pat: &mut Vec<u8>, ckey: &condition::KeyName, values: &HashMap<String, Vec<String>>) {
     if condition::is_common_key(&ckey.0)
-        && let Some(first) = values.get(&ckey.name()).and_then(|r| r.first()).filter(|v| !v.is_empty()) {
+        && let Some(first) = values.get(&ckey.name()).and_then(|entries| entries.first()).filter(|value| !value.is_empty()) {
             pat.extend_from_slice(first.as_bytes());
             return;
         }
@@ -306,7 +306,7 @@ pub fn new_resource_set<T: IntoResourceList>(resources: T) -> ResourceSet {
 
 /// NewResourceStrings - creates new resource set from strings.
 pub fn new_resource_strings(resources: &[&str]) -> ResourceSet {
-    ResourceSet(resources.iter().map(|r| new_resource(r)).collect())
+    ResourceSet(resources.iter().map(|pattern| new_resource(pattern)).collect())
 }
 
 impl ResourceSet {
@@ -328,8 +328,8 @@ impl ResourceSet {
     }
 
     /// Add - adds resource to resource set.
-    pub fn add_entry(&mut self, r: Resource) {
-        self.0.insert(r);
+    pub fn add_entry(&mut self, resource: Resource) {
+        self.0.insert(resource);
     }
 
     /// Equals - checks whether given resource set is equal to current resource set or not.
@@ -344,19 +344,19 @@ impl ResourceSet {
 
     /// MatchResource - matches object name with resource patterns only.
     pub fn match_resource(&self, resource: &str) -> bool {
-        self.0.iter().any(|r| r.match_resource(resource))
+        self.0.iter().any(|member| member.match_resource(resource))
     }
 
     /// Match - matches object name with anyone of resource pattern in resource set.
     pub fn match_(&self, resource: &str, condition_values: &HashMap<String, Vec<String>>) -> bool {
-        self.0.iter().any(|r| r.match_(resource, condition_values))
+        self.0.iter().any(|member| member.match_(resource, condition_values))
     }
 
     /// String - fmt.Sprintf("%v", sorted resource strings).
     pub fn string(&self) -> String {
-        let mut v: Vec<String> = self.0.iter().map(Resource::string).collect();
-        v.sort();
-        format!("[{}]", v.join(" "))
+        let mut texts: Vec<String> = self.0.iter().map(Resource::string).collect();
+        texts.sort();
+        format!("[{}]", texts.join(" "))
     }
 
     /// ToSlice - returns slice of resources from the resource set.
@@ -428,11 +428,11 @@ impl ResourceSet {
 
     pub(super) fn marshal(&self, out: &mut String) -> std::result::Result<(), String> {
         out.push('[');
-        for (i, r) in self.0.iter().enumerate() {
+        for (i, resource) in self.0.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
-            r.marshal(out)?;
+            resource.marshal(out)?;
         }
         out.push(']');
         Ok(())

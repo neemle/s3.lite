@@ -142,17 +142,17 @@ pub fn lookup_config(kvs: &config::KVS) -> Result<Config> {
 
     // a negative sleep returns at once, like zero
     cfg.sleep = match s3lite_time::parse_signed_duration(&env::get_value(ENV_SLEEP, &kvs.get_with_default(SLEEP, &DEFAULT_KVS))) {
-        Ok(v) => v.to_std(),
+        Ok(value) => value.to_std(),
         Err(error) => return Err(anyhow!("'heal:max_sleep' value invalid: {}", error)),
     };
     cfg.io_count = match env::get_value(ENV_IO_COUNT, &kvs.get_with_default(IO_COUNT, &DEFAULT_KVS)).parse::<i64>() {
-        Ok(v) => v,
+        Ok(value) => value,
         Err(error) => return Err(anyhow!("'heal:max_io' value invalid: {}", error)),
     };
     let ws = env::get_value(ENV_DRIVE_WORKERS, &kvs.get_with_default(DRIVE_WORKERS, &DEFAULT_KVS));
     if ws != "" {
         let w: i64 = match ws.parse::<i64>() {
-            Ok(v) => v,
+            Ok(value) => value,
             Err(error) => return Err(anyhow!("'heal:drive_workers' value invalid: {}", error)),
         };
         if w < 1 {

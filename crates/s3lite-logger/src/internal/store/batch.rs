@@ -90,10 +90,10 @@ impl<I: Clone + Send + 'static> Batch<I> {
 
     // Close commits the pending items and quits the goroutines
     pub fn close(&self) -> Result<()> {
-        let r = self.commit_pending();
+        let commit_result = self.commit_pending();
         // defer close(b.quitCh)
         self.quit_ch.lock().take();
-        r
+        commit_result
     }
 }
 

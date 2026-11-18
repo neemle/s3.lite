@@ -31,9 +31,9 @@ pub(crate) fn fprint(text: &str) {
 }
 
 pub(crate) fn fprintln(text: &str) {
-    let mut o = OUTPUT.lock();
-    let _ = o.write_all(text.as_bytes());
-    let _ = o.write_all(b"\n");
+    let mut output = OUTPUT.lock();
+    let _ = output.write_all(text.as_bytes());
+    let _ = output.write_all(b"\n");
 }
 
 // Logger interface describes the methods that need to be implemented to satisfy the interface requirements.
@@ -75,7 +75,7 @@ pub fn log_fatal(error: impl AsLogErr, message: impl AsRef<str>, data: &[&dyn st
     let message: &str = message.as_ref();
     let none;
     let error = match error.as_log_err() {
-        Some(e) => e,
+        Some(log_error) => log_error,
         None => {
             none = anyhow::anyhow!("a fatal error");
             &none

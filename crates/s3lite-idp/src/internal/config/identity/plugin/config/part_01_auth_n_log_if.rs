@@ -180,39 +180,39 @@ impl MetricsInner {
 
 impl PluginMetrics {
     pub(crate) fn set_conn_success(&self, req_start_time: Timestamp) {
-        let mut h = self.mutex.lock();
-        h.last_check_success = req_start_time;
+        let mut guard = self.mutex.lock();
+        guard.last_check_success = req_start_time;
     }
 
     pub(crate) fn set_conn_failure(&self, req_start_time: Timestamp) {
-        let mut h = self.mutex.lock();
-        h.last_check_failure = req_start_time;
+        let mut guard = self.mutex.lock();
+        guard.last_check_failure = req_start_time;
     }
 
     pub fn accum_request_rtt(&self, req_start_time: Timestamp, rtt_ms: f64, is_success: bool) {
-        let mut h = self.mutex.lock();
+        let mut guard = self.mutex.lock();
 
         // Update connectivity times
         if is_success {
-            if req_start_time > h.last_check_success {
-                h.last_check_success = req_start_time;
+            if req_start_time > guard.last_check_success {
+                guard.last_check_success = req_start_time;
             }
-        } else if req_start_time > h.last_check_failure {
-            h.last_check_failure = req_start_time;
+        } else if req_start_time > guard.last_check_failure {
+            guard.last_check_failure = req_start_time;
         }
 
         // Round the request time *down* to whole minute.
         let req_time_minute = req_start_time.duration_trunc(chrono::Duration::minutes(1)).unwrap();
-        if req_time_minute > h.current_minute.stats_time {
+        if req_time_minute > guard.current_minute.stats_time {
             // Drop the last full minute now, since we got a request for a time we
             // are not yet tracking.
-            h.update_last_full_minute(Timestamp(req_time_minute));
+            guard.update_last_full_minute(Timestamp(req_time_minute));
         }
         
-        let entry: &mut ServiceRTTMinuteStats = if req_time_minute == h.current_minute.stats_time {
-            &mut h.current_minute
-        } else if req_time_minute == h.last_full_minute.stats_time {
-            &mut h.last_full_minute
+        let entry: &mut ServiceRTTMinuteStats = if req_time_minute == guard.current_minute.stats_time {
+            &mut guard.current_minute
+        } else if req_time_minute == guard.last_full_minute.stats_time {
+            &mut guard.last_full_minute
         } else {
             // This request is too old, it should never happen, ignore it as we
             // cannot return an error.
@@ -251,9 +251,9 @@ fn plugin_resource_id(plugin_url: &str, role_id: &str) -> Result<String> {
     if role_id == "" {
         // We use a hash of the plugin URL so that the ARN remains
         // constant across restarts.
-        let mut h = sha1::Sha1::new();
-        h.update(plugin_url.as_bytes());
-        let bs = h.finalize();
+        let mut hasher = sha1::Sha1::new();
+        hasher.update(plugin_url.as_bytes());
+        let bs = hasher.finalize();
         resource_id += &base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bs);
     } else {
         // Check that the roleID is restricted to URL safe characters
@@ -283,7 +283,7 @@ fn plugin_args(
 
     let auth_token = env::get_value(ENV_IDENTITY_PLUGIN_AUTH_TOKEN, &kv.get_value(AUTH_TOKEN));
 
-    let u = xnet::parse_httpurl(&plugin_url)?;
+    let parsed_url = xnet::parse_httpurl(&plugin_url)?;
 
     let role_policy = env::get_value(ENV_IDENTITY_PLUGIN_ROLE_POLICY, &kv.get_value(ROLE_POLICY));
     if role_policy == "" {
@@ -296,7 +296,7 @@ fn plugin_args(
         .map_err(|error| config::errorf(format!("unable to generate ARN from the plugin config: {}", error)))?;
 
     Ok(Some(Args {
-        url: Some(u),
+        url: Some(parsed_url),
         auth_token: auth_token,
         transport: transport,
         close_resp_fn: close_resp_fn,
@@ -329,7 +329,7 @@ pub async fn lookup_config(
 
 // New - initializes Authorization Management Plugin.
 pub fn new(shutdown_ctx: CancellationToken, args: Args) -> Option<Arc<AuthNPlugin>> {
-    if args.url.as_ref().is_none_or(|u| u.scheme == "" && args.auth_token == "") {
+    if args.url.as_ref().is_none_or(|url| url.scheme == "" && args.auth_token == "") {
         return None;
     }
     let plugin = Arc::new(AuthNPlugin {
@@ -345,8 +345,8 @@ pub fn new(shutdown_ctx: CancellationToken, args: Args) -> Option<Arc<AuthNPlugi
             }),
         }),
     });
-    let p = plugin.clone();
-    tokio::spawn(async move { p.do_periodic_health_check().await });
+    let plugin_clone = plugin.clone();
+    tokio::spawn(async move { plugin_clone.do_periodic_health_check().await });
     Some(plugin)
 }
 

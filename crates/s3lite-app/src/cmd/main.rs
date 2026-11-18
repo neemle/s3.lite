@@ -24,7 +24,7 @@ fn find_closest_commands(command: &str) -> Vec<String> {
     closest_commands.sort();
     // Suggest other close commands - allow missed, wrongly added and even transposed characters
     for value in tree.walk(tree.root()) {
-        if closest_commands.partition_point(|s| s.as_str() < value.as_str()) < closest_commands.len() {
+        if closest_commands.partition_point(|candidate| candidate.as_str() < value.as_str()) < closest_commands.len() {
             continue;
         }
         // 2 is arbitrary and represents the max allowed number of typed errors
@@ -104,8 +104,8 @@ pub(crate) fn version_banner(app_name: &str) -> std::io::Cursor<Vec<u8>> {
 }
 
 pub(crate) fn print_srv_version(app_name: &str) {
-    let mut r = version_banner(app_name);
-    let _ = std::io::copy(&mut r, &mut std::io::stdout());
+    let mut banner = version_banner(app_name);
+    let _ = std::io::copy(&mut banner, &mut std::io::stdout());
 }
 
 pub(crate) static DEBUG_NO_EXIT: LazyLock<bool> = LazyLock::new(|| env::get_value("_S3LITE_DEBUG_NO_EXIT", "") != "");
@@ -113,7 +113,7 @@ pub(crate) static DEBUG_NO_EXIT: LazyLock<bool> = LazyLock::new(|| env::get_valu
 // Main is the s3.lite server entry point.
 pub(crate) fn main(app: App, args: Vec<String>) {
     // Set the s3.lite app name.
-    let app_name = std::path::Path::new(&args[0]).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let app_name = std::path::Path::new(&args[0]).file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
 
     if *DEBUG_NO_EXIT {
         let freeze = |_: i32| {

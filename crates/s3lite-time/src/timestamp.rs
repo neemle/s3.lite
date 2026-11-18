@@ -77,34 +77,34 @@ impl Timestamp {
     }
     /// `self - earlier`, zero when `earlier` is later; saturates at `i64::MAX` nanoseconds (about 292 years) like Go's `Sub`.
     pub fn saturating_duration_since(&self, earlier: impl Into<Timestamp>) -> Duration {
-        let d = (self.nanos() - earlier.into().nanos()).clamp(0, i64::MAX as i128);
-        Duration::from_nanos(d as u64)
+        let nanos = (self.nanos() - earlier.into().nanos()).clamp(0, i64::MAX as i128);
+        Duration::from_nanos(nanos as u64)
     }
     /// Rounds down to a multiple of `d` counted from the zero time (year 1), not from the Unix epoch, like Go's `Truncate`.
-    pub fn truncate(&self, d: Duration) -> Timestamp {
-        let m = d.as_nanos() as i128;
-        if m == 0 {
+    pub fn truncate(&self, unit: Duration) -> Timestamp {
+        let unit_nanos = unit.as_nanos() as i128;
+        if unit_nanos == 0 {
             return *self;
         }
         let n = self.nanos() - ZERO_TIME_UNIX as i128 * 1_000_000_000;
-        Timestamp::from_nanos(n - n.rem_euclid(m) + ZERO_TIME_UNIX as i128 * 1_000_000_000)
+        Timestamp::from_nanos(n - n.rem_euclid(unit_nanos) + ZERO_TIME_UNIX as i128 * 1_000_000_000)
     }
     /// Rounds to the nearest multiple of `d` counted from the zero time (halves round up), like Go's `Round`.
-    pub fn round(&self, d: Duration) -> Timestamp {
-        let m = d.as_nanos() as i128;
-        if m == 0 {
+    pub fn round(&self, unit: Duration) -> Timestamp {
+        let unit_nanos = unit.as_nanos() as i128;
+        if unit_nanos == 0 {
             return *self;
         }
         let z = ZERO_TIME_UNIX as i128 * 1_000_000_000;
         let n = self.nanos() - z;
-        let r = n.rem_euclid(m);
-        Timestamp::from_nanos(if r + r < m { n - r + z } else { n + m - r + z })
+        let remainder = n.rem_euclid(unit_nanos);
+        Timestamp::from_nanos(if remainder + remainder < unit_nanos { n - remainder + z } else { n + unit_nanos - remainder + z })
     }
     /// Go's `AddDate`: the year, month and day are advanced and out-of-range days carry into the next month.
     pub fn add_date(&self, years: i64, months: i64, days: i64) -> Timestamp {
         let total = (self.0.year() as i64 + years) * 12 + self.0.month0() as i64 + months;
-        let (y, m) = (total.div_euclid(12) as i32, total.rem_euclid(12) as u32 + 1);
-        let first = chrono::NaiveDate::from_ymd_opt(y, m, 1).unwrap_or_default();
+        let (y, month) = (total.div_euclid(12) as i32, total.rem_euclid(12) as u32 + 1);
+        let first = chrono::NaiveDate::from_ymd_opt(y, month, 1).unwrap_or_default();
         let date = first + CDuration::days(self.0.day() as i64 - 1 + days);
         Timestamp(Utc.from_utc_datetime(&date.and_time(self.0.time())))
     }
@@ -118,7 +118,7 @@ impl Timestamp {
     }
     /// Parses RFC 3339 text (fraction and zone offset optional); the result is the UTC instant.
     pub fn parse_rfc3339(text: &str) -> Result<Timestamp, chrono::ParseError> {
-        DateTime::parse_from_rfc3339(text).map(|t| Timestamp(t.with_timezone(&Utc)))
+        DateTime::parse_from_rfc3339(text).map(|parsed| Timestamp(parsed.with_timezone(&Utc)))
     }
     /// `YYYYMMDDTHHMMSSZ` (the `X-Amz-Date` of a signed request).
     pub fn to_iso8601_basic(&self) -> String {
@@ -126,13 +126,13 @@ impl Timestamp {
     }
     /// Parses exactly `YYYYMMDDTHHMMSSZ`.
     pub fn parse_iso8601_basic(text: &str) -> Result<Timestamp, chrono::ParseError> {
-        let t = chrono::NaiveDateTime::parse_from_str(text, "%Y%m%dT%H%M%SZ")?;
-        Self::exact(Timestamp(Utc.from_utc_datetime(&t)), text, Timestamp::to_iso8601_basic)
+        let parsed = chrono::NaiveDateTime::parse_from_str(text, "%Y%m%dT%H%M%SZ")?;
+        Self::exact(Timestamp(Utc.from_utc_datetime(&parsed)), text, Timestamp::to_iso8601_basic)
     }
     // chrono accepts short fields ("2006011"): the text must be what the layout prints, like Go's strict parse.
-    fn exact(t: Timestamp, text: &str, print: fn(&Timestamp) -> String) -> Result<Timestamp, chrono::ParseError> {
-        match print(&t) == text {
-            true => Ok(t),
+    fn exact(timestamp: Timestamp, text: &str, print: fn(&Timestamp) -> String) -> Result<Timestamp, chrono::ParseError> {
+        match print(&timestamp) == text {
+            true => Ok(timestamp),
             false => Err(chrono::NaiveDate::parse_from_str("", "%Y").unwrap_err()),
         }
     }
@@ -157,8 +157,8 @@ impl Timestamp {
 }
 
 impl From<&Timestamp> for Timestamp {
-    fn from(t: &Timestamp) -> Timestamp {
-        *t
+    fn from(timestamp: &Timestamp) -> Timestamp {
+        *timestamp
     }
 }
 
@@ -187,138 +187,138 @@ impl std::fmt::Display for Timestamp {
 }
 
 impl From<DateTime<Utc>> for Timestamp {
-    fn from(t: DateTime<Utc>) -> Timestamp {
-        Timestamp(t)
+    fn from(date_time: DateTime<Utc>) -> Timestamp {
+        Timestamp(date_time)
     }
 }
 impl From<DateTime<chrono::FixedOffset>> for Timestamp {
-    fn from(t: DateTime<chrono::FixedOffset>) -> Timestamp {
-        Timestamp(t.with_timezone(&Utc))
+    fn from(date_time: DateTime<chrono::FixedOffset>) -> Timestamp {
+        Timestamp(date_time.with_timezone(&Utc))
     }
 }
 impl From<DateTime<chrono::Local>> for Timestamp {
-    fn from(t: DateTime<chrono::Local>) -> Timestamp {
-        Timestamp(t.with_timezone(&Utc))
+    fn from(date_time: DateTime<chrono::Local>) -> Timestamp {
+        Timestamp(date_time.with_timezone(&Utc))
     }
 }
 impl From<Timestamp> for DateTime<Utc> {
-    fn from(t: Timestamp) -> DateTime<Utc> {
-        t.0
+    fn from(timestamp: Timestamp) -> DateTime<Utc> {
+        timestamp.0
     }
 }
 impl From<std::time::SystemTime> for Timestamp {
-    fn from(t: std::time::SystemTime) -> Timestamp {
-        Timestamp(DateTime::<Utc>::from(t))
+    fn from(system_time: std::time::SystemTime) -> Timestamp {
+        Timestamp(DateTime::<Utc>::from(system_time))
     }
 }
 impl From<Timestamp> for std::time::SystemTime {
-    fn from(t: Timestamp) -> std::time::SystemTime {
-        std::time::SystemTime::from(t.0)
+    fn from(timestamp: Timestamp) -> std::time::SystemTime {
+        std::time::SystemTime::from(timestamp.0)
     }
 }
 
 impl PartialEq<DateTime<Utc>> for Timestamp {
-    fn eq(&self, o: &DateTime<Utc>) -> bool {
-        self.0 == *o
+    fn eq(&self, other: &DateTime<Utc>) -> bool {
+        self.0 == *other
     }
 }
 impl PartialEq<Timestamp> for DateTime<Utc> {
-    fn eq(&self, o: &Timestamp) -> bool {
-        *self == o.0
+    fn eq(&self, other: &Timestamp) -> bool {
+        *self == other.0
     }
 }
 impl PartialOrd<DateTime<Utc>> for Timestamp {
-    fn partial_cmp(&self, o: &DateTime<Utc>) -> Option<std::cmp::Ordering> {
-        self.0.partial_cmp(o)
+    fn partial_cmp(&self, other: &DateTime<Utc>) -> Option<std::cmp::Ordering> {
+        self.0.partial_cmp(other)
     }
 }
 impl PartialOrd<Timestamp> for DateTime<Utc> {
-    fn partial_cmp(&self, o: &Timestamp) -> Option<std::cmp::Ordering> {
-        self.partial_cmp(&o.0)
+    fn partial_cmp(&self, other: &Timestamp) -> Option<std::cmp::Ordering> {
+        self.partial_cmp(&other.0)
     }
 }
 
 impl Sub<Timestamp> for Timestamp {
     type Output = CDuration;
-    fn sub(self, o: Timestamp) -> CDuration {
-        self.0 - o.0
+    fn sub(self, other: Timestamp) -> CDuration {
+        self.0 - other.0
     }
 }
 impl Sub<DateTime<Utc>> for Timestamp {
     type Output = CDuration;
-    fn sub(self, o: DateTime<Utc>) -> CDuration {
-        self.0 - o
+    fn sub(self, other: DateTime<Utc>) -> CDuration {
+        self.0 - other
     }
 }
 impl Sub<Timestamp> for DateTime<Utc> {
     type Output = CDuration;
-    fn sub(self, o: Timestamp) -> CDuration {
-        self - o.0
+    fn sub(self, other: Timestamp) -> CDuration {
+        self - other.0
     }
 }
 impl Sub<CDuration> for Timestamp {
     type Output = Timestamp;
-    fn sub(self, d: CDuration) -> Timestamp {
-        Timestamp(self.0 - d)
+    fn sub(self, duration: CDuration) -> Timestamp {
+        Timestamp(self.0 - duration)
     }
 }
 impl Add<CDuration> for Timestamp {
     type Output = Timestamp;
-    fn add(self, d: CDuration) -> Timestamp {
-        Timestamp(self.0 + d)
+    fn add(self, duration: CDuration) -> Timestamp {
+        Timestamp(self.0 + duration)
     }
 }
 impl Add<Duration> for Timestamp {
     type Output = Timestamp;
-    fn add(self, d: Duration) -> Timestamp {
-        Timestamp::from_nanos(self.nanos() + d.as_nanos() as i128)
+    fn add(self, duration: Duration) -> Timestamp {
+        Timestamp::from_nanos(self.nanos() + duration.as_nanos() as i128)
     }
 }
 impl Sub<Duration> for Timestamp {
     type Output = Timestamp;
-    fn sub(self, d: Duration) -> Timestamp {
-        Timestamp::from_nanos(self.nanos() - d.as_nanos() as i128)
+    fn sub(self, duration: Duration) -> Timestamp {
+        Timestamp::from_nanos(self.nanos() - duration.as_nanos() as i128)
     }
 }
 impl Add<Duration> for &Timestamp {
     type Output = Timestamp;
-    fn add(self, d: Duration) -> Timestamp {
-        *self + d
+    fn add(self, duration: Duration) -> Timestamp {
+        *self + duration
     }
 }
 impl Sub<Duration> for &Timestamp {
     type Output = Timestamp;
-    fn sub(self, d: Duration) -> Timestamp {
-        *self - d
+    fn sub(self, duration: Duration) -> Timestamp {
+        *self - duration
     }
 }
 impl AddAssign<Duration> for Timestamp {
-    fn add_assign(&mut self, d: Duration) {
-        *self = *self + d;
+    fn add_assign(&mut self, duration: Duration) {
+        *self = *self + duration;
     }
 }
 impl SubAssign<Duration> for Timestamp {
-    fn sub_assign(&mut self, d: Duration) {
-        *self = *self - d;
+    fn sub_assign(&mut self, duration: Duration) {
+        *self = *self - duration;
     }
 }
 impl AddAssign<CDuration> for Timestamp {
-    fn add_assign(&mut self, d: CDuration) {
-        self.0 += d;
+    fn add_assign(&mut self, duration: CDuration) {
+        self.0 += duration;
     }
 }
 impl SubAssign<CDuration> for Timestamp {
-    fn sub_assign(&mut self, d: CDuration) {
-        self.0 -= d;
+    fn sub_assign(&mut self, duration: CDuration) {
+        self.0 -= duration;
     }
 }
 
 /// Formats like Go's `time.RFC3339Nano` in UTC (a fraction only when non-zero, no trailing zeros).
-fn go_rfc3339_nano(t: &Timestamp) -> String {
-    let s = t.0.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
-    match s.find('.') {
+fn go_rfc3339_nano(timestamp: &Timestamp) -> String {
+    let text = timestamp.0.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+    match text.find('.') {
         Some(dot) => {
-            let (head, tail) = s.split_at(dot);
+            let (head, tail) = text.split_at(dot);
             let frac = tail[1..tail.len() - 1].trim_end_matches('0');
             if frac.is_empty() {
                 format!("{}Z", head)
@@ -326,24 +326,24 @@ fn go_rfc3339_nano(t: &Timestamp) -> String {
                 format!("{}.{}Z", head, frac)
             }
         }
-        None => s,
+        None => text,
     }
 }
 
 impl serde::Serialize for Timestamp {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&go_rfc3339_nano(self))
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&go_rfc3339_nano(self))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Timestamp {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Timestamp, D::Error> {
         // Go's UnmarshalJSON treats `null` as a no-op: the value stays the zero time.
-        let Some(s) = <Option<String> as serde::Deserialize>::deserialize(deserializer)? else {
+        let Some(text) = <Option<String> as serde::Deserialize>::deserialize(deserializer)? else {
             return Ok(Timestamp::zero());
         };
-        let t = DateTime::parse_from_rfc3339(&s).map_err(serde::de::Error::custom)?;
-        Ok(Timestamp(t.with_timezone(&Utc)))
+        let date_time = DateTime::parse_from_rfc3339(&text).map_err(serde::de::Error::custom)?;
+        Ok(Timestamp(date_time.with_timezone(&Utc)))
     }
 }
 

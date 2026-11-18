@@ -43,20 +43,20 @@ pub struct Rule {
 
 impl XmlUnmarshaler for Rule {
     /// default (reflection based) decoding of Rule
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
         self.xml_name = start.name.clone();
-        while let Some(se) = d.next_start()? {
+        while let Some(se) = decoder.next_start()? {
             match se.name.local.as_str() {
-                "ID" => d.decode_element(&mut self.id, &se)?,
-                "Status" => d.decode_element(&mut self.status, &se)?,
-                "Filter" => d.decode_element(&mut self.filter, &se)?,
-                "Prefix" => d.decode_element(&mut self.prefix, &se)?,
-                "Expiration" => d.decode_element(&mut self.expiration, &se)?,
-                "Transition" => d.decode_element(&mut self.transition, &se)?,
-                "DelMarkerExpiration" => d.decode_element(&mut self.del_marker_expiration, &se)?,
-                "NoncurrentVersionExpiration" => d.decode_element(&mut self.noncurrent_version_expiration, &se)?,
-                "NoncurrentVersionTransition" => d.decode_element(&mut self.noncurrent_version_transition, &se)?,
-                _ => d.skip()?,
+                "ID" => decoder.decode_element(&mut self.id, &se)?,
+                "Status" => decoder.decode_element(&mut self.status, &se)?,
+                "Filter" => decoder.decode_element(&mut self.filter, &se)?,
+                "Prefix" => decoder.decode_element(&mut self.prefix, &se)?,
+                "Expiration" => decoder.decode_element(&mut self.expiration, &se)?,
+                "Transition" => decoder.decode_element(&mut self.transition, &se)?,
+                "DelMarkerExpiration" => decoder.decode_element(&mut self.del_marker_expiration, &se)?,
+                "NoncurrentVersionExpiration" => decoder.decode_element(&mut self.noncurrent_version_expiration, &se)?,
+                "NoncurrentVersionTransition" => decoder.decode_element(&mut self.noncurrent_version_transition, &se)?,
+                _ => decoder.skip()?,
             }
         }
         Ok(())
@@ -65,20 +65,20 @@ impl XmlUnmarshaler for Rule {
 
 impl XmlMarshaler for Rule {
     /// default (reflection based) encoding of Rule
-    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
-        e.encode_start(&start)?;
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+        encoder.encode_start(&start)?;
         if self.id != "" {
-            e.encode_element(&self.id, xml_start("ID"))?;
+            encoder.encode_element(&self.id, xml_start("ID"))?;
         }
-        e.encode_element(&self.status, xml_start("Status"))?;
-        e.encode_element(&self.filter, xml_start("Filter"))?;
-        e.encode_element(&self.prefix, xml_start("Prefix"))?;
-        e.encode_element(&self.expiration, xml_start("Expiration"))?;
-        e.encode_element(&self.transition, xml_start("Transition"))?;
-        e.encode_element(&self.del_marker_expiration, xml_start("DelMarkerExpiration"))?;
-        e.encode_element(&self.noncurrent_version_expiration, xml_start("NoncurrentVersionExpiration"))?;
-        e.encode_element(&self.noncurrent_version_transition, xml_start("NoncurrentVersionTransition"))?;
-        e.encode_end(&start.name)
+        encoder.encode_element(&self.status, xml_start("Status"))?;
+        encoder.encode_element(&self.filter, xml_start("Filter"))?;
+        encoder.encode_element(&self.prefix, xml_start("Prefix"))?;
+        encoder.encode_element(&self.expiration, xml_start("Expiration"))?;
+        encoder.encode_element(&self.transition, xml_start("Transition"))?;
+        encoder.encode_element(&self.del_marker_expiration, xml_start("DelMarkerExpiration"))?;
+        encoder.encode_element(&self.noncurrent_version_expiration, xml_start("NoncurrentVersionExpiration"))?;
+        encoder.encode_element(&self.noncurrent_version_transition, xml_start("NoncurrentVersionTransition"))?;
+        encoder.encode_end(&start.name)
     }
 }
 
@@ -159,17 +159,17 @@ impl Rule {
     /// or under <filter><and></and></filter>. This method returns the prefix from the
     /// location where it is available.
     pub fn get_prefix(&self) -> String {
-        let p = self.prefix.string();
-        if p != "" {
-            return p;
+        let prefix = self.prefix.string();
+        if prefix != "" {
+            return prefix;
         }
-        let p = self.filter.prefix.string();
-        if p != "" {
-            return p;
+        let prefix = self.filter.prefix.string();
+        if prefix != "" {
+            return prefix;
         }
-        let p = self.filter.and.prefix.string();
-        if p != "" {
-            return p;
+        let prefix = self.filter.and.prefix.string();
+        if prefix != "" {
+            return prefix;
         }
         String::new()
     }

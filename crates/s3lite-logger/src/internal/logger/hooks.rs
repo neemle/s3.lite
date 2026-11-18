@@ -40,8 +40,8 @@ static HOOKS: LazyLock<parking_lot::RwLock<HttpHooks>> = LazyLock::new(|| {
 });
 
 /// SetHttpHooks replaces both readers (called once at start-up by the root crate).
-pub fn set_http_hooks(h: HttpHooks) {
-    *HOOKS.write() = h;
+pub fn set_http_hooks(hooks: HttpHooks) {
+    *HOOKS.write() = hooks;
 }
 
 /// DeploymentID is the deployment ID stamped on log and audit entries ("" before the server knows it).

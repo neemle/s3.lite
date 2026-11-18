@@ -53,24 +53,24 @@ pub fn parse_public_cert_file(cert_file: &str) -> Result<Vec<Vec<u8>>> {
 /// Rust helper approximating encoding/pem.Decode: returns (decoded block bytes, rest).
 /// TODO(port): block type / headers are dropped.
 fn pem_decode(data: &[u8]) -> Option<(Vec<u8>, &[u8])> {
-    let s = std::str::from_utf8(data).ok()?;
-    let begin = s.find("-----BEGIN ")?;
+    let text = std::str::from_utf8(data).ok()?;
+    let begin = text.find("-----BEGIN ")?;
     let end_marker = "-----END ";
-    let end_idx = s[begin..].find(end_marker)? + begin;
-    let end_line = s[end_idx..].find("-----\n").map(|i| end_idx + i + 6)
-        .or_else(|| s[end_idx + end_marker.len()..].find("-----").map(|i| end_idx + end_marker.len() + i + 5))?;
-    let block = &s[begin..end_line];
+    let end_idx = text[begin..].find(end_marker)? + begin;
+    let end_line = text[end_idx..].find("-----\n").map(|i| end_idx + i + 6)
+        .or_else(|| text[end_idx + end_marker.len()..].find("-----").map(|i| end_idx + end_marker.len() + i + 5))?;
+    let block = &text[begin..end_line];
     let mut lines = block.lines();
     lines.next()?; // BEGIN line
     let mut b64 = String::new();
-    for l in lines {
-        if l.starts_with("-----END ") {
+    for line in lines {
+        if line.starts_with("-----END ") {
             break;
         }
-        if l.contains(':') {
+        if line.contains(':') {
             continue; // header
         }
-        b64.push_str(l.trim());
+        b64.push_str(line.trim());
     }
     use base64::Engine as _;
     let der = base64::engine::general_purpose::STANDARD.decode(b64.as_bytes()).ok()?;
@@ -133,7 +133,7 @@ fn decrypt_key_pem(key_pem_block: &[u8]) -> Result<Vec<u8>> {
 fn parse_x509_key_pair(cert_pem_block: &[u8], key_pem_block: &[u8]) -> Result<TlsCertificate> {
     let certs: std::result::Result<Vec<_>, _> = CertificateDer::pem_slice_iter(cert_pem_block).collect();
     let certs = match certs {
-        Ok(c) => c,
+        Ok(certificate) => certificate,
         Err(err) => return Err(err_tls_unexpected_data(None).msg(&err.to_string()).into()),
     };
     let key = match PrivateKeyDer::from_pem_slice(key_pem_block) {
@@ -173,7 +173,7 @@ pub fn decrypt_legacy_pem(block: &pem::Pem, password: &[u8]) -> Result<Vec<u8>> 
     cbc_decrypt_in_place(mode, &key, &iv, &mut buffer)?;
     // PKCS#7-like padding: N bytes of value N
     let last = *buffer.last().unwrap() as usize;
-    if last == 0 || last > block_size || last > buffer.len() || buffer[buffer.len() - last..].iter().any(|c| *c as usize != last) {
+    if last == 0 || last > block_size || last > buffer.len() || buffer[buffer.len() - last..].iter().any(|byte| *byte as usize != last) {
         return Err(anyhow!("x509: decryption password incorrect"));
     }
     buffer.truncate(buffer.len() - last);
@@ -198,11 +198,11 @@ fn evp_bytes_to_key(password: &[u8], iv: &[u8], key_size: usize) -> Vec<u8> {
     let mut key: Vec<u8> = Vec::new();
     let mut digest: Vec<u8> = Vec::new();
     while key.len() < key_size {
-        let mut h = md5::Md5::new();
-        h.update(&digest);
-        h.update(password);
-        h.update(&iv[..8]);
-        digest = h.finalize().to_vec();
+        let mut hasher = md5::Md5::new();
+        hasher.update(&digest);
+        hasher.update(password);
+        hasher.update(&iv[..8]);
+        digest = hasher.finalize().to_vec();
         key.extend_from_slice(&digest);
     }
     key.truncate(key_size);

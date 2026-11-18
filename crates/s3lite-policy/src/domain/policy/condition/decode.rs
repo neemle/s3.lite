@@ -20,10 +20,10 @@ fn unknown_data(n: &Node, data: &[u8]) -> JsonErr {
 /// value_from_node - Value.UnmarshalJSON: tries bool (null is accepted as false), int and string.
 pub(crate) fn value_from_node(n: &Node, data: &[u8]) -> std::result::Result<Value, JsonErr> {
     match &n.k {
-        K::Bool(b) => Ok(Value::Bool(*b)),
+        K::Bool(flag) => Ok(Value::Bool(*flag)),
         K::Null => Ok(Value::Bool(false)),
-        K::Num(t) => t.parse::<i64>().map(Value::Int).map_err(|_| unknown_data(n, data)),
-        K::Str(s) => Ok(Value::Str(s.clone())),
+        K::Num(number) => number.parse::<i64>().map(Value::Int).map_err(|_| unknown_data(n, data)),
+        K::Str(text) => Ok(Value::Str(text.clone())),
         _ => Err(unknown_data(n, data)),
     }
 }
@@ -32,24 +32,24 @@ pub(crate) fn value_from_node(n: &Node, data: &[u8]) -> std::result::Result<Valu
 fn decode_values(elems: &[Node], data: &[u8]) -> std::result::Result<Vec<Value>, JsonErr> {
     let mut first: Option<JsonErr> = None;
     let mut values = Vec::new();
-    for e in elems {
-        match value_from_node(e, data) {
-            Ok(v) => values.push(v),
+    for element in elems {
+        match value_from_node(element, data) {
+            Ok(value) => values.push(value),
             Err(error) => {
                 first.get_or_insert(error);
             }
         }
     }
     match first {
-        Some(e) => Err(e),
+        Some(element) => Err(element),
         None => Ok(values),
     }
 }
 
 /// valueset_from_node - ValueSet.UnmarshalJSON: a single value or an array of values.
 pub(crate) fn valueset_from_node(n: &Node, data: &[u8]) -> std::result::Result<ValueSet, JsonErr> {
-    if let Ok(v) = value_from_node(n, data) {
-        return Ok(new_value_set([v]));
+    if let Ok(value) = value_from_node(n, data) {
+        return Ok(new_value_set([value]));
     }
     let K::Arr(elems) = &n.k else {
         return Err(JsonErr::type_err(n.kind(), "[]condition.Value"));
@@ -59,11 +59,11 @@ pub(crate) fn valueset_from_node(n: &Node, data: &[u8]) -> std::result::Result<V
         return Err(JsonErr::msg("invalid value"));
     }
     let mut set = new_value_set(std::iter::empty());
-    for v in values {
-        if set.0.contains(&v) {
-            return Err(JsonErr::msg(format!("duplicate value found '{}'", v)));
+    for value in values {
+        if set.0.contains(&value) {
+            return Err(JsonErr::msg(format!("duplicate value found '{}'", value)));
         }
-        set.add_entry(v);
+        set.add_entry(value);
     }
     Ok(set)
 }
@@ -85,11 +85,11 @@ fn decode_inner(dec: &mut Dec, n: &Node, data: &[u8]) -> Vec<(String, ValueSet)>
     match &n.k {
         K::Null => {}
         K::Obj(entries) => {
-            for (k, v) in entries {
+            for (k, value) in entries {
                 dec.push(k);
-                match valueset_from_node(v, data) {
+                match valueset_from_node(value, data) {
                     Ok(set) => put(&mut out, k, set),
-                    Err(e) => dec.fail(e),
+                    Err(error) => dec.fail(error),
                 }
                 dec.pop();
             }
@@ -105,9 +105,9 @@ fn decode_nm(dec: &mut Dec, n: &Node, data: &[u8]) -> Nm {
     match &n.k {
         K::Null => {}
         K::Obj(entries) => {
-            for (k, v) in entries {
+            for (k, value) in entries {
                 dec.push(k);
-                let inner = decode_inner(dec, v, data);
+                let inner = decode_inner(dec, value, data);
                 dec.pop();
                 put(&mut nm, k, inner);
             }

@@ -19,49 +19,49 @@ pub struct Err {
 impl Err {
     /// Clone returns a new Err struct with the same information
     pub fn duplicate(&self) -> Err {
-        let u = self;
+        let config_error = self;
         Err {
-            msg: u.msg.clone(),
-            detail: u.detail.clone(),
-            action: u.action.clone(),
-            hint: u.hint.clone(),
+            msg: config_error.msg.clone(),
+            detail: config_error.detail.clone(),
+            action: config_error.action.clone(),
+            hint: config_error.hint.clone(),
         }
     }
 
     /// Error returns the error message
     pub fn error(&self) -> String {
-        let u = self;
-        if u.detail == "" {
-            if u.msg != "" {
-                return u.msg.clone();
+        let config_error = self;
+        if config_error.detail == "" {
+            if config_error.msg != "" {
+                return config_error.msg.clone();
             }
             return "<nil>".to_string();
         }
-        u.detail.clone()
+        config_error.detail.clone()
     }
 
     /// Msg - Replace the current error's message
-    pub fn msg(&self, m: &str) -> Err {
-        let mut e = self.duplicate();
-        e.msg = m.to_string();
-        e
+    pub fn msg(&self, message: &str) -> Err {
+        let mut copy = self.duplicate();
+        copy.msg = message.to_string();
+        copy
     }
 
     /// Msgf - Replace the current error's message
     /// (Go's `m string, args ...any`: pass the already formatted string, `hasArgs` tells if args were given)
-    pub fn msgf(&self, m: impl Into<String>) -> Err {
-    let m: String = m.into();
-        let mut e = self.duplicate();
-        e.msg = m;
-        e
+    pub fn msgf(&self, message: impl Into<String>) -> Err {
+    let message: String = message.into();
+        let mut copy = self.duplicate();
+        copy.msg = message;
+        copy
     }
 
     /// Hint - Replace the current error's message
     /// (Go's `m string, args ...any`: pass the already formatted string)
-    pub fn hint(&self, m: String) -> Err {
-        let mut e = self.duplicate();
-        e.hint = m;
-        e
+    pub fn hint(&self, message: String) -> Err {
+        let mut copy = self.duplicate();
+        copy.hint = message;
+        copy
     }
 }
 
@@ -84,16 +84,16 @@ pub fn new_err_fn(message: &str, action: &str, hint: &str) -> ErrFn {
     let action = action.to_string();
     let hint = hint.to_string();
     Arc::new(move |err: Option<&anyhow::Error>| {
-        let mut u = Err {
+        let mut built = Err {
             msg: message.clone(),
             action: action.clone(),
             hint: hint.clone(),
             detail: String::new(),
         };
         if let Some(err) = err {
-            u.detail = err.to_string();
+            built.detail = err.to_string();
         }
-        u
+        built
     })
 }
 
@@ -105,8 +105,8 @@ pub fn error_to_err(err: Option<&anyhow::Error>) -> Err {
     };
 
     // If this is already a Err, do nothing
-    if let Some(e) = err.downcast_ref::<Err>() {
-        return e.clone();
+    if let Some(config_error) = err.downcast_ref::<Err>() {
+        return config_error.clone();
     }
 
     // Show a generic message for known golang errors

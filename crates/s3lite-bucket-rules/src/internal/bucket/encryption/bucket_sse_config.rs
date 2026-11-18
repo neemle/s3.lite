@@ -35,9 +35,9 @@ impl Algorithm {
 /// UnmarshalXML - Unmarshals XML tag to valid SSE algorithm
 impl<'de> Deserialize<'de> for Algorithm {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
+        let text = String::deserialize(deserializer)?;
 
-        match s.as_str() {
+        match text.as_str() {
             AES256 => Ok(Algorithm(AES256.to_string())),
             AWS_KMS => Ok(Algorithm(AWS_KMS.to_string())),
             _ => Err(serde::de::Error::custom("Unknown SSE algorithm")),
@@ -47,8 +47,8 @@ impl<'de> Deserialize<'de> for Algorithm {
 
 /// MarshalXML - Marshals given SSE algorithm to valid XML
 impl Serialize for Algorithm {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(&self.0)
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
     }
 }
 
@@ -61,8 +61,8 @@ pub(crate) struct EncryptionAction {
     pub master_key_id: String,
 }
 
-fn algo_is_empty(a: &Algorithm) -> bool {
-    a.0.is_empty()
+fn algo_is_empty(algorithm: &Algorithm) -> bool {
+    algorithm.0.is_empty()
 }
 
 /// Rule - for ServerSideEncryptionConfiguration XML tag
@@ -87,9 +87,9 @@ pub struct BucketSSEConfig {
 
 /// ParseBucketSSEConfig - Decodes given XML to a valid default bucket encryption config
 pub fn parse_bucket_sse_config<R: Read>(mut reader: R) -> Result<BucketSSEConfig> {
-    let mut s = String::new();
-    reader.read_to_string(&mut s)?;
-    let mut config: BucketSSEConfig = quick_xml::de::from_str(&s)?;
+    let mut text = String::new();
+    reader.read_to_string(&mut text)?;
+    let mut config: BucketSSEConfig = quick_xml::de::from_str(&text)?;
 
     // Validates server-side encryption config rules
     // Only one rule is allowed on AWS S3
@@ -131,9 +131,9 @@ pub struct ApplyOptions {
     pub auto_encrypt: bool,
 }
 
-fn header_set(headers: &mut http::HeaderMap, key: &str, v: &str) {
-    if let (Ok(key), Ok(v)) = (http::HeaderName::from_bytes(key.as_bytes()), http::HeaderValue::from_str(v)) {
-        headers.insert(key, v);
+fn header_set(headers: &mut http::HeaderMap, key: &str, value: &str) {
+    if let (Ok(key), Ok(value)) = (http::HeaderName::from_bytes(key.as_bytes()), http::HeaderValue::from_str(value)) {
+        headers.insert(key, value);
     }
 }
 
@@ -145,24 +145,24 @@ impl BucketSSEConfig {
     /// set minimal SSE-KMS headers if autoEncrypt is true and the BucketSSEConfig
     /// is nil.
     // Go receiver may be nil; Rust: `b` is Option<&Self>.
-    pub fn apply(b: Option<&BucketSSEConfig>, headers: &mut http::HeaderMap, options: ApplyOptions) {
+    pub fn apply(config: Option<&BucketSSEConfig>, headers: &mut http::HeaderMap, options: ApplyOptions) {
         if crypto::requested(headers) {
             return;
         }
-        let Some(b) = b else {
+        let Some(config) = config else {
             if options.auto_encrypt {
                 header_set(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION, xhttp::AMZ_ENCRYPTION_KMS);
             }
             return;
         };
 
-        match b.algo().0.as_str() {
+        match config.algo().0.as_str() {
             xhttp::AMZ_ENCRYPTION_AES => {
                 header_set(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION, xhttp::AMZ_ENCRYPTION_AES);
             }
             xhttp::AMZ_ENCRYPTION_KMS => {
                 header_set(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION, xhttp::AMZ_ENCRYPTION_KMS);
-                header_set(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID, &b.key_id());
+                header_set(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID, &config.key_id());
             }
             _ => {}
         }

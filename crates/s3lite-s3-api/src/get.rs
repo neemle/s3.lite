@@ -71,7 +71,7 @@ pub(crate) async fn get_object(request: S3Request<GetObjectInput>) -> S3Result<S
 }
 
 async fn open(reader: &Read) -> anyhow::Result<GetObjectReader> {
-    let request = ReadRequest { rs: reader.rs.clone(), h: reader.cx.head.headers.clone() };
+    let request = ReadRequest { rs: reader.rs.clone(), headers: reader.cx.head.headers.clone() };
     let target = ObjectRef::new(&reader.bucket, &reader.key);
     reader.cx.objects.get_object_n_info(&reader.cx.ctx, target, request, reader.opts.clone()).await
 }

@@ -101,13 +101,13 @@ pub static SUB_SYSTEMS: std::sync::LazyLock<set::StringSet> = std::sync::LazyLoc
 });
 
 // SanitizeValue - this function is needed, to trim off single or double quotes, creeping into the values.
-pub fn sanitize_value(v: &str) -> String {
-    let v = v.trim();
-    let v = v.strip_prefix(KV_DOUBLE_QUOTE).unwrap_or(v);
-    let v = v.strip_suffix(KV_DOUBLE_QUOTE).unwrap_or(v);
-    let v = v.strip_prefix(KV_SINGLE_QUOTE).unwrap_or(v);
-    let v = v.strip_suffix(KV_SINGLE_QUOTE).unwrap_or(v);
-    v.to_string()
+pub fn sanitize_value(value: &str) -> String {
+    let value = value.trim();
+    let value = value.strip_prefix(KV_DOUBLE_QUOTE).unwrap_or(value);
+    let value = value.strip_suffix(KV_DOUBLE_QUOTE).unwrap_or(value);
+    let value = value.strip_prefix(KV_SINGLE_QUOTE).unwrap_or(value);
+    let value = value.strip_suffix(KV_SINGLE_QUOTE).unwrap_or(value);
+    value.to_string()
 }
 
 // HasSpace - returns if given string has space.

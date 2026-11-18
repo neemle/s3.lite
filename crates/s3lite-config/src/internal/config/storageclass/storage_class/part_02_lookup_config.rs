@@ -52,7 +52,7 @@ fn lookup_inline_block(kvs: &config::KVS) -> Result<i64> {
         return Ok((128 * KI_BYTE) as i64);
     }
     // TODO(port): humanize.ParseBytes -> bytesize crate (extra crate)
-    let inline_block: u64 = inline_block_str.parse::<bytesize::ByteSize>().map_err(|e| anyhow!(e))?.as_u64();
+    let inline_block: u64 = inline_block_str.parse::<bytesize::ByteSize>().map_err(|error| anyhow!(error))?.as_u64();
     if inline_block > 128 * KI_BYTE {
         config_log_once_if(anyhow!("inline block value bigger than recommended max of 128KiB -> {}, performance may degrade for PUT please benchmark the changes", inline_block_str), &inline_block_str);
     }

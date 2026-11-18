@@ -15,11 +15,11 @@ impl StandardClaims {
     // UnmarshalJSON provides custom JSON unmarshal.
     // This is mainly implemented for speed.
     pub fn unmarshal_json(&mut self, bytes: &[u8]) -> Result<()> {
-        let c = self;
+        let claims = self;
         jsonparser::object_each(
             bytes,
             |key: &[u8], value: &[u8], data_type: jsonparser::ValueType, _: usize| -> Result<()> {
-                c.set_claim(key, value, data_type)
+                claims.set_claim(key, value, data_type)
             },
         )
     }
@@ -70,9 +70,9 @@ pub struct MapClaims {
 impl MapClaims {
     // GetAccessKey will return the access key.
     // If nil an empty string will be returned.
-    pub fn get_access_key(c: Option<&MapClaims>) -> String {
-        let Some(c) = c else { return String::new() };
-        c.access_key.clone()
+    pub fn get_access_key(claims: Option<&MapClaims>) -> String {
+        let Some(claims) = claims else { return String::new() };
+        claims.access_key.clone()
     }
 }
 
@@ -93,11 +93,11 @@ impl StandardClaims {
     }
 
     // SetExpiry sets expiry in unix epoch secs
-    pub fn set_expiry(&mut self, t: SystemTime) {
-        self.standard_claims.expires_at = t
+    pub fn set_expiry(&mut self, expiry: SystemTime) {
+        self.standard_claims.expires_at = expiry
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or_else(|e| -(e.duration().as_secs() as i64));
+            .map(|elapsed| elapsed.as_secs() as i64)
+            .unwrap_or_else(|before_epoch| -(before_epoch.duration().as_secs() as i64));
     }
 
     // SetAccessKey sets access key as jwt subject and custom
@@ -149,7 +149,7 @@ impl MapClaims {
         if let Some(vinterface) = self.map_claims.get(key) {
             ok = true;
             match vinterface.as_str() {
-                Some(s) => value = s.to_string(),
+                Some(text) => value = text.to_string(),
                 None => ok = false,
             }
         }
@@ -157,11 +157,11 @@ impl MapClaims {
     }
 
     // SetExpiry sets expiry in unix epoch secs
-    pub fn set_expiry(&mut self, t: SystemTime) {
-        let secs = t
+    pub fn set_expiry(&mut self, expiry: SystemTime) {
+        let secs = expiry
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or_else(|e| -(e.duration().as_secs() as i64));
+            .map(|elapsed| elapsed.as_secs() as i64)
+            .unwrap_or_else(|before_epoch| -(before_epoch.duration().as_secs() as i64));
         self.map_claims.insert("exp".to_string(), serde_json::Value::from(secs));
     }
 

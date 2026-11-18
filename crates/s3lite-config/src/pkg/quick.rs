@@ -44,7 +44,7 @@ impl EtcdClientRef for Option<Arc<dyn ConfigStore>> {
 }
 impl<S: ConfigStore + 'static> EtcdClientRef for Option<Arc<S>> {
     fn client(&self) -> Option<Arc<dyn ConfigStore>> {
-        self.clone().map(|c| c as Arc<dyn ConfigStore>)
+        self.clone().map(|store| store as Arc<dyn ConfigStore>)
     }
 }
 impl<S: ConfigStore + 'static> EtcdClientRef for Arc<S> {
@@ -54,7 +54,7 @@ impl<S: ConfigStore + 'static> EtcdClientRef for Arc<S> {
 }
 impl<S: ConfigStore + 'static> EtcdClientRef for PLRwLock<Option<Arc<S>>> {
     fn client(&self) -> Option<Arc<dyn ConfigStore>> {
-        self.read().clone().map(|c| c as Arc<dyn ConfigStore>)
+        self.read().clone().map(|store| store as Arc<dyn ConfigStore>)
     }
 }
 impl<T: EtcdClientRef, F> EtcdClientRef for LazyLock<T, F>
@@ -114,10 +114,10 @@ pub fn check_data(data: &serde_json::Value) -> Result<()> {
 }
 
 fn check_data_named(data: &serde_json::Value, name: &str) -> Result<()> {
-    let o = data.as_object().ok_or_else(|| anyhow!("interface must be struct type"))?;
-    match o.get("version") {
+    let object = data.as_object().ok_or_else(|| anyhow!("interface must be struct type"))?;
+    match object.get("version") {
         None => Err(anyhow!("struct \u{2018}{}\u{2019} must have field \u{2018}Version\u{2019}", name)),
-        Some(v) if !v.is_string() => {
+        Some(version) if !version.is_string() => {
             Err(anyhow!("\u{2018}Version\u{2019} field in struct \u{2018}{}\u{2019} must be a string type", name))
         }
         Some(_) => Ok(()),
@@ -130,9 +130,9 @@ pub fn new<T: Serialize + ?Sized>(data: &T) -> Result<Config> {
 }
 
 fn new_with<T: Serialize + ?Sized>(data: &T, clnt: Option<Arc<dyn ConfigStore>>) -> Result<Config> {
-    let v = serde_json::to_value(data)?;
-    check_data_named(&v, &go_struct_name::<T>())?;
-    Ok(Config { data: v, clnt })
+    let value = serde_json::to_value(data)?;
+    check_data_named(&value, &go_struct_name::<T>())?;
+    Ok(Config { data: value, clnt })
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -141,45 +141,50 @@ fn new_with<T: Serialize + ?Sized>(data: &T, clnt: Option<Arc<dyn ConfigStore>>)
 
 /// goMarshalIndent - json.MarshalIndent(v, "", "\t"): tab indentation, the HTML-safe escaping of `<`, `>`, `&`, U+2028
 /// and U+2029 inside strings and Go's float64 formatting (`0`, `2.5`, `1e+21`).
-pub fn go_marshal_indent(v: &serde_json::Value) -> Result<Vec<u8>> {
-    let mut out = String::new();
-    write_go_json(v, 0, &mut out)?;
-    Ok(out.into_bytes())
+pub fn go_marshal_indent(value: &serde_json::Value) -> Result<Vec<u8>> {
+    let mut writer = GoJsonWriter { out: String::new(), depth: 0 };
+    writer.write_value(value)?;
+    Ok(writer.out.into_bytes())
 }
 
-fn write_go_json(v: &serde_json::Value, depth: usize, out: &mut String) -> Result<()> {
-    use serde_json::Value;
-    match v {
-        Value::Object(o) if !o.is_empty() => write_go_items(o.iter().map(|(k, v)| (Some(k.as_str()), v)), ('{', '}'), depth, out),
-        Value::Array(a) if !a.is_empty() => write_go_items(a.iter().map(|v| (None, v)), ('[', ']'), depth, out),
-        Value::Object(_) => Ok(out.push_str("{}")),
-        Value::Array(_) => Ok(out.push_str("[]")),
-        Value::String(s) => Ok(out.push_str(&go_escape(&serde_json::to_string(s)?))),
-        Value::Number(n) => Ok(out.push_str(&go_number(n))),
-        other => Ok(out.push_str(&other.to_string())),
-    }
-}
-
-fn write_go_items<'a>(
-    items: impl Iterator<Item = (Option<&'a str>, &'a serde_json::Value)>,
-    brackets: (char, char),
+/// GoJsonWriter - the output text and the nesting depth of one `go_marshal_indent` run.
+struct GoJsonWriter {
+    out: String,
     depth: usize,
-    out: &mut String,
-) -> Result<()> {
-    out.push(brackets.0);
-    for (i, (key, v)) in items.enumerate() {
-        out.push_str(if i == 0 { "\n" } else { ",\n" });
-        out.push_str(&"\t".repeat(depth + 1));
-        if let Some(k) = key {
-            out.push_str(&go_escape(&serde_json::to_string(k)?));
-            out.push_str(": ");
+}
+
+impl GoJsonWriter {
+    fn write_value(&mut self, value: &serde_json::Value) -> Result<()> {
+        use serde_json::Value;
+        match value {
+            Value::Object(object) if !object.is_empty() => self.write_items(object.iter().map(|(k, value)| (Some(k.as_str()), value)), ('{', '}')),
+            Value::Array(array) if !array.is_empty() => self.write_items(array.iter().map(|value| (None, value)), ('[', ']')),
+            Value::Object(_) => Ok(self.out.push_str("{}")),
+            Value::Array(_) => Ok(self.out.push_str("[]")),
+            Value::String(text) => Ok(self.out.push_str(&go_escape(&serde_json::to_string(text)?))),
+            Value::Number(n) => Ok(self.out.push_str(&go_number(n))),
+            other => Ok(self.out.push_str(&other.to_string())),
         }
-        write_go_json(v, depth + 1, out)?;
     }
-    out.push('\n');
-    out.push_str(&"\t".repeat(depth));
-    out.push(brackets.1);
-    Ok(())
+
+    fn write_items<'a>(&mut self, items: impl Iterator<Item = (Option<&'a str>, &'a serde_json::Value)>, brackets: (char, char)) -> Result<()> {
+        self.out.push(brackets.0);
+        self.depth += 1;
+        for (i, (key, value)) in items.enumerate() {
+            self.out.push_str(if i == 0 { "\n" } else { ",\n" });
+            self.out.push_str(&"\t".repeat(self.depth));
+            if let Some(k) = key {
+                self.out.push_str(&go_escape(&serde_json::to_string(k)?));
+                self.out.push_str(": ");
+            }
+            self.write_value(value)?;
+        }
+        self.depth -= 1;
+        self.out.push('\n');
+        self.out.push_str(&"\t".repeat(self.depth));
+        self.out.push(brackets.1);
+        Ok(())
+    }
 }
 
 // goEscape - the HTML-safe escapes encoding/json applies inside strings (they only occur inside strings)
@@ -201,10 +206,10 @@ fn go_number(n: &serde_json::Number) -> String {
     if abs == 0.0 || (1e-6..1e21).contains(&abs) {
         return format!("{}", f);
     }
-    let e = format!("{:e}", f);
-    match e.split_once('e') {
-        Some((m, x)) if !x.starts_with('-') => format!("{}e+{:0>2}", m, x),
-        _ => e,
+    let exponent_form = format!("{:e}", f);
+    match exponent_form.split_once('e') {
+        Some((mantissa, x)) if !x.starts_with('-') => format!("{}e+{:0>2}", mantissa, x),
+        _ => exponent_form,
     }
 }
 
@@ -215,11 +220,11 @@ fn is_yaml(filename: &str) -> bool {
     matches!(ext.trim_start_matches('.'), "yml" | "yaml")
 }
 
-fn marshal_for(filename: &str, v: &serde_json::Value) -> Result<Vec<u8>> {
+fn marshal_for(filename: &str, value: &serde_json::Value) -> Result<Vec<u8>> {
     if is_yaml(filename) {
-        return Ok(serde_yaml_ng::to_string(v)?.into_bytes());
+        return Ok(serde_yaml_ng::to_string(value)?.into_bytes());
     }
-    go_marshal_indent(v)
+    go_marshal_indent(value)
 }
 
 // terminalWidth - pb.GetTerminalWidth: the columns of the terminal on stdout (None when it is not a terminal)
@@ -257,47 +262,47 @@ pub fn format_json_syntax_error_width(data: &[u8], offset: i64, term_width: Opti
 fn read_error_line(data: &[u8], offset: i64) -> (Vec<u8>, usize) {
     let mut read_line: Vec<u8> = Vec::new();
     let mut err_line = 1usize;
-    for (i, &b) in data.iter().enumerate() {
-        if i as i64 + 1 > offset || b == b'\r' {
+    for (i, &byte) in data.iter().enumerate() {
+        if i as i64 + 1 > offset || byte == b'\r' {
             break;
         }
-        match b {
+        match byte {
             b'\n' => {
                 read_line.clear();
                 err_line += 1;
             }
             // Go writes the space and then falls through to write the tab byte itself
             b'\t' => read_line.extend_from_slice(b" \t"),
-            _ => read_line.push(b),
+            _ => read_line.push(byte),
         }
     }
     (read_line, err_line)
 }
 
 // jsonOffset - the byte offset encoding/json reports for a syntax error: bytes read up to and including the offending one
-fn json_offset(bytes: &[u8], e: &serde_json::Error) -> i64 {
-    if e.is_eof() {
+fn json_offset(bytes: &[u8], error: &serde_json::Error) -> i64 {
+    if error.is_eof() {
         return bytes.len() as i64;
     }
-    let lines: Vec<&[u8]> = bytes.split(|c| *c == b'\n').collect();
-    let before: usize = lines.iter().take(e.line().saturating_sub(1)).map(|l| l.len() + 1).sum();
-    let width = lines.get(e.line().saturating_sub(1)).map_or(0, |l| l.len());
-    (before + e.column().min(width + 1)) as i64
+    let lines: Vec<&[u8]> = bytes.split(|byte| *byte == b'\n').collect();
+    let before: usize = lines.iter().take(error.line().saturating_sub(1)).map(|line| line.len() + 1).sum();
+    let width = lines.get(error.line().saturating_sub(1)).map_or(0, |line| line.len());
+    (before + error.column().min(width + 1)) as i64
 }
 
 /// goJSONError - jsonEncoding.Unmarshal's error text for a serde_json failure on `b`. Parsing into a `Value` fails
 /// only with syntax errors (type errors come later, from godecode).
-fn go_json_error(bytes: &[u8], e: serde_json::Error) -> Error {
-    anyhow!("unable to parse JSON schema due to a syntax error at '{}'", format_json_syntax_error(bytes, json_offset(bytes, &e)))
+fn go_json_error(bytes: &[u8], error: serde_json::Error) -> Error {
+    anyhow!("unable to parse JSON schema due to a syntax error at '{}'", format_json_syntax_error(bytes, json_offset(bytes, &error)))
 }
 
 // dropNulls - json.Unmarshal treats a null as "leave the field alone": remove the object members that are null
-fn drop_nulls(v: serde_json::Value) -> serde_json::Value {
-    match v {
-        serde_json::Value::Object(o) => {
-            serde_json::Value::Object(o.into_iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k, drop_nulls(v))).collect())
+fn drop_nulls(value: serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(object) => {
+            serde_json::Value::Object(object.into_iter().filter(|(_, value)| !value.is_null()).map(|(k, value)| (k, drop_nulls(value))).collect())
         }
-        serde_json::Value::Array(a) => serde_json::Value::Array(a.into_iter().map(drop_nulls).collect()),
+        serde_json::Value::Array(array) => serde_json::Value::Array(array.into_iter().map(drop_nulls).collect()),
         other => other,
     }
 }
@@ -308,25 +313,25 @@ fn unmarshal_for<T: DeserializeOwned>(filename: &str, bytes: &[u8], top: Option<
     if is_yaml(filename) {
         return Ok(Some(serde_yaml_ng::from_slice(bytes)?));
     }
-    let v: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| go_json_error(bytes, e))?;
-    if v.is_null() {
+    let parsed: serde_json::Value = serde_json::from_slice(bytes).map_err(|error| go_json_error(bytes, error))?;
+    if parsed.is_null() {
         return Ok(None);
     }
     // encoding/json fills the value: case insensitive field names, Go's type errors
-    godecode::decode(v, &godecode::Names::for_type::<T>(top)).map(Some).map_err(|e| anyhow!("{}", e))
+    godecode::decode(parsed, &godecode::Names::for_type::<T>(top)).map(Some).map_err(|error| anyhow!("{}", error))
 }
 
 impl Config {
     /// String - JSON representation (tab indented) of the config data.
     pub fn string(&self) -> String {
-        go_marshal_indent(&self.data).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default()
+        go_marshal_indent(&self.data).map(|bytes| String::from_utf8_lossy(&bytes).to_string()).unwrap_or_default()
     }
 
     /// Version - returns the current config version.
     pub fn version(&self) -> String {
         self.data
             .get("version")
-            .and_then(|v| v.as_str())
+            .and_then(|value| value.as_str())
             .unwrap_or("")
             .to_string()
     }
@@ -338,44 +343,44 @@ impl Config {
 
     /// Save - writes the config to the given file (or etcd key). An existing file is first copied to `<file>.old`.
     pub fn save(&self, filename: &str) -> Result<()> {
-        if let Some(c) = &self.clnt {
-            return save_file_config_etcd(filename, c, &marshal_for(filename, &self.data)?);
+        if let Some(client) = &self.clnt {
+            return save_file_config_etcd(filename, client, &marshal_for(filename, &self.data)?);
         }
         // Backup if given file exists (a missing file is ignored)
         match std::fs::read(filename) {
             Ok(old) => write_file(&format!("{}.old", filename), &old)?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
         }
         save_file_config(filename, &marshal_for(filename, &self.data)?)
     }
 
     /// Load - reads the config from the given file (or etcd key) replacing the held data.
     pub fn load(&mut self, filename: &str) -> Result<()> {
-        let b = match &self.clnt {
-            Some(c) => load_file_config_etcd(filename, c)?,
+        let contents = match &self.clnt {
+            Some(client) => load_file_config_etcd(filename, client)?,
             None => load_file_config(filename)?,
         };
-        if let Some(v) = unmarshal_for::<serde_json::Value>(filename, &b, None)? {
+        if let Some(value) = unmarshal_for::<serde_json::Value>(filename, &contents, None)? {
             // a generic value stands for the struct Go decodes into: a null leaves the field alone
-            self.data = drop_nulls(v);
+            self.data = drop_nulls(value);
         }
         Ok(())
     }
 
     /// Diff - the fields of `self` whose name is not a field of `c` (quick.config.Diff compares names).
-    pub fn diff(&self, c: &Config) -> Result<Vec<Field>> {
-        let a = self.data.as_object().ok_or_else(|| anyhow!("interface must be struct type"))?;
-        let b = c.data.as_object().ok_or_else(|| anyhow!("interface must be struct type"))?;
-        Ok(a.iter().filter(|(k, _)| !b.contains_key(*k)).map(|(k, v)| Field { name: k.clone(), value: v.clone() }).collect())
+    pub fn diff(&self, other: &Config) -> Result<Vec<Field>> {
+        let ours = self.data.as_object().ok_or_else(|| anyhow!("interface must be struct type"))?;
+        let theirs = other.data.as_object().ok_or_else(|| anyhow!("interface must be struct type"))?;
+        Ok(ours.iter().filter(|(k, _)| !theirs.contains_key(*k)).map(|(k, value)| Field { name: k.clone(), value: value.clone() }).collect())
     }
 
     /// DeepDiff - the fields of `self` whose value does not appear as the value of any field of `c`
     /// (quick.config.DeepDiff matches values with reflect.DeepEqual).
-    pub fn deep_diff(&self, c: &Config) -> Result<Vec<Field>> {
-        let a = self.data.as_object().ok_or_else(|| anyhow!("interface must be struct type"))?;
-        let b = c.data.as_object().ok_or_else(|| anyhow!("interface must be struct type"))?;
-        Ok(a.iter().filter(|(_, v)| !b.values().any(|w| w == *v)).map(|(k, v)| Field { name: k.clone(), value: v.clone() }).collect())
+    pub fn deep_diff(&self, other: &Config) -> Result<Vec<Field>> {
+        let ours = self.data.as_object().ok_or_else(|| anyhow!("interface must be struct type"))?;
+        let theirs = other.data.as_object().ok_or_else(|| anyhow!("interface must be struct type"))?;
+        Ok(ours.iter().filter(|(_, value)| !theirs.values().any(|w| w == *value)).map(|(k, value)| Field { name: k.clone(), value: value.clone() }).collect())
     }
 }
 
@@ -399,17 +404,17 @@ fn write_file(filename: &str, data: &[u8]) -> Result<()> {
 }
 
 fn mkdir_all0700(directory: &Path) -> std::io::Result<()> {
-    let mut b = std::fs::DirBuilder::new();
-    b.recursive(true);
-    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
-    b.create(directory)
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(directory)
 }
 
 fn create_private(path: &Path) -> std::io::Result<std::fs::File> {
-    let mut o = std::fs::OpenOptions::new();
-    o.write(true).create_new(true);
-    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-    o.open(path)
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
 }
 
 fn save_file_config(filename: &str, data: &[u8]) -> Result<()> {
@@ -417,22 +422,22 @@ fn save_file_config(filename: &str, data: &[u8]) -> Result<()> {
 }
 
 /// GoOpenError - os.ReadFile's error: "open <path>: <strerror in lower case>" (the io::ErrorKind is kept for IsNotExist).
-pub fn go_open_error(filename: &str, e: std::io::Error) -> Error {
-    let message = match e.kind() {
+pub fn go_open_error(filename: &str, error: std::io::Error) -> Error {
+    let message = match error.kind() {
         std::io::ErrorKind::NotFound => "no such file or directory".to_string(),
         std::io::ErrorKind::PermissionDenied => "permission denied".to_string(),
         _ => {
-            let t = e.to_string();
-            let t = t.split(" (os error").next().unwrap_or("").to_string();
-            let mut c = t.chars();
-            c.next().map(|f| f.to_lowercase().collect::<String>() + c.as_str()).unwrap_or_default()
+            let text = error.to_string();
+            let text = text.split(" (os error").next().unwrap_or("").to_string();
+            let mut chars = text.chars();
+            chars.next().map(|f| f.to_lowercase().collect::<String>() + chars.as_str()).unwrap_or_default()
         }
     };
-    std::io::Error::new(e.kind(), format!("open {}: {}", filename, message)).into()
+    std::io::Error::new(error.kind(), format!("open {}: {}", filename, message)).into()
 }
 
 fn load_file_config(filename: &str) -> Result<Vec<u8>> {
-    Ok(std::fs::read(filename).map_err(|e| go_open_error(filename, e))?)
+    Ok(std::fs::read(filename).map_err(|error| go_open_error(filename, error))?)
 }
 
 // etcdError - the texts of encoding.go for a failed etcd call
@@ -452,13 +457,13 @@ pub fn etcd_error_for(endpoints: &[String], err: Error) -> Error {
 
 fn save_file_config_etcd(filename: &str, clnt: &Arc<dyn ConfigStore>, data: &[u8]) -> Result<()> {
     std::str::from_utf8(data)?;
-    block_on(clnt.put(filename, data)).map_err(|e| etcd_error(clnt, e))?;
+    block_on(clnt.put(filename, data)).map_err(|error| etcd_error(clnt, error))?;
     Ok(())
 }
 
 fn load_file_config_etcd(filename: &str, clnt: &Arc<dyn ConfigStore>) -> Result<Vec<u8>> {
     block_on(clnt.get(filename))
-        .map_err(|e| etcd_error(clnt, e))?
+        .map_err(|error| etcd_error(clnt, error))?
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "file does not exist").into())
 }
 
@@ -473,9 +478,9 @@ pub fn get_version<C: EtcdClientRef + ?Sized>(filename: &str, clnt: &C) -> Resul
         #[serde(default, rename = "version", alias = "Version")]
         version: String,
     }
-    let mut v = V::default();
+    let mut value = V::default();
     // the Go value is an anonymous struct, which is how its type shows in a type error
-    let qc = load_config_as(filename, clnt, &mut v, Some("struct { Version string }"))?;
+    let qc = load_config_as(filename, clnt, &mut value, Some("struct { Version string }"))?;
     Ok(qc.version())
 }
 
@@ -495,15 +500,15 @@ fn load_config_as<C: EtcdClientRef + ?Sized, T: Serialize + DeserializeOwned>(
     data: &mut T,
     top: Option<&str>,
 ) -> Result<Config> {
-    let c = clnt.client();
-    let b = match &c {
+    let client = clnt.client();
+    let contents = match &client {
         Some(cl) => load_file_config_etcd(filename, cl)?,
         None => load_file_config(filename)?,
     };
-    if let Some(v) = unmarshal_for::<T>(filename, &b, top)? {
-        *data = v;
+    if let Some(value) = unmarshal_for::<T>(filename, &contents, top)? {
+        *data = value;
     }
-    new_with(&*data, c)
+    new_with(&*data, client)
 }
 
 /// SaveConfig - saves `data` as json to filename (or etcd).

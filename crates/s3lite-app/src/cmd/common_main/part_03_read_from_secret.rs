@@ -27,7 +27,7 @@ pub(crate) fn read_from_secret(sp: &str) -> Result<String> {
         sp = path_join(&["/run/secrets/", &sp]);
     }
     let cred_buf = match std::fs::read(&sp) {
-        Ok(b) => b,
+        Ok(contents) => contents,
         Err(error) => {
             if error.kind() == std::io::ErrorKind::NotFound {
                 // ignore if file doesn't exist.
@@ -82,7 +82,7 @@ fn load_env_var_from_secret_file(file_env: &str, value_env: &str) {
 /// Loads the config environment file into the process environment and returns its keys.
 fn load_config_env_file(env_config_file: &str) -> Vec<String> {
     let ekvs = match srv_environ_from_file(env_config_file) {
-        Ok(e) => e,
+        Ok(entries) => entries,
         Err(error) => {
             if !os_is_not_exist(&error) {
                 logger::log_fatal(&error, "Unable to read the config environment file", &[]);
@@ -95,7 +95,7 @@ fn load_config_env_file(env_config_file: &str) -> Vec<String> {
         // primary spelling: a file overrides the process environment whichever spelling either side used.
         envname::set_var(&ekv.key, &ekv.value);
     }
-    ekvs.iter().map(|e| e.key.clone()).collect()
+    ekvs.iter().map(|entries| entries.key.clone()).collect()
 }
 
 /// Logs the deprecation notice for the legacy environment variable names (the prefixes of the upstream and the older product)
@@ -111,7 +111,7 @@ pub(crate) fn warn_legacy_env_names(from_files: &[String]) {
 /// upstream volume), validates it and records it in the runtime state; an invalid value stops the server.
 pub(crate) fn init_sys_dirs(app: App) {
     let sys = match SysDirs::from_lookup(|k| Some(env::get_value(k, ""))) {
-        Ok(s) => s,
+        Ok(sys_dirs) => sys_dirs,
         Err(err) => {
             logger::log_fatal(&Error::from(err), "Invalid S3LITE_SYS_DIR value in environment variable", &[]);
             return;
@@ -128,7 +128,7 @@ pub(crate) fn init_sys_dirs(app: App) {
 /// in the runtime state; an invalid value stops the server.
 pub(crate) fn init_meta_prefix(app: App) {
     let prefix = match MetaPrefix::from_lookup(|k| Some(env::get_value(k, ""))) {
-        Ok(p) => p,
+        Ok(meta_prefix) => meta_prefix,
         Err(err) => {
             logger::log_fatal(&Error::from(err), "Invalid S3LITE_INTERNAL_META_PREFIX value in environment variable", &[]);
             return;
@@ -170,7 +170,7 @@ pub(crate) async fn server_handle_env_vars(app: App) {
 /// The value of `res`; an error stops the server with `msg`.
 fn fatal_if_err<T>(res: Result<T>, message: &str) -> T {
     match res {
-        Ok(v) => v,
+        Ok(value) => value,
         Err(error) => {
             logger::log_fatal(&error, message, &[]);
             unreachable!()
@@ -183,20 +183,20 @@ fn handle_server_url_env(app: App) {
     if server_url == "" {
         return;
     }
-    let mut u = fatal_if_err(xnet::parse_httpurl(&server_url), "Invalid S3LITE_SERVER_URL value in environment variable");
+    let mut endpoint = fatal_if_err(xnet::parse_httpurl(&server_url), "Invalid S3LITE_SERVER_URL value in environment variable");
     // Look for if URL has invalid values and return error.
-    if !is_valid_xnet_url_endpoint(&u) {
-        let error = anyhow!("URL contains unexpected resources, expected a URL such as http(s)://s3.lite.example.com: {}", u.string());
+    if !is_valid_xnet_url_endpoint(&endpoint) {
+        let error = anyhow!("URL contains unexpected resources, expected a URL such as http(s)://s3.lite.example.com: {}", endpoint.string());
         logger::log_fatal(&error, "Invalid S3LITE_SERVER_URL value is environment variable", &[]);
     }
-    u.path = String::new(); // remove any path component such as `/`
-    *app.rt.srv_endpoint.write() = u.string();
-    *app.rt.srv_endpoint_url.write() = Some(Arc::new(u));
+    endpoint.path = String::new(); // remove any path component such as `/`
+    *app.rt.srv_endpoint.write() = endpoint.string();
+    *app.rt.srv_endpoint_url.write() = Some(Arc::new(endpoint));
 }
 
 fn handle_fso_sync_env(app: App) {
     match config::parse_bool(&env::get_value(config::ENV_FSO_SYNC, config::ENABLE_OFF)) {
-        Ok(b) => app.rt.fso_sync.store(b, Ordering::SeqCst),
+        Ok(bytes) => app.rt.fso_sync.store(bytes, Ordering::SeqCst),
         Err(err) => {
             logger::log_fatal(&Error::from(config::err_invalid_fso_sync_value(Some(&err))), "Invalid S3LITE_FS_OSYNC value in environment variable", &[]);
         }
@@ -326,7 +326,7 @@ pub(crate) fn load_root_credentials(app: App) -> auth::Credentials {
         return auth::Credentials::default();
     }
     let cred = match auth::create_credentials(&user, &password) {
-        Ok(c) => c,
+        Ok(credentials) => credentials,
         Err(err) => {
             if legacy_credentials {
                 logger::log_fatal(&Error::from(config::err_invalid_credentials(Some(&err))),
@@ -401,8 +401,8 @@ pub(crate) async fn auto_generate_root_credentials(app: App) -> auth::Credential
 }
 
 // isValidURLEndpoint (endpoint.rs) for the pkg/net URL type returned by xnet::ParseHTTPURL.
-fn is_valid_xnet_url_endpoint(u: &xnet::URL) -> bool {
-    (u.scheme == "http" || u.scheme == "https") &&
-        u.user.is_none() && u.opaque == "" && !u.force_query &&
-        u.raw_query == "" && u.fragment == ""
+fn is_valid_xnet_url_endpoint(endpoint: &xnet::URL) -> bool {
+    (endpoint.scheme == "http" || endpoint.scheme == "https") &&
+        endpoint.user.is_none() && endpoint.opaque == "" && !endpoint.force_query &&
+        endpoint.raw_query == "" && endpoint.fragment == ""
 }

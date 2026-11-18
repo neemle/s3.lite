@@ -22,8 +22,8 @@ pub struct TrustedProxies(pub Vec<IpNet>);
 /// behavior the allow-list exists to prevent.
 pub fn parse_trusted_proxies(value: &str, what: &str) -> Result<TrustedProxies> {
     let fields: Vec<&str> = value
-        .split(|r: char| matches!(r, ',' | ';' | ' ' | '\n' | '\r' | '\t'))
-        .filter(|s| !s.is_empty())
+        .split(|character: char| matches!(character, ',' | ';' | ' ' | '\n' | '\r' | '\t'))
+        .filter(|part| !part.is_empty())
         .collect();
     if fields.len() == 0 {
         return Ok(TrustedProxies::default());
@@ -71,8 +71,8 @@ impl TrustedProxies {
     /// request and served only to change what this shared function means for the
     /// LDAP STS allow-list that was using it first. Write entries in plain form.
     pub fn includes(&self, ip: &str) -> bool {
-        let t = self;
-        if t.0.len() == 0 {
+        let trusted_proxies = self;
+        if trusted_proxies.0.len() == 0 {
             return false;
         }
 
@@ -80,7 +80,7 @@ impl TrustedProxies {
             return false;
         };
 
-        for prefix in t.0.iter() {
+        for prefix in trusted_proxies.0.iter() {
             if prefix.contains(&address) {
                 return true;
             }

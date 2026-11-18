@@ -23,19 +23,19 @@ pub struct NoncurrentVersionExpiration {
 
 impl XmlMarshaler for NoncurrentVersionExpiration {
     /// MarshalXML if non-current days not set to non zero value
-    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
         if self.is_null() {
             return Ok(());
         }
         // type noncurrentVersionExpirationWrapper NoncurrentVersionExpiration
-        e.encode_start(&start)?;
+        encoder.encode_start(&start)?;
         if self.noncurrent_days.0 != 0 {
-            e.encode_element(&self.noncurrent_days, xml_start("NoncurrentDays"))?;
+            encoder.encode_element(&self.noncurrent_days, xml_start("NoncurrentDays"))?;
         }
         if self.newer_noncurrent_versions != 0 {
-            e.encode_element(&self.newer_noncurrent_versions, xml_start("NewerNoncurrentVersions"))?;
+            encoder.encode_element(&self.newer_noncurrent_versions, xml_start("NewerNoncurrentVersions"))?;
         }
-        e.encode_end(&start.name)
+        encoder.encode_end(&start.name)
     }
 }
 
@@ -50,19 +50,19 @@ struct NoncurrentExpiration {
 
 impl XmlUnmarshaler for NoncurrentVersionExpiration {
     /// UnmarshalXML decodes NoncurrentVersionExpiration
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
         let mut value = NoncurrentExpiration {
             xml_name: start_element.name.clone(),
             noncurrent_days: ExpirationDays::default(),
             newer_noncurrent_versions: 0,
             max_noncurrent_versions: 0,
         };
-        while let Some(se) = d.next_start()? {
+        while let Some(se) = decoder.next_start()? {
             match se.name.local.as_str() {
-                "NoncurrentDays" => d.decode_element(&mut value.noncurrent_days, &se)?,
-                "NewerNoncurrentVersions" => d.decode_element(&mut value.newer_noncurrent_versions, &se)?,
-                "MaxNoncurrentVersions" => d.decode_element(&mut value.max_noncurrent_versions, &se)?,
-                _ => d.skip()?,
+                "NoncurrentDays" => decoder.decode_element(&mut value.noncurrent_days, &se)?,
+                "NewerNoncurrentVersions" => decoder.decode_element(&mut value.newer_noncurrent_versions, &se)?,
+                "MaxNoncurrentVersions" => decoder.decode_element(&mut value.max_noncurrent_versions, &se)?,
+                _ => decoder.skip()?,
             }
         }
         if value.max_noncurrent_versions > 0 {
@@ -119,28 +119,28 @@ pub struct NoncurrentVersionTransition {
 impl XmlMarshaler for NoncurrentVersionTransition {
     /// MarshalXML is extended to leave out
     /// <NoncurrentVersionTransition></NoncurrentVersionTransition> tags
-    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
         if self.is_null() {
             return Ok(());
         }
         // type noncurrentVersionTransitionWrapper NoncurrentVersionTransition
-        e.encode_start(&start)?;
-        e.encode_element(&self.noncurrent_days, xml_start("NoncurrentDays"))?;
-        e.encode_element(&self.storage_class, xml_start("StorageClass"))?;
-        e.encode_end(&start.name)
+        encoder.encode_start(&start)?;
+        encoder.encode_element(&self.noncurrent_days, xml_start("NoncurrentDays"))?;
+        encoder.encode_element(&self.storage_class, xml_start("StorageClass"))?;
+        encoder.encode_end(&start.name)
     }
 }
 
 impl XmlUnmarshaler for NoncurrentVersionTransition {
     /// UnmarshalXML decodes NoncurrentVersionExpiration
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, _start_element: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, _start_element: &XmlStartElement) -> Result<()> {
         // type noncurrentVersionTransitionWrapper NoncurrentVersionTransition
         let mut value = NoncurrentVersionTransition::default();
-        while let Some(se) = d.next_start()? {
+        while let Some(se) = decoder.next_start()? {
             match se.name.local.as_str() {
-                "NoncurrentDays" => d.decode_element(&mut value.noncurrent_days, &se)?,
-                "StorageClass" => d.decode_element(&mut value.storage_class, &se)?,
-                _ => d.skip()?,
+                "NoncurrentDays" => decoder.decode_element(&mut value.noncurrent_days, &se)?,
+                "StorageClass" => decoder.decode_element(&mut value.storage_class, &se)?,
+                _ => decoder.skip()?,
             }
         }
         *self = value;

@@ -194,8 +194,8 @@ impl PeerS3Client for RemotePeerS3Client {
     fn get_host(&self) -> String {
         RemotePeerS3Client::get_host(self)
     }
-    fn set_pools(&self, p: Vec<i64>) {
-        RemotePeerS3Client::set_pools(self, p)
+    fn set_pools(&self, pools: Vec<i64>) {
+        RemotePeerS3Client::set_pools(self, pools)
     }
     fn get_pools(&self) -> Vec<i64> {
         RemotePeerS3Client::get_pools(self)

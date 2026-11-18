@@ -40,12 +40,12 @@ pub struct LegacyConfig {
 }
 
 /// SetIdentityLDAP - One time migration code needed, for migrating from older config to new for LDAPConfig.
-pub fn set_identity_ldap(s: &mut config::Config, ldap_args: LegacyConfig) {
+pub fn set_identity_ldap(server_config: &mut config::Config, ldap_args: LegacyConfig) {
     if !ldap_args.enabled {
         // ldap not enabled no need to preserve it in new settings.
         return;
     }
-    s.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().insert(config::DEFAULT.to_string(), config::KVS(vec![
+    server_config.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().insert(config::DEFAULT.to_string(), config::KVS(vec![
         config::KV {
             key: SERVER_ADDR.to_string(),
             value: ldap_args.server_addr,

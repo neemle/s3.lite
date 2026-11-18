@@ -8,7 +8,7 @@ pub struct DateFunc {
     pub n: Name,
     pub k: Key,
     pub(crate) value: Rfc3339Time,
-    pub c: Cond,
+    pub comparison: Cond,
 }
 
 impl DateFunc {
@@ -18,17 +18,17 @@ impl DateFunc {
         if rvalues.is_empty() {
             return false;
         }
-        let Ok(t) = parse_rfc3339(&rvalues[0]) else {
+        let Ok(time) = parse_rfc3339(&rvalues[0]) else {
             return false;
         };
         let f = &self.value;
-        match self.c {
-            Cond::Equals => f.equal(&t),
-            Cond::NotEquals => !f.equal(&t),
-            Cond::GreaterThan => t.after(f),
-            Cond::GreaterThanEquals => t.after(f) || t.equal(f),
-            Cond::LessThan => t.before(f),
-            Cond::LessThanEquals => t.before(f) || t.equal(f),
+        match self.comparison {
+            Cond::Equals => f.equal(&time),
+            Cond::NotEquals => !f.equal(&time),
+            Cond::GreaterThan => time.after(f),
+            Cond::GreaterThanEquals => time.after(f) || time.equal(f),
+            Cond::LessThan => time.before(f),
+            Cond::LessThanEquals => time.before(f) || time.equal(f),
         }
     }
 
@@ -39,11 +39,11 @@ impl DateFunc {
 
     /// toMap - map representation of this function.
     pub fn to_map(&self) -> HashMap<Key, ValueSet> {
-        let mut m = HashMap::new();
+        let mut values = HashMap::new();
         if self.k.is_valid() {
-            m.insert(self.k.clone(), new_value_set([Value::Str(format_rfc3339(&self.value))]));
+            values.insert(self.k.clone(), new_value_set([Value::Str(format_rfc3339(&self.value))]));
         }
-        m
+        values
     }
 }
 
@@ -53,14 +53,14 @@ fn value_to_time(n: &str, values: &ValueSet) -> std::result::Result<Rfc3339Time,
     }
     let vs = values.0.iter().next().cloned().unwrap_or(Value::Int(0));
     match &vs {
-        Value::Str(s) => parse_rfc3339(s).map_err(|e| format!("value {} must be a time.Time string for {} condition: {}", vs, n, e)),
+        Value::Str(text) => parse_rfc3339(text).map_err(|error| format!("value {} must be a time.Time string for {} condition: {}", vs, n, error)),
         _ => Err(format!("value {} must be a time.Time for {} condition", vs, n)),
     }
 }
 
 fn new_date_func(n: &str, key: Key, values: &ValueSet, cond: Cond) -> std::result::Result<Function, String> {
-    let v = value_to_time(n, values)?;
-    Ok(Function::Date(DateFunc { n: Name::plain(n), k: key, value: v, c: cond }))
+    let time = value_to_time(n, values)?;
+    Ok(Function::Date(DateFunc { n: Name::plain(n), k: key, value: time, comparison: cond }))
 }
 
 /// newDateEqualsFunc - returns new DateEquals function.

@@ -34,11 +34,11 @@ impl BooleanFunc {
 
     /// toMap - map representation of this function.
     pub fn to_map(&self) -> HashMap<Key, ValueSet> {
-        let mut m = HashMap::new();
+        let mut values = HashMap::new();
         if self.k.is_valid() {
-            m.insert(self.k.clone(), new_value_set([Value::Str(self.value.clone())]));
+            values.insert(self.k.clone(), new_value_set([Value::Str(self.value.clone())]));
         }
-        m
+        values
     }
 }
 
@@ -53,8 +53,8 @@ pub fn new_boolean_func(key: Key, values: &ValueSet, _q: &str) -> std::result::R
     let value = values.0.iter().next().cloned().unwrap_or(Value::Int(0));
     match &value {
         Value::Bool(_) => {}
-        Value::Str(s) => {
-            if go_parse_bool(s).is_none() {
+        Value::Str(text) => {
+            if go_parse_bool(text).is_none() {
                 return Err("value must be a boolean string for boolean condition".to_string());
             }
         }
@@ -92,11 +92,11 @@ impl NullFunc {
 
     /// toMap - map representation of this function.
     pub fn to_map(&self) -> HashMap<Key, ValueSet> {
-        let mut m = HashMap::new();
+        let mut values = HashMap::new();
         if self.k.is_valid() {
-            m.insert(self.k.clone(), new_value_set([Value::Bool(self.value)]));
+            values.insert(self.k.clone(), new_value_set([Value::Bool(self.value)]));
         }
-        m
+        values
     }
 }
 
@@ -106,8 +106,8 @@ pub fn new_null_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Resu
         return Err("only one value is allowed for Null condition".to_string());
     }
     let value = match values.0.iter().next() {
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Str(s)) => go_parse_bool(s).ok_or("value must be a boolean string for Null condition")?,
+        Some(Value::Bool(flag)) => *flag,
+        Some(Value::Str(text)) => go_parse_bool(text).ok_or("value must be a boolean string for Null condition")?,
         _ => return Err("value must be a boolean for Null condition".to_string()),
     };
     Ok(Function::Null(NullFunc { k: key, value }))

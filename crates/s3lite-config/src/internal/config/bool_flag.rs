@@ -23,13 +23,13 @@ impl BoolFlag {
 
     /// UnmarshalJSON - parses given data into BoolFlag.
     pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let s: String = serde_json::from_slice(data)?;
-        if s == "" {
+        let text: String = serde_json::from_slice(data)?;
+        if text == "" {
             // Empty string is treated as valid.
             *self = BoolFlag(true);
         } else {
-            let b = parse_bool_flag(&s)?;
-            *self = b;
+            let flag = parse_bool_flag(&text)?;
+            *self = flag;
         }
 
         Ok(())
@@ -43,25 +43,25 @@ impl std::fmt::Display for BoolFlag {
 }
 
 impl Serialize for BoolFlag {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(&self.string())
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.string())
     }
 }
 
 impl<'de> Deserialize<'de> for BoolFlag {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        if s == "" {
+        let text = String::deserialize(deserializer)?;
+        if text == "" {
             // Empty string is treated as valid.
             return Ok(BoolFlag(true));
         }
-        parse_bool_flag(&s).map_err(serde::de::Error::custom)
+        parse_bool_flag(&text).map_err(serde::de::Error::custom)
     }
 }
 
 /// FormatBool prints stringified version of boolean.
-pub fn format_bool(b: bool) -> String {
-    if b {
+pub fn format_bool(flag: bool) -> String {
+    if flag {
         return "on".to_string();
     }
     "off".to_string()
@@ -88,6 +88,6 @@ pub fn parse_bool(str: &str) -> Result<bool> {
 
 /// ParseBoolFlag - parses string into BoolFlag.
 pub fn parse_bool_flag(text: &str) -> Result<BoolFlag> {
-    let b = parse_bool(text)?;
-    Ok(BoolFlag(b))
+    let flag = parse_bool(text)?;
+    Ok(BoolFlag(flag))
 }

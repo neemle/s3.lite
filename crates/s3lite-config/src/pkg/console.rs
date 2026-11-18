@@ -12,13 +12,13 @@ use std::io::{IsTerminal, Write};
 
 /// Theme: key -> ANSI SGR prefix (e.g. "\x1b[1;31m"); empty = no color.
 static THEME: LazyLock<PLRwLock<HashMap<String, String>>> = LazyLock::new(|| {
-    let mut m = HashMap::new();
-    m.insert("Debug".to_string(), "\x1b[37m".to_string()); // FgWhite
-    m.insert("Fatal".to_string(), "\x1b[31m".to_string()); // FgRed
-    m.insert("Error".to_string(), "\x1b[31m".to_string()); // FgRed
-    m.insert("Info".to_string(), "\x1b[36m".to_string()); // FgCyan
-    m.insert("Print".to_string(), String::new());
-    PLRwLock::new(m)
+    let mut theme = HashMap::new();
+    theme.insert("Debug".to_string(), "\x1b[37m".to_string()); // FgWhite
+    theme.insert("Fatal".to_string(), "\x1b[31m".to_string()); // FgRed
+    theme.insert("Error".to_string(), "\x1b[31m".to_string()); // FgRed
+    theme.insert("Info".to_string(), "\x1b[36m".to_string()); // FgCyan
+    theme.insert("Print".to_string(), String::new());
+    PLRwLock::new(theme)
 });
 
 const ANSI_RESET: &str = "\x1b[0m";
@@ -77,13 +77,13 @@ pub fn colorize(key: &str, data: impl Display) -> String {
 
 /// ColorizeIf - applies the color of theme key to the data when `on` is true (an unknown or uncolored key leaves it).
 pub fn colorize_if(key: &str, data: impl Display, on: bool) -> String {
-    let s = data.to_string();
+    let text = data.to_string();
     if !on {
-        return s;
+        return text;
     }
     match THEME.read().get(key) {
-        Some(p) if !p.is_empty() => format!("{}{}{}", p, s, ANSI_RESET),
-        _ => s,
+        Some(color) if !color.is_empty() => format!("{}{}{}", color, text, ANSI_RESET),
+        _ => text,
     }
 }
 
@@ -124,8 +124,8 @@ fn emit_tagged(tag: &str, text: String, nargs: usize) {
 }
 
 // nargsOf - how many operands a ConsoleArgs value holds (an str / String is one operand)
-fn nargs_of<A: ConsoleArgs + ?Sized>(a: &A) -> usize {
-    a.count()
+fn nargs_of<A: ConsoleArgs + ?Sized>(arguments: &A) -> usize {
+    arguments.count()
 }
 
 fn out(text: &str) {
@@ -144,9 +144,9 @@ fn err_out(text: &str) {
 
 /// Lines - joins the arguments like fmt.Sprintln (space separated, trailing newline).
 fn sprintln<T: Display>(args: &[T]) -> String {
-    let mut s = args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" ");
-    s.push('\n');
-    s
+    let mut line = args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" ");
+    line.push('\n');
+    line
 }
 
 /// Arguments accepted by the *ln / Print style functions: a string, or a list of displayable values.
@@ -276,9 +276,9 @@ fn sprintf(format: &str, data: &[&dyn Display]) -> String {
     let mut res = String::with_capacity(format.len() + 16);
     let mut it = format.chars().peekable();
     let mut index = 0;
-    while let Some(c) = it.next() {
-        if c != '%' {
-            res.push(c);
+    while let Some(character) = it.next() {
+        if character != '%' {
+            res.push(character);
             continue;
         }
         match it.peek() {

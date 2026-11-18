@@ -102,7 +102,7 @@ pub struct CopyPartSpec<'a> {
 // ReadRequest carries the range and the request headers of an object read.
 pub struct ReadRequest {
     pub rs: Option<HTTPRangeSpec>,
-    pub h: ::http::HeaderMap,
+    pub headers: ::http::HeaderMap,
 }
 
 // ListObjectsArgs - arguments of the V1 listing.

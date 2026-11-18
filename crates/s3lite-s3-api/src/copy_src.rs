@@ -193,7 +193,7 @@ pub(crate) async fn open(writer: &Write, src: &Source, ctx: &Ctx, mut plan: Read
         range_err: plan.range_err.take(),
     };
     plan.opts.check_precond_fn = Some(seen.callback());
-    let request = ReadRequest { rs: plan.range, h: writer.head.headers.clone() };
+    let request = ReadRequest { rs: plan.range, headers: writer.head.headers.clone() };
     let got = writer.cx.objects.get_object_n_info(ctx, ObjectRef::new(&src.bucket, &src.object), request, plan.opts).await;
     if let Some(refused) = seen.verdict.lock().unwrap().take() {
         return Err(refused);

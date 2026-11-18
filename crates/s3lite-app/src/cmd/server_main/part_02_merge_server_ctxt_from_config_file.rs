@@ -30,8 +30,8 @@ pub(crate) fn merge_server_ctxt_from_config_file(config_file: &str, ctxt: &mut S
 
     config_common_to_srv_ctx(cf_common, ctxt);
 
-    let v = env::get_int(ENV_ERASURE_SET_DRIVE_COUNT, 0)?;
-    let set_drive_count = v as u64;
+    let drive_count = env::get_int(ENV_ERASURE_SET_DRIVE_COUNT, 0)?;
+    let set_drive_count = drive_count as u64;
 
     let pools = match cv.version.as_str() {
         "v1" => pools_of_config_v1(&reader, set_drive_count)?,
@@ -125,7 +125,7 @@ fn load_tls_and_root_c_as(app: App) {
 
     // Check and load Root CAs.
     let mut root_c_as = match certs::get_root_c_as(&app.rt.certs_ca_dir.read().get_value()) {
-        Ok(r) => r,
+        Ok(certificates) => certificates,
         Err(error) => {
             logger::fatal_if(Some(&error), "Failed to read root CAs (%v)", &[&error]);
             unreachable!()
@@ -223,7 +223,7 @@ pub(crate) async fn initialize_server_config(app: App, ctx: Ctx, new_object: Arc
                 }
                 return Ok(());
             }
-            Err(e) => e,
+            Err(init_error) => init_error,
         };
 
         if config_retriable_errors(Some(&error)) {

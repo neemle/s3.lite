@@ -5,11 +5,11 @@ use super::*;
 // One time migration code section
 
 /// SetRegion - One time migration code needed, for migrating from older config to new for server Region.
-pub fn set_region(c: &mut Config, name: &str) {
+pub fn set_region(config: &mut Config, name: &str) {
     if name == "" {
         return;
     }
-    c.entry(REGION_SUB_SYS.to_string())
+    config.entry(REGION_SUB_SYS.to_string())
         .or_default()
         .insert(
             DEFAULT.to_string(),

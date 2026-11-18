@@ -14,8 +14,8 @@ enum Repr {
     Native { secs: u64, nanos: u32 },
 }
 
-pub fn serialize<S: Serializer>(d: &Duration, s: S) -> Result<S::Ok, S::Error> {
-    s.serialize_i64(d.as_nanos().min(i64::MAX as u128) as i64)
+pub fn serialize<S: Serializer>(duration: &Duration, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_i64(duration.as_nanos().min(i64::MAX as u128) as i64)
 }
 
 pub fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<Duration, D::Error> {

@@ -7,49 +7,49 @@ impl Config {
     /// GetResolvedConfigParams returns all applicable config parameters with their
     /// value sources.
     pub fn get_resolved_config_params(&self, sub_sys: &str, target: &str, redact_secrets: bool) -> Result<Vec<KVSrc>> {
-        let c = self;
+        let config = self;
         if !RESOLVABLE_SUBSYSTEMS.includes(sub_sys) {
             return Err(errorf(format!("unsupported subsystem: {}", sub_sys)).into());
         }
 
         // Check if config param requested is valid.
         let def_kvs = match DEFAULT_KVS.read().get(sub_sys) {
-            Some(d) => d.clone(),
+            Some(defaults) => defaults.clone(),
             None => return Err(errorf(format!("unknown subsystem: {}", sub_sys)).into()),
         };
 
-        let mut r: Vec<KVSrc> = Vec::with_capacity(def_kvs.len() + 1);
+        let mut rows: Vec<KVSrc> = Vec::with_capacity(def_kvs.len() + 1);
         for kv in def_kvs.iter() {
-            let (v, vs, is_redacted) = c.resolve_config_param(sub_sys, target, &kv.key, redact_secrets);
+            let (value, vs, is_redacted) = config.resolve_config_param(sub_sys, target, &kv.key, redact_secrets);
             if redact_secrets && is_redacted {
                 // Skip adding redacted secrets to the output.
                 continue;
             }
             // Fix `vs` when default.
-            let src = if v == kv.value { VALUE_SOURCE_DEF } else { vs };
-            r.push(KVSrc { key: kv.key.clone(), value: v, src });
+            let src = if value == kv.value { VALUE_SOURCE_DEF } else { vs };
+            rows.push(KVSrc { key: kv.key.clone(), value, src });
         }
 
         // Add the comment key as well if non-empty (and comments are never
         // redacted).
-        let (v, vs, _) = c.resolve_config_param(sub_sys, target, COMMENT, redact_secrets);
+        let (value, vs, _) = config.resolve_config_param(sub_sys, target, COMMENT, redact_secrets);
         if vs != VALUE_SOURCE_DEF {
-            r.push(KVSrc {
+            rows.push(KVSrc {
                 key: COMMENT.to_string(),
-                value: v,
+                value,
                 src: vs,
             });
         }
 
-        Ok(r)
+        Ok(rows)
     }
 
     /// getTargetKVS returns configuration KVs for the given subsystem and target. It
     /// does not return any secrets in the configuration values when `redactSecrets`
     /// is set.
     pub(crate) fn get_target_kvs(&self, sub_sys: &str, target: &str, redact_secrets: bool) -> KVS {
-        let c = self;
-        let Some(store) = c.get(sub_sys) else {
+        let config = self;
+        let Some(store) = config.get(sub_sys) else {
             return KVS::default();
         };
 
@@ -92,7 +92,7 @@ impl Config {
                 // Skip adding any secret to the returned value.
                 continue;
             }
-            env_map.insert(kv.key.clone(), EnvPair { name: env_name, value: value });
+            env_map.insert(kv.key.clone(), EnvPair { name: env_name, value });
         }
         env_map
     }
@@ -122,17 +122,17 @@ impl Config {
     /// target is empty. Otherwise returns `SubsysInfo` for the desired target only.
     /// To request the default target only, target must be set to `Default`.
     pub fn get_subsys_info(&self, sub_sys: &str, target: &str, redact_secrets: bool) -> Result<Vec<SubsysInfo>> {
-        let c = self;
+        let config = self;
         // Check if config param requested is valid.
         let def_kvs1 = match DEFAULT_KVS.read().get(sub_sys) {
-            Some(d) => d.clone(),
+            Some(defaults) => defaults.clone(),
             None => return Err(errorf(format!("unknown subsystem: {}", sub_sys)).into()),
         };
 
-        let mut targets = c.get_available_targets(sub_sys)?;
+        let mut targets = config.get_available_targets(sub_sys)?;
 
         if target != "" {
-            let found = targets.iter().any(|t| t == target);
+            let found = targets.iter().any(|candidate| candidate == target);
             if !found {
                 return Err(errorf(format!("there is no target `{}` for subsystem `{}`", target, sub_sys)).into());
             }
@@ -148,33 +148,33 @@ impl Config {
         def_kvs.push(KV { key: COMMENT.to_string(), ..Default::default() });
         let def_kvs = KVS(def_kvs);
 
-        let mut r: Vec<SubsysInfo> = Vec::with_capacity(targets.len());
+        let mut infos: Vec<SubsysInfo> = Vec::with_capacity(targets.len());
         for target in targets.iter() {
-            r.push(SubsysInfo {
+            infos.push(SubsysInfo {
                 sub_sys: sub_sys.to_string(),
                 target: target.clone(),
                 defaults: def_kvs.clone(),
-                config: c.get_target_kvs(sub_sys, target, redact_secrets),
-                env_map: c.get_target_envs(sub_sys, target, &def_kvs, redact_secrets),
+                config: config.get_target_kvs(sub_sys, target, redact_secrets),
+                env_map: config.get_target_envs(sub_sys, target, &def_kvs, redact_secrets),
             });
         }
 
-        Ok(r)
+        Ok(infos)
     }
 }
 
 impl SubsysInfo {
     /// AddEnvString adds env vars to the given string builder.
-    pub fn add_env_string(&self, b: &mut String) {
+    pub fn add_env_string(&self, output: &mut String) {
         let cs = self;
-        for v in cs.defaults.iter() {
-            if let Some(endpoint) = cs.env_map.get(&v.key) {
-                b.push_str(KV_COMMENT);
-                b.push_str(KV_SPACE_SEPARATOR);
-                b.push_str(&endpoint.name);
-                b.push_str(ENV_SEPARATOR);
-                b.push_str(&endpoint.value);
-                b.push_str(KV_NEWLINE);
+        for default_kv in cs.defaults.iter() {
+            if let Some(endpoint) = cs.env_map.get(&default_kv.key) {
+                output.push_str(KV_COMMENT);
+                output.push_str(KV_SPACE_SEPARATOR);
+                output.push_str(&endpoint.name);
+                output.push_str(ENV_SEPARATOR);
+                output.push_str(&endpoint.value);
+                output.push_str(KV_NEWLINE);
             }
         }
     }
@@ -182,19 +182,19 @@ impl SubsysInfo {
     /// WriteTo writes the string representation of the configuration to the given
     /// builder. When off is true, adds a comment character before the config system
     /// output. It also ignores values when empty and deprecated.
-    pub fn write_to(&self, b: &mut String, off: bool) {
+    pub fn write_to(&self, output: &mut String, off: bool) {
         let cs = self;
-        cs.add_env_string(b);
+        cs.add_env_string(output);
         if off {
-            b.push_str(KV_COMMENT);
-            b.push_str(KV_SPACE_SEPARATOR);
+            output.push_str(KV_COMMENT);
+            output.push_str(KV_SPACE_SEPARATOR);
         }
-        b.push_str(&cs.sub_sys);
+        output.push_str(&cs.sub_sys);
         if cs.target != DEFAULT {
-            b.push_str(SUB_SYSTEM_SEPARATOR);
-            b.push_str(&cs.target);
+            output.push_str(SUB_SYSTEM_SEPARATOR);
+            output.push_str(&cs.target);
         }
-        b.push_str(KV_SPACE_SEPARATOR);
+        output.push_str(KV_SPACE_SEPARATOR);
         for kv in cs.config.iter() {
             let (dkv, ok) = cs.defaults.lookup_kv(&kv.key);
             if !ok {
@@ -208,10 +208,10 @@ impl SubsysInfo {
             if kv.key == ENABLE && kv.value == ENABLE_ON {
                 continue;
             }
-            b.push_str(&kv.string());
-            b.push_str(KV_SPACE_SEPARATOR);
+            output.push_str(&kv.string());
+            output.push_str(KV_SPACE_SEPARATOR);
         }
 
-        b.push_str(KV_NEWLINE);
+        output.push_str(KV_NEWLINE);
     }
 }

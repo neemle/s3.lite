@@ -133,7 +133,7 @@ impl BatchJobKeyRotateV1 {
                     Some(z) if pool >= 0 => {
                         z.server_pools[pool as usize].get_object_n_info(ctx, &r.bucket, &encode_dir_object(&oi.name), None, &::http::HeaderMap::default(), read_opts).await?
                     }
-                    _ => api.get_object_n_info(ctx, ObjectRef::new(&r.bucket, &oi.name), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, read_opts).await?,
+                    _ => api.get_object_n_info(ctx, ObjectRef::new(&r.bucket, &oi.name), ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, read_opts).await?,
                 };
                 // gr is closed when the reader that owns it is dropped (defer gr.Close()).
                 let actual_size = gr.obj_info.get_actual_size()?;

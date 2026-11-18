@@ -27,17 +27,17 @@ pub(crate) struct PlainSourceSelectionCriteria {
 impl SourceSelectionCriteria {
     /// IsValid - checks whether SourceSelectionCriteria is valid or not.
     pub fn is_valid(&self) -> bool {
-        let s = self;
-        s.replica_modifications.status == ENABLED || s.replica_modifications.status == DISABLED
+        let source_selection_criteria = self;
+        source_selection_criteria.replica_modifications.status == ENABLED || source_selection_criteria.replica_modifications.status == DISABLED
     }
 
     /// Validate source selection criteria
     pub fn ensure_valid(&self) -> Result<()> {
-        let s = self;
-        if *s == SourceSelectionCriteria::default() {
+        let source_selection_criteria = self;
+        if *source_selection_criteria == SourceSelectionCriteria::default() {
             return Ok(());
         }
-        if !s.is_valid() {
+        if !source_selection_criteria.is_valid() {
             return Err(err_clone(&ReplicationConfigError::InvalidSourceSelectionCriteria));
         }
         Ok(())
@@ -45,13 +45,13 @@ impl SourceSelectionCriteria {
 
     /// UnmarshalXML - decodes XML data.
     pub fn unmarshal_xml(&mut self, xml_str: &str) -> Result<()> {
-        let s = self;
+        let source_selection_criteria = self;
         // Make subtype to avoid recursive UnmarshalXML().
         let mut ssc: PlainSourceSelectionCriteria = quick_xml::de::from_str(xml_str)?;
         if ssc.replica_modifications.status.len() == 0 {
             ssc.replica_modifications.status = ENABLED.to_string();
         }
-        *s = SourceSelectionCriteria { replica_modifications: ssc.replica_modifications };
+        *source_selection_criteria = SourceSelectionCriteria { replica_modifications: ssc.replica_modifications };
         Ok(())
     }
 }
@@ -70,11 +70,11 @@ impl<'de> Deserialize<'de> for SourceSelectionCriteria {
 impl Serialize for SourceSelectionCriteria {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        let s = self;
-        let n = usize::from(s.is_valid());
+        let source_selection_criteria = self;
+        let n = usize::from(source_selection_criteria.is_valid());
         let mut state = ser.serialize_struct("SourceSelectionCriteria", n)?;
-        if s.is_valid() {
-            state.serialize_field("ReplicaModifications", &s.replica_modifications)?;
+        if source_selection_criteria.is_valid() {
+            state.serialize_field("ReplicaModifications", &source_selection_criteria.replica_modifications)?;
         }
         state.end()
     }

@@ -61,12 +61,12 @@ pub fn lookup_config(kvs: &KVS) -> (Config, Result<()>) {
     }
 
     let tw: i64 = match env::get_value(ENV_ILM_TRANSITION_WORKERS, &kvs.get_with_default(TRANSITION_WORKERS, &DEFAULT_KVS)).parse() {
-        Ok(v) => v,
+        Ok(value) => value,
         Err(error) => return (cfg, Err(error.into())),
     };
 
     let ew: i64 = match env::get_value(ENV_ILM_EXPIRATION_WORKERS, &kvs.get_with_default(EXPIRATION_WORKERS, &DEFAULT_KVS)).parse() {
-        Ok(v) => v,
+        Ok(value) => value,
         Err(error) => return (cfg, Err(error.into())),
     };
 

@@ -49,14 +49,14 @@ macro_rules! str_newtype {
             }
         }
         impl serde::Serialize for $name {
-            fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-                s.serialize_str(self.0)
+            fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+                serializer.serialize_str(self.0)
             }
         }
         impl<'de> serde::Deserialize<'de> for $name {
             fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<$name, D::Error> {
-                let s = String::deserialize(deserializer)?;
-                Ok($name(intern(&s)))
+                let text = String::deserialize(deserializer)?;
+                Ok($name(intern(&text)))
             }
         }
     };
@@ -67,12 +67,12 @@ pub(super) static INTERNED: LazyLock<parking_lot::Mutex<HashSet<&'static str>>> 
 
 /// intern - returns a `&'static str` equal to `s` (leaks each distinct string once).
 pub fn intern(text: &str) -> &'static str {
-    let mut g = INTERNED.lock();
-    if let Some(v) = g.get(text) {
-        return v;
+    let mut interned = INTERNED.lock();
+    if let Some(interned_text) = interned.get(text) {
+        return interned_text;
     }
     let leaked: &'static str = Box::leak(text.to_string().into_boxed_str());
-    g.insert(leaked);
+    interned.insert(leaked);
     leaked
 }
 
@@ -98,7 +98,7 @@ pub(super) fn path_clean(path: &str) -> String {
         match seg {
             "" | "." => {}
             ".." => pop_parent_segment(&mut out, rooted),
-            s => out.push(s),
+            segment => out.push(segment),
         }
     }
     let mut res = out.join("/");
@@ -128,13 +128,13 @@ pub(super) fn canonical_header_key(text: &str) -> String {
     }
     let mut upper = true;
     let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
+    for character in text.chars() {
         if upper {
-            out.push(c.to_ascii_uppercase());
+            out.push(character.to_ascii_uppercase());
         } else {
-            out.push(c.to_ascii_lowercase());
+            out.push(character.to_ascii_lowercase());
         }
-        upper = c == '-';
+        upper = character == '-';
     }
     out
 }
@@ -142,7 +142,7 @@ pub(super) fn canonical_header_key(text: &str) -> String {
 /// go_to_lower - strings.ToLower: the simple (one rune to one rune) lower case mapping.
 pub(super) fn go_to_lower(text: &str) -> String {
     text.chars()
-        .map(|c| if c == '\u{130}' { 'i' } else { c.to_lowercase().next().unwrap_or(c) })
+        .map(|character| if character == '\u{130}' { 'i' } else { character.to_lowercase().next().unwrap_or(character) })
         .collect()
 }
 
@@ -252,11 +252,11 @@ impl Default for Effect {
 
 impl Effect {
     /// IsAllowed - returns if given check is allowed or not.
-    pub fn is_allowed(&self, b: bool) -> bool {
+    pub fn is_allowed(&self, flag: bool) -> bool {
         if *self == ALLOW {
-            b
+            flag
         } else {
-            !b
+            !flag
         }
     }
     /// IsValid - checks if Effect is valid or not
@@ -287,12 +287,12 @@ str_newtype!(AdminAction);
 pub type KMSAction = AdminAction;
 
 impl From<AdminAction> for Action {
-    fn from(a: AdminAction) -> Action {
-        Action(a.0)
+    fn from(admin_action: AdminAction) -> Action {
+        Action(admin_action.0)
     }
 }
 impl From<Action> for AdminAction {
-    fn from(a: Action) -> AdminAction {
-        AdminAction(a.0)
+    fn from(action: Action) -> AdminAction {
+        AdminAction(action.0)
     }
 }

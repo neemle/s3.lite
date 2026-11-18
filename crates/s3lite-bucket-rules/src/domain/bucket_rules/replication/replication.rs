@@ -54,25 +54,25 @@ pub fn parse_config(reader: &mut dyn std::io::Read) -> Result<Config> {
 impl Config {
     /// Validate - validates the replication configuration
     pub fn ensure_valid(&self, bucket: &str, same_target: bool) -> Result<()> {
-        let c = self;
+        let config = self;
         // replication config can't have more than 1000 rules
-        if c.rules.len() > 1000 {
+        if config.rules.len() > 1000 {
             return Err(err_clone(&ReplicationConfigError::ReplicationTooManyRules));
         }
         // replication config should have at least one rule
-        if c.rules.len() == 0 {
+        if config.rules.len() == 0 {
             return Err(err_clone(&ReplicationConfigError::ReplicationNoRule));
         }
 
         // Validate all the rules in the replication config
-        let (target_map, legacy_arn) = c.validate_rules(bucket, same_target)?;
+        let (target_map, legacy_arn) = config.validate_rules(bucket, same_target)?;
         // disallow combining old replication configuration which used RoleArn as target ARN with multiple
         // destination replication
-        if c.role_arn != "" && target_map.len() > 1 {
+        if config.role_arn != "" && target_map.len() > 1 {
             return Err(err_clone(&ReplicationConfigError::RoleArnPresentForMultipleTargets));
         }
         // validate RoleArn if destination used legacy ARN format.
-        if c.role_arn == "" && legacy_arn {
+        if config.role_arn == "" && legacy_arn {
             return Err(err_clone(&ReplicationConfigError::RoleArnMissingLegacy));
         }
         Ok(())
@@ -81,20 +81,20 @@ impl Config {
     /// validate_rules - validates every rule; returns the distinct destination buckets and whether any
     /// destination uses the legacy ARN format.
     fn validate_rules(&self, bucket: &str, same_target: bool) -> Result<(HashSet<String>, bool)> {
-        let c = self;
+        let config = self;
         let mut target_map: HashSet<String> = HashSet::new();
         let mut priority_map: HashSet<String> = HashSet::new();
         let mut legacy_arn = false;
-        for r in c.rules.iter() {
-            target_map.insert(r.destination.bucket.clone());
-            r.ensure_valid(bucket, same_target)?;
-            if !priority_map.insert(r.priority.to_string()) {
+        for rule in config.rules.iter() {
+            target_map.insert(rule.destination.bucket.clone());
+            rule.ensure_valid(bucket, same_target)?;
+            if !priority_map.insert(rule.priority.to_string()) {
                 return Err(err_clone(&ReplicationConfigError::ReplicationUniquePriority));
             }
-            if r.destination.legacy_arn() {
+            if rule.destination.legacy_arn() {
                 legacy_arn = true;
             }
-            if c.role_arn == "" && !r.destination.target_arn() {
+            if config.role_arn == "" && !rule.destination.target_arn() {
                 return Err(err_clone(&ReplicationConfigError::DestinationArnMissing));
             }
         }
@@ -118,8 +118,8 @@ impl Type {
 
     /// IsDataReplication returns true if content being replicated
     pub fn is_data_replication(&self) -> bool {
-        let t = *self;
-        if t == OBJECT_REPLICATION_TYPE || t == HEAL_REPLICATION_TYPE || t == EXISTING_OBJECT_REPLICATION_TYPE {
+        let replication_type = *self;
+        if replication_type == OBJECT_REPLICATION_TYPE || replication_type == HEAL_REPLICATION_TYPE || replication_type == EXISTING_OBJECT_REPLICATION_TYPE {
             return true;
         }
         false
@@ -144,10 +144,10 @@ pub struct ObjectOpts {
 impl Config {
     /// HasExistingObjectReplication returns true if any of the rule returns 'ExistingObjects' replication.
     pub fn has_existing_object_replication(&self, arn: &str) -> (bool, bool) {
-        let c = self;
+        let config = self;
         let mut has_arn = false;
-        for rule in c.rules.iter() {
-            if rule.destination.arn != arn && c.role_arn != arn {
+        for rule in config.rules.iter() {
+            if rule.destination.arn != arn && config.role_arn != arn {
                 continue;
             }
             has_arn = true;
@@ -161,14 +161,14 @@ impl Config {
     /// FilterActionableRules returns the rules actions that need to be executed
     /// after evaluating prefix/tag filtering
     pub fn filter_actionable_rules(&self, object: &ObjectOpts) -> Vec<Rule> {
-        let c = self;
+        let config = self;
         if object.name == "" && (object.op_type != RESYNC_REPLICATION_TYPE && object.op_type != ALL_REPLICATION_TYPE) {
             return Vec::new();
         }
-        let mut rules: Vec<Rule> = c
+        let mut rules: Vec<Rule> = config
             .rules
             .iter()
-            .filter(|rule| c.rule_matches_obj(rule, object))
+            .filter(|rule| config.rule_matches_obj(rule, object))
             .cloned()
             .collect();
         sort_rules_by_priority(&mut rules);
@@ -200,8 +200,8 @@ impl Config {
 
     /// Replicate returns true if the object should be replicated.
     pub fn replicate(&self, object: &ObjectOpts) -> bool {
-        let c = self;
-        let rules = c.filter_actionable_rules(object);
+        let config = self;
+        let rules = config.filter_actionable_rules(object);
         // The first enabled rule decides.
         let Some(rule) = rules.iter().find(|rule| rule.status != DISABLED) else {
             return false;
@@ -227,26 +227,26 @@ impl Config {
     /// If recursive is specified the function will also return true if any level below the
     /// prefix has active rules. If no prefix is specified recursive is effectively true.
     pub fn has_active_rules(&self, prefix: &str, recursive: bool) -> bool {
-        let c = self;
-        if c.rules.len() == 0 {
+        let config = self;
+        if config.rules.len() == 0 {
             return false;
         }
-        c.rules.iter().any(|rule| rule_is_active(rule, prefix, recursive))
+        config.rules.iter().any(|rule| rule_is_active(rule, prefix, recursive))
     }
 
     /// FilterTargetArns returns a slice of distinct target arns in the config
     pub fn filter_target_arns(&self, object: &ObjectOpts) -> Vec<String> {
-        let c = self;
+        let config = self;
         let mut arns: Vec<String> = Vec::new();
 
         let mut tgts_map: HashSet<String> = HashSet::new();
-        let rules = c.filter_actionable_rules(object);
+        let rules = config.filter_actionable_rules(object);
         for rule in rules.iter() {
             if rule.status == DISABLED {
                 continue;
             }
-            if c.role_arn != "" {
-                arns.push(c.role_arn.clone()); // use legacy RoleArn if present
+            if config.role_arn != "" {
+                arns.push(config.role_arn.clone()); // use legacy RoleArn if present
                 return arns;
             }
             if !tgts_map.contains(&rule.destination.arn) {
@@ -282,7 +282,7 @@ fn rule_is_active(rule: &Rule, prefix: &str, recursive: bool) -> bool {
 /// sort_rules_by_priority - sort.Slice(rules, less): the Go comparator is not a strict weak order, so use
 /// a stable insertion sort driven by the same less() instead of sort_by (may panic).
 fn sort_rules_by_priority(rules: &mut Vec<Rule>) {
-    let less = |a: &Rule, b: &Rule| a.priority > b.priority && a.destination.string() == b.destination.string();
+    let less = |left: &Rule, right: &Rule| left.priority > right.priority && left.destination.string() == right.destination.string();
     for i in 1..rules.len() {
         let mut j = i;
         while j > 0 && less(&rules[j], &rules[j - 1]) {

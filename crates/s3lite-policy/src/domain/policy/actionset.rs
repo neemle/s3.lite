@@ -70,12 +70,12 @@ impl<const N: usize> IntoActionList for [Action; N] {
 }
 impl<const N: usize> IntoActionList for [AdminAction; N] {
     fn into_action_list(self) -> Vec<Action> {
-        self.into_iter().map(|a| Action(a.0)).collect()
+        self.into_iter().map(|action| Action(action.0)).collect()
     }
 }
 impl IntoActionList for Vec<AdminAction> {
     fn into_action_list(self) -> Vec<Action> {
-        self.into_iter().map(|a| Action(a.0)).collect()
+        self.into_iter().map(|action| Action(action.0)).collect()
     }
 }
 impl IntoActionList for () {
@@ -91,7 +91,7 @@ pub fn new_action_set<T: IntoActionList>(actions: T) -> ActionSet {
 
 /// implicitActions - actions an action of a statement allows implicitly.
 static IMPLICIT: LazyLock<HashMap<&'static str, HashSet<&'static str>>> = LazyLock::new(|| {
-    IMPLICIT_ACTIONS.iter().map(|(k, v)| (*k, v.iter().copied().collect())).collect()
+    IMPLICIT_ACTIONS.iter().map(|(k, implied)| (*k, implied.iter().copied().collect())).collect()
 });
 
 impl ActionSet {
@@ -120,8 +120,8 @@ impl ActionSet {
 
     /// Match - matches object name with anyone of action pattern in action set.
     pub fn match_(&self, action: Action) -> bool {
-        self.0.iter().any(|r| {
-            r.match_(action) || IMPLICIT.get(r.0).is_some_and(|implicits| implicits.contains(action.0))
+        self.0.iter().any(|candidate| {
+            candidate.match_(action) || IMPLICIT.get(candidate.0).is_some_and(|implicits| implicits.contains(action.0))
         })
     }
 
@@ -137,8 +137,8 @@ impl ActionSet {
 
     /// String - fmt.Sprintf("%v", sorted actions).
     pub fn string(&self) -> String {
-        let v: Vec<&str> = self.0.iter().map(|a| a.0).collect();
-        format!("[{}]", v.join(" "))
+        let names: Vec<&str> = self.0.iter().map(|action| action.0).collect();
+        format!("[{}]", names.join(" "))
     }
 
     /// ToSlice - returns slice of actions from the action set.
@@ -212,11 +212,11 @@ impl ActionSet {
             return Err("empty actions not allowed".to_string());
         }
         out.push('[');
-        for (i, a) in self.0.iter().enumerate() {
+        for (i, action) in self.0.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
-            marshal_string(a.0, out);
+            marshal_string(action.0, out);
         }
         out.push(']');
         Ok(())

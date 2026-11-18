@@ -20,7 +20,7 @@ pub struct Statement {
 /// "arn:aws:s3:::bucket/*" also matches bucket-level actions. It is read once from
 /// S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH=on and can be set with SetLegacyBucketResourceMatch.
 static LEGACY_BUCKET_RESOURCE_MATCH: LazyLock<AtomicBool> =
-    LazyLock::new(|| AtomicBool::new(s3lite_kernel::pkg::envname::var("S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH").is_some_and(|v| v == "on")));
+    LazyLock::new(|| AtomicBool::new(s3lite_kernel::pkg::envname::var("S3LITE_API_LEGACY_BUCKET_RESOURCE_MATCH").is_some_and(|mode| mode == "on")));
 
 /// SetLegacyBucketResourceMatch toggles the compatibility shim documented on legacyBucketResourceMatch. Call it
 /// once during startup, before serving requests.
@@ -94,7 +94,7 @@ impl Statement {
         let (mut resource, withheld) = build_resource(self, args);
         if self.is_table() && !TableAction(args.action).is_valid() {
             match self.normalize_table_resource(args, &resource) {
-                Some(r) => resource = r,
+                Some(normalized) => resource = normalized,
                 None => return false,
             }
         }
@@ -126,39 +126,39 @@ impl Statement {
         for action in actions.iter() {
             kinds[action_kind(*action)] = true;
         }
-        if kinds.iter().filter(|b| **b).count() > 1 {
+        if kinds.iter().filter(|flag| **flag).count() > 1 {
             return Err(perr!("mixing action types in the same statement is not allowed"));
         }
         Ok(())
     }
 
     fn any_action(&self, f: impl Fn(Action) -> bool) -> bool {
-        self.actions.iter().any(|a| f(*a))
+        self.actions.iter().any(|action| f(*action))
     }
 
     pub(super) fn is_admin(&self) -> bool {
-        self.any_action(|a| AdminAction(a.0).is_valid())
+        self.any_action(|action| AdminAction(action.0).is_valid())
     }
 
     /// hasAdminResource reports whether any action in this statement is a bucket-scoped admin action.
     pub(super) fn has_admin_resource(&self) -> bool {
-        self.any_action(|a| AdminAction(a.0).has_resource())
+        self.any_action(|action| AdminAction(action.0).has_resource())
     }
 
     pub(super) fn is_sts(&self) -> bool {
-        self.any_action(|a| STSAction(a).is_valid())
+        self.any_action(|action| STSAction(action).is_valid())
     }
 
     pub(super) fn is_kms(&self) -> bool {
-        self.any_action(|a| kms_action_is_valid(a.0))
+        self.any_action(|action| kms_action_is_valid(action.0))
     }
 
     pub(super) fn is_table(&self) -> bool {
-        self.any_action(|a| TableAction(a).is_valid())
+        self.any_action(|action| TableAction(action).is_valid())
     }
 
     pub(super) fn is_vectors(&self) -> bool {
-        self.any_action(|a| VectorsAction(a).is_valid())
+        self.any_action(|action| VectorsAction(action).is_valid())
     }
 
     /// check_keys - every condition key of the statement has to be supported by the action.

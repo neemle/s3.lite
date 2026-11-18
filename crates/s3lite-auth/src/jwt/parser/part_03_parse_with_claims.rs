@@ -52,13 +52,13 @@ fn verify_map_claims_token(
 
 /// resolve_access_key - takes the access key from the "accessKey" claim, falling back to "sub".
 fn resolve_access_key(claims: &mut MapClaims) -> Result<()> {
-    let (v, ok) = claims.lookup("accessKey");
-    claims.access_key = v;
+    let (value, ok) = claims.lookup("accessKey");
+    claims.access_key = value;
     if ok {
         return Ok(());
     }
-    let (v, ok) = claims.lookup("sub");
-    claims.access_key = v;
+    let (value, ok) = claims.lookup("sub");
+    claims.access_key = value;
     if ok {
         return Ok(());
     }
@@ -112,7 +112,7 @@ pub(super) fn malformed_token<E: std::fmt::Display>(err: E) -> anyhow::Error {
 
 /// split_token - the header, payload and signature segments; a token without exactly two dots has an invalid signature.
 pub(super) fn split_token(token: &[u8]) -> Result<[&[u8]; 3]> {
-    let mut segments = token.split(|&c| c == b'.');
+    let mut segments = token.split(|&byte| byte == b'.');
     match (segments.next(), segments.next(), segments.next(), segments.next()) {
         (Some(header), Some(payload), Some(signature), None) => Ok([header, payload, signature]),
         _ => Err(jwtgo::err_signature_invalid()),

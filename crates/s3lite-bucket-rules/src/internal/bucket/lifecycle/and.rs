@@ -29,19 +29,19 @@ pub struct And {
 
 impl XmlUnmarshaler for And {
     /// default (reflection based) decoding of And
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
         self.xml_name = start.name.clone();
-        while let Some(se) = d.next_start()? {
+        while let Some(se) = decoder.next_start()? {
             match se.name.local.as_str() {
-                "ObjectSizeGreaterThan" => d.decode_element(&mut self.object_size_greater_than, &se)?,
-                "ObjectSizeLessThan" => d.decode_element(&mut self.object_size_less_than, &se)?,
-                "Prefix" => d.decode_element(&mut self.prefix, &se)?,
+                "ObjectSizeGreaterThan" => decoder.decode_element(&mut self.object_size_greater_than, &se)?,
+                "ObjectSizeLessThan" => decoder.decode_element(&mut self.object_size_less_than, &se)?,
+                "Prefix" => decoder.decode_element(&mut self.prefix, &se)?,
                 "Tag" => {
-                    let mut t = Tag::default();
-                    d.decode_element(&mut t, &se)?;
-                    self.tags.push(t);
+                    let mut tag = Tag::default();
+                    decoder.decode_element(&mut tag, &se)?;
+                    self.tags.push(tag);
                 }
-                _ => d.skip()?,
+                _ => decoder.skip()?,
             }
         }
         Ok(())
@@ -50,19 +50,19 @@ impl XmlUnmarshaler for And {
 
 impl XmlMarshaler for And {
     /// default (reflection based) encoding of And
-    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
-        e.encode_start(&start)?;
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+        encoder.encode_start(&start)?;
         if self.object_size_greater_than != 0 {
-            e.encode_element(&self.object_size_greater_than, xml_start("ObjectSizeGreaterThan"))?;
+            encoder.encode_element(&self.object_size_greater_than, xml_start("ObjectSizeGreaterThan"))?;
         }
         if self.object_size_less_than != 0 {
-            e.encode_element(&self.object_size_less_than, xml_start("ObjectSizeLessThan"))?;
+            encoder.encode_element(&self.object_size_less_than, xml_start("ObjectSizeLessThan"))?;
         }
-        e.encode_element(&self.prefix, xml_start("Prefix"))?;
-        for t in &self.tags {
-            e.encode_element(t, xml_start("Tag"))?;
+        encoder.encode_element(&self.prefix, xml_start("Prefix"))?;
+        for tag in &self.tags {
+            encoder.encode_element(tag, xml_start("Tag"))?;
         }
-        e.encode_end(&start.name)
+        encoder.encode_end(&start.name)
     }
 }
 
@@ -96,8 +96,8 @@ impl And {
         if self.contains_duplicate_tag() {
             return Err(err_duplicate_tag_key());
         }
-        for t in &self.tags {
-            t.ensure_valid()?;
+        for tag in &self.tags {
+            tag.ensure_valid()?;
         }
 
         if self.object_size_greater_than < 0 || self.object_size_less_than < 0 {
@@ -110,11 +110,11 @@ impl And {
     pub(crate) fn contains_duplicate_tag(&self) -> bool {
         let mut x: HashSet<String> = HashSet::with_capacity(self.tags.len());
 
-        for t in &self.tags {
-            if x.contains(&t.key) {
+        for tag in &self.tags {
+            if x.contains(&tag.key) {
                 return true;
             }
-            x.insert(t.key.clone());
+            x.insert(tag.key.clone());
         }
 
         false

@@ -6,7 +6,7 @@ use std::time::Duration;
 /// Go's time.parse_duration returning signed nanoseconds: `[-+]?([0-9]*(\.[0-9]*)?[a-z]+)+` with the units "ns", "us" (or
 /// "\u{b5}s" / "\u{3bc}s"), "ms", "s", "m", "h" (the exact port in `goduration`: overflow rules and error texts included).
 pub fn parse_duration_nanos(text: &str) -> Result<i128> {
-    parse_duration_go(text, LIMIT_STD, false, "time: ").map(|n| n as i128).map_err(|e| anyhow!("{}", e))
+    parse_duration_go(text, LIMIT_STD, false, "time: ").map(|n| n as i128).map_err(|error| anyhow!("{}", error))
 }
 
 /// parse_duration parses a duration string (Go syntax). Negative durations are an error here since std::time::Duration
@@ -20,8 +20,8 @@ pub fn parse_duration(text: &str) -> Result<Duration> {
 }
 
 /// duration_string formats a duration the way Go's Duration.String() does ("1h2m3.5s").
-pub fn duration_string(d: Duration) -> String {
-    let total = d.as_nanos();
+pub fn duration_string(duration: Duration) -> String {
+    let total = duration.as_nanos();
     if total == 0 {
         return "0s".to_string();
     }
@@ -38,25 +38,25 @@ pub fn duration_string(d: Duration) -> String {
     }
     let secs_total = total / 1_000_000_000;
     let ns_rem = total % 1_000_000_000;
-    let h = secs_total / 3600;
-    let m = (secs_total % 3600) / 60;
-    let s = secs_total % 60;
+    let hours = secs_total / 3600;
+    let minutes = (secs_total % 3600) / 60;
+    let seconds = secs_total % 60;
     let mut out = String::new();
-    if h > 0 {
-        out.push_str(&format!("{}h", h));
+    if hours > 0 {
+        out.push_str(&format!("{}h", hours));
     }
-    if h > 0 || m > 0 {
-        out.push_str(&format!("{}m", m));
+    if hours > 0 || minutes > 0 {
+        out.push_str(&format!("{}m", minutes));
     }
-    let sec_part = fmt_frac(s * 1_000_000_000 + ns_rem, 1_000_000_000, 9);
+    let sec_part = fmt_frac(seconds * 1_000_000_000 + ns_rem, 1_000_000_000, 9);
     out.push_str(&sec_part);
     out.push('s');
     out
 }
 
-fn fmt_frac(v: u128, div: u128, prec: usize) -> String {
-    let whole = v / div;
-    let frac = v % div;
+fn fmt_frac(value: u128, div: u128, prec: usize) -> String {
+    let whole = value / div;
+    let frac = value % div;
     if prec == 0 || frac == 0 {
         return whole.to_string();
     }
@@ -99,8 +99,8 @@ impl std::fmt::Display for SignedDuration {
 
 impl From<Duration> for SignedDuration {
     /// A std duration beyond the int64 nanosecond range is the largest Go duration (Go has no larger value to hold).
-    fn from(d: Duration) -> SignedDuration {
-        SignedDuration(i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
+    fn from(duration: Duration) -> SignedDuration {
+        SignedDuration(i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX))
     }
 }
 
@@ -134,49 +134,49 @@ impl SignedDuration {
     }
 
     pub fn as_hours_f64(self) -> f64 {
-        let (h, nsec) = (self.0 / HOUR, self.0 % HOUR);
-        h as f64 + nsec as f64 / (60.0 * 60.0 * 1e9)
+        let (hours, nsec) = (self.0 / HOUR, self.0 % HOUR);
+        hours as f64 + nsec as f64 / (60.0 * 60.0 * 1e9)
     }
 
     /// Abs returns the absolute value; the most negative duration (whose negation overflows) gives the largest one.
     pub fn abs(self) -> SignedDuration {
         match self.0 {
-            d if d >= 0 => self,
+            nanos if nanos >= 0 => self,
             i64::MIN => SignedDuration::MAX,
-            d => SignedDuration(-d),
+            nanos => SignedDuration(-nanos),
         }
     }
 
     /// Truncate rounds towards zero to a multiple of m (m <= 0 returns d unchanged).
-    pub fn truncate(self, m: SignedDuration) -> SignedDuration {
-        if m.0 <= 0 {
+    pub fn truncate(self, unit: SignedDuration) -> SignedDuration {
+        if unit.0 <= 0 {
             return self;
         }
-        SignedDuration(self.0 - self.0 % m.0)
+        SignedDuration(self.0 - self.0 % unit.0)
     }
 
     /// Round rounds to the nearest multiple of m, halfway values away from zero; a result that overflows is
     /// the largest / smallest duration.
-    pub fn round(self, m: SignedDuration) -> SignedDuration {
-        if m.0 <= 0 {
+    pub fn round(self, unit: SignedDuration) -> SignedDuration {
+        if unit.0 <= 0 {
             return self;
         }
-        let d = self.0;
-        let mut r = d % m.0;
-        if d < 0 {
-            r = r.wrapping_neg();
-            if less_than_half(r, m.0) {
-                return SignedDuration(d + r);
+        let nanos = self.0;
+        let mut remainder = nanos % unit.0;
+        if nanos < 0 {
+            remainder = remainder.wrapping_neg();
+            if less_than_half(remainder, unit.0) {
+                return SignedDuration(nanos + remainder);
             }
             // int64 arithmetic wraps in Go; a wrapped result is how an overflow shows
-            let d1 = d.wrapping_sub(m.0).wrapping_add(r);
-            return if d1 < d { SignedDuration(d1) } else { SignedDuration::MIN };
+            let d1 = nanos.wrapping_sub(unit.0).wrapping_add(remainder);
+            return if d1 < nanos { SignedDuration(d1) } else { SignedDuration::MIN };
         }
-        if less_than_half(r, m.0) {
-            return SignedDuration(d - r);
+        if less_than_half(remainder, unit.0) {
+            return SignedDuration(nanos - remainder);
         }
-        let d1 = d.wrapping_add(m.0).wrapping_sub(r);
-        if d1 > d {
+        let d1 = nanos.wrapping_add(unit.0).wrapping_sub(remainder);
+        if d1 > nanos {
             SignedDuration(d1)
         } else {
             SignedDuration::MAX
@@ -222,15 +222,15 @@ fn less_than_half(x: i64, y: i64) -> bool {
 /// and h, the same overflow rules and the same error texts ("time: invalid duration \"x\"", "time: missing unit in
 /// duration ...", "time: unknown unit ... in duration ...").
 pub fn parse_signed_duration(text: &str) -> Result<SignedDuration> {
-    parse_duration_go(text, LIMIT_STD, false, "time: ").map(SignedDuration).map_err(|e| anyhow!("{}", e))
+    parse_duration_go(text, LIMIT_STD, false, "time: ").map(SignedDuration).map_err(|error| anyhow!("{}", error))
 }
 
 // Duration.String of a signed value: the magnitude as the unsigned formatter prints it, behind a minus sign
 fn signed_string(n: i64) -> String {
-    let s = duration_string(Duration::from_nanos(n.unsigned_abs()));
+    let text = duration_string(Duration::from_nanos(n.unsigned_abs()));
     if n < 0 {
-        format!("-{}", s)
+        format!("-{}", text)
     } else {
-        s
+        text
     }
 }

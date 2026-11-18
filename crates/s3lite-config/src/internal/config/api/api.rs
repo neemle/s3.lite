@@ -264,7 +264,7 @@ fn lookup_cors_allow_origin(kvs: &config::KVS) -> Result<Vec<String>> {
         return Ok(vec!["*".to_string()]); // defaults to '*'
     }
     let cors_allow_origin: Vec<String> = cors_list.split(',').map(std::string::ToString::to_string).collect();
-    if cors_allow_origin.iter().any(|s| s == "") {
+    if cors_allow_origin.iter().any(|origin| origin == "") {
         return Err(anyhow!("invalid cors value"));
     }
     Ok(cors_allow_origin)
@@ -318,11 +318,11 @@ fn apply_replication(cfg: &mut Config, kvs: &config::KVS) -> Result<()> {
 
 /// The delete cleanup and stale upload cleanup intervals.
 fn apply_cleanup(cfg: &mut Config, kvs: &config::KVS) -> Result<()> {
-    let mut v = env::get_value(ENV_API_DELETE_CLEANUP_INTERVAL, &kvs.get_value(API_DELETE_CLEANUP_INTERVAL));
-    if v == "" {
-        v = env::get_value(ENV_DELETE_CLEANUP_INTERVAL, &kvs.get_with_default(API_DELETE_CLEANUP_INTERVAL, &DEFAULT_KVS));
+    let mut value = env::get_value(ENV_API_DELETE_CLEANUP_INTERVAL, &kvs.get_value(API_DELETE_CLEANUP_INTERVAL));
+    if value == "" {
+        value = env::get_value(ENV_DELETE_CLEANUP_INTERVAL, &kvs.get_with_default(API_DELETE_CLEANUP_INTERVAL, &DEFAULT_KVS));
     }
-    cfg.delete_cleanup_interval = parse_signed_duration(&v)?;
+    cfg.delete_cleanup_interval = parse_signed_duration(&value)?;
     cfg.stale_uploads_cleanup_interval =
         env_duration(kvs, ENV_API_STALE_UPLOADS_CLEANUP_INTERVAL, API_STALE_UPLOADS_CLEANUP_INTERVAL)?;
     cfg.stale_uploads_expiry = env_duration(kvs, ENV_API_STALE_UPLOADS_EXPIRY, API_STALE_UPLOADS_EXPIRY)?;

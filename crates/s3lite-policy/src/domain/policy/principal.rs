@@ -79,11 +79,11 @@ impl Principal {
             return Err(format!("invalid principal {}", self.string()));
         }
         out.push_str("{\"AWS\":[");
-        for (i, p) in self.aws.0.iter().enumerate() {
+        for (i, principal) in self.aws.0.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
-            marshal_string(p, out);
+            marshal_string(principal, out);
         }
         out.push_str("]}");
         Ok(())

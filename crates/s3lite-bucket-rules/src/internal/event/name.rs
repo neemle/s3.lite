@@ -170,9 +170,9 @@ impl Name {
 
     // UnmarshalJSON - decodes JSON data.
     pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let s: String = serde_json::from_slice(data)?;
+        let text: String = serde_json::from_slice(data)?;
 
-        let event_name = parse_name(&s)?;
+        let event_name = parse_name(&text)?;
 
         *self = event_name;
         Ok(())
@@ -188,8 +188,8 @@ impl Serialize for Name {
 
 impl<'de> Deserialize<'de> for Name {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        parse_name(&s).map_err(serde::de::Error::custom)
+        let text = String::deserialize(deserializer)?;
+        parse_name(&text).map_err(serde::de::Error::custom)
     }
 }
 
@@ -236,10 +236,10 @@ const NAME_STRINGS: [(Name, &str); 38] = [
 ];
 
 // ParseName - parses string to Name.
-pub fn parse_name(s: &str) -> Result<Name> {
-    match NAME_STRINGS.iter().find(|(_, text)| *text == s) {
+pub fn parse_name(name_text: &str) -> Result<Name> {
+    match NAME_STRINGS.iter().find(|(_, text)| *text == name_text) {
         Some((name, _)) => Ok(*name),
-        None => Err(ErrInvalidEventName { name: s.to_string() }.into()),
+        None => Err(ErrInvalidEventName { name: name_text.to_string() }.into()),
     }
 }
 

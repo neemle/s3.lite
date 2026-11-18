@@ -15,7 +15,7 @@ const DEFAULT_ADDRESS: &str = ":9000";
 pub(crate) const COMMAND_NAMES: [&str; 3] = ["server", "fmt-gen", "healthcheck"];
 
 fn go_duration(text: &str) -> Result<Duration, String> {
-    s3lite_time::parse_duration(text).map_err(|e| e.to_string())
+    s3lite_time::parse_duration(text).map_err(|error| error.to_string())
 }
 
 /// The flags every command accepts, before or after the command name.
@@ -248,53 +248,53 @@ pub struct StartArgs {
 }
 
 impl StartArgs {
-    fn with_global(command: &'static str, g: &GlobalArgs) -> StartArgs {
+    fn with_global(command: &'static str, global_args: &GlobalArgs) -> StartArgs {
         StartArgs {
             command,
-            json: g.json,
-            quiet: g.quiet,
-            anonymous: g.anonymous,
-            no_compat: g.no_compat,
-            config_dir: g.config_dir.clone(),
-            certs_dir: g.certs_dir.clone(),
+            json: global_args.json,
+            quiet: global_args.quiet,
+            anonymous: global_args.anonymous,
+            no_compat: global_args.no_compat,
+            config_dir: global_args.config_dir.clone(),
+            certs_dir: global_args.certs_dir.clone(),
             ..Default::default()
         }
     }
 
     /// The arguments of `s3lite server`; the timeouts and sizes not given are the defaults of the server.
-    pub fn server(g: &GlobalArgs, s: ServerArgs) -> StartArgs {
+    pub fn server(global_args: &GlobalArgs, server_args: ServerArgs) -> StartArgs {
         let mib = 4 * 1024 * 1024;
         StartArgs {
-            memlimit: s.memlimit,
-            config: s.config.unwrap_or_default(),
-            address: s.address,
-            admin_address: s.admin_address.unwrap_or_default(),
-            crossdomain_xml: s.crossdomain_xml.unwrap_or_default(),
-            interface: s.interface.unwrap_or_default(),
-            conn_user_timeout: s.conn_user_timeout.unwrap_or(Duration::from_mins(10)),
-            idle_timeout: s.idle_timeout.unwrap_or(s3lite_http::internal::http::DEFAULT_IDLE_TIMEOUT),
-            read_header_timeout: s.read_header_timeout.unwrap_or(s3lite_http::internal::http::DEFAULT_READ_HEADER_TIMEOUT),
-            dns_cache_ttl: s.dns_cache_ttl.unwrap_or_default(),
-            send_buf_size: s.send_buf_size.unwrap_or(mib),
-            recv_buf_size: s.recv_buf_size.unwrap_or(mib),
-            log_dir: s.log_dir.unwrap_or_default(),
-            log_size: s.log_size.unwrap_or(10 * mib),
-            log_prefix: s.log_prefix,
-            log_compress: s.log_compress,
-            dirs: s.dirs,
-            ..StartArgs::with_global("server", g)
+            memlimit: server_args.memlimit,
+            config: server_args.config.unwrap_or_default(),
+            address: server_args.address,
+            admin_address: server_args.admin_address.unwrap_or_default(),
+            crossdomain_xml: server_args.crossdomain_xml.unwrap_or_default(),
+            interface: server_args.interface.unwrap_or_default(),
+            conn_user_timeout: server_args.conn_user_timeout.unwrap_or(Duration::from_mins(10)),
+            idle_timeout: server_args.idle_timeout.unwrap_or(s3lite_http::internal::http::DEFAULT_IDLE_TIMEOUT),
+            read_header_timeout: server_args.read_header_timeout.unwrap_or(s3lite_http::internal::http::DEFAULT_READ_HEADER_TIMEOUT),
+            dns_cache_ttl: server_args.dns_cache_ttl.unwrap_or_default(),
+            send_buf_size: server_args.send_buf_size.unwrap_or(mib),
+            recv_buf_size: server_args.recv_buf_size.unwrap_or(mib),
+            log_dir: server_args.log_dir.unwrap_or_default(),
+            log_size: server_args.log_size.unwrap_or(10 * mib),
+            log_prefix: server_args.log_prefix,
+            log_compress: server_args.log_compress,
+            dirs: server_args.dirs,
+            ..StartArgs::with_global("server", global_args)
         }
     }
 
     /// The arguments of `s3lite fmt-gen`: no server flags beyond the address.
-    pub fn fmt_gen(g: &GlobalArgs, f: &FmtGenArgs) -> StartArgs {
-        StartArgs { address: f.address.clone(), dirs: f.dirs.clone(), ..StartArgs::with_global("fmt-gen", g) }
+    pub fn fmt_gen(global_args: &GlobalArgs, f: &FmtGenArgs) -> StartArgs {
+        StartArgs { address: f.address.clone(), dirs: f.dirs.clone(), ..StartArgs::with_global("fmt-gen", global_args) }
     }
 }
 
 /// The name the binary was started as (the program name of the command line).
 pub(crate) fn app_binary_name() -> String {
-    std::env::args().next().and_then(|a| std::path::Path::new(&a).file_name().map(|s| s.to_string_lossy().to_string())).unwrap_or_else(|| "s3lite".to_string())
+    std::env::args().next().and_then(|program| std::path::Path::new(&program).file_name().map(|name| name.to_string_lossy().to_string())).unwrap_or_else(|| "s3lite".to_string())
 }
 
 /// An environment variable that is never set: the stand-in for the variable of a flag whose variable is empty.
@@ -306,7 +306,7 @@ const NO_ENV: &str = "S3LITE_NO_SUCH_VARIABLE";
 fn resolve_env(arg: clap::Arg) -> clap::Arg {
     let Some(name) = arg.get_env().map(|n| n.to_string_lossy().into_owned()) else { return arg };
     match envname::resolve(&name) {
-        Some((spelling, v)) if !v.is_empty() => arg.env(spelling),
+        Some((spelling, value)) if !value.is_empty() => arg.env(spelling),
         Some(_) => arg.env(NO_ENV),
         None => arg,
     }
@@ -316,7 +316,7 @@ fn resolve_env(arg: clap::Arg) -> clap::Arg {
 pub fn command(name: &str) -> clap::Command {
     let mut cmd = Cli::command().name(name.to_string()).bin_name(name.to_string());
     for sub in COMMAND_NAMES {
-        cmd = cmd.mut_subcommand(sub, |s| s.mut_args(resolve_env));
+        cmd = cmd.mut_subcommand(sub, |subcommand| subcommand.mut_args(resolve_env));
     }
     cmd
 }
@@ -324,12 +324,12 @@ pub fn command(name: &str) -> clap::Command {
 /// Parses `args` (the program name first). `Ok(None)` means the output was a help text and the process is done.
 pub fn parse(name: &str, args: &[String]) -> Result<Option<Cli>, clap::Error> {
     let mut matches = match command(name).try_get_matches_from(args) {
-        Ok(m) => m,
-        Err(e) if !e.use_stderr() => {
-            e.print()?;
+        Ok(command_matches) => command_matches,
+        Err(error) if !error.use_stderr() => {
+            error.print()?;
             return Ok(None);
         }
-        Err(e) => return Err(e),
+        Err(error) => return Err(error),
     };
     Cli::from_arg_matches_mut(&mut matches).map(Some)
 }
@@ -375,10 +375,10 @@ mod tests {
 
     #[test]
     fn the_server_command_takes_flags_before_and_after_the_drives() {
-        let s = server("server /data --address :9100");
-        assert_eq!((s.dirs, s.address), (vec!["/data".to_string()], ":9100".to_string()));
-        let s = server("server --address :9100 /data1 /data2");
-        assert_eq!((s.dirs, s.address), (vec!["/data1".to_string(), "/data2".to_string()], ":9100".to_string()));
+        let server_args = server("server /data --address :9100");
+        assert_eq!((server_args.dirs, server_args.address), (vec!["/data".to_string()], ":9100".to_string()));
+        let server_args = server("server --address :9100 /data1 /data2");
+        assert_eq!((server_args.dirs, server_args.address), (vec!["/data1".to_string(), "/data2".to_string()], ":9100".to_string()));
         assert_eq!(server("server /d").address, ":9000");
     }
 
@@ -402,26 +402,26 @@ mod tests {
 
     #[test]
     fn durations_use_the_go_syntax_and_sizes_are_plain_numbers() {
-        let s = server("server /d --idle-timeout 1m30s --conn-user-timeout=250ms --send-buf-size 1024");
-        assert_eq!(s.idle_timeout, Some(Duration::from_secs(90)));
-        assert_eq!(s.conn_user_timeout, Some(Duration::from_millis(250)));
-        assert_eq!(s.send_buf_size, Some(1024));
+        let server_args = server("server /d --idle-timeout 1m30s --conn-user-timeout=250ms --send-buf-size 1024");
+        assert_eq!(server_args.idle_timeout, Some(Duration::from_secs(90)));
+        assert_eq!(server_args.conn_user_timeout, Some(Duration::from_millis(250)));
+        assert_eq!(server_args.send_buf_size, Some(1024));
         assert!(locked_parse("server /d --idle-timeout soon").is_err());
     }
 
     #[test]
     fn start_args_carry_the_defaults_of_the_server() {
-        let a = StartArgs::server(&GlobalArgs::default(), server("server /d"));
-        assert_eq!((a.address.as_str(), a.dirs.len(), a.log_size, a.send_buf_size), (":9000", 1, 10 * 4 * 1024 * 1024, 4 * 1024 * 1024));
-        assert_eq!(a.idle_timeout, s3lite_http::internal::http::DEFAULT_IDLE_TIMEOUT);
-        assert_eq!(a.dns_cache_ttl, Duration::ZERO, "zero selects the default of runDNSCache");
-        assert!(a.memlimit.is_none() && a.config_dir.is_none() && a.log_prefix.is_none());
+        let start_args = StartArgs::server(&GlobalArgs::default(), server("server /d"));
+        assert_eq!((start_args.address.as_str(), start_args.dirs.len(), start_args.log_size, start_args.send_buf_size), (":9000", 1, 10 * 4 * 1024 * 1024, 4 * 1024 * 1024));
+        assert_eq!(start_args.idle_timeout, s3lite_http::internal::http::DEFAULT_IDLE_TIMEOUT);
+        assert_eq!(start_args.dns_cache_ttl, Duration::ZERO, "zero selects the default of runDNSCache");
+        assert!(start_args.memlimit.is_none() && start_args.config_dir.is_none() && start_args.log_prefix.is_none());
     }
 
     #[test]
     fn a_misspelled_command_is_an_external_command_and_a_bare_call_has_none() {
         match parsed("serve /d").command {
-            Some(Commands::External(v)) => assert_eq!(v, vec!["serve", "/d"]),
+            Some(Commands::External(arguments)) => assert_eq!(arguments, vec!["serve", "/d"]),
             other => panic!("{other:?}"),
         }
         assert!(parsed("").command.is_none());
@@ -431,8 +431,8 @@ mod tests {
     #[test]
     fn the_healthcheck_command_has_its_own_flags_and_the_check_argument() {
         match parsed("healthcheck --address :9010 --maintenance --timeout 3s cluster --json").command {
-            Some(Commands::Healthcheck(h)) => {
-                assert_eq!((h.address.as_str(), h.maintenance, h.timeout, h.check), (":9010", true, Some(Duration::from_secs(3)), vec!["cluster".to_string()]));
+            Some(Commands::Healthcheck(healthcheck)) => {
+                assert_eq!((healthcheck.address.as_str(), healthcheck.maintenance, healthcheck.timeout, healthcheck.check), (":9010", true, Some(Duration::from_secs(3)), vec!["cluster".to_string()]));
             }
             other => panic!("{other:?}"),
         }
@@ -451,8 +451,8 @@ mod tests {
         // FIXME: Audit that the environment access only happens in single-threaded code.
         unsafe { std::env::set_var("S3LITE_SHUTDOWN_TIMEOUT", "") };
         let parsed = parse("s3lite", &args("server /d")).expect("parses").expect("not a help text");
-        let s = match parsed.command {
-            Some(Commands::Server(s)) => s,
+        let server_args = match parsed.command {
+            Some(Commands::Server(server_args)) => server_args,
             other => panic!("not the server command: {other:?}"),
         };
         // FIXME: Audit that the environment access only happens in single-threaded code.
@@ -463,13 +463,13 @@ mod tests {
         unsafe { std::env::remove_var("S3LITE_IDLE_TIMEOUT") };
         // FIXME: Audit that the environment access only happens in single-threaded code.
         unsafe { std::env::remove_var("S3LITE_SHUTDOWN_TIMEOUT") };
-        assert_eq!((s.address.as_str(), s.log_compress, s.idle_timeout), (":9200", true, Some(Duration::from_secs(45))));
-        assert_eq!(s.shutdown_timeout, None, "an empty variable is not a duration");
+        assert_eq!((server_args.address.as_str(), server_args.log_compress, server_args.idle_timeout), (":9200", true, Some(Duration::from_secs(45))));
+        assert_eq!(server_args.shutdown_timeout, None, "an empty variable is not a duration");
     }
 
     fn server_address() -> String {
         match parse("s3lite", &args("server /d")).expect("parses").expect("not a help text").command {
-            Some(Commands::Server(s)) => s.address,
+            Some(Commands::Server(server_args)) => server_args.address,
             other => panic!("not the server command: {other:?}"),
         }
     }

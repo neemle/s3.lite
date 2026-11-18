@@ -48,36 +48,36 @@ pub(crate) struct HealthcheckResult {
     pub err: String,
 }
 
-fn is_zero_i64(v: &i64) -> bool { *v == 0 }
+fn is_zero_i64(number: &i64) -> bool { *number == 0 }
 
 impl HealthcheckResult {
     // line renders the single human-readable output line. Container runtimes
     // store only the first 4096 bytes of probe output, so it stays short.
     pub fn line(&self) -> String {
-        let r = self;
-        if r.err != "" {
-            return format!("{}: unreachable ({})", r.check, r.err);
+        let healthcheck_result = self;
+        if healthcheck_result.err != "" {
+            return format!("{}: unreachable ({})", healthcheck_result.check, healthcheck_result.err);
         }
-        if r.healthy {
-            return format!("{}: ok ({}, {}ms)", r.check, r.status_code, r.duration_ms);
+        if healthcheck_result.healthy {
+            return format!("{}: ok ({}, {}ms)", healthcheck_result.check, healthcheck_result.status_code, healthcheck_result.duration_ms);
         }
         let mut label = "unhealthy";
-        if r.status_code == ::http::StatusCode::PRECONDITION_FAILED.as_u16() as i64 {
+        if healthcheck_result.status_code == ::http::StatusCode::PRECONDITION_FAILED.as_u16() as i64 {
             label = "not safe for maintenance";
         }
-        let mut b = String::new();
-        b.push_str(&format!("{}: {} ({})", r.check, label, r.status_code));
-        for (k, v) in [
-            ("server-status", &r.server_status),
-            ("write-quorum", &r.write_quorum),
-            ("read-quorum", &r.read_quorum),
-            ("healing-drives", &r.healing_drives),
+        let mut output = String::new();
+        output.push_str(&format!("{}: {} ({})", healthcheck_result.check, label, healthcheck_result.status_code));
+        for (k, value) in [
+            ("server-status", &healthcheck_result.server_status),
+            ("write-quorum", &healthcheck_result.write_quorum),
+            ("read-quorum", &healthcheck_result.read_quorum),
+            ("healing-drives", &healthcheck_result.healing_drives),
         ] {
-            if v != "" {
-                b.push_str(&format!(" {k}={v}"));
+            if value != "" {
+                output.push_str(&format!(" {k}={value}"));
             }
         }
-        b
+        output
     }
 }
 
@@ -87,18 +87,18 @@ impl HealthcheckResult {
 // serialized via url.URL so IPv6 zone identifiers survive as %25-escapes.
 pub(crate) fn healthcheck_target(raw_url: &str, address: &str, certs_dir_arg: &str) -> Result<String> {
     if raw_url != "" {
-        let u = url::Url::parse(raw_url).map_err(|error| anyhow!("invalid --url {raw_url:?}: {error}"))?;
-        let host = match u.host_str() {
-            Some(h) => match u.port() {
-                Some(p) => format!("{h}:{p}"),
-                None => h.to_string(),
+        let parsed_url = url::Url::parse(raw_url).map_err(|error| anyhow!("invalid --url {raw_url:?}: {error}"))?;
+        let host = match parsed_url.host_str() {
+            Some(host_name) => match parsed_url.port() {
+                Some(port_text) => format!("{host_name}:{port_text}"),
+                None => host_name.to_string(),
             },
             None => String::new(),
         };
-        if (u.scheme() != "http" && u.scheme() != "https") || host == "" {
+        if (parsed_url.scheme() != "http" && parsed_url.scheme() != "https") || host == "" {
             bail!("invalid --url {raw_url:?}: expected http[s]://HOST:PORT");
         }
-        return Ok(format!("{}://{}", u.scheme(), host));
+        return Ok(format!("{}://{}", parsed_url.scheme(), host));
     }
 
     let (host, port) = net_split_host_port(address).map_err(|error| anyhow!("invalid --address {address:?}: {error}"))?;
@@ -159,7 +159,7 @@ pub fn probe_health(base_url: &str, check: &str, maintenance: bool, timeout: Dur
         .pool_max_idle_per_host(0)
         .timeout(timeout)
         .build() {
-        Ok(c) => c,
+        Ok(built_client) => built_client,
         Err(error) => {
             res.err = error.to_string();
             return res;
@@ -180,7 +180,7 @@ async fn fetch_probe(client: &reqwest::Client, probe_url: &str, res: &mut Health
         .send().await;
     res.duration_ms = started.elapsed().as_millis() as i64;
     let response = match response {
-        Ok(r) => r,
+        Ok(reply) => reply,
         Err(error) => {
             res.err = error.to_string();
             return;
@@ -188,7 +188,7 @@ async fn fetch_probe(client: &reqwest::Client, probe_url: &str, res: &mut Health
     };
     // io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
     let status = response.status().as_u16() as i64;
-    let hdr = |k: &str| response.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let hdr = |k: &str| response.headers().get(k).and_then(|header_value| header_value.to_str().ok()).unwrap_or("").to_string();
     res.status_code = status;
     res.healthy = status == ::http::StatusCode::OK.as_u16() as i64;
     res.server_status = hdr(xhttp::SRV_SERVER_STATUS);
@@ -238,7 +238,7 @@ pub(crate) fn healthcheck_main(app: App, global: &GlobalArgs, args: &Healthcheck
     let timeout = args.timeout.unwrap_or(if check.starts_with("cluster") { HEALTHCHECK_CLUSTER_TIMEOUT } else { HEALTHCHECK_LOCAL_TIMEOUT });
 
     let base_url = match healthcheck_target(&args.url, &args.address, &healthcheck_certs_dir(app, global)) {
-        Ok(b) => b,
+        Ok(target) => target,
         Err(error) => healthcheck_fail(&format!("{error}")),
     };
 
@@ -255,7 +255,7 @@ pub(crate) fn healthcheck_main(app: App, global: &GlobalArgs, args: &Healthcheck
 fn print_healthcheck_result(res: &HealthcheckResult, global: &GlobalArgs) {
     if global.json {
         let buffer = match serde_json::to_vec(res) {
-            Ok(b) => b,
+            Ok(body) => body,
             Err(jerr) => healthcheck_fail(&format!("{jerr}")),
         };
         println!("{}", String::from_utf8_lossy(&buffer));

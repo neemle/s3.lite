@@ -50,14 +50,14 @@ impl Names {
 
     fn struct_name(&self, name: &str, top: bool) -> String {
         match (&self.top, top) {
-            (Some(t), true) => t.clone(),
+            (Some(token), true) => token.clone(),
             _ => format!("{}.{}", self.pkg, name),
         }
     }
 }
 
-pub(crate) fn kind_of(v: &Value) -> &'static str {
-    match v {
+pub(crate) fn kind_of(value: &Value) -> &'static str {
+    match value {
         Value::Null => "null",
         Value::Bool(_) => "bool",
         Value::Number(_) => "number",
@@ -80,31 +80,31 @@ fn type_err(value: &str, ty: &str) -> DeErr {
 }
 
 /// Decode `v` into T the way encoding/json decodes into a Go value.
-pub fn decode<T: de::DeserializeOwned>(v: Value, names: &Names) -> Result<T, DeErr> {
-    T::deserialize(GoDe { v, names, top: true })
+pub fn decode<T: de::DeserializeOwned>(value: Value, names: &Names) -> Result<T, DeErr> {
+    T::deserialize(GoDe { value, names, top: true })
 }
 
 struct GoDe<'n> {
-    v: Value,
+    value: Value,
     names: &'n Names,
     top: bool,
 }
 
 impl<'n> GoDe<'n> {
     fn int<'de, V: Visitor<'de>>(self, visitor: V, go_type: &str, signed: bool) -> Result<V::Value, DeErr> {
-        let n = match &self.v {
+        let n = match &self.value {
             Value::Number(n) => n.clone(),
             // a null leaves the zero value
             Value::Null => return visitor.visit_i64(0),
             other => return Err(type_err(kind_of(other), go_type)),
         };
-        let r: Result<V::Value, DeErr> = match (n.as_i64(), n.as_u64()) {
+        let visited: Result<V::Value, DeErr> = match (n.as_i64(), n.as_u64()) {
             (Some(i), _) if signed || i >= 0 => visitor.visit_i64(i),
             (Some(_), _) => return Err(type_err(&format!("number {}", n), go_type)),
-            (None, Some(u)) if !signed || go_type == "uint64" || go_type == "uint" => visitor.visit_u64(u),
+            (None, Some(unsigned)) if !signed || go_type == "uint64" || go_type == "uint" => visitor.visit_u64(unsigned),
             _ => return Err(type_err(&format!("number {}", n), go_type)),
         };
-        r.map_err(|e| if e.0.starts_with("invalid value: integer") { type_err(&format!("number {}", n), go_type) } else { e })
+        visited.map_err(|error| if error.0.starts_with("invalid value: integer") { type_err(&format!("number {}", n), go_type) } else { error })
     }
 }
 
@@ -120,18 +120,18 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     type Error = DeErr;
 
     fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
-        let GoDe { v, names, .. } = self;
-        match v {
+        let GoDe { value, names, .. } = self;
+        match value {
             Value::Null => visitor.visit_unit(),
-            Value::Bool(b) => visitor.visit_bool(b),
+            Value::Bool(flag) => visitor.visit_bool(flag),
             Value::Number(n) => match (n.as_i64(), n.as_u64()) {
                 (Some(i), _) => visitor.visit_i64(i),
-                (_, Some(u)) => visitor.visit_u64(u),
+                (_, Some(unsigned)) => visitor.visit_u64(unsigned),
                 _ => visitor.visit_f64(n.as_f64().unwrap_or(0.0)),
             },
-            Value::String(s) => visitor.visit_string(s),
-            Value::Array(a) => visitor.visit_seq(GoSeq { it: a.into_iter(), names }),
-            Value::Object(m) => visitor.visit_map(GoMap::new(m.into_iter().collect(), names)),
+            Value::String(text) => visitor.visit_string(text),
+            Value::Array(array) => visitor.visit_seq(GoSeq { it: array.into_iter(), names }),
+            Value::Object(object) => visitor.visit_map(GoMap::new(object.into_iter().collect(), names)),
         }
     }
 
@@ -142,8 +142,8 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     }
 
     fn deserialize_bool<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
-        match self.v {
-            Value::Bool(b) => visitor.visit_bool(b),
+        match self.value {
+            Value::Bool(flag) => visitor.visit_bool(flag),
             Value::Null => visitor.visit_bool(false),
             other => Err(type_err(kind_of(&other), "bool")),
         }
@@ -166,8 +166,8 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     }
 
     fn deserialize_string<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
-        match self.v {
-            Value::String(s) => visitor.visit_string(s),
+        match self.value {
+            Value::String(text) => visitor.visit_string(text),
             Value::Null => visitor.visit_string(String::new()),
             other => Err(type_err(kind_of(&other), "string")),
         }
@@ -182,14 +182,14 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     }
 
     fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
-        match &self.v {
+        match &self.value {
             Value::Null => visitor.visit_none(),
             _ => visitor.visit_some(self),
         }
     }
 
     fn deserialize_unit<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
-        match self.v {
+        match self.value {
             Value::Null => visitor.visit_unit(),
             other => Err(type_err(kind_of(&other), "struct {}")),
         }
@@ -204,13 +204,13 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     }
 
     fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
-        let GoDe { v, names, .. } = self;
-        match v {
-            Value::Array(a) => visitor.visit_seq(GoSeq { it: a.into_iter(), names }),
+        let GoDe { value, names, .. } = self;
+        match value {
+            Value::Array(array) => visitor.visit_seq(GoSeq { it: array.into_iter(), names }),
             Value::Null => visitor.visit_seq(GoSeq { it: Vec::new().into_iter(), names }),
             other => {
-                let want = wanted(names, |p| {
-                    let _ = p.deserialize_seq(visitor);
+                let want = wanted(names, |path| {
+                    let _ = path.deserialize_seq(visitor);
                 });
                 Err(type_err(kind_of(&other), &want))
             }
@@ -226,13 +226,13 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     }
 
     fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
-        let GoDe { v, names, .. } = self;
-        match v {
-            Value::Object(m) => visitor.visit_map(GoMap::new(m.into_iter().collect(), names)),
+        let GoDe { value, names, .. } = self;
+        match value {
+            Value::Object(object) => visitor.visit_map(GoMap::new(object.into_iter().collect(), names)),
             Value::Null => visitor.visit_map(GoMap::new(Vec::new(), names)),
             other => {
-                let want = wanted(names, |p| {
-                    let _ = p.deserialize_map(visitor);
+                let want = wanted(names, |path| {
+                    let _ = path.deserialize_map(visitor);
                 });
                 Err(type_err(kind_of(&other), &want))
             }
@@ -240,11 +240,11 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     }
 
     fn deserialize_struct<V: Visitor<'de>>(self, name: &'static str, fields: &'static [&'static str], visitor: V) -> Result<V::Value, DeErr> {
-        let GoDe { v, names, top } = self;
-        match v {
-            Value::Object(m) => {
+        let GoDe { value, names, top } = self;
+        match value {
+            Value::Object(object) => {
                 // a null leaves a struct field alone (it keeps its zero value); in a map or a slice it is stored as the zero value
-                let entries = m.into_iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (match_field(fields, k), v)).collect();
+                let entries = object.into_iter().filter(|(_, value)| !value.is_null()).map(|(k, value)| (match_field(fields, k), value)).collect();
                 visitor.visit_map(GoMap::new(merge_duplicates(entries), names))
             }
             Value::Null => visitor.visit_map(GoMap::new(Vec::new(), names)),
@@ -253,7 +253,7 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     }
 
     fn deserialize_enum<V: Visitor<'de>>(self, name: &'static str, variants: &'static [&'static str], visitor: V) -> Result<V::Value, DeErr> {
-        self.v.deserialize_enum(name, variants, visitor).map_err(|e| DeErr(e.to_string()))
+        self.value.deserialize_enum(name, variants, visitor).map_err(|error| DeErr(error.to_string()))
     }
 
     fn deserialize_identifier<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
@@ -267,7 +267,7 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
 
 impl<'n> GoDe<'n> {
     fn float<'de, V: Visitor<'de>>(self, visitor: V, go_type: &str) -> Result<V::Value, DeErr> {
-        match self.v {
+        match self.value {
             Value::Number(n) => visitor.visit_f64(n.as_f64().unwrap_or(0.0)),
             Value::Null => visitor.visit_f64(0.0),
             other => Err(type_err(kind_of(&other), go_type)),
@@ -290,13 +290,13 @@ fn match_field(fields: &[&str], key: String) -> String {
 // two keys that name the same field (`in` and `IN`) both decode into it: objects merge, any other later value replaces
 fn merge_duplicates(entries: Vec<(String, Value)>) -> Vec<(String, Value)> {
     let mut out: Vec<(String, Value)> = Vec::with_capacity(entries.len());
-    for (k, v) in entries {
+    for (k, value) in entries {
         match out.iter_mut().find(|(ok, _)| *ok == k) {
-            Some((_, old)) => match (old, v) {
-                (Value::Object(a), Value::Object(b)) => a.extend(b),
-                (old, v) => *old = v,
+            Some((_, old)) => match (old, value) {
+                (Value::Object(existing), Value::Object(incoming)) => existing.extend(incoming),
+                (old, value) => *old = value,
             },
-            None => out.push((k, v)),
+            None => out.push((k, value)),
         }
     }
     out
@@ -312,7 +312,7 @@ impl<'de, 'n> SeqAccess<'de> for GoSeq<'n> {
 
     fn next_element_seed<T: DeserializeSeed<'de>>(&mut self, seed: T) -> Result<Option<T::Value>, DeErr> {
         match self.it.next() {
-            Some(v) => seed.deserialize(GoDe { v, names: self.names, top: false }).map(Some),
+            Some(value) => seed.deserialize(GoDe { value, names: self.names, top: false }).map(Some),
             None => Ok(None),
         }
     }
@@ -335,8 +335,8 @@ impl<'de, 'n> MapAccess<'de> for GoMap<'n> {
 
     fn next_key_seed<K: DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, DeErr> {
         match self.it.next() {
-            Some((k, v)) => {
-                self.pending = Some(v);
+            Some((k, value)) => {
+                self.pending = Some(value);
                 seed.deserialize(k.into_deserializer()).map(Some)
             }
             None => Ok(None),
@@ -344,8 +344,8 @@ impl<'de, 'n> MapAccess<'de> for GoMap<'n> {
     }
 
     fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, DeErr> {
-        let v = self.pending.take().unwrap_or(Value::Null);
-        seed.deserialize(GoDe { v, names: self.names, top: false })
+        let pending = self.pending.take().unwrap_or(Value::Null);
+        seed.deserialize(GoDe { value: pending, names: self.names, top: false })
     }
 }
 
@@ -401,8 +401,8 @@ impl<'de, 'a> Deserializer<'de> for Probe<'a> {
     fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
         let element = RefCell::new(String::new());
         let _ = visitor.visit_seq(ProbeSeq { elem: &element, names: self.names });
-        let e = element.into_inner();
-        self.say(&format!("[]{}", if e.is_empty() { "interface {}" } else { &e }))
+        let inner = element.into_inner();
+        self.say(&format!("[]{}", if inner.is_empty() { "interface {}" } else { &inner }))
     }
 
     fn deserialize_tuple<V: Visitor<'de>>(self, _len: usize, visitor: V) -> Result<V::Value, DeErr> {
@@ -416,8 +416,8 @@ impl<'de, 'a> Deserializer<'de> for Probe<'a> {
     fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
         let val = RefCell::new(String::new());
         let _ = visitor.visit_map(ProbeMap { val: &val, names: self.names, key_done: false });
-        let v = val.into_inner();
-        self.say(&format!("map[string]{}", if v.is_empty() { "interface {}" } else { &v }))
+        let inner = val.into_inner();
+        self.say(&format!("map[string]{}", if inner.is_empty() { "interface {}" } else { &inner }))
     }
 
     fn deserialize_struct<V: Visitor<'de>>(self, name: &'static str, _fields: &'static [&'static str], _visitor: V) -> Result<V::Value, DeErr> {

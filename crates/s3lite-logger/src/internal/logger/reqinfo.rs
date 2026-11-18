@@ -32,13 +32,13 @@ pub struct ObjectVersion {
 pub struct ReqField<T>(parking_lot::RwLock<T>);
 
 impl<T> ReqField<T> {
-    pub fn new(v: T) -> Self {
-        ReqField(parking_lot::RwLock::new(v))
+    pub fn new(value: T) -> Self {
+        ReqField(parking_lot::RwLock::new(value))
     }
 
     // set assigns the field.
-    pub fn set(&self, v: T) {
-        *self.0.write() = v;
+    pub fn set(&self, value: T) {
+        *self.0.write() = value;
     }
 
     // read returns a read guard of the field.
@@ -73,14 +73,14 @@ impl<T: std::fmt::Debug> std::fmt::Debug for ReqField<T> {
 }
 
 impl<T> From<T> for ReqField<T> {
-    fn from(v: T) -> Self {
-        ReqField::new(v)
+    fn from(value: T) -> Self {
+        ReqField::new(value)
     }
 }
 
 impl<T: serde::Serialize> serde::Serialize for ReqField<T> {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        self.0.read().serialize(s)
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        self.0.read().serialize(serializer)
     }
 }
 
@@ -221,27 +221,27 @@ impl ReqInfo {
     // GetTags - returns the user defined tags
     pub fn get_tags(&self) -> Vec<KeyVal> {
         let tags = self.r_lock();
-        let mut v: Vec<KeyVal> = Vec::with_capacity(tags.len());
-        v.extend(tags.iter().cloned());
-        v
+        let mut snapshot: Vec<KeyVal> = Vec::with_capacity(tags.len());
+        snapshot.extend(tags.iter().cloned());
+        snapshot
     }
 
     // GetTagsMap - returns the user defined tags in a map structure
     pub fn get_tags_map(&self) -> HashMap<String, String> {
         let tags = self.r_lock();
-        let mut m: HashMap<String, String> = HashMap::with_capacity(tags.len());
-        for t in tags.iter() {
-            m.insert(t.key.clone(), t.val.clone());
+        let mut map: HashMap<String, String> = HashMap::with_capacity(tags.len());
+        for tag in tags.iter() {
+            map.insert(tag.key.clone(), tag.val.clone());
         }
-        m
+        map
     }
 
     // PopulateTagsMap - returns the user defined tags in a map structure
     pub fn populate_tags_map(&self, tags_map: Option<&mut HashMap<String, String>>) {
         let Some(tags_map) = tags_map else { return };
         let tags = self.r_lock();
-        for t in tags.iter() {
-            tags_map.insert(t.key.clone(), t.val.clone());
+        for tag in tags.iter() {
+            tags_map.insert(tag.key.clone(), tag.val.clone());
         }
     }
 }
@@ -255,7 +255,7 @@ pub fn set_req_info(ctx: &Ctx, request: impl Into<Arc<ReqInfo>>) -> Ctx {
 // GetReqInfo returns ReqInfo if set.
 pub fn get_req_info(ctx: &Ctx) -> Option<Arc<ReqInfo>> {
     match ctx.value::<Arc<ReqInfo>>() {
-        Some(r) => Some(r),
+        Some(info) => Some(info),
         None => Some(Arc::new(ReqInfo::default())),
     }
 }
@@ -271,24 +271,24 @@ pub trait ReqInfoPtr {
 
 impl ReqInfoPtr for Option<Arc<ReqInfo>> {
     fn set_tags(&self, key: &str, value: &str) {
-        if let Some(r) = self {
-            r.set_tags(key, value);
+        if let Some(info) = self {
+            info.set_tags(key, value);
         }
     }
     fn append_tags(&self, key: &str, value: &str) {
-        if let Some(r) = self {
-            r.append_tags(key, value);
+        if let Some(info) = self {
+            info.append_tags(key, value);
         }
     }
     fn get_tags(&self) -> Vec<KeyVal> {
         match self {
-            Some(r) => r.get_tags(),
+            Some(info) => info.get_tags(),
             None => Vec::new(),
         }
     }
     fn get_tags_map(&self) -> HashMap<String, String> {
         match self {
-            Some(r) => r.get_tags_map(),
+            Some(info) => info.get_tags_map(),
             None => HashMap::new(),
         }
     }
@@ -297,23 +297,23 @@ impl ReqInfoPtr for Option<Arc<ReqInfo>> {
 // Go mutates `logger.GetReqInfo(ctx).BucketName = ...` in place through the shared pointer; these setters are the
 // Rust spelling of those assignments (see ReqField).
 impl ReqInfo {
-    pub fn set_cred(&self, v: auth::Credentials) {
-        self.cred.set(v);
+    pub fn set_cred(&self, credentials: auth::Credentials) {
+        self.cred.set(credentials);
     }
-    pub fn set_owner(&self, v: bool) {
-        self.owner.set(v);
+    pub fn set_owner(&self, owner: bool) {
+        self.owner.set(owner);
     }
-    pub fn set_region(&self, v: String) {
-        self.region.set(v);
+    pub fn set_region(&self, region: String) {
+        self.region.set(region);
     }
-    pub fn set_bucket_name(&self, v: String) {
-        self.bucket_name.set(v);
+    pub fn set_bucket_name(&self, bucket_name: String) {
+        self.bucket_name.set(bucket_name);
     }
-    pub fn set_object_name(&self, v: String) {
-        self.object_name.set(v);
+    pub fn set_object_name(&self, object_name: String) {
+        self.object_name.set(object_name);
     }
-    pub fn set_version_id(&self, v: String) {
-        self.version_id.set(v);
+    pub fn set_version_id(&self, version_id: String) {
+        self.version_id.set(version_id);
     }
 }
 

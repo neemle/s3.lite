@@ -20,7 +20,7 @@ pub const ERR_LIMIT_EXCEEDED: &str = "the maximum store limit reached";
 
 // os.IsNotExist
 fn is_not_exist(err: &Error) -> bool {
-    s3lite_errkit::find::<_, std::io::Error>(&err).is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    s3lite_errkit::find::<_, std::io::Error>(&err).is_some_and(|io_error| io_error.kind() == std::io::ErrorKind::NotFound)
 }
 
 // QueueStore - Filestore for persisting items.
@@ -35,8 +35,8 @@ pub struct QueueStore<I> {
 
 fn unix_nano(time: SystemTime) -> i64 {
     match time.duration_since(SystemTime::UNIX_EPOCH) {
-        Ok(d) => d.as_nanos() as i64,
-        Err(e) => -(e.duration().as_nanos() as i64),
+        Ok(elapsed) => elapsed.as_nanos() as i64,
+        Err(before_epoch) => -(before_epoch.duration().as_nanos() as i64),
     }
 }
 
@@ -119,7 +119,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
         // Delete as entry no matter the result
         entries.remove(&key.string());
 
-        error.map_err(|e| anyhow!(e))
+        error.map_err(|remove_error| anyhow!(remove_error))
     }
 
     // list will read all entries from disk.
@@ -129,7 +129,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
         let mut files: Vec<std::fs::DirEntry> = std::fs::read_dir(&self.directory)?.filter_map(std::result::Result::ok).collect();
 
         // Sort the entries.
-        files.sort_by(|a, b| {
+        files.sort_by(|left, right| {
             let less = |i: &std::fs::DirEntry, j: &std::fs::DirEntry| -> bool {
                 let ii = match i.metadata() {
                     Ok(ii) => ii,
@@ -141,9 +141,9 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
                 };
                 ii.modified().unwrap_or(SystemTime::UNIX_EPOCH) < ji.modified().unwrap_or(SystemTime::UNIX_EPOCH)
             };
-            if less(a, b) {
+            if less(left, right) {
                 std::cmp::Ordering::Less
-            } else if less(b, a) {
+            } else if less(right, left) {
                 std::cmp::Ordering::Greater
             } else {
                 std::cmp::Ordering::Equal
@@ -165,7 +165,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
         let files = self.list()?;
 
         for file in files {
-            if file.file_type().is_ok_and(|t| t.is_dir()) {
+            if file.file_type().is_ok_and(|kind| kind.is_dir()) {
                 continue;
             }
             if let Ok(file_info) = file.metadata() {
@@ -295,8 +295,8 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
     // Len returns the entry count.
     fn length(&self) -> i32 {
         let entries = self.entries.read();
-        let l = entries.len();
-        l as i32
+        let count = entries.len();
+        count as i32
     }
 
     // List - lists all files registered in the store.
@@ -309,7 +309,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
         }
 
         // Sort entries...
-        entries.sort_by(|a, b| entries_map[a].cmp(&entries_map[b]));
+        entries.sort_by(|left, right| entries_map[left].cmp(&entries_map[right]));
 
         let mut keys: Vec<Key> = Vec::new();
         for i in 0..entries.len() {

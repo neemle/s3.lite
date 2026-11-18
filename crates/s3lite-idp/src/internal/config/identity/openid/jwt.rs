@@ -27,8 +27,8 @@ impl Default for PublicKeys {
 }
 
 impl PublicKeys {
-    pub(crate) fn parse_and_add(&self, b: impl std::io::Read) -> Result<()> {
-        let jwk: JWKS = serde_json::from_reader(b)?;
+    pub(crate) fn parse_and_add(&self, reader: impl std::io::Read) -> Result<()> {
+        let jwk: JWKS = serde_json::from_reader(reader)?;
 
         for key in &jwk.keys {
             let pkey = key.decode_public_key()?;
@@ -39,14 +39,14 @@ impl PublicKeys {
     }
 
     pub fn add(&self, key_id: &str, key: CryptoPublicKey) {
-        let mut g = self.pk_map.write();
+        let mut keys = self.pk_map.write();
 
-        g.insert(key_id.to_string(), key);
+        keys.insert(key_id.to_string(), key);
     }
 
     pub fn get(&self, kid: &str) -> Option<CryptoPublicKey> {
-        let g = self.pk_map.read();
-        g.get(kid).cloned()
+        let keys = self.pk_map.read();
+        keys.get(kid).cloned()
     }
 }
 
@@ -55,10 +55,10 @@ impl Config {
     pub async fn populate_public_key(&self, arn: arn::ARN) -> Result<()> {
         // Go indexes the map and dereferences the nil result (a panic); an unknown role is an error here.
         let p_cfg = match self.arn_provider_cfgs_map.get(&arn) {
-            Some(p) => p.clone(),
+            Some(provider) => provider.clone(),
             None => return Err(anyhow!("Role {} does not exist", arn)),
         };
-        if p_cfg.jwks.url.as_ref().is_none_or(|u| u.string() == "") {
+        if p_cfg.jwks.url.as_ref().is_none_or(|url| url.string() == "") {
             return Ok(());
         }
 
@@ -91,8 +91,8 @@ pub fn err_token_expired() -> Error {
 pub fn update_claims_expiry(dsecs: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
     let exp_str = claims.get("exp");
     // Go: expStr == "" (interface compared to empty string)
-    if let Some(serde_json::Value::String(s)) = exp_str
-        && s.is_empty() {
+    if let Some(serde_json::Value::String(text)) = exp_str
+        && text.is_empty() {
             return Err(err_token_expired());
         }
 
@@ -173,7 +173,7 @@ impl Config {
     // The jwt_v4 verifiers take the concrete key type (Go: *rsa.PublicKey / *ecdsa.PublicKey / ed25519.PublicKey
     // behind `any`).
     fn public_key_of(&self, jwt_token: &jwtgo::Token) -> Result<jwtgo::PublicKey> {
-        let kid = match jwt_token.header.get("kid").and_then(|v| v.as_str()) {
+        let kid = match jwt_token.header.get("kid").and_then(|value| value.as_str()) {
             Some(k) => k.to_string(),
             None => {
                 return Err(anyhow!("Invalid kid value {}",
@@ -192,13 +192,13 @@ impl Config {
         let key_func_callback = |jwt_token: &jwtgo::Token| self.public_key_of(jwt_token);
 
         let p_cfg = match self.arn_provider_cfgs_map.get(&arn) {
-            Some(p) => p.clone(),
+            Some(provider) => provider.clone(),
             None => return Err(anyhow!("Role {} does not exist", arn)),
         };
 
         // mclaims := jwtgo.MapClaims(claims)  (same underlying map)
         let jwt_token = match jp.parse_with_claims(tokens.id_token, claims, key_func_callback) {
-            Ok(t) => t,
+            Ok(token) => token,
             Err(_) => {
                 // Re-populate the public key in-case the JWKS
                 // pubkeys are refreshed
@@ -222,16 +222,16 @@ impl Config {
     pub(crate) async fn update_userinfo_claims(&self, arn: arn::ARN, access_token: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
         // If claim user info is enabled, get claims from userInfo
         // and overwrite them with the claims from JWT.
-        let Some(p_cfg) = self.arn_provider_cfgs_map.get(&arn).filter(|p| p.claim_userinfo) else {
+        let Some(p_cfg) = self.arn_provider_cfgs_map.get(&arn).filter(|provider| provider.claim_userinfo) else {
             return Ok(());
         };
         if access_token == "" {
             return Err(anyhow!("access_token is mandatory if user_info claim is enabled"));
         }
         let uclaims = p_cfg.user_info(access_token, Some(self.transport.clone())).await?;
-        for (k, v) in uclaims {
+        for (k, value) in uclaims {
             // only add to claims not update it.
-            claims.entry(k).or_insert(v);
+            claims.entry(k).or_insert(value);
         }
         Ok(())
     }
@@ -274,8 +274,8 @@ pub struct DiscoveryDoc {
 /// closeRespFn(resp.Body) -- TODO(port): body is already drained by reqwest, callback takes no args.
 pub type CloseRespFn = Arc<dyn Fn() + Send + Sync>;
 
-pub(crate) async fn parse_discovery_doc(u: &xnet::URL, transport: Option<reqwest::Client>, close_resp_fn: Option<CloseRespFn>) -> Result<DiscoveryDoc> {
-    let req = reqwest::Request::new(reqwest::Method::GET, reqwest::Url::parse(&u.string())?);
+pub(crate) async fn parse_discovery_doc(url: &xnet::URL, transport: Option<reqwest::Client>, close_resp_fn: Option<CloseRespFn>) -> Result<DiscoveryDoc> {
+    let req = reqwest::Request::new(reqwest::Method::GET, reqwest::Url::parse(&url.string())?);
     // http.Client{Transport: transport}; nil transport => http.DefaultTransport
     let clnt = transport.unwrap_or_default();
     let response = clnt.execute(req).await?;
@@ -283,7 +283,7 @@ pub(crate) async fn parse_discovery_doc(u: &xnet::URL, transport: Option<reqwest
     if response.status() != reqwest::StatusCode::OK {
         let status = response.status();
         if let Some(f) = &close_resp_fn { f(); }
-        return Err(anyhow!("unexpected error returned by {} : status({})", u.string(), status));
+        return Err(anyhow!("unexpected error returned by {} : status({})", url.string(), status));
     }
     let body = response.bytes().await?;
     if let Some(f) = &close_resp_fn { f(); }

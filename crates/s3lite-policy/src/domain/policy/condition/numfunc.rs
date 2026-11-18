@@ -18,7 +18,7 @@ pub struct NumericFunc {
     pub n: Name,
     pub k: Key,
     pub value: i64,
-    pub c: Cond,
+    pub comparison: Cond,
     pub if_exists: bool,
 }
 
@@ -26,7 +26,7 @@ pub struct NumericFunc {
 pub fn go_atoi(text: &str) -> std::result::Result<i64, String> {
     let syntax = || format!("strconv.Atoi: parsing {}: invalid syntax", go_quote(text));
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(syntax());
     }
     text.parse::<i64>().map_err(|_| format!("strconv.Atoi: parsing {}: value out of range", go_quote(text)))
@@ -42,7 +42,7 @@ impl NumericFunc {
         let Ok(rv) = go_atoi(&rvalues[0]) else {
             return false;
         };
-        match self.c {
+        match self.comparison {
             Cond::Equals => rv == self.value,
             Cond::NotEquals => rv != self.value,
             Cond::GreaterThan => rv > self.value,
@@ -59,11 +59,11 @@ impl NumericFunc {
 
     /// toMap - map representation of this function.
     pub fn to_map(&self) -> HashMap<Key, ValueSet> {
-        let mut m = HashMap::new();
+        let mut values = HashMap::new();
         if self.k.is_valid() {
-            m.insert(self.k.clone(), new_value_set([Value::Int(self.value)]));
+            values.insert(self.k.clone(), new_value_set([Value::Int(self.value)]));
         }
-        m
+        values
     }
 }
 
@@ -74,14 +74,14 @@ fn value_to_int(n: &str, values: &ValueSet) -> std::result::Result<i64, String> 
     let vs = values.0.iter().next().cloned().unwrap_or(Value::Int(0));
     match &vs {
         Value::Int(i) => Ok(*i),
-        Value::Str(s) => go_atoi(s).map_err(|e| format!("value {} must be a int for {} condition: {}", vs, n, e)),
+        Value::Str(text) => go_atoi(text).map_err(|error| format!("value {} must be a int for {} condition: {}", vs, n, error)),
         Value::Bool(_) => Err(format!("value {} must be a int for {} condition", vs, n)),
     }
 }
 
 fn new_numeric_func(n: &str, if_exists: bool, key: Key, values: &ValueSet, cond: Cond) -> std::result::Result<Function, String> {
-    let v = value_to_int(n, values)?;
-    Ok(Function::Numeric(NumericFunc { n: Name::plain(n), k: key, value: v, c: cond, if_exists }))
+    let number = value_to_int(n, values)?;
+    Ok(Function::Numeric(NumericFunc { n: Name::plain(n), k: key, value: number, comparison: cond, if_exists }))
 }
 
 /// newNumericEqualsFunc - returns new NumericEquals function.

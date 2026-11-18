@@ -37,13 +37,13 @@ pub const PROBE_OBJECT: &str = "probeobject";
 /// on the tier in that case). The removal after a failed get is best effort: the error of the get is the one reported.
 pub async fn check_warm_backend(w: &dyn WarmBackend) -> Result<()> {
     let remote_version_i_dv = match w.put(PROBE_OBJECT, Box::new(std::io::Cursor::new(b"s3.lite!".to_vec())), 5).await {
-        Ok(v) => v,
+        Ok(version_id) => version_id,
         Err(error) => return Err(probe_error(error, TIER_PUT)),
     };
     match w.get_value(PROBE_OBJECT, RemoteVersionID(String::new()), WarmBackendGetOpts::default()).await {
-        Ok(mut r) => {
+        Ok(mut reader) => {
             // xhttp.DrainBody(r): discard remaining bytes, then drop (close).
-            let _ = tokio::io::copy(&mut r, &mut tokio::io::sink()).await;
+            let _ = tokio::io::copy(&mut reader, &mut tokio::io::sink()).await;
         }
         Err(error) => {
             if s3lite_errkit::find::<_, BackendDown>(&error).is_none() {
@@ -127,7 +127,7 @@ impl std::fmt::Display for TierPermErr {
 impl std::error::Error for TierPermErr {}
 
 pub fn err_is_tier_perm_error(err: &anyhow::Error) -> bool {
-    err.chain().any(|e| s3lite_errkit::find::<_, TierPermErr>(&e).is_some())
+    err.chain().any(|cause| s3lite_errkit::find::<_, TierPermErr>(&cause).is_some())
 }
 
 /// remoteVersionID represents the version id of an object in the remote tier.

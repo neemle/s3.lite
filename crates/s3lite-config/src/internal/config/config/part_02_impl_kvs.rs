@@ -22,11 +22,11 @@ impl KVS {
 
     /// GetWithDefault - returns default value if key not set
     pub fn get_with_default(&self, key: &str, default_kvs: &KVS) -> String {
-        let v = self.get_value(key);
-        if v.len() == 0 {
+        let value = self.get_value(key);
+        if value.len() == 0 {
             return default_kvs.get_value(key);
         }
-        v
+        value
     }
 
     /// Keys returns the list of keys for the current KVS
@@ -48,12 +48,12 @@ impl KVS {
     }
 
     pub fn string(&self) -> String {
-        let mut s = String::new();
+        let mut text = String::new();
         for kv in self.0.iter() {
-            s.push_str(&kv.string());
-            s.push_str(KV_SPACE_SEPARATOR);
+            text.push_str(&kv.string());
+            text.push_str(KV_SPACE_SEPARATOR);
         }
-        s
+        text
     }
 
     /// Set sets a value, if not sets a default value.
@@ -77,9 +77,9 @@ impl KVS {
 
     /// Get - returns the value of a key, if not found returns empty.
     pub fn get_value(&self, key: &str) -> String {
-        let (v, ok) = self.lookup(key);
+        let (value, ok) = self.lookup(key);
         if ok {
-            return v;
+            return value;
         }
         String::new()
     }
@@ -125,15 +125,15 @@ impl std::fmt::Display for KVS {
 /// anything on the disk.
 pub fn merge(cfg_kvs: &HashMap<String, KVS>, envname: &str, default_kvs: &KVS) -> HashMap<String, KVS> {
     let mut new_cfg_kvs: HashMap<String, KVS> = HashMap::new();
-    for e in env::list_all(envname).iter() {
-        let mut tgt = e.strip_prefix(&format!("{}{}", envname, DEFAULT)).unwrap_or(e).to_string();
+    for env_entry in env::list_all(envname).iter() {
+        let mut tgt = env_entry.strip_prefix(&format!("{}{}", envname, DEFAULT)).unwrap_or(env_entry).to_string();
         if tgt == envname {
             tgt = DEFAULT.to_string();
         }
         new_cfg_kvs.insert(tgt, default_kvs.clone());
     }
-    for (k, v) in cfg_kvs.iter() {
-        new_cfg_kvs.insert(k.clone(), v.clone());
+    for (k, value) in cfg_kvs.iter() {
+        new_cfg_kvs.insert(k.clone(), value.clone());
     }
     new_cfg_kvs
 }
@@ -163,7 +163,7 @@ impl Config {
     /// Go `c[subSys][tgt]`: reading a missing sub-system or target of a Go map yields the zero value (nil map /
     /// nil KVS), whereas indexing a Rust HashMap panics. `config reset <subsys>` deletes the `_` target.
     pub fn kv(&self, sub_sys: &str, tgt: &str) -> &KVS {
-        self.0.get(sub_sys).and_then(|m| m.get(tgt)).unwrap_or(&EMPTY_KVS)
+        self.0.get(sub_sys).and_then(|targets| targets.get(tgt)).unwrap_or(&EMPTY_KVS)
     }
 
     /// Go `c[subSys]` (nil map when absent).
@@ -172,8 +172,8 @@ impl Config {
     }
 
     /// DelFrom - deletes all keys in the input reader.
-    pub fn del_from(&mut self, r: &mut dyn Read) -> Result<()> {
-        let scanner = std::io::BufReader::new(r);
+    pub fn del_from(&mut self, reader: &mut dyn Read) -> Result<()> {
+        let scanner = std::io::BufReader::new(reader);
         for line in scanner.lines() {
             // Skip any empty lines, or comment like characters
             let text = line?;
@@ -191,9 +191,9 @@ impl Config {
 pub struct TargetsFromConfig(pub HashMap<String, bool>);
 
 /// ParseConfigTargetID - read all targetIDs from reader
-pub fn parse_config_target_id(r: &mut dyn Read) -> Result<HashMap<String, bool>> {
+pub fn parse_config_target_id(reader: &mut dyn Read) -> Result<HashMap<String, bool>> {
     let mut ids: HashMap<String, bool> = HashMap::new();
-    let scanner = std::io::BufReader::new(r);
+    let scanner = std::io::BufReader::new(reader);
     for line in scanner.lines() {
         // Skip any empty lines, or comment like characters
         let text = line?;
@@ -212,8 +212,8 @@ pub fn parse_config_target_id(r: &mut dyn Read) -> Result<HashMap<String, bool>>
 impl Config {
     /// ReadConfig - read content from input and write into c.
     /// Returns whether all parameters were dynamic.
-    pub fn read_config(&mut self, r: &mut dyn Read) -> Result<bool> {
-        let scanner = std::io::BufReader::new(r);
+    pub fn read_config(&mut self, reader: &mut dyn Read) -> Result<bool> {
+        let scanner = std::io::BufReader::new(reader);
         let mut dyn_only = true;
         for line in scanner.lines() {
             // Skip any empty lines, or comment like characters
@@ -333,7 +333,7 @@ pub(crate) static VALID_SITE_NAME_REGEX: LazyLock<Regex> = LazyLock::new(|| Rege
 /// LookupSite - get site related configuration. Loads configuration from legacy
 /// region sub-system as well.
 pub fn lookup_site(site_kv: &KVS, region_kv: &KVS) -> Result<Site> {
-    let mut s = Site::default();
+    let mut site = Site::default();
     check_valid_keys(SITE_SUB_SYS, site_kv, &DEFAULT_SITE_KVS, &[])?;
     let region = lookup_region(site_kv, region_kv)?;
     if region != "" {
@@ -342,7 +342,7 @@ pub fn lookup_site(site_kv: &KVS, region_kv: &KVS) -> Result<Site> {
                 "region '{}' is invalid, expected simple characters such as [us-east-1, myregion...]",
                 region)).into());
         }
-        s.region = region;
+        site.region = region;
     }
 
     let name = env::get_value(ENV_SITE_NAME, &site_kv.get_value(NAME_KEY));
@@ -352,9 +352,9 @@ pub fn lookup_site(site_kv: &KVS, region_kv: &KVS) -> Result<Site> {
                 "site name '{}' is invalid, expected simple characters such as [cal-rack0, myname...]",
                 name)).into());
         }
-        s.name = name;
+        site.name = name;
     }
-    Ok(s)
+    Ok(site)
 }
 
 /// The region from the environment or the site sub-system, else from the legacy region sub-system.

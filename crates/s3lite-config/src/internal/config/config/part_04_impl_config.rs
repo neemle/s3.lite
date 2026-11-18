@@ -23,7 +23,7 @@ impl Config {
         let kvs = parse_set_fields(&sub_sys, &inputs[1], &def_for_sub)?;
         let (_, enable_required) = def_for_sub.lookup(ENABLE);
 
-        let mut curr_kvs = match self.get(&sub_sys).and_then(|m| m.get(&tgt)) {
+        let mut curr_kvs = match self.get(&sub_sys).and_then(|targets| targets.get(&tgt)) {
             None => def_for_sub.duplicate(),
             Some(ck) => {
                 let mut curr_kvs = ck.duplicate();
@@ -42,7 +42,7 @@ impl Config {
     /// environment variables.
     pub fn check_valid_keys(&self, sub_sys: &str, deprecated_keys: &[String]) -> Result<()> {
         let def_kvs = match DEFAULT_KVS.read().get(sub_sys) {
-            Some(d) => d.clone(),
+            Some(defaults) => defaults.clone(),
             None => return Err(errorf(format!("Subsystem {} does not exist", sub_sys)).into()),
         };
 
@@ -86,7 +86,7 @@ impl Config {
         }
 
         let def_kvs = match DEFAULT_KVS.read().get(sub_sys) {
-            Some(d) => d.clone(),
+            Some(defaults) => defaults.clone(),
             None => return Err(errorf(format!("Subsystem {} does not exist", sub_sys)).into()),
         };
 
@@ -98,8 +98,8 @@ impl Config {
         }
 
         // Add targets that are configured via environment variables.
-        for (k, v) in env_target_prefixes(sub_sys, &def_kvs).iter() {
-            seen.add_entry(k.strip_prefix(v.as_str()).unwrap_or(k));
+        for (k, value) in env_target_prefixes(sub_sys, &def_kvs).iter() {
+            seen.add_entry(k.strip_prefix(value.as_str()).unwrap_or(k));
         }
 
         seen.remove_entries(DEFAULT);
@@ -119,7 +119,7 @@ fn env_target_prefixes(sub_sys: &str, def_kvs: &KVS) -> HashMap<String, String> 
         let env_var_prefix = format!("{}{}", get_env_var_name(sub_sys, DEFAULT, &parameter.key), DEFAULT);
         for k in env::list_all(&env_var_prefix).iter() {
             let tgt_name = k.strip_prefix(&env_var_prefix).unwrap_or(k);
-            if tgt_name != "" && filter_map.get(k).is_none_or(|v| env_var_prefix.starts_with(v)) {
+            if tgt_name != "" && filter_map.get(k).is_none_or(|prefix| env_var_prefix.starts_with(prefix)) {
                 filter_map.insert(k.clone(), env_var_prefix.clone());
             }
         }
@@ -169,9 +169,9 @@ fn parse_set_fields(sub_sys: &str, input: &str, def_for_sub: &KVS) -> Result<KVS
     }
 
     let mut kvs = KVS::default();
-    for v in fields.iter() {
+    for field in fields.iter() {
         // kvFields starts every field at its "<key>=", so the separator is always present
-        let (key, value) = v.split_once(KV_SEPARATOR).unwrap_or((v.as_str(), ""));
+        let (key, value) = field.split_once(KV_SEPARATOR).unwrap_or((field.as_str(), ""));
         kvs.set(key, &consts::sanitize_value(value));
     }
 
@@ -192,9 +192,9 @@ fn apply_set_kvs(curr_kvs: &mut KVS, kvs: &KVS) {
         curr_kvs.set(&kv.key, &kv.value);
     }
 
-    let (v, ok) = kvs.lookup(COMMENT);
+    let (value, ok) = kvs.lookup(COMMENT);
     if ok {
-        curr_kvs.set(COMMENT, &v);
+        curr_kvs.set(COMMENT, &value);
     }
 }
 
@@ -204,9 +204,9 @@ fn check_required_keys(sub_sys: &str, curr_kvs: &KVS, enable_required: bool) -> 
     // when enable arg is not required then it is implicit on for the sub-system.
     let enabled = !enable_required || curr_kvs.get_value(ENABLE) == ENABLE_ON;
     for hkv in hkvs.iter() {
-        let (v, _) = curr_kvs.lookup(&hkv.key);
+        let (value, _) = curr_kvs.lookup(&hkv.key);
         // Return error only if the key is enabled, for state=off let it be empty.
-        if v == "" && !hkv.optional && enabled {
+        if value == "" && !hkv.optional && enabled {
             return Err(errorf(format!(
                 "'{}' is not optional for '{}' sub-system, please check '{}' documentation",
                 hkv.key, sub_sys, sub_sys)).into());

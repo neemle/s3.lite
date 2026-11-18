@@ -94,7 +94,7 @@ pub mod jwtgo {
     fn unix_now() -> i64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
+            .map(|elapsed| elapsed.as_secs() as i64)
             .unwrap_or(0)
     }
 
@@ -133,9 +133,9 @@ pub mod jwtgo {
 
     pub type MapClaims = serde_json::Map<String, serde_json::Value>;
 
-    pub fn map_claims_valid(c: &MapClaims) -> Result<()> {
+    pub fn map_claims_valid(claims: &MapClaims) -> Result<()> {
         let now = unix_now();
-        let claim = |key: &str| c.get(key).and_then(serde_json::Value::as_f64).map(|f| f as i64);
+        let claim = |key: &str| claims.get(key).and_then(serde_json::Value::as_f64).map(|f| f as i64);
         let mut errs = 0u32;
         if claim("exp").is_some_and(|exp| now > exp) {
             errs |= VALIDATION_ERROR_EXPIRED;
@@ -166,8 +166,8 @@ pub mod jsonparser {
         Unknown,
     }
 
-    fn vtype(v: &serde_json::Value) -> ValueType {
-        match v {
+    fn vtype(value: &serde_json::Value) -> ValueType {
+        match value {
             serde_json::Value::Null => ValueType::Null,
             serde_json::Value::Bool(_) => ValueType::Boolean,
             serde_json::Value::Number(_) => ValueType::Number,
@@ -182,17 +182,17 @@ pub mod jsonparser {
     where
         F: FnMut(&[u8], &[u8], ValueType, usize) -> Result<()>,
     {
-        let v: serde_json::Value = serde_json::from_slice(data)?;
-        let serde_json::Value::Object(m) = v else {
+        let parsed: serde_json::Value = serde_json::from_slice(data)?;
+        let serde_json::Value::Object(object) = parsed else {
             bail!("Value is not an object")
         };
-        for (k, val) in m.iter() {
-            let t = vtype(val);
+        for (k, val) in object.iter() {
+            let kind = vtype(val);
             let raw: Vec<u8> = match val {
-                serde_json::Value::String(s) => s.as_bytes().to_vec(),
+                serde_json::Value::String(text) => text.as_bytes().to_vec(),
                 other => serde_json::to_vec(other)?,
             };
-            callback(k.as_bytes(), &raw, t, 0)?;
+            callback(k.as_bytes(), &raw, kind, 0)?;
         }
         Ok(())
     }
@@ -202,17 +202,17 @@ pub mod jsonparser {
     }
 
     pub fn parse_int(bytes: &[u8]) -> Result<i64> {
-        let s = std::str::from_utf8(bytes)?;
-        Ok(s.parse::<i64>()?)
+        let text = std::str::from_utf8(bytes)?;
+        Ok(text.parse::<i64>()?)
     }
 
     pub fn get_value(data: &[u8], key: &str) -> Result<(Vec<u8>, ValueType, usize)> {
-        let v: serde_json::Value = serde_json::from_slice(data)?;
-        match v.get(key) {
+        let parsed: serde_json::Value = serde_json::from_slice(data)?;
+        match parsed.get(key) {
             None => bail!("Key path not found"),
             Some(val) => {
                 let raw: Vec<u8> = match val {
-                    serde_json::Value::String(s) => s.as_bytes().to_vec(),
+                    serde_json::Value::String(text) => text.as_bytes().to_vec(),
                     other => serde_json::to_vec(other)?,
                 };
                 Ok((raw, vtype(val), 0))

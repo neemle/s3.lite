@@ -13,8 +13,8 @@ impl Rule {
 
     /// HasAllowedMethod reports whether the rule allows the given HTTP method.
     pub(crate) fn has_allowed_method(&self, method: &str) -> bool {
-        for m in &self.allowed_methods {
-            if m == method {
+        for candidate in &self.allowed_methods {
+            if candidate == method {
                 return true;
             }
         }
@@ -25,22 +25,22 @@ impl Rule {
     /// and whether every requested header was allowed.
     pub fn filter_allowed_headers(&self, req_headers: &[String]) -> (Option<Vec<String>>, bool) {
         let mut allowed: Option<Vec<String>> = None;
-        for h in req_headers {
-            let h = h.trim();
-            if h == "" {
+        for header in req_headers {
+            let header = header.trim();
+            if header == "" {
                 continue;
             }
-            if !self.header_allowed(h) {
+            if !self.header_allowed(header) {
                 return (None, false);
             }
-            allowed.get_or_insert_with(Vec::new).push(h.to_string());
+            allowed.get_or_insert_with(Vec::new).push(header.to_string());
         }
         (allowed, true)
     }
 
     pub(crate) fn header_allowed(&self, header: &str) -> bool {
-        for h in &self.allowed_headers {
-            if match_single_wildcard(&h.to_lowercase(), &header.to_lowercase()) {
+        for candidate in &self.allowed_headers {
+            if match_single_wildcard(&candidate.to_lowercase(), &header.to_lowercase()) {
                 return true;
             }
         }
@@ -53,10 +53,10 @@ impl Config {
     /// with the configured origin pattern that matched.
     pub fn match_rule(&self, origin: &str, method: &str) -> (Option<&Rule>, String, bool) {
         for i in 0..self.cors_rules.len() {
-            let r = &self.cors_rules[i];
-            let (matched_origin, origin_ok) = r.match_allowed_origin(origin);
-            if origin_ok && r.has_allowed_method(method) {
-                return (Some(r), matched_origin, true);
+            let rule = &self.cors_rules[i];
+            let (matched_origin, origin_ok) = rule.match_allowed_origin(origin);
+            if origin_ok && rule.has_allowed_method(method) {
+                return (Some(rule), matched_origin, true);
             }
         }
         (None, String::new(), false)
@@ -75,19 +75,19 @@ impl Config {
     ) -> (Option<&Rule>, String, Option<Vec<String>>, Option<i64>, bool) {
         let mut max_age_seconds: Option<i64> = None;
         for i in 0..self.cors_rules.len() {
-            let r = &self.cors_rules[i];
-            let (matched_origin, origin_ok) = r.match_allowed_origin(origin);
-            if !origin_ok || !r.has_allowed_method(method) {
+            let rule = &self.cors_rules[i];
+            let (matched_origin, origin_ok) = rule.match_allowed_origin(origin);
+            if !origin_ok || !rule.has_allowed_method(method) {
                 continue;
             }
-            let (allowed, headers_ok) = r.filter_allowed_headers(req_headers);
+            let (allowed, headers_ok) = rule.filter_allowed_headers(req_headers);
             if !headers_ok {
                 continue;
             }
-            if r.max_age_seconds_set || r.max_age_seconds != 0 {
-                max_age_seconds = Some(r.max_age_seconds);
+            if rule.max_age_seconds_set || rule.max_age_seconds != 0 {
+                max_age_seconds = Some(rule.max_age_seconds);
             }
-            return (Some(r), matched_origin, allowed, max_age_seconds, true);
+            return (Some(rule), matched_origin, allowed, max_age_seconds, true);
         }
         (None, String::new(), None, None, false)
     }

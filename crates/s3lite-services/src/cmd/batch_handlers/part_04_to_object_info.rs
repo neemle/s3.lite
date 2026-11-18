@@ -160,7 +160,7 @@ impl BatchJobReplicateV1 {
             version_suspended: version_suspended,
             ..Default::default()
         };
-        let mut reader = api.get_object_n_info(ctx, ObjectRef::new(&src_bucket, &src_object), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, options).await?;
+        let mut reader = api.get_object_n_info(ctx, ObjectRef::new(&src_bucket, &src_object), ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, options).await?;
         // defer rd.Close()
         let res: Result<()> = async {
             let obj_info = reader.obj_info.clone();

@@ -14,7 +14,7 @@ pub(crate) mod sd_notify {
     pub fn notify(state: &[NotifyState]) -> std::io::Result<()> {
         let st: Vec<::sd_notify::NotifyState> = state
             .iter()
-            .map(|s| match s {
+            .map(|name| match name {
                 NotifyState::Ready => ::sd_notify::NotifyState::Ready,
                 NotifyState::Reloading => ::sd_notify::NotifyState::Reloading,
                 NotifyState::Stopping => ::sd_notify::NotifyState::Stopping,
@@ -66,8 +66,8 @@ fn exit_process(app: App, handles: &RootHandles, success: bool) -> ! {
 
     // If global profiler is set stop before we exit.
     let _g = app.tele.profiler_mu.lock();
-    for (_, p) in app.tele.profiler.lock().iter() {
-        let _ = p.stop(); // Go ignores the returned error
+    for (_, profiler) in app.tele.profiler.lock().iter() {
+        let _ = profiler.stop(); // Go ignores the returned error
     }
 
     std::process::exit(if success { 0 } else { 1 });
@@ -88,8 +88,8 @@ async fn stop_process(app: App, _handles: &RootHandles) -> bool {
             }
 
     if let Some(obj_api) = app.infra.object_layer() {
-        let r = obj_api.shutdown(&Ctx::background()).await;
-        shutdown_log_if(&Ctx::background(), r.as_ref().err(), &[]);
+        let shutdown_result = obj_api.shutdown(&Ctx::background()).await;
+        shutdown_log_if(&Ctx::background(), shutdown_result.as_ref().err(), &[]);
     }
 
     if let Some(n) = app.notify.event_notifier.read().clone() {

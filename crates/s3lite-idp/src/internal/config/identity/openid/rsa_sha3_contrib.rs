@@ -14,20 +14,20 @@ pub static SIGNING_METHOD_RS3512: std::sync::OnceLock<Arc<jwt::SigningMethodRSA>
 // TODO(port): call at startup (Go init())
 pub fn init() {
     // RS3256
-    let m = Arc::new(jwt::SigningMethodRSA { name: "RS3256".to_string(), hash: jwt::crypto::SHA3_256 });
-    let _ = SIGNING_METHOD_RS3256.set(m.clone()); // Go ignores the returned error
-    let m2 = m.clone();
-    jwt::register_signing_method(&m.alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
+    let method = Arc::new(jwt::SigningMethodRSA { name: "RS3256".to_string(), hash: jwt::crypto::SHA3_256 });
+    let _ = SIGNING_METHOD_RS3256.set(method.clone()); // Go ignores the returned error
+    let m2 = method.clone();
+    jwt::register_signing_method(&method.alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
 
     // RS3384
-    let m = Arc::new(jwt::SigningMethodRSA { name: "RS3384".to_string(), hash: jwt::crypto::SHA3_384 });
-    let _ = SIGNING_METHOD_RS3384.set(m.clone()); // Go ignores the returned error
-    let m2 = m.clone();
-    jwt::register_signing_method(&m.alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
+    let method = Arc::new(jwt::SigningMethodRSA { name: "RS3384".to_string(), hash: jwt::crypto::SHA3_384 });
+    let _ = SIGNING_METHOD_RS3384.set(method.clone()); // Go ignores the returned error
+    let m2 = method.clone();
+    jwt::register_signing_method(&method.alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
 
     // RS3512
-    let m = Arc::new(jwt::SigningMethodRSA { name: "RS3512".to_string(), hash: jwt::crypto::SHA3_512 });
-    let _ = SIGNING_METHOD_RS3512.set(m.clone()); // Go ignores the returned error
-    let m2 = m.clone();
-    jwt::register_signing_method(&m.alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
+    let method = Arc::new(jwt::SigningMethodRSA { name: "RS3512".to_string(), hash: jwt::crypto::SHA3_512 });
+    let _ = SIGNING_METHOD_RS3512.set(method.clone()); // Go ignores the returned error
+    let m2 = method.clone();
+    jwt::register_signing_method(&method.alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
 }

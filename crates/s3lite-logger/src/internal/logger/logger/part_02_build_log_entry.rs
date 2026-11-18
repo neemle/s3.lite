@@ -126,8 +126,8 @@ pub(crate) fn send_log(ctx: &Ctx, entry: log::Entry) {
     }
 
     // Iterate over all logger targets to send the log entry
-    for t in system_tgts.iter() {
-        if let Err(error) = t.deliver_entry(ctx, &entry) {
+    for target in system_tgts.iter() {
+        if let Err(error) = target.deliver_entry(ctx, &entry) {
             let console = CONSOLE_TGT.read().clone();
             if let Some(console) = console {
                 // Sending to the console never fails
@@ -136,7 +136,7 @@ pub(crate) fn send_log(ctx: &Ctx, entry: log::Entry) {
                     &err_to_entry(
                         ctx,
                         "logging",
-                        &anyhow!("unable to send log event to Logger target ({}): {}", t.string(), error),
+                        &anyhow!("unable to send log event to Logger target ({}): {}", target.string(), error),
                         &[entry.level.as_str()],
                     ),
                 );

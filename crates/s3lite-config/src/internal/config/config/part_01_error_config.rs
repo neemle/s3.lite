@@ -269,18 +269,18 @@ pub struct KV {
 impl KV {
     pub fn string(&self) -> String {
         let kv = self;
-        let mut s = String::new();
-        s.push_str(&kv.key);
-        s.push_str(KV_SEPARATOR);
+        let mut text = String::new();
+        text.push_str(&kv.key);
+        text.push_str(KV_SEPARATOR);
         let spc = consts::has_space(&kv.value);
         if spc {
-            s.push_str(KV_DOUBLE_QUOTE);
+            text.push_str(KV_DOUBLE_QUOTE);
         }
-        s.push_str(&kv.value);
+        text.push_str(&kv.value);
         if spc {
-            s.push_str(KV_DOUBLE_QUOTE);
+            text.push_str(KV_DOUBLE_QUOTE);
         }
-        s
+        text
     }
 }
 
@@ -298,11 +298,11 @@ pub struct KVS(#[serde(deserialize_with = "kvs_from_json", serialize_with = "kvs
 
 /// Go marshals an empty (nil) KVS as `null`, e.g. `"_": null` for `cache`, `credentials`, `heal` in the config
 /// and in the healthinfo config; do the same so that both binaries write the same JSON.
-fn kvs_to_json<S: serde::Serializer>(v: &[KV], s: S) -> std::result::Result<S::Ok, S::Error> {
-    if v.is_empty() {
-        return s.serialize_none();
+fn kvs_to_json<S: serde::Serializer>(kvs: &[KV], serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    if kvs.is_empty() {
+        return serializer.serialize_none();
     }
-    s.collect_seq(v)
+    serializer.collect_seq(kvs)
 }
 
 /// Go marshals a nil KVS as `null` (config.json written by Go has `"_": null` for subsystems without

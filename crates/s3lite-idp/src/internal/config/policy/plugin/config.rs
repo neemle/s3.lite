@@ -75,7 +75,7 @@ impl Args {
         let so: SubArgs = serde_json::from_slice(data)?;
 
         let oa = so;
-        if oa.url.as_ref().is_none_or(|u| u.string() == "") {
+        if oa.url.as_ref().is_none_or(|url| url.string() == "") {
             *self = oa;
             return Ok(());
         }
@@ -108,15 +108,15 @@ fn build_transport(enable_http2: bool) -> Result<reqwest::Client> {
 }
 
 // LookupConfig lookup AuthZPlugin from config, override with any ENVs.
-pub async fn lookup_config(s: &config::Config, close_resp_fn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>) -> Result<Args> {
+pub async fn lookup_config(server_config: &config::Config, close_resp_fn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>) -> Result<Args> {
     let mut args = Args::default();
 
-    s.check_valid_keys(config::POLICY_PLUGIN_SUB_SYS, &[])?;
+    server_config.check_valid_keys(config::POLICY_PLUGIN_SUB_SYS, &[])?;
 
     let get_cfg = |cfg_param: &str| -> String {
         // As parameters are already validated, we skip checking
         // if the config param was found.
-        let (value, _, _) = s.resolve_config_param(config::POLICY_PLUGIN_SUB_SYS, config::DEFAULT, cfg_param, false);
+        let (value, _, _) = server_config.resolve_config_param(config::POLICY_PLUGIN_SUB_SYS, config::DEFAULT, cfg_param, false);
         value
     };
 
@@ -125,17 +125,17 @@ pub async fn lookup_config(s: &config::Config, close_resp_fn: Option<Arc<dyn Fn(
         return Ok(args);
     }
 
-    let u = xnet::parse_httpurl(&plugin_url)?;
+    let parsed_url = xnet::parse_httpurl(&plugin_url)?;
 
     let mut enable_http2 = false;
-    let v = get_cfg(ENABLE_HTTP2);
-    if v != "" {
-        enable_http2 = config::parse_bool(&v)?;
+    let http2 = get_cfg(ENABLE_HTTP2);
+    if http2 != "" {
+        enable_http2 = config::parse_bool(&http2)?;
     }
     let transport = build_transport(enable_http2)?;
 
     args = Args {
-        url: Some(u),
+        url: Some(parsed_url),
         auth_token: get_cfg(AUTH_TOKEN),
         transport: Some(transport),
         close_resp_fn: close_resp_fn,
@@ -146,7 +146,7 @@ pub async fn lookup_config(s: &config::Config, close_resp_fn: Option<Arc<dyn Fn(
 
 // New - initializes Authorization Management Plugin.
 pub fn new(args: Args) -> Option<AuthZPlugin> {
-    if args.url.as_ref().is_none_or(|u| u.scheme == "" && args.auth_token == "") {
+    if args.url.as_ref().is_none_or(|url| url.scheme == "" && args.auth_token == "") {
         return None;
     }
     let client = args.transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
@@ -239,9 +239,9 @@ fn decode_decision(data: &[u8]) -> Result<bool> {
         return Ok(allowed);
     }
     if let Ok(nested) = serde_json::from_str::<NestedT>(result.result.get())
-        && let Some(a) = nested.allow
+        && let Some(allowed_value) = nested.allow
     {
-        return Ok(a);
+        return Ok(allowed_value);
     }
     Err(anyhow!("authorization plugin response has no boolean decision"))
 }

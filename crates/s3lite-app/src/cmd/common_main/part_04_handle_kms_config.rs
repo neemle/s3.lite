@@ -10,7 +10,7 @@ use s3lite_api::pkg::certs;
 /// It depends on KMS env variables and global cli flags.
 pub(crate) async fn handle_kms_config(app: App) {
     let present = match kms::is_present() {
-        Ok(p) => p,
+        Ok(is_present) => is_present,
         Err(error) => {
             logger::log_fatal(&error, "Invalid KMS configuration specified", &[]);
             unreachable!()
@@ -38,13 +38,13 @@ pub(crate) async fn handle_kms_config(app: App) {
 /// Checks that the KMS can generate keys and creates its default key when it does not exist yet.
 async fn ensure_kms_default_key(kms: &kms::KMS) {
     let mut error = kms.generate_key(&mut kms::GenerateKeyRequest::default()).await.err();
-    if let Some(e) = &error
-        && s3lite_errkit::has(e, &kms::ERR_KEY_NOT_FOUND) {
+    if let Some(config_error) = &error
+        && s3lite_errkit::has(config_error, &kms::ERR_KEY_NOT_FOUND) {
             error = kms.create_key(&kms::CreateKeyRequest { name: kms.default_key.clone(), ..Default::default() }).await.err();
         }
-    if let Some(e) = &error
-        && !s3lite_errkit::has(e, &kms::ERR_KEY_EXISTS) && !s3lite_errkit::has(e, &kms::ERR_PERMISSION) {
-            logger::log_fatal(e, "Failed to connect to KMS", &[]);
+    if let Some(config_error) = &error
+        && !s3lite_errkit::has(config_error, &kms::ERR_KEY_EXISTS) && !s3lite_errkit::has(config_error, &kms::ERR_PERMISSION) {
+            logger::log_fatal(config_error, "Failed to connect to KMS", &[]);
         }
 }
 
@@ -91,7 +91,7 @@ pub(crate) fn get_tls_config(app: App) -> Result<(Vec<Vec<u8>>, Option<certs::Ma
             continue;
         }
         // A symlink that is not accessible, or does not point to a directory, is ignored.
-        let is_dir = |path: std::path::PathBuf| std::fs::metadata(path).is_ok_and(|m| m.is_dir());
+        let is_dir = |path: std::path::PathBuf| std::fs::metadata(path).is_ok_and(|metadata| metadata.is_dir());
         if ftype.is_symlink() && !is_dir(std::path::Path::new(&root_name).join(&fname)) {
             continue;
         }

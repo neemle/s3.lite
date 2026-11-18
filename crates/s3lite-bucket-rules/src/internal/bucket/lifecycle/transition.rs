@@ -46,9 +46,9 @@ impl TransitionDate {
 
 impl XmlUnmarshaler for TransitionDate {
     /// UnmarshalXML parses date from Transition and validates date format
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
         let mut date_str = String::new();
-        d.decode_element(&mut date_str, start_element)?;
+        decoder.decode_element(&mut date_str, start_element)?;
         // While AWS documentation mentions that the date specified
         // must be present in ISO 8601 format, in reality they allow
         // users to provide RFC 3339 compliant dates.
@@ -56,11 +56,11 @@ impl XmlUnmarshaler for TransitionDate {
             return Err(err_transition_invalid_date());
         };
         // Allow only date timestamp specifying midnight GMT
-        let (hr, m, sec) = (trn_date.hour(), trn_date.minute(), trn_date.second());
+        let (hr, minute, sec) = (trn_date.hour(), trn_date.minute(), trn_date.second());
         let nsec = trn_date.nanosecond();
         // loc.String() != time.UTC.String(): only the literal "Z" zone is UTC in Go
         let is_utc = date_str.ends_with('Z') || date_str.ends_with('z');
-        if hr != 0 || m != 0 || sec != 0 || nsec != 0 || !is_utc {
+        if hr != 0 || minute != 0 || sec != 0 || nsec != 0 || !is_utc {
             return Err(err_transition_date_not_midnight());
         }
 
@@ -72,11 +72,11 @@ impl XmlUnmarshaler for TransitionDate {
 impl XmlMarshaler for TransitionDate {
     /// MarshalXML encodes expiration date if it is non-zero and encodes
     /// empty string otherwise
-    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
         if self.is_zero() {
             return Ok(());
         }
-        e.encode_element(&self.time.format("%Y-%m-%dT%H:%M:%SZ").to_string(), start_element)
+        encoder.encode_element(&self.time.format("%Y-%m-%dT%H:%M:%SZ").to_string(), start_element)
     }
 }
 
@@ -87,9 +87,9 @@ pub struct TransitionDays(pub isize);
 impl XmlUnmarshaler for TransitionDays {
     /// UnmarshalXML parses number of days from Transition and validates if
     /// >= 0
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
         let mut days: isize = 0;
-        d.decode_element(&mut days, start_element)?;
+        decoder.decode_element(&mut days, start_element)?;
 
         if days < 0 {
             return Err(err_transition_invalid_days());
@@ -103,8 +103,8 @@ impl XmlUnmarshaler for TransitionDays {
 impl XmlMarshaler for TransitionDays {
     /// MarshalXML encodes number of days to expire if it is non-zero and
     /// encodes empty string otherwise
-    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
-        e.encode_element(&self.0, start_element)
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+        encoder.encode_element(&self.0, start_element)
     }
 }
 
@@ -145,16 +145,16 @@ impl XmlMarshaler for Transition {
 
 impl XmlUnmarshaler for Transition {
     /// UnmarshalXML decodes transition field from the XML form.
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
         // type transitionWrapper Transition ; var trw transitionWrapper
         let mut trw = Transition::default();
         trw.xml_name = start_element.name.clone();
-        while let Some(se) = d.next_start()? {
+        while let Some(se) = decoder.next_start()? {
             match se.name.local.as_str() {
-                "Days" => d.decode_element(&mut trw.days, &se)?,
-                "Date" => d.decode_element(&mut trw.date, &se)?,
-                "StorageClass" => d.decode_element(&mut trw.storage_class, &se)?,
-                _ => d.skip()?,
+                "Days" => decoder.decode_element(&mut trw.days, &se)?,
+                "Date" => decoder.decode_element(&mut trw.date, &se)?,
+                "StorageClass" => decoder.decode_element(&mut trw.storage_class, &se)?,
+                _ => decoder.skip()?,
             }
         }
         *self = trw;

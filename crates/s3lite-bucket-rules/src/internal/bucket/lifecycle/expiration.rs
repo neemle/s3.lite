@@ -36,9 +36,9 @@ pub struct ExpirationDays(pub isize);
 impl XmlUnmarshaler for ExpirationDays {
     /// UnmarshalXML parses number of days from Expiration and validates if
     /// greater than zero
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
         let mut num_days: isize = 0;
-        d.decode_element(&mut num_days, start_element)?;
+        decoder.decode_element(&mut num_days, start_element)?;
         if num_days <= 0 {
             return Err(err_lifecycle_invalid_days());
         }
@@ -50,11 +50,11 @@ impl XmlUnmarshaler for ExpirationDays {
 impl XmlMarshaler for ExpirationDays {
     /// MarshalXML encodes number of days to expire if it is non-zero and
     /// encodes empty string otherwise
-    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
         if self.0 == 0 {
             return Ok(());
         }
-        e.encode_element(&self.0, start_element)
+        encoder.encode_element(&self.0, start_element)
     }
 }
 
@@ -81,9 +81,9 @@ impl ExpirationDate {
 
 impl XmlUnmarshaler for ExpirationDate {
     /// UnmarshalXML parses date from Expiration and validates date format
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
         let mut date_str = String::new();
-        d.decode_element(&mut date_str, start_element)?;
+        decoder.decode_element(&mut date_str, start_element)?;
         // While AWS documentation mentions that the date specified
         // must be present in ISO 8601 format, in reality they allow
         // users to provide RFC 3339 compliant dates.
@@ -91,11 +91,11 @@ impl XmlUnmarshaler for ExpirationDate {
             return Err(err_lifecycle_invalid_date());
         };
         // Allow only date timestamp specifying midnight GMT
-        let (hr, m, sec) = (exp_date.hour(), exp_date.minute(), exp_date.second());
+        let (hr, minute, sec) = (exp_date.hour(), exp_date.minute(), exp_date.second());
         let nsec = exp_date.nanosecond();
         // loc.String() != time.UTC.String(): only the literal "Z" zone is UTC in Go
         let is_utc = date_str.ends_with('Z') || date_str.ends_with('z');
-        if hr != 0 || m != 0 || sec != 0 || nsec != 0 || !is_utc {
+        if hr != 0 || minute != 0 || sec != 0 || nsec != 0 || !is_utc {
             return Err(err_lifecycle_date_not_midnight());
         }
 
@@ -107,11 +107,11 @@ impl XmlUnmarshaler for ExpirationDate {
 impl XmlMarshaler for ExpirationDate {
     /// MarshalXML encodes expiration date if it is non-zero and encodes
     /// empty string otherwise
-    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
         if self.is_zero() {
             return Ok(());
         }
-        e.encode_element(&self.time.format("%Y-%m-%dT%H:%M:%SZ").to_string(), start_element)
+        encoder.encode_element(&self.time.format("%Y-%m-%dT%H:%M:%SZ").to_string(), start_element)
     }
 }
 
@@ -136,14 +136,14 @@ impl std::ops::DerefMut for ExpireDeleteMarker {
 }
 
 impl XmlMarshaler for ExpireDeleteMarker {
-    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
-        self.boolean.marshal_xml(e, start_element)
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+        self.boolean.marshal_xml(encoder, start_element)
     }
 }
 
 impl XmlUnmarshaler for ExpireDeleteMarker {
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
-        self.boolean.unmarshal_xml(d, start_element)
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+        self.boolean.unmarshal_xml(decoder, start_element)
     }
 }
 
@@ -178,19 +178,19 @@ pub struct Expiration {
 
 impl XmlMarshaler for Boolean {
     /// MarshalXML encodes delete marker boolean into an XML form.
-    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
         if !self.set {
             return Ok(());
         }
-        e.encode_element(&self.val, start_element)
+        encoder.encode_element(&self.val, start_element)
     }
 }
 
 impl XmlUnmarshaler for Boolean {
     /// UnmarshalXML decodes delete marker boolean from the XML form.
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
         let mut exp = false;
-        d.decode_element(&mut exp, start_element)?;
+        decoder.decode_element(&mut exp, start_element)?;
         self.val = exp;
         self.set = true;
         Ok(())
@@ -217,17 +217,17 @@ impl XmlMarshaler for Expiration {
 
 impl XmlUnmarshaler for Expiration {
     /// UnmarshalXML decodes expiration field from the XML form.
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
         // type expirationWrapper Expiration ; var exp expirationWrapper
         let mut exp = Expiration::default();
         exp.xml_name = start_element.name.clone();
-        while let Some(se) = d.next_start()? {
+        while let Some(se) = decoder.next_start()? {
             match se.name.local.as_str() {
-                "Days" => d.decode_element(&mut exp.days, &se)?,
-                "Date" => d.decode_element(&mut exp.date, &se)?,
-                "ExpiredObjectDeleteMarker" => d.decode_element(&mut exp.delete_marker, &se)?,
-                "ExpiredObjectAllVersions" => d.decode_element(&mut exp.delete_all, &se)?,
-                _ => d.skip()?,
+                "Days" => decoder.decode_element(&mut exp.days, &se)?,
+                "Date" => decoder.decode_element(&mut exp.date, &se)?,
+                "ExpiredObjectDeleteMarker" => decoder.decode_element(&mut exp.delete_marker, &se)?,
+                "ExpiredObjectAllVersions" => decoder.decode_element(&mut exp.delete_all, &se)?,
+                _ => decoder.skip()?,
             }
         }
         *self = exp;

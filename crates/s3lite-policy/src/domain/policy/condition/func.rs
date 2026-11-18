@@ -194,9 +194,9 @@ impl Functions {
 
     /// String - sorted function strings, formatted like a Go []string.
     pub fn string(&self) -> String {
-        let mut v: Vec<String> = self.0.iter().map(Function::string).collect();
-        v.sort();
-        format!("[{}]", v.join(" "))
+        let mut texts: Vec<String> = self.0.iter().map(Function::string).collect();
+        texts.sort();
+        format!("[{}]", texts.join(" "))
     }
 
     /// marshal - MarshalJSON: {"name": {"key": [values]}}.
@@ -204,8 +204,8 @@ impl Functions {
         let mut nm: BTreeMap<String, BTreeMap<String, ValueSet>> = BTreeMap::new();
         for f in self.0.iter() {
             let entry = nm.entry(f.name().string()).or_default();
-            for (k, v) in f.to_map() {
-                entry.insert(k.string(), v);
+            for (k, value) in f.to_map() {
+                entry.insert(k.string(), value);
             }
         }
         out.push('{');
@@ -223,39 +223,39 @@ impl Functions {
 
     /// MarshalJSON - encodes Functions to JSON data.
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        let mut s = String::new();
-        self.marshal(&mut s).map_err(|e| anyhow!("{}", e))?;
-        Ok(s.into_bytes())
+        let mut text = String::new();
+        self.marshal(&mut text).map_err(|error| anyhow!("{}", error))?;
+        Ok(text.into_bytes())
     }
 }
 
 fn marshal_keys(keys: &BTreeMap<String, ValueSet>, out: &mut String) -> std::result::Result<(), String> {
     out.push('{');
-    for (i, (k, v)) in keys.iter().enumerate() {
+    for (i, (k, value)) in keys.iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
         marshal_string(k, out);
         out.push(':');
-        v.marshal(out)?;
+        value.marshal(out)?;
     }
     out.push('}');
     Ok(())
 }
 
 impl serde::Serialize for Functions {
-    fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         let mut text = String::new();
         self.marshal(&mut text).map_err(serde::ser::Error::custom)?;
         let raw = serde_json::value::RawValue::from_string(text).map_err(serde::ser::Error::custom)?;
-        serde::Serialize::serialize(&raw, s)
+        serde::Serialize::serialize(&raw, serializer)
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Functions {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Functions, D::Error> {
         let (node, data) = raw_node::<D>(deserializer)?;
-        functions_from_node(&node, &data).map_err(|e| serde::de::Error::custom(e.text()))
+        functions_from_node(&node, &data).map_err(|error| serde::de::Error::custom(error.text()))
     }
 }
 

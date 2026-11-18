@@ -17,14 +17,14 @@ pub fn errorf(message: String) -> anyhow::Error {
 
 /// Rust helper: sentinel errors are `LazyLock<anyhow::Error>`; anyhow::Error is not Clone,
 /// so return a fresh copy with the same message.
-pub(crate) fn err_clone(e: &impl std::fmt::Display) -> anyhow::Error {
-    anyhow::Error::new(Error { err: Some(anyhow::anyhow!("{}", e)) })
+pub(crate) fn err_clone(error: &impl std::fmt::Display) -> anyhow::Error {
+    anyhow::Error::new(Error { err: Some(anyhow::anyhow!("{}", error)) })
 }
 
 // Typed errors travel through `&Error` -> `Error` copies (toAPIErrorCode): copy by message.
 impl Clone for Error {
     fn clone(&self) -> Self {
-        Error { err: self.err.as_ref().map(|e| anyhow::anyhow!("{}", e)) }
+        Error { err: self.err.as_ref().map(|error| anyhow::anyhow!("{}", error)) }
     }
 }
 

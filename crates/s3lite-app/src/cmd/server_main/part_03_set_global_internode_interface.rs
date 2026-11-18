@@ -81,13 +81,13 @@ pub(super) fn net_join_host_port(host: &str, port: &str) -> String {
 
 // Go: io.WriteCloser
 pub trait IoWriteCloser: Send + Sync {
-    fn write_from(&self, p: &[u8]) -> std::io::Result<usize>;
+    fn write_from(&self, buffer: &[u8]) -> std::io::Result<usize>;
     fn close(&self) -> Result<()>;
 }
 
 impl IoWriteCloser for logger::Writer {
-    fn write_from(&self, p: &[u8]) -> std::io::Result<usize> {
-        logger::Writer::write_from(self, p)
+    fn write_from(&self, buffer: &[u8]) -> std::io::Result<usize> {
+        logger::Writer::write_from(self, buffer)
     }
     fn close(&self) -> Result<()> {
         logger::Writer::close(self)
@@ -98,8 +98,8 @@ impl IoWriteCloser for logger::Writer {
 pub(crate) struct OsStderr;
 
 impl IoWriteCloser for OsStderr {
-    fn write_from(&self, p: &[u8]) -> std::io::Result<usize> {
-        std::io::stderr().write(p)
+    fn write_from(&self, buffer: &[u8]) -> std::io::Result<usize> {
+        std::io::stderr().write(buffer)
     }
     fn close(&self) -> Result<()> {
         Ok(())

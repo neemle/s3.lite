@@ -43,8 +43,8 @@ pub fn zero_time() -> Timestamp {
 }
 
 /// time.Time.IsZero
-pub fn is_zero_time(t: &Timestamp) -> bool {
-    *t == zero_time()
+pub fn is_zero_time(timestamp: &Timestamp) -> bool {
+    *timestamp == zero_time()
 }
 
 /// Action represents a delete action or other transition
@@ -135,7 +135,7 @@ impl Lifecycle {
 
 impl XmlUnmarshaler for Lifecycle {
     /// UnmarshalXML - decodes XML data.
-    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, decoder: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
         match start.name.local.as_str() {
             "LifecycleConfiguration" | "BucketLifecycleConfiguration" => {}
             _ => {
@@ -146,8 +146,8 @@ impl XmlUnmarshaler for Lifecycle {
             }
         }
         // Read tokens from the XML document in a stream.
-        while let Some(se) = d.next_start()? {
-            self.decode_child(d, start, &se)?;
+        while let Some(se) = decoder.next_start()? {
+            self.decode_child(decoder, start, &se)?;
         }
         Ok(())
     }
@@ -155,22 +155,22 @@ impl XmlUnmarshaler for Lifecycle {
 
 impl Lifecycle {
     /// Decodes the child element `se` of the `start` element into the configuration.
-    fn decode_child(&mut self, d: &mut XmlDecoder, start: &XmlStartElement, se: &XmlStartElement) -> Result<()> {
+    fn decode_child(&mut self, decoder: &mut XmlDecoder, start: &XmlStartElement, se: &XmlStartElement) -> Result<()> {
         match se.name.local.as_str() {
             "Rule" => {
-                let mut r = Rule::default();
-                d.decode_element(&mut r, se)?;
-                self.rules.push(r);
+                let mut rule = Rule::default();
+                decoder.decode_element(&mut rule, se)?;
+                self.rules.push(rule);
             }
             "ExpiryUpdatedAt" => {
-                let mut t = zero_time();
-                d.decode_element(&mut t, start)?;
-                self.expiry_updated_at = Some(t);
+                let mut time = zero_time();
+                decoder.decode_element(&mut time, start)?;
+                self.expiry_updated_at = Some(time);
             }
             "AccessTierQuota" => {
                 // Ignore the retired access-tier extension in stored configs.
                 // PUT uses this parser too, so it also accepts and drops it.
-                d.skip()?;
+                decoder.skip()?;
             }
             _ => {
                 return Err(anyhow!("expected element type <Rule> but have <{}>", se.name.local));
@@ -182,15 +182,15 @@ impl Lifecycle {
 
 impl XmlMarshaler for Lifecycle {
     /// default (reflection based) encoding of Lifecycle
-    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
-        e.encode_start(&start)?;
-        for r in &self.rules {
-            e.encode_element(r, xml_start("Rule"))?;
+    fn marshal_xml(&self, encoder: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+        encoder.encode_start(&start)?;
+        for rule in &self.rules {
+            encoder.encode_element(rule, xml_start("Rule"))?;
         }
-        if let Some(t) = &self.expiry_updated_at {
-            e.encode_element(&t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true), xml_start("ExpiryUpdatedAt"))?;
+        if let Some(updated_at) = &self.expiry_updated_at {
+            encoder.encode_element(&updated_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true), xml_start("ExpiryUpdatedAt"))?;
         }
-        e.encode_end(&start.name)
+        encoder.encode_end(&start.name)
     }
 }
 
@@ -258,9 +258,9 @@ impl Lifecycle {
         }
 
         // Validate all the rules in the lifecycle config
-        for r in &self.rules {
-            r.ensure_valid()?;
-            if lr.lock_enabled && (r.expiration.delete_all.val || !r.del_marker_expiration.empty()) {
+        for rule in &self.rules {
+            rule.ensure_valid()?;
+            if lr.lock_enabled && (rule.expiration.delete_all.val || !rule.del_marker_expiration.empty()) {
                 return Err(err_lifecycle_bucket_locked());
             }
         }

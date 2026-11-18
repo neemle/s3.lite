@@ -45,7 +45,7 @@ pub fn anonymous_credentials() -> Credentials {
 
 /// ContainsReservedChars - returns whether the input string contains reserved characters.
 pub fn contains_reserved_chars(text: &str) -> bool {
-    text.chars().any(|c| RESERVED_CHARS.contains(c))
+    text.chars().any(|character| RESERVED_CHARS.contains(character))
 }
 
 /// IsAccessKeyValid - validate access key for right length.
@@ -84,8 +84,8 @@ pub fn zero_time() -> Timestamp {
     Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
-pub(super) fn is_zero(t: &Timestamp) -> bool {
-    *t == zero_time()
+pub(super) fn is_zero(timestamp: &Timestamp) -> bool {
+    *timestamp == zero_time()
 }
 
 pub(super) fn default_expiration() -> Timestamp {
@@ -144,19 +144,19 @@ impl Default for Credentials {
 
 impl Credentials {
     pub fn string(&self) -> String {
-        let mut s = String::new();
-        s.push_str(&self.access_key);
-        s.push_str(":");
-        s.push_str(&self.secret_key);
+        let mut text = String::new();
+        text.push_str(&self.access_key);
+        text.push_str(":");
+        text.push_str(&self.secret_key);
         if self.session_token != "" {
-            s.push_str("\n");
-            s.push_str(&self.session_token);
+            text.push_str("\n");
+            text.push_str(&self.session_token);
         }
         if !is_zero(&self.expiration) && self.expiration != time_sentinel() {
-            s.push_str("\n");
-            s.push_str(&self.expiration.to_string());
+            text.push_str("\n");
+            text.push_str(&self.expiration.to_string());
         }
-        s
+        text
     }
 
     /// IsExpired - returns whether Credential is expired or not.
@@ -235,10 +235,10 @@ pub enum ExpAny {
 }
 
 impl From<&serde_json::Value> for ExpAny {
-    fn from(v: &serde_json::Value) -> Self {
-        match v {
+    fn from(value: &serde_json::Value) -> Self {
+        match value {
             serde_json::Value::Null => ExpAny::Nil,
-            serde_json::Value::String(s) => ExpAny::String(s.clone()),
+            serde_json::Value::String(text) => ExpAny::String(text.clone()),
             serde_json::Value::Number(n) => ExpAny::Float64(n.as_f64().unwrap_or(0.0)),
             _ => ExpAny::Other,
         }
@@ -249,8 +249,8 @@ impl From<&serde_json::Value> for ExpAny {
 pub fn exp_to_int64(exp_i: ExpAny) -> Result<i64> {
     let (exp_at, err): (i64, Option<Error>) = match exp_i {
         ExpAny::String(exp) => match exp.parse::<i64>() {
-            Ok(v) => (v, None),
-            Err(e) => (0, Some(e.into())),
+            Ok(seconds) => (seconds, None),
+            Err(error) => (0, Some(error.into())),
         },
         ExpAny::Float64(exp) => (exp as i64, None),
         ExpAny::Int64(exp) => (exp, None),
@@ -258,8 +258,8 @@ pub fn exp_to_int64(exp_i: ExpAny) -> Result<i64> {
         ExpAny::Uint64(exp) => (exp as i64, None),
         ExpAny::Uint(exp) => (exp as i64, None),
         ExpAny::JsonNumber(exp) => match exp.parse::<i64>() {
-            Ok(v) => (v, None),
-            Err(e) => (0, Some(e.into())),
+            Ok(seconds) => (seconds, None),
+            Err(error) => (0, Some(error.into())),
         },
         ExpAny::Duration(exp) => {
             let secs = i64::try_from(exp.as_secs()).unwrap_or(i64::MAX);
@@ -272,7 +272,7 @@ pub fn exp_to_int64(exp_i: ExpAny) -> Result<i64> {
         return Err(anyhow!("invalid token expiry"));
     }
     match err {
-        Some(e) => Err(e),
+        Some(error) => Err(error),
         None => Ok(exp_at),
     }
 }
@@ -294,7 +294,7 @@ pub fn generate_credentials() -> Result<(String, String)> {
 pub fn generate_access_key(mut length: isize, random: Option<&mut dyn Read>) -> Result<String> {
     let mut osrng = RandReader;
     let random: &mut dyn Read = match random {
-        Some(r) => r,
+        Some(reader) => reader,
         None => &mut osrng,
     };
     if length <= 0 {
@@ -322,7 +322,7 @@ pub fn generate_access_key(mut length: isize, random: Option<&mut dyn Read>) -> 
 pub fn generate_secret_key(mut length: isize, random: Option<&mut dyn Read>) -> Result<String> {
     let mut osrng = RandReader;
     let random: &mut dyn Read = match random {
-        Some(r) => r,
+        Some(reader) => reader,
         None => &mut osrng,
     };
     if length <= 0 {
@@ -337,8 +337,8 @@ pub fn generate_secret_key(mut length: isize, random: Option<&mut dyn Read>) -> 
     random.read_exact(&mut key)?;
 
     use base64::Engine;
-    let s = base64::engine::general_purpose::STANDARD_NO_PAD.encode(&key);
-    Ok(s.replace('/', "+"))
+    let encoded = base64::engine::general_purpose::STANDARD_NO_PAD.encode(&key);
+    Ok(encoded.replace('/', "+"))
 }
 
 /// crypto/rand.Reader
@@ -353,11 +353,11 @@ impl Read for RandReader {
 
 /// GetNewCredentialsWithMetadata generates and returns new credential with expiry.
 pub fn get_new_credentials_with_metadata(
-    m: &mut serde_json::Map<String, serde_json::Value>,
+    claims: &mut serde_json::Map<String, serde_json::Value>,
     token_secret: &str,
 ) -> Result<Credentials> {
     let (access_key, secret_key) = generate_credentials()?;
-    create_new_credentials_with_metadata(&access_key, &secret_key, m, token_secret)
+    create_new_credentials_with_metadata(&access_key, &secret_key, claims, token_secret)
 }
 
 // Credential validation failures.

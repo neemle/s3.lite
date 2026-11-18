@@ -62,11 +62,11 @@ pub static DEFAULT_KVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::
 // Parses the given compression exclude list `extensions` or `content-types`.
 pub fn parse_compress_includes(include: &str) -> Result<Vec<String>> {
     let includes: Vec<String> = include.split(config::VALUE_SEPARATOR).map(std::string::ToString::to_string).collect();
-    for e in &includes {
-        if e.len() == 0 {
+    for extension in &includes {
+        if extension.len() == 0 {
             return Err(config::err_invalid_compression_includes_value(None).msg("extension/mime-type cannot be empty").into());
         }
-        if e == "/" {
+        if extension == "/" {
             return Err(config::err_invalid_compression_includes_value(None).msg("extension/mime-type cannot be '/'").into());
         }
     }
@@ -80,7 +80,7 @@ pub fn lookup_config(kvs: &config::KVS) -> Result<Config> {
     config::check_valid_keys(config::COMPRESSION_SUB_SYS, &kvs, &DEFAULT_KVS, &[])?;
 
     match config::parse_bool(&compress_state(&kvs)) {
-        Ok(b) => cfg.enabled = b,
+        Ok(enabled) => cfg.enabled = enabled,
         Err(error) => {
             // Parsing failures happen due to empty KVS, ignore it.
             if kvs.empty() {
@@ -111,11 +111,11 @@ fn apply_include_lists(cfg: &mut Config, kvs: &config::KVS) -> Result<()> {
         (env::get_value(ENV_COMPRESS_MIME_TYPES_LEGACY1, ""), "S3LITE_COMPRESS_MIMETYPES"),
         (env::get_value(ENV_COMPRESS_MIME_TYPES_LEGACY2, ""), "S3LITE_COMPRESS_MIME_TYPES"),
     ];
-    if let Some(v) = last_includes(&extensions)? {
-        cfg.extensions = v;
+    if let Some(last) = last_includes(&extensions)? {
+        cfg.extensions = last;
     }
-    if let Some(v) = last_includes(&mime_types)? {
-        cfg.mime_types = v;
+    if let Some(last) = last_includes(&mime_types)? {
+        cfg.mime_types = last;
     }
     Ok(())
 }

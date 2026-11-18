@@ -30,20 +30,20 @@ pub struct Args {
 
 // JSON form of Args (Go json tags), sent to OPA / authorization plugins.
 impl serde::Serialize for Args {
-    fn serialize<S: serde::ser::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: serde::ser::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
-        let mut m = s.serialize_map(Some(10))?;
-        m.serialize_entry("account", &self.account_name)?;
-        m.serialize_entry("groups", &self.groups)?;
-        m.serialize_entry("action", &self.action)?;
-        m.serialize_entry("originalAction", &self.original_action)?;
-        m.serialize_entry("bucket", &self.bucket_name)?;
-        m.serialize_entry("conditions", &self.condition_values)?;
-        m.serialize_entry("owner", &self.is_owner)?;
-        m.serialize_entry("object", &self.object_name)?;
-        m.serialize_entry("claims", &self.claims)?;
-        m.serialize_entry("denyOnly", &self.deny_only)?;
-        m.end()
+        let mut map = serializer.serialize_map(Some(10))?;
+        map.serialize_entry("account", &self.account_name)?;
+        map.serialize_entry("groups", &self.groups)?;
+        map.serialize_entry("action", &self.action)?;
+        map.serialize_entry("originalAction", &self.original_action)?;
+        map.serialize_entry("bucket", &self.bucket_name)?;
+        map.serialize_entry("conditions", &self.condition_values)?;
+        map.serialize_entry("owner", &self.is_owner)?;
+        map.serialize_entry("object", &self.object_name)?;
+        map.serialize_entry("claims", &self.claims)?;
+        map.serialize_entry("denyOnly", &self.deny_only)?;
+        map.end()
     }
 }
 
@@ -69,11 +69,11 @@ impl ClaimsLookup for serde_json::Map<String, serde_json::Value> {
 
 /// add_csv - adds the comma separated, trimmed, non-empty parts of raw (empty strings are ignored, considerate
 /// towards some user errors).
-fn add_csv(s: &mut set::StringSet, raw: &str) {
+fn add_csv(string_set: &mut set::StringSet, raw: &str) {
     for part in raw.split(',') {
         let part = part.trim();
         if part != "" {
-            s.add_entry(part);
+            string_set.add_entry(part);
         }
     }
 }
@@ -81,24 +81,24 @@ fn add_csv(s: &mut set::StringSet, raw: &str) {
 /// GetValuesFromClaims returns the list of values for the input claimName. Supports values in following formats:
 /// string, comma separated values, string array.
 pub fn get_values_from_claims<C: ClaimsLookup + ?Sized>(claims: &C, claim_name: &str) -> (set::StringSet, bool) {
-    let mut s = set::new_string_set();
+    let mut string_set = set::new_string_set();
     let Some(pname) = claims.lookup_claim(claim_name) else {
-        return (s, false);
+        return (string_set, false);
     };
     match pname {
         serde_json::Value::Array(arr) => {
-            for p in arr.iter() {
-                if let serde_json::Value::String(ps) = p {
-                    add_csv(&mut s, ps);
+            for entry in arr.iter() {
+                if let serde_json::Value::String(ps) = entry {
+                    add_csv(&mut string_set, ps);
                 }
             }
-            (s, true)
+            (string_set, true)
         }
-        serde_json::Value::String(v) => {
-            add_csv(&mut s, v);
-            (s, true)
+        serde_json::Value::String(text) => {
+            add_csv(&mut string_set, text);
+            (string_set, true)
         }
-        _ => (s, false),
+        _ => (string_set, false),
     }
 }
 
@@ -118,7 +118,7 @@ impl Args {
     /// GetRoleArn returns the role ARN from JWT claims if present. Otherwise returns empty string.
     pub fn get_role_arn(&self) -> String {
         match self.claims.get("roleArn") {
-            Some(serde_json::Value::String(s)) => s.clone(),
+            Some(serde_json::Value::String(text)) => text.clone(),
             _ => String::new(),
         }
     }
@@ -169,12 +169,12 @@ pub fn is_allowed_par(policies: &[Policy], args: &Args) -> bool {
 impl Policy {
     /// HasDenyStatement returns if the policy has a deny statement.
     pub fn has_deny_statement(&self) -> bool {
-        self.statements.iter().any(|s| s.effect == DENY)
+        self.statements.iter().any(|statement| statement.effect == DENY)
     }
 
     /// MatchResource matches resource with match resource patterns
     pub fn match_resource(&self, resource: &str) -> bool {
-        self.statements.iter().any(|s| s.resources.match_resource(resource))
+        self.statements.iter().any(|statement| statement.resources.match_resource(resource))
     }
 
     /// IsAllowedActions returns all supported actions for this policy.
@@ -291,11 +291,11 @@ impl Policy {
     }
 
     /// Equals returns true if the two policies are identical
-    pub fn equals(&self, p: &Policy) -> bool {
-        if self.id != p.id || self.version != p.version || self.statements.len() != p.statements.len() {
+    pub fn equals(&self, other: &Policy) -> bool {
+        if self.id != other.id || self.version != other.version || self.statements.len() != other.statements.len() {
             return false;
         }
-        self.statements.iter().zip(p.statements.iter()).all(|(a, b)| b.equals(a))
+        self.statements.iter().zip(other.statements.iter()).all(|(ours, theirs)| theirs.equals(ours))
     }
 
     /// Merge merges two policies documents and drop duplicate statements if any.
@@ -310,13 +310,13 @@ impl Policy {
     /// MarshalJSON - encodes the policy like Go's json.Marshal(Policy).
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
         let mut out = String::new();
-        self.marshal(&mut out).map_err(|e| anyhow!("{}", e))?;
+        self.marshal(&mut out).map_err(|error| anyhow!("{}", error))?;
         Ok(out.into_bytes())
     }
 
     /// UnmarshalJSON - decodes JSON data into a policy (no validation): json.Unmarshal into a Policy.
     pub fn unmarshal_json(data: &[u8]) -> Result<Policy> {
-        policy_from_json(data).map_err(|e| perr!("{}", e))
+        policy_from_json(data).map_err(|error| perr!("{}", error))
     }
 }
 
@@ -335,11 +335,11 @@ fn merge_policies(inputs: &[Policy]) -> Policy {
     }
     let mut merged = Policy::default();
     let mut kept: Vec<Statement> = Vec::new();
-    for p in inputs.iter() {
+    for input in inputs.iter() {
         if merged.version == "" {
-            merged.version = p.version.clone();
+            merged.version = input.version.clone();
         }
-        for state in p.statements.iter() {
+        for state in input.statements.iter() {
             if !kept.iter().any(|k| k.equals(state)) {
                 kept.push(state.clone());
             }
@@ -352,15 +352,15 @@ fn merge_policies(inputs: &[Policy]) -> Policy {
 /// readAll - reads the whole reader.
 pub(super) fn read_all<R: Read>(mut reader: R) -> Result<Vec<u8>> {
     let mut buffer = Vec::new();
-    reader.read_to_end(&mut buffer).map_err(|e| perr!("{}", e))?;
+    reader.read_to_end(&mut buffer).map_err(|error| perr!("{}", error))?;
     Ok(buffer)
 }
 
 /// ParseConfig - parses data in given reader to Policy.
 pub fn parse_config<R: Read>(reader: R) -> Result<Policy> {
     let buffer = read_all(reader)?;
-    let (node, _) = decode_first(&buffer).map_err(|e| perr!("{}", e))?;
-    let policy = policy_from_node(&node, &buffer).map_err(|e| perr!("{}", e))?;
+    let (node, _) = decode_first(&buffer).map_err(|error| perr!("{}", error))?;
+    let policy = policy_from_node(&node, &buffer).map_err(|error| perr!("{}", error))?;
     policy.ensure_valid()?;
     Ok(policy)
 }
@@ -371,9 +371,9 @@ pub fn parse_config<R: Read>(reader: R) -> Result<Policy> {
 pub fn parse_config_strict<R: Read>(reader: R) -> Result<Policy> {
     let buffer = read_all(reader)?;
     let (node, data) = object_document(&buffer, "policy")?;
-    let mut dec = Dec::new("subPolicy", true);
-    let policy = decode_policy(&mut dec, &node, data);
-    let mut policy = dec.finish(policy).map_err(|e| perr!("{}", e.text()))?;
+    let mut errors = Dec::new("subPolicy", true);
+    let policy = DocumentDecoder::new(&mut errors, data).policy(&node);
+    let mut policy = errors.finish(policy).map_err(|error| perr!("{}", error.text()))?;
     policy.remove_duplicate_statements();
     policy.validate_strict()?;
     Ok(policy)
@@ -391,9 +391,9 @@ pub(super) fn object_document<'a>(buffer: &'a [u8], what: &str) -> Result<(Node,
 
 /// trim_space - bytes.TrimSpace for ASCII spaces (the JSON whitespace set plus the other ASCII spaces).
 pub(super) fn trim_space(bytes: &[u8]) -> &[u8] {
-    let is_space = |c: &u8| matches!(c, b' ' | b'\t' | b'\r' | b'\n' | 0x0b | 0x0c);
-    let start = bytes.iter().position(|c| !is_space(c)).unwrap_or(bytes.len());
-    let end = bytes.iter().rposition(|c| !is_space(c)).map_or(start, |i| i + 1);
+    let is_space = |byte: &u8| matches!(byte, b' ' | b'\t' | b'\r' | b'\n' | 0x0b | 0x0c);
+    let start = bytes.iter().position(|byte| !is_space(byte)).unwrap_or(bytes.len());
+    let end = bytes.iter().rposition(|byte| !is_space(byte)).map_or(start, |i| i + 1);
     &bytes[start..end]
 }
 

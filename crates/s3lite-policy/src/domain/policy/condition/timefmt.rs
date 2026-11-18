@@ -14,14 +14,14 @@ impl Rfc3339Time {
     fn key(&self) -> (i64, u32) {
         (self.secs, self.nanos)
     }
-    pub fn equal(&self, o: &Rfc3339Time) -> bool {
-        self.key() == o.key()
+    pub fn equal(&self, other: &Rfc3339Time) -> bool {
+        self.key() == other.key()
     }
-    pub fn before(&self, o: &Rfc3339Time) -> bool {
-        self.key() < o.key()
+    pub fn before(&self, other: &Rfc3339Time) -> bool {
+        self.key() < other.key()
     }
-    pub fn after(&self, o: &Rfc3339Time) -> bool {
-        self.key() > o.key()
+    pub fn after(&self, other: &Rfc3339Time) -> bool {
+        self.key() > other.key()
     }
 }
 
@@ -44,12 +44,12 @@ fn days_in(month: i64, year: i64) -> i64 {
 }
 
 /// days_from_civil - days since 1970-01-01 of a proleptic Gregorian date.
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
+fn days_from_civil(y: i64, month: i64, day: i64) -> i64 {
+    let y = if month <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146097 + doe - 719468
 }
@@ -63,22 +63,22 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
     let y = yoe + era * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (if m <= 2 { y + 1 } else { y }, m, d)
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if month <= 2 { y + 1 } else { y }, month, day)
 }
 
 /// quote - time.quote: ASCII printable bytes as is, everything else as \xNN.
 fn quote(text: &str) -> String {
     let mut out = String::from("\"");
-    for b in text.bytes() {
-        if !(b' '..0x80).contains(&b) {
-            out.push_str(&format!("\\x{:02x}", b));
+    for byte in text.bytes() {
+        if !(b' '..0x80).contains(&byte) {
+            out.push_str(&format!("\\x{:02x}", byte));
         } else {
-            if b == b'"' || b == b'\\' {
+            if byte == b'"' || byte == b'\\' {
                 out.push('\\');
             }
-            out.push(b as char);
+            out.push(byte as char);
         }
     }
     out.push('"');
@@ -86,7 +86,7 @@ fn quote(text: &str) -> String {
 }
 
 /// Parser - the state of the one layout walk.
-struct P<'a> {
+struct LayoutParser<'a> {
     avalue: &'a str,
     value: &'a str,
 }
@@ -101,20 +101,20 @@ fn out_of_range(avalue: &str, what: &str) -> String {
 
 /// getnum - time.getnum: one or two digits (two when fixed); the value and the rest.
 fn getnum(text: &str, fixed: bool) -> Option<(i64, &str)> {
-    let b = text.as_bytes();
-    if b.is_empty() || !b[0].is_ascii_digit() {
+    let bytes = text.as_bytes();
+    if bytes.is_empty() || !bytes[0].is_ascii_digit() {
         return None;
     }
-    if b.len() < 2 || !b[1].is_ascii_digit() {
+    if bytes.len() < 2 || !bytes[1].is_ascii_digit() {
         if fixed {
             return None;
         }
-        return Some(((b[0] - b'0') as i64, &text[1..]));
+        return Some(((bytes[0] - b'0') as i64, &text[1..]));
     }
-    Some((((b[0] - b'0') as i64) * 10 + (b[1] - b'0') as i64, &text[2..]))
+    Some((((bytes[0] - b'0') as i64) * 10 + (bytes[1] - b'0') as i64, &text[2..]))
 }
 
-impl<'a> P<'a> {
+impl<'a> LayoutParser<'a> {
     fn bad(&self, hold: &str, element: &str) -> String {
         cannot_parse(self.avalue, hold, element)
     }
@@ -140,8 +140,8 @@ impl<'a> P<'a> {
     }
 
     fn year(&mut self) -> std::result::Result<i64, String> {
-        let b = self.value.as_bytes();
-        if b.len() < 4 || !b[0].is_ascii_digit() || !b[..4].iter().all(u8::is_ascii_digit) {
+        let bytes = self.value.as_bytes();
+        if bytes.len() < 4 || !bytes[0].is_ascii_digit() || !bytes[..4].iter().all(u8::is_ascii_digit) {
             return Err(self.bad(self.value, "2006"));
         }
         let y = self.value[..4].parse::<i64>().unwrap_or(0);
@@ -151,12 +151,12 @@ impl<'a> P<'a> {
 
     /// fraction - the fractional second the layout does not mention: ".ddd" or ",ddd" after the seconds.
     fn fraction(&mut self) -> std::result::Result<u32, String> {
-        let b = self.value.as_bytes();
-        if !(b.len() >= 2 && (b[0] == b'.' || b[0] == b',') && b[1].is_ascii_digit()) {
+        let bytes = self.value.as_bytes();
+        if !(bytes.len() >= 2 && (bytes[0] == b'.' || bytes[0] == b',') && bytes[1].is_ascii_digit()) {
             return Ok(0);
         }
         let mut n = 2;
-        while n < b.len() && b[n].is_ascii_digit() {
+        while n < bytes.len() && bytes[n].is_ascii_digit() {
             n += 1;
         }
         let nbytes = n.min(10);
@@ -176,19 +176,19 @@ impl<'a> P<'a> {
             return Ok(0);
         }
         let hold = self.value;
-        let b = hold.as_bytes();
+        let bytes = hold.as_bytes();
         // a multi-byte character inside the offset is no digit: report it instead of slicing through it
         let (Some(hour), Some(min), Some(rest)) = (hold.get(1..3), hold.get(4..6), hold.get(6..)) else {
             return Err(self.bad(hold, "Z07:00"));
         };
-        if b[3] != b':' {
+        if bytes[3] != b':' {
             return Err(self.bad(hold, "Z07:00"));
         }
-        let sign = b[0];
+        let sign = bytes[0];
         self.value = rest;
         let hr = getnum(hour, true);
         let mm = hr.and_then(|_| getnum(min, true));
-        let (hr, mm) = (hr.map(|v| v.0).unwrap_or(0), mm.map(|v| v.0).unwrap_or(0));
+        let (hr, mm) = (hr.map(|part| part.0).unwrap_or(0), mm.map(|part| part.0).unwrap_or(0));
         if hr > 24 {
             return Err(out_of_range(self.avalue, "time zone offset hour"));
         }
@@ -205,7 +205,7 @@ impl<'a> P<'a> {
     }
 }
 
-impl<'a> P<'a> {
+impl<'a> LayoutParser<'a> {
     /// ranged - a two digit element that has to be within `lo..=hi` (reported as "<what> out of range").
     fn ranged(&mut self, element: &str, what: &str, fixed: bool, hi: i64) -> std::result::Result<i64, String> {
         let n = self.num(fixed, element)?;
@@ -243,12 +243,12 @@ impl<'a> P<'a> {
 
 /// parse_rfc3339 - time.Parse(time.RFC3339, s) or the Go error message.
 pub fn parse_rfc3339(text: &str) -> std::result::Result<Rfc3339Time, String> {
-    let mut p = P { avalue: text, value: text };
-    let (year, month, day) = p.date()?;
-    let (secs_of_day, nanos) = p.clock()?;
-    let offset = p.zone()?;
-    if !p.value.is_empty() {
-        return Err(format!("parsing time {}: extra text: {}", quote(text), quote(p.value)));
+    let mut parser = LayoutParser { avalue: text, value: text };
+    let (year, month, day) = parser.date()?;
+    let (secs_of_day, nanos) = parser.clock()?;
+    let offset = parser.zone()?;
+    if !parser.value.is_empty() {
+        return Err(format!("parsing time {}: extra text: {}", quote(text), quote(parser.value)));
     }
     if day < 1 || day > days_in(month, year) {
         return Err(format!("parsing time {}: day out of range", quote(text)));
@@ -258,16 +258,16 @@ pub fn parse_rfc3339(text: &str) -> std::result::Result<Rfc3339Time, String> {
 }
 
 /// format_rfc3339 - Time.Format(time.RFC3339): the zone offset it was written in, no fractional seconds.
-pub(crate) fn format_rfc3339(t: &Rfc3339Time) -> String {
-    let local = t.secs + t.offset as i64;
+pub(crate) fn format_rfc3339(time: &Rfc3339Time) -> String {
+    let local = time.secs + time.offset as i64;
     let (days, rem) = (local.div_euclid(86400), local.rem_euclid(86400));
-    let (y, m, d) = civil_from_days(days);
-    let mut out = format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", y, m, d, rem / 3600, rem % 3600 / 60, rem % 60);
-    if t.offset == 0 {
+    let (y, month, day) = civil_from_days(days);
+    let mut out = format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", y, month, day, rem / 3600, rem % 3600 / 60, rem % 60);
+    if time.offset == 0 {
         out.push('Z');
     } else {
-        let mins = t.offset.abs() / 60;
-        out.push_str(&format!("{}{:02}:{:02}", if t.offset < 0 { '-' } else { '+' }, mins / 60, mins % 60));
+        let mins = time.offset.abs() / 60;
+        out.push_str(&format!("{}{:02}:{:02}", if time.offset < 0 { '-' } else { '+' }, mins / 60, mins % 60));
     }
     out
 }

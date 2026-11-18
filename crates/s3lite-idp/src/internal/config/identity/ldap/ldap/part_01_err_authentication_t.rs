@@ -18,7 +18,7 @@ pub fn err_authentication() -> Error {
 }
 
 pub fn is_user_dn_not_found_error(err: Option<&Error>) -> bool {
-    err.is_some_and(|e| e.to_string().to_lowercase().contains("user dn not found for"))
+    err.is_some_and(|cause| cause.to_string().to_lowercase().contains("user dn not found for"))
 }
 
 /// authError marks authentication failures without changing the returned
@@ -52,5 +52,5 @@ pub fn wrap_auth_error(err: Option<Error>) -> Option<Error> {
 /// IsAuthError reports whether err is an LDAP authentication failure.
 pub fn is_auth_error(err: &Error) -> bool {
     // errors.Is(err, errAuthentication): authError.Is matches errAuthentication
-    err.chain().any(|e| e.downcast_ref::<AuthError>().is_some() || e.downcast_ref::<ErrAuthenticationT>().is_some())
+    err.chain().any(|cause| cause.downcast_ref::<AuthError>().is_some() || cause.downcast_ref::<ErrAuthenticationT>().is_some())
 }

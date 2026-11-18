@@ -59,13 +59,13 @@ pub trait IAMStorageAPI: Send + Sync {
         &self,
         ctx: &Ctx,
         key: MappedPolicyKey<'_>,
-        m: &MappedPolicyMap,
+        mapping: &MappedPolicyMap,
     ) -> Result<()>;
     async fn load_mapped_policy_with_retry(
         &self,
         ctx: &Ctx,
         key: MappedPolicyKey<'_>,
-        m: &MappedPolicyMap,
+        mapping: &MappedPolicyMap,
         retries: i64,
     ) -> Result<()>;
     async fn load_mapped_policies(
@@ -73,7 +73,7 @@ pub trait IAMStorageAPI: Send + Sync {
         ctx: &Ctx,
         user_type: IAMUserType,
         is_group: bool,
-        m: &MappedPolicyMap,
+        mapping: &MappedPolicyMap,
     ) -> Result<()>;
     async fn save_iam_config(
         &self,

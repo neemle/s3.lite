@@ -198,23 +198,23 @@ fn current_transition_event(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
 }
 
 /// Comparator of the lifecycle events: expiration first when both are due, otherwise the earlier one.
-fn event_order(now: Timestamp, a: &Event, b: &Event) -> i32 {
+fn event_order(now: Timestamp, left: &Event, right: &Event) -> i32 {
     // Prefer Expiration over Transition for both current
     // and noncurrent versions when,
     // - now is past the expected time to action
     // - expected time to action is the same for both actions
-    if (now > a.due && now > b.due) || a.due == b.due {
-        if is_expiry_action(a.action) {
+    if (now > left.due && now > right.due) || left.due == right.due {
+        if is_expiry_action(left.action) {
             return -1;
         }
-        if is_expiry_action(b.action) {
+        if is_expiry_action(right.action) {
             return 1;
         }
         return -1;
     }
 
     // Prefer earlier occurring event
-    if a.due < b.due { -1 } else { 1 }
+    if left.due < right.due { -1 } else { 1 }
 }
 
 /// The event to act on first, or the no-op event when there is none.
@@ -244,15 +244,15 @@ pub fn expected_expiry_time(mod_time: Timestamp, days: isize) -> Timestamp {
     if days == 0 {
         return mod_time;
     }
-    let t = mod_time + chrono::Duration::hours(24 * (days as i64 + 1));
+    let expiry_time = mod_time + chrono::Duration::hours(24 * (days as i64 + 1));
     // t.Truncate(24 * time.Hour)
-    Timestamp(Utc.from_utc_datetime(&t.date_naive().and_hms_opt(0, 0, 0).unwrap()))
+    Timestamp(Utc.from_utc_datetime(&expiry_time.date_naive().and_hms_opt(0, 0, 0).unwrap()))
 }
 
 // w.Set(k, v) on the response header map; a value `http` rejects is not set.
-fn set_header(w: &mut http::HeaderMap, key: &str, v: &str) {
-    if let (Ok(key), Ok(v)) = (http::HeaderName::from_bytes(key.as_bytes()), http::HeaderValue::from_str(v)) {
-        w.insert(key, v);
+fn set_header(w: &mut http::HeaderMap, key: &str, text: &str) {
+    if let (Ok(key), Ok(text)) = (http::HeaderName::from_bytes(key.as_bytes()), http::HeaderValue::from_str(text)) {
+        w.insert(key, text);
     }
 }
 
@@ -264,12 +264,12 @@ impl Lifecycle {
         let time_format = "%a, %d %b %Y %H:%M:%S GMT"; // http.TimeFormat
         match event.action {
             DELETE_ACTION | DELETE_VERSION_ACTION | DELETE_ALL_VERSIONS_ACTION | DEL_MARKER_DELETE_ALL_VERSIONS_ACTION => {
-                let v = format!(r#"expiry-date="{}", rule-id="{}""#, event.due.format(time_format), event.rule_id);
-                set_header(w, xhttp::AMZ_EXPIRATION, &v);
+                let header_value = format!(r#"expiry-date="{}", rule-id="{}""#, event.due.format(time_format), event.rule_id);
+                set_header(w, xhttp::AMZ_EXPIRATION, &header_value);
             }
             TRANSITION_ACTION | TRANSITION_VERSION_ACTION => {
-                let v = format!(r#"transition-date="{}", rule-id="{}""#, event.due.format(time_format), event.rule_id);
-                set_header(w, xhttp::SRV_TRANSITION, &v);
+                let header_value = format!(r#"transition-date="{}", rule-id="{}""#, event.due.format(time_format), event.rule_id);
+                set_header(w, xhttp::SRV_TRANSITION, &header_value);
             }
             _ => {}
         }

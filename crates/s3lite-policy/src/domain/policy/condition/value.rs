@@ -16,7 +16,7 @@ pub fn get_values_by_key(map: &HashMap<String, Vec<String>>, key: &Key) -> Vec<S
 pub fn path2_bucket_and_object(path: &str) -> (String, String) {
     let path = path.strip_prefix('/').unwrap_or(path);
     match path.split_once('/') {
-        Some((b, o)) => (b.to_string(), o.to_string()),
+        Some((bucket, object)) => (bucket.to_string(), object.to_string()),
         None => (path.to_string(), String::new()),
     }
 }
@@ -38,23 +38,23 @@ pub fn new_int_value(i: i64) -> Value {
     Value::Int(i)
 }
 /// NewBoolValue - returns new bool value.
-pub fn new_bool_value(b: bool) -> Value {
-    Value::Bool(b)
+pub fn new_bool_value(flag: bool) -> Value {
+    Value::Bool(flag)
 }
 
 impl Value {
     /// String - returns string representation of value.
     pub fn string(&self) -> String {
         match self {
-            Value::Str(s) => s.clone(),
+            Value::Str(text) => text.clone(),
             Value::Int(i) => i.to_string(),
-            Value::Bool(b) => b.to_string(),
+            Value::Bool(flag) => flag.to_string(),
         }
     }
     /// GetString - gets stored string value.
     pub fn get_string(&self) -> Result<String> {
         match self {
-            Value::Str(s) => Ok(s.clone()),
+            Value::Str(text) => Ok(text.clone()),
             _ => Err(anyhow!("not a string Value")),
         }
     }
@@ -68,9 +68,9 @@ impl Value {
     /// MarshalJSON - encodes the value.
     pub(crate) fn marshal(&self, out: &mut String) {
         match self {
-            Value::Str(s) => marshal_string(s, out),
+            Value::Str(text) => marshal_string(text, out),
             Value::Int(i) => out.push_str(&i.to_string()),
-            Value::Bool(b) => out.push_str(&b.to_string()),
+            Value::Bool(flag) => out.push_str(&flag.to_string()),
         }
     }
 }
@@ -92,8 +92,8 @@ impl From<String> for Value {
     }
 }
 impl From<bool> for Value {
-    fn from(b: bool) -> Value {
-        Value::Bool(b)
+    fn from(flag: bool) -> Value {
+        Value::Bool(flag)
     }
 }
 impl From<i64> for Value {
@@ -103,11 +103,11 @@ impl From<i64> for Value {
 }
 
 impl serde::Serialize for Value {
-    fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         match self {
-            Value::Str(v) => s.serialize_str(v),
-            Value::Int(v) => s.serialize_i64(*v),
-            Value::Bool(v) => s.serialize_bool(*v),
+            Value::Str(value) => serializer.serialize_str(value),
+            Value::Int(value) => serializer.serialize_i64(*value),
+            Value::Bool(value) => serializer.serialize_bool(*value),
         }
     }
 }
@@ -115,7 +115,7 @@ impl serde::Serialize for Value {
 impl<'de> serde::Deserialize<'de> for Value {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Value, D::Error> {
         let (node, data) = raw_node::<D>(deserializer)?;
-        decode::value_from_node(&node, &data).map_err(|e| serde::de::Error::custom(e.text()))
+        decode::value_from_node(&node, &data).map_err(|error| serde::de::Error::custom(error.text()))
     }
 }
 
@@ -125,7 +125,7 @@ pub(crate) fn raw_node<'de, D: Deserializer<'de>>(deserializer: D) -> std::resul
     let data = raw.get().as_bytes().to_vec();
     match unmarshal_node(&data) {
         Ok(n) => Ok((n, data)),
-        Err(m) => Err(serde::de::Error::custom(m)),
+        Err(message) => Err(serde::de::Error::custom(message)),
     }
 }
 
@@ -159,8 +159,8 @@ pub fn new_value_set(values: impl IntoIterator<Item = Value>) -> ValueSet {
 
 impl ValueSet {
     /// Add - adds given value to value set.
-    pub fn add_entry(&mut self, v: Value) {
-        self.0.insert(v);
+    pub fn add_entry(&mut self, value: Value) {
+        self.0.insert(value);
     }
     pub fn is_blank(&self) -> bool {
         self.0.is_empty()
@@ -180,11 +180,11 @@ impl ValueSet {
             return Err("invalid value set map[]".to_string());
         }
         out.push('[');
-        for (i, v) in self.0.iter().enumerate() {
+        for (i, value) in self.0.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
-            v.marshal(out);
+            value.marshal(out);
         }
         out.push(']');
         Ok(())
@@ -192,17 +192,17 @@ impl ValueSet {
 }
 
 impl serde::Serialize for ValueSet {
-    fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         let mut text = String::new();
         self.marshal(&mut text).map_err(serde::ser::Error::custom)?;
         let raw = serde_json::value::RawValue::from_string(text).map_err(serde::ser::Error::custom)?;
-        serde::Serialize::serialize(&raw, s)
+        serde::Serialize::serialize(&raw, serializer)
     }
 }
 
 impl<'de> serde::Deserialize<'de> for ValueSet {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<ValueSet, D::Error> {
         let (node, data) = raw_node::<D>(deserializer)?;
-        decode::valueset_from_node(&node, &data).map_err(|e| serde::de::Error::custom(e.text()))
+        decode::valueset_from_node(&node, &data).map_err(|error| serde::de::Error::custom(error.text()))
     }
 }

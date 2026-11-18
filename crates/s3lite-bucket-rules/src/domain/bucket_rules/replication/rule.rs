@@ -27,11 +27,11 @@ impl DeleteMarkerReplication {
 
     /// Validate validates whether the status is disabled.
     pub fn ensure_valid(&self) -> Result<()> {
-        let d = self;
-        if d.is_blank() {
+        let delete_marker_replication = self;
+        if delete_marker_replication.is_blank() {
             return Err(err_clone(&ReplicationRuleError::DeleteMarkerReplicationMissing));
         }
-        if d.status != DISABLED && d.status != ENABLED {
+        if delete_marker_replication.status != DISABLED && delete_marker_replication.status != ENABLED {
             return Err(err_clone(&ReplicationRuleError::InvalidDeleteMarkerReplicationStatus));
         }
         Ok(())
@@ -62,11 +62,11 @@ impl DeleteReplication {
 
     /// Validate validates whether the status is disabled.
     pub fn ensure_valid(&self) -> Result<()> {
-        let d = self;
-        if d.is_blank() {
+        let delete_replication = self;
+        if delete_replication.is_blank() {
             return Err(err_clone(&ReplicationRuleError::DeleteReplicationMissing));
         }
-        if d.status != DISABLED && d.status != ENABLED {
+        if delete_replication.status != DISABLED && delete_replication.status != ENABLED {
             return Err(err_clone(&ReplicationRuleError::InvalidDeleteReplicationStatus));
         }
         Ok(())
@@ -117,11 +117,11 @@ impl ExistingObjectReplication {
 
     /// Validate validates whether the status is disabled.
     pub fn ensure_valid(&self) -> Result<()> {
-        let e = self;
-        if e.is_blank() {
+        let existing_object_replication = self;
+        if existing_object_replication.is_blank() {
             return Ok(());
         }
-        if e.status != DISABLED && e.status != ENABLED {
+        if existing_object_replication.status != DISABLED && existing_object_replication.status != ENABLED {
             return Err(err_clone(&ReplicationRuleError::InvalidExistingObjectReplicationStatus));
         }
         Ok(())
@@ -187,14 +187,14 @@ impl Rule {
 
     /// validateStatus - checks if status is valid or not.
     pub(crate) fn validate_status(&self) -> Result<()> {
-        let r = self;
+        let rule = self;
         // Status can't be empty
-        if r.status.len() == 0 {
+        if rule.status.len() == 0 {
             return Err(err_clone(&ReplicationRuleError::EmptyRuleStatus));
         }
 
         // Status must be one of Enabled or Disabled
-        if r.status != ENABLED && r.status != DISABLED {
+        if rule.status != ENABLED && rule.status != DISABLED {
             return Err(err_clone(&ReplicationRuleError::InvalidRuleStatus));
         }
         Ok(())
@@ -208,23 +208,23 @@ impl Rule {
     /// <filter><and></and></filter>. This method returns the prefix from the
     /// location where it is available
     pub fn prefix(&self) -> String {
-        let r = self;
-        if r.filter.prefix != "" {
-            return r.filter.prefix.clone();
+        let rule = self;
+        if rule.filter.prefix != "" {
+            return rule.filter.prefix.clone();
         }
-        r.filter.and.prefix.clone()
+        rule.filter.and.prefix.clone()
     }
 
     /// Tags - a rule can either have tag under <filter></filter> or under
     /// <filter><and></and></filter>. This method returns all the tags from the
     /// rule in the format tag1=value1&tag2=value2
     pub fn tags(&self) -> String {
-        let r = self;
-        if !r.filter.tag.is_blank() {
-            return r.filter.tag.to_string();
+        let rule = self;
+        if !rule.filter.tag.is_blank() {
+            return rule.filter.tag.to_string();
         }
-        if r.filter.and.tags.len() != 0 {
-            let tags: Vec<String> = r.filter.and.tags.iter().map(std::string::ToString::to_string).collect();
+        if rule.filter.and.tags.len() != 0 {
+            let tags: Vec<String> = rule.filter.and.tags.iter().map(std::string::ToString::to_string).collect();
             return tags.join("&");
         }
         String::new()
@@ -232,34 +232,34 @@ impl Rule {
 
     /// Validate - validates the rule element
     pub fn ensure_valid(&self, bucket: &str, same_target: bool) -> Result<()> {
-        let r = self;
-        r.validate_id()?;
-        r.validate_status()?;
-        r.validate_filter()?;
-        r.delete_marker_replication.ensure_valid()?;
-        r.delete_replication.ensure_valid()?;
-        r.source_selection_criteria.ensure_valid()?;
+        let rule = self;
+        rule.validate_id()?;
+        rule.validate_status()?;
+        rule.validate_filter()?;
+        rule.delete_marker_replication.ensure_valid()?;
+        rule.delete_replication.ensure_valid()?;
+        rule.source_selection_criteria.ensure_valid()?;
 
-        if r.priority < 0 {
+        if rule.priority < 0 {
             return Err(err_clone(&ReplicationRuleError::PriorityMissing));
         }
-        if r.destination.bucket == bucket && same_target {
+        if rule.destination.bucket == bucket && same_target {
             return Err(err_clone(&ReplicationRuleError::DestinationSourceIdentical));
         }
-        if !r.filter.tag.is_blank() && (r.delete_marker_replication.status == ENABLED) {
+        if !rule.filter.tag.is_blank() && (rule.delete_marker_replication.status == ENABLED) {
             return Err(err_clone(&ReplicationRuleError::TagsDeleteMarkerReplicationDisallowed));
         }
-        r.existing_object_replication.ensure_valid()
+        rule.existing_object_replication.ensure_valid()
     }
 
     /// MetadataReplicate  returns true if object is not a replica or in the case of replicas,
     /// replica modification sync is enabled.
     pub(crate) fn metadata_replicate(&self, object: &ObjectOpts) -> bool {
-        let r = self;
+        let rule = self;
         if !object.replica {
             return true;
         }
-        object.replica && r.source_selection_criteria.replica_modifications.status == ENABLED
+        object.replica && rule.source_selection_criteria.replica_modifications.status == ENABLED
     }
 }
 

@@ -115,18 +115,18 @@ pub async fn load_healing_tracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>, 
     }
     let disk = disk.unwrap();
     let disk_id = disk.get_disk_id()?;
-    let b = disk.read_all(ctx, sys_dirs.meta().to_string(),
+    let contents = disk.read_all(ctx, sys_dirs.meta().to_string(),
         path_join(&[BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME])).await?;
-    let mut h = HealingTracker::default();
-    h.unmarshal_msg(&b)?;
-    if h.id != disk_id && h.id != "" {
-        return Err(anyhow!("loadHealingTracker: drive id mismatch expected {}, got {}", h.id, disk_id));
+    let mut tracker = HealingTracker::default();
+    tracker.unmarshal_msg(&contents)?;
+    if tracker.id != disk_id && tracker.id != "" {
+        return Err(anyhow!("loadHealingTracker: drive id mismatch expected {}, got {}", tracker.id, disk_id));
     }
-    h.disk = Some(disk);
-    h.sys = Some(sys_dirs.clone());
-    h.id = disk_id;
-    h.mu = Arc::new(parking_lot::RwLock::new(()));
-    Ok(h)
+    tracker.disk = Some(disk);
+    tracker.sys = Some(sys_dirs.clone());
+    tracker.id = disk_id;
+    tracker.mu = Arc::new(parking_lot::RwLock::new(()));
+    Ok(tracker)
 }
 
 // newHealingTracker will create a new healing tracker for the disk.
@@ -138,18 +138,18 @@ pub fn new_healing_tracker() -> HealingTracker {
 }
 
 pub fn init_healing_tracker(disk: Arc<dyn StorageAPI>, heal_id: &str, sys_dirs: &SysDirs) -> HealingTracker {
-    let mut h = new_healing_tracker();
-    h.sys = Some(sys_dirs.clone());
+    let mut tracker = new_healing_tracker();
+    tracker.sys = Some(sys_dirs.clone());
     let disk_id = disk.get_disk_id().unwrap_or_default();
-    h.disk = Some(disk.clone());
-    h.id = disk_id;
-    h.heal_id = heal_id.to_string();
-    h.path = disk.string();
-    h.endpoint = disk.endpoint().string();
-    h.started = Timestamp::now();
+    tracker.disk = Some(disk.clone());
+    tracker.id = disk_id;
+    tracker.heal_id = heal_id.to_string();
+    tracker.path = disk.string();
+    tracker.endpoint = disk.endpoint().string();
+    tracker.started = Timestamp::now();
     let (pool_idx, set_idx, disk_idx) = disk.get_disk_loc();
-    (h.pool_index, h.set_index, h.disk_index) = (pool_idx as i64, set_idx as i64, disk_idx as i64);
-    h
+    (tracker.pool_index, tracker.set_index, tracker.disk_index) = (pool_idx as i64, set_idx as i64, disk_idx as i64);
+    tracker
 }
 
 impl HealingTracker {
@@ -252,7 +252,7 @@ impl HealingTracker {
 
     pub fn is_healed(&self, bucket: &str) -> bool {
         let _g = self.mu.read();
-        self.healed_buckets.iter().any(|b| b == bucket)
+        self.healed_buckets.iter().any(|healed| healed == bucket)
     }
 
     // resume will reset progress to the numbers at the start of the bucket.
@@ -282,7 +282,7 @@ impl HealingTracker {
         self.resume_bytes_skipped = self.bytes_skipped;
         self.healed_buckets.push(bucket.to_string());
         // Delete...
-        self.queued_buckets.retain(|b| b != bucket);
+        self.queued_buckets.retain(|queued| queued != bucket);
     }
 
     // setQueuedBuckets will add buckets, but exclude any that is already in h.HealedBuckets.
@@ -291,11 +291,11 @@ impl HealingTracker {
         let mu = self.mu.clone();
         let _g = mu.write();
 
-        let s = set::create_string_set(&self.healed_buckets);
+        let healed_set = set::create_string_set(&self.healed_buckets);
         self.queued_buckets = Vec::with_capacity(buckets.len());
-        for b in buckets.iter() {
-            if !s.includes(&b.name) {
-                self.queued_buckets.push(b.name.clone());
+        for bucket in buckets.iter() {
+            if !healed_set.includes(&bucket.name) {
+                self.queued_buckets.push(bucket.name.clone());
             }
         }
     }
@@ -303,14 +303,14 @@ impl HealingTracker {
     pub fn print_to(&self, writer: &mut dyn std::io::Write) {
         let _g = self.mu.read();
 
-        let b = match serde_json::to_vec_pretty(self) {
-            Ok(b) => b,
+        let bytes = match serde_json::to_vec_pretty(self) {
+            Ok(bytes) => bytes,
             Err(error) => {
                 let _ = writer.write_all(error.to_string().as_bytes()); // Go ignores the returned error
                 return;
             }
         };
-        let _ = writer.write_all(&b); // Go ignores the returned error
+        let _ = writer.write_all(&bytes); // Go ignores the returned error
     }
 
     // toHealingDisk converts the information to admin_types.HealingDisk

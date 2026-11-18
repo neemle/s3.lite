@@ -111,9 +111,9 @@ pub(crate) fn handle_common_args(app: App, ctxt: ServerCtxt) {
 
 /// The host and the port of the S3 address; port 0 selects a free port.
 fn set_server_host_port(app: App, address: &str) {
-    let (h, p) = must_split_host_port(address);
-    *app.rt.srv_host.write() = h;
-    *app.rt.srv_port.write() = p;
+    let (host, port) = must_split_host_port(address);
+    *app.rt.srv_host.write() = host;
+    *app.rt.srv_port.write() = port;
     if *app.rt.srv_port.read() == "0" {
         *app.rt.srv_port.write() = must_get_free_port("Unable to get free port for S3 API on the host");
         app.rt.dynamic_api_port.store(true, Ordering::SeqCst);
@@ -123,7 +123,7 @@ fn set_server_host_port(app: App, address: &str) {
 /// A free port of the host; none stops the server with `failure`.
 fn must_get_free_port(failure: &str) -> String {
     match xnet::get_free_port() {
-        Ok(p) => p.string(),
+        Ok(port) => port.string(),
         Err(error) => {
             logger::log_fatal(&error, failure, &[]);
             unreachable!()
@@ -133,10 +133,10 @@ fn must_get_free_port(failure: &str) -> String {
 
 /// Set the config directory.
 fn init_config_dir(app: App, config_dir: &str, config_set: bool) {
-    let r = new_config_dir(config_dir, config_set, || app.rt.default_config_dir.get_value());
-    match r {
-        Ok(d) => {
-            *app.rt.config_dir.write() = d;
+    let dir_result = new_config_dir(config_dir, config_set, || app.rt.default_config_dir.get_value());
+    match dir_result {
+        Ok(directory) => {
+            *app.rt.config_dir.write() = directory;
         }
         Err(error) => {
             logger::fatal_if(Some(&error), "Unable to initialize the (deprecated) config directory", &[]);
@@ -153,7 +153,7 @@ fn warn_default_config_dir_selection(app: App) {
         DefaultConfigDirLegacy => {
             logger::info(
                 "Using legacy s3.lite configuration directory %s because %s does not exist; no files were moved",
-                &[&app.rt.default_config_dir.get_value(), &std::path::Path::new(&std::path::Path::new(&app.rt.default_config_dir.get_value()).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()).join(DEFAULT_NATIVE_CONFIG_DIR).to_string_lossy().to_string()],
+                &[&app.rt.default_config_dir.get_value(), &std::path::Path::new(&std::path::Path::new(&app.rt.default_config_dir.get_value()).parent().map(|parent| parent.to_string_lossy().to_string()).unwrap_or_default()).join(DEFAULT_NATIVE_CONFIG_DIR).to_string_lossy().to_string()],
             );
         }
         DefaultConfigDirAmbiguous => {
@@ -169,8 +169,8 @@ fn warn_default_config_dir_selection(app: App) {
 /// Set the certs and CAs directories.
 fn init_certs_dirs(app: App, certs_dir_: &str, certs_set: bool, config_set: bool) {
     match new_config_dir(certs_dir_, certs_set, || app.rt.default_certs_dir.get_value()) {
-        Ok(d) => {
-            *app.rt.certs_dir.write() = d;
+        Ok(directory) => {
+            *app.rt.certs_dir.write() = directory;
         }
         Err(error) => {
             logger::fatal_if(Some(&error), "Unable to initialize the certs directory", &[]);
@@ -201,10 +201,10 @@ pub(crate) fn run_dns_cache(ctx: &StartArgs) {
     // Call to refresh will refresh names in cache.
     spawn_supervised("DNS cache refresh", GLOBAL_CONTEXT.to_token(), move || async move {
         // Baremetal setups set DNS refresh window up to dnsTTL duration.
-        let mut t = tokio::time::interval_at(tokio::time::Instant::now() + dns_ttl, dns_ttl);
+        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + dns_ttl, dns_ttl);
         loop {
             tokio::select! {
-                _ = t.tick() => {
+                _ = ticker.tick() => {
                     GLOBAL_DNS_CACHE.refresh().await;
                 }
 
@@ -239,10 +239,10 @@ pub(crate) fn is_valid_env_name(name: &str) -> bool {
 
 pub(crate) fn trim_export_prefix(env_entry: &str) -> String {
     let rest = match env_entry.strip_prefix("export") {
-        Some(r) if r != "" => r,
+        Some(remainder) if remainder != "" => remainder,
         _ => return env_entry.to_string(),
     };
-    let trimmed = rest.trim_start_matches(|c: char| c.is_whitespace());
+    let trimmed = rest.trim_start_matches(|character: char| character.is_whitespace());
     if trimmed.len() == rest.len() {
         return env_entry.to_string();
     }
@@ -301,12 +301,12 @@ pub(crate) fn srv_environ_from_file(env_config_file: &str) -> Result<Vec<EnvKV>>
     let mut line_no = 0;
     for line in scanner.lines() {
         let line = match line {
-            Ok(l) => l,
+            Ok(read_line) => read_line,
             Err(error) => return Err(anyhow!("{env_config_file}: {error}")),
         };
         line_no += 1;
         let ekv = match pars_env_entry(&line) {
-            Ok(e) => e,
+            Ok(entry) => entry,
             Err(error) => return Err(anyhow!("{env_config_file}:{line_no}: {error}")),
         };
         if ekv.skip {

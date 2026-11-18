@@ -19,12 +19,12 @@ pub enum K {
     Obj(Vec<(String, Node)>),
 }
 
-/// Node - a decoded JSON value and the byte range it occupied in the input (`s..e`).
+/// Node - a decoded JSON value and the byte range it occupied in the input (`start..end`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub k: K,
-    pub s: usize,
-    pub e: usize,
+    pub start: usize,
+    pub end: usize,
 }
 
 impl Node {
@@ -42,7 +42,7 @@ impl Node {
 
     /// raw - the input bytes of this value.
     pub fn raw<'a>(&self, data: &'a [u8]) -> &'a [u8] {
-        &data[self.s.min(data.len())..self.e.min(data.len())]
+        &data[self.start.min(data.len())..self.end.min(data.len())]
     }
 }
 
@@ -61,8 +61,8 @@ type SR<T> = Result<T, ScanErr>;
 fn rune_at(bytes: &[u8], i: usize) -> (char, usize) {
     let rest = &bytes[i.min(bytes.len())..];
     for n in 1..=4.min(rest.len()) {
-        if let Some(c) = std::str::from_utf8(&rest[..n]).ok().and_then(|s| s.chars().next()) {
-            return (c, n);
+        if let Some(character) = std::str::from_utf8(&rest[..n]).ok().and_then(|text| text.chars().next()) {
+            return (character, n);
         }
     }
     ('\u{FFFD}', 1)
@@ -70,16 +70,16 @@ fn rune_at(bytes: &[u8], i: usize) -> (char, usize) {
 
 /// quote_rune_single - strconv.QuoteRune of the rune at b[i..]; an invalid UTF-8 byte is shown as '\xHH'.
 fn quote_rune_single(bytes: &[u8], i: usize) -> String {
-    let (c, n) = rune_at(bytes, i);
-    if c == '\u{FFFD}' && n == 1 && bytes.get(i).is_some_and(|x| *x != 0xEF) {
+    let (character, n) = rune_at(bytes, i);
+    if character == '\u{FFFD}' && n == 1 && bytes.get(i).is_some_and(|x| *x != 0xEF) {
         return format!("'\\x{:x}'", bytes[i]);
     }
-    match c {
+    match character {
         '\'' => "'\\''".to_string(),
         '"' => "'\"'".to_string(),
-        c => {
-            let q = go_quote(&c.to_string());
-            format!("'{}'", &q[1..q.len() - 1])
+        character => {
+            let quoted = go_quote(&character.to_string());
+            format!("'{}'", &quoted[1..quoted.len() - 1])
         }
     }
 }
@@ -98,7 +98,7 @@ fn bad_at(bytes: &[u8], i: usize, where_: &str) -> ScanErr {
 fn invalid_escape(what: &[u8]) -> ScanErr {
     let label = if what.len() > 6 { "surrogate pair" } else { "escape sequence" };
     let text = go_string_from_bytes(what);
-    let need_escape = text.chars().any(|r| r == '`' || r == '\u{FFFD}' || r.is_whitespace() || !is_print(r));
+    let need_escape = text.chars().any(|character| character == '`' || character == '\u{FFFD}' || character.is_whitespace() || !is_print(character));
     // `what` always holds a backslash and at least one more byte, so it is never a single rune
     let shown = if need_escape {
         go_quote(&text)
@@ -110,10 +110,10 @@ fn invalid_escape(what: &[u8]) -> ScanErr {
 
 /// has_escaped_utf16_prefix - reports whether b is possibly the truncated prefix of a ￿ escape sequence.
 fn has_escaped_utf16_prefix(bytes: &[u8]) -> bool {
-    bytes.iter().enumerate().all(|(i, c)| match i {
-        0 => *c == b'\\',
-        1 => *c == b'u',
-        _ => c.is_ascii_hexdigit(),
+    bytes.iter().enumerate().all(|(i, byte)| match i {
+        0 => *byte == b'\\',
+        1 => *byte == b'u',
+        _ => byte.is_ascii_hexdigit(),
     })
 }
 
@@ -123,7 +123,7 @@ enum Frame {
 }
 
 struct Sc<'a> {
-    b: &'a [u8],
+    bytes: &'a [u8],
     i: usize,
 }
 
@@ -134,31 +134,31 @@ const MAX_DEPTH: usize = 1000;
 
 impl<'a> Sc<'a> {
     fn skip_ws(&mut self) {
-        while self.i < self.b.len() && matches!(self.b[self.i], b' ' | b'\t' | b'\r' | b'\n') {
+        while self.i < self.bytes.len() && matches!(self.bytes[self.i], b' ' | b'\t' | b'\r' | b'\n') {
             self.i += 1;
         }
     }
 
     fn next(&mut self) -> SR<u8> {
-        let c = *self.b.get(self.i).ok_or(ScanErr::Eof)?;
+        let byte = *self.bytes.get(self.i).ok_or(ScanErr::Eof)?;
         self.i += 1;
-        Ok(c)
+        Ok(byte)
     }
 
     fn peek(&self) -> Option<u8> {
-        self.b.get(self.i).copied()
+        self.bytes.get(self.i).copied()
     }
 
     /// bad - an invalid character error at the byte just consumed.
     fn bad(&self, ctx: &str) -> ScanErr {
-        bad_at(self.b, self.i - 1, ctx)
+        bad_at(self.bytes, self.i - 1, ctx)
     }
 
     /// literal - after the first letter of true/false/null: the rest has to follow.
     fn literal(&mut self, word: &str) -> SR<()> {
         for expect in word.bytes().skip(1) {
-            let c = self.next()?;
-            if c != expect {
+            let byte = self.next()?;
+            if byte != expect {
                 return Err(self.bad(&format!("in literal {} (expecting '{}')", word, expect as char)));
             }
         }
@@ -189,7 +189,7 @@ impl<'a> Sc<'a> {
         }
         self.number_fraction()?;
         self.number_exponent()?;
-        Ok(String::from_utf8_lossy(&self.b[start..self.i]).into_owned())
+        Ok(String::from_utf8_lossy(&self.bytes[start..self.i]).into_owned())
     }
 
     /// need_digit - a digit has to follow (the number ends early otherwise).
@@ -200,7 +200,7 @@ impl<'a> Sc<'a> {
                 self.digits();
                 Ok(())
             }
-            Some(_) => Err(bad_at(self.b, self.i, "in numeric literal")),
+            Some(_) => Err(bad_at(self.bytes, self.i, "in numeric literal")),
         }
     }
 
@@ -225,9 +225,9 @@ impl<'a> Sc<'a> {
 
     /// escape - after a backslash at index `bs`: the unescaped bytes are appended to `out`.
     fn escape(&mut self, bs: usize, out: &mut Vec<u8>) -> SR<()> {
-        let c = *self.b.get(bs + 1).ok_or(ScanErr::Eof)?;
-        let simple = match c {
-            b'"' | b'\\' | b'/' => Some(c),
+        let byte = *self.bytes.get(bs + 1).ok_or(ScanErr::Eof)?;
+        let simple = match byte {
+            b'"' | b'\\' | b'/' => Some(byte),
             b'b' => Some(8),
             b'f' => Some(12),
             b'n' => Some(b'\n'),
@@ -235,29 +235,29 @@ impl<'a> Sc<'a> {
             b't' => Some(b'\t'),
             _ => None,
         };
-        if let Some(s) = simple {
-            out.push(s);
+        if let Some(escape) = simple {
+            out.push(escape);
             self.i = bs + 2;
             return Ok(());
         }
-        if c != b'u' {
-            return Err(invalid_escape(&self.b[bs..(bs + 2).min(self.b.len())]));
+        if byte != b'u' {
+            return Err(invalid_escape(&self.bytes[bs..(bs + 2).min(self.bytes.len())]));
         }
-        let r = self.unicode_escape(bs)?;
+        let rune = self.unicode_escape(bs)?;
         let mut buffer = [0u8; 4];
-        out.extend_from_slice(r.encode_utf8(&mut buffer).as_bytes());
+        out.extend_from_slice(rune.encode_utf8(&mut buffer).as_bytes());
         Ok(())
     }
 
     /// hex_at - the 16 bit value of the four hex digits at b[i..i+4].
     fn hex_at(&self, i: usize) -> Option<u32> {
-        let s = self.b.get(i..i + 4)?;
-        s.iter().try_fold(0u32, |v, c| (*c as char).to_digit(16).map(|d| v * 16 + d))
+        let digits = self.bytes.get(i..i + 4)?;
+        digits.iter().try_fold(0u32, |accumulator, digit_byte| (*digit_byte as char).to_digit(16).map(|digit| accumulator * 16 + digit))
     }
 
     /// unicode_escape - the rune of the \uXXXX escape at `bs` (a surrogate pair is joined, a lone surrogate is U+FFFD).
     fn unicode_escape(&mut self, bs: usize) -> SR<char> {
-        let rest = &self.b[bs..];
+        let rest = &self.bytes[bs..];
         if rest.len() < 6 {
             return Err(if has_escaped_utf16_prefix(rest) { ScanErr::Eof } else { invalid_escape(rest) });
         }
@@ -268,7 +268,7 @@ impl<'a> Sc<'a> {
         if !(0xD800..0xDC00).contains(&hi) {
             return Ok(char::from_u32(hi).unwrap_or('\u{FFFD}'));
         }
-        if self.b[self.i..].starts_with(b"\\u")
+        if self.bytes[self.i..].starts_with(b"\\u")
             && let Some(lo) = self.hex_at(self.i + 2).filter(|lo| (0xDC00..0xE000).contains(lo)) {
                 self.i += 6;
                 return Ok(char::from_u32(0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00)).unwrap_or('\u{FFFD}'));
@@ -280,29 +280,29 @@ impl<'a> Sc<'a> {
     fn string(&mut self) -> SR<String> {
         let mut out: Vec<u8> = Vec::new();
         loop {
-            let c = self.next()?;
-            match c {
+            let byte = self.next()?;
+            match byte {
                 b'"' => return Ok(go_string_from_bytes(&out)),
                 b'\\' => {
                     let bs = self.i - 1;
                     self.escape(bs, &mut out)?
                 }
                 0..=0x1f => return Err(self.bad("in string")),
-                _ => out.push(c),
+                _ => out.push(byte),
             }
         }
     }
 
     fn key(&mut self, ctx: &str) -> SR<String> {
         self.skip_ws();
-        let c = self.next()?;
-        if c != b'"' {
+        let byte = self.next()?;
+        if byte != b'"' {
             return Err(self.bad(ctx));
         }
         let k = self.string()?;
         self.skip_ws();
-        let c = self.next()?;
-        if c != b':' {
+        let byte = self.next()?;
+        if byte != b':' {
             return Err(self.bad("after object key"));
         }
         Ok(k)
@@ -311,65 +311,65 @@ impl<'a> Sc<'a> {
     /// start - parses the beginning of a value: a scalar is returned, a container pushes its frame.
     fn start(&mut self, stack: &mut Vec<Frame>) -> SR<Option<Node>> {
         self.skip_ws();
-        let s = self.i;
-        let c = self.next()?;
-        let k = match c {
-            b'{' => return self.open_object(stack, s),
-            b'[' => return self.open_array(stack, s),
+        let start = self.i;
+        let byte = self.next()?;
+        let k = match byte {
+            b'{' => return self.open_object(stack, start),
+            b'[' => return self.open_array(stack, start),
             b'"' => K::Str(self.string()?),
             b't' => self.literal("true").map(|_| K::Bool(true))?,
             b'f' => self.literal("false").map(|_| K::Bool(false))?,
             b'n' => self.literal("null").map(|_| K::Null)?,
-            b'-' | b'0'..=b'9' => K::Num(self.number(c)?),
+            b'-' | b'0'..=b'9' => K::Num(self.number(byte)?),
             _ => return Err(self.bad("looking for beginning of value")),
         };
-        Ok(Some(Node { k, s, e: self.i }))
+        Ok(Some(Node { k, start, end: self.i }))
     }
 
-    fn open_object(&mut self, stack: &mut Vec<Frame>, s: usize) -> SR<Option<Node>> {
+    fn open_object(&mut self, stack: &mut Vec<Frame>, start: usize) -> SR<Option<Node>> {
         self.skip_ws();
         if self.peek() == Some(b'}') {
             self.i += 1;
-            return Ok(Some(Node { k: K::Obj(Vec::new()), s, e: self.i }));
+            return Ok(Some(Node { k: K::Obj(Vec::new()), start, end: self.i }));
         }
         let k = self.key("looking for beginning of object key string")?;
-        stack.push(Frame::Obj(s, Vec::new(), k));
+        stack.push(Frame::Obj(start, Vec::new(), k));
         Ok(None)
     }
 
-    fn open_array(&mut self, stack: &mut Vec<Frame>, s: usize) -> SR<Option<Node>> {
+    fn open_array(&mut self, stack: &mut Vec<Frame>, start: usize) -> SR<Option<Node>> {
         self.skip_ws();
         if self.peek() == Some(b']') {
             self.i += 1;
-            return Ok(Some(Node { k: K::Arr(Vec::new()), s, e: self.i }));
+            return Ok(Some(Node { k: K::Arr(Vec::new()), start, end: self.i }));
         }
-        stack.push(Frame::Arr(s, Vec::new()));
+        stack.push(Frame::Arr(start, Vec::new()));
         Ok(None)
     }
 
     /// after_array_element - ',' continues the array (None), ']' closes it.
-    fn after_array_element(&mut self, stack: &mut Vec<Frame>, s: usize, v: Vec<Node>) -> SR<Option<Node>> {
+    fn after_array_element(&mut self, stack: &mut Vec<Frame>, start: usize, elements: Vec<Node>) -> SR<Option<Node>> {
         self.skip_ws();
         match self.next()? {
             b',' => {
-                stack.push(Frame::Arr(s, v));
+                stack.push(Frame::Arr(start, elements));
                 Ok(None)
             }
-            b']' => Ok(Some(Node { k: K::Arr(v), s, e: self.i })),
+            b']' => Ok(Some(Node { k: K::Arr(elements), start, end: self.i })),
             _ => Err(self.bad("after array element")),
         }
     }
 
     /// after_object_value - ',' continues the object (None), '}' closes it.
-    fn after_object_value(&mut self, stack: &mut Vec<Frame>, s: usize, v: Vec<(String, Node)>) -> SR<Option<Node>> {
+    fn after_object_value(&mut self, stack: &mut Vec<Frame>, start: usize, members: Vec<(String, Node)>) -> SR<Option<Node>> {
         self.skip_ws();
         match self.next()? {
             b',' => {
                 let k = self.key("looking for beginning of object key string")?;
-                stack.push(Frame::Obj(s, v, k));
+                stack.push(Frame::Obj(start, members, k));
                 Ok(None)
             }
-            b'}' => Ok(Some(Node { k: K::Obj(v), s, e: self.i })),
+            b'}' => Ok(Some(Node { k: K::Obj(members), start, end: self.i })),
             _ => Err(self.bad("after object key:value pair")),
         }
     }
@@ -379,13 +379,13 @@ impl<'a> Sc<'a> {
         loop {
             let closed = match stack.pop() {
                 None => return Ok(Some(node)),
-                Some(Frame::Arr(s, mut v)) => {
-                    v.push(node);
-                    self.after_array_element(stack, s, v)?
+                Some(Frame::Arr(start, mut elements)) => {
+                    elements.push(node);
+                    self.after_array_element(stack, start, elements)?
                 }
-                Some(Frame::Obj(s, mut v, k)) => {
-                    v.push((k, node));
-                    self.after_object_value(stack, s, v)?
+                Some(Frame::Obj(start, mut elements, k)) => {
+                    elements.push((k, node));
+                    self.after_object_value(stack, start, elements)?
                 }
             };
             match closed {
@@ -415,7 +415,7 @@ impl<'a> Sc<'a> {
 
 /// parse_first - the first JSON value of data (like json.Decoder.Decode) and the offset right after it.
 pub fn parse_first(data: &[u8]) -> Result<(Node, usize), ScanErr> {
-    let mut sc = Sc { b: data, i: 0 };
+    let mut sc = Sc { bytes: data, i: 0 };
     let n = sc.value()?;
     Ok((n, sc.i))
 }
@@ -426,11 +426,11 @@ fn eof_text() -> String {
 
 /// unmarshal_node - json.Unmarshal's syntax check and parse: the whole input must be one value.
 pub fn unmarshal_node(data: &[u8]) -> Result<Node, String> {
-    let mut sc = Sc { b: data, i: 0 };
+    let mut sc = Sc { bytes: data, i: 0 };
     let n = match sc.value() {
         Ok(n) => n,
         Err(ScanErr::Eof) => return Err(eof_text()),
-        Err(ScanErr::Syntax(m)) => return Err(m),
+        Err(ScanErr::Syntax(message)) => return Err(message),
     };
     sc.skip_ws();
     if sc.peek().is_none() {
@@ -442,10 +442,10 @@ pub fn unmarshal_node(data: &[u8]) -> Result<Node, String> {
 /// decode_first - json.Decoder.Decode's first value: io.EOF for an empty stream, io.ErrUnexpectedEOF mid-value.
 pub fn decode_first(data: &[u8]) -> Result<(Node, usize), String> {
     match parse_first(data) {
-        Ok(v) => Ok(v),
-        Err(ScanErr::Syntax(m)) => Err(m),
+        Ok(node) => Ok(node),
+        Err(ScanErr::Syntax(message)) => Err(message),
         Err(ScanErr::Eof) => {
-            if data.iter().all(|c| matches!(c, b' ' | b'\t' | b'\r' | b'\n')) {
+            if data.iter().all(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n')) {
                 Err("EOF".to_string())
             } else {
                 Err("unexpected EOF".to_string())
@@ -465,12 +465,12 @@ pub fn go_string_from_bytes(bytes: &[u8]) -> String {
     let mut rest = bytes;
     loop {
         match std::str::from_utf8(rest) {
-            Ok(s) => {
-                out.push_str(s);
+            Ok(text) => {
+                out.push_str(text);
                 return out;
             }
-            Err(e) => {
-                let (ok, bad) = rest.split_at(e.valid_up_to());
+            Err(error) => {
+                let (ok, bad) = rest.split_at(error.valid_up_to());
                 out.push_str(std::str::from_utf8(ok).unwrap_or(""));
                 out.push('\u{FFFD}');
                 rest = &bad[1..];
@@ -480,29 +480,29 @@ pub fn go_string_from_bytes(bytes: &[u8]) -> String {
 }
 
 /// is_print - an approximation of unicode.IsPrint (only used to quote text for messages and hashes).
-fn is_print(c: char) -> bool {
-    if c == ' ' {
+fn is_print(character: char) -> bool {
+    if character == ' ' {
         return true;
     }
-    if c.is_control() || c.is_whitespace() {
+    if character.is_control() || character.is_whitespace() {
         return false;
     }
-    !matches!(c as u32, 0xAD | 0x200B..=0x200F | 0x2028..=0x202E | 0x2060..=0x2064 | 0xFEFF | 0xE000..=0xF8FF | 0xFFF9..=0xFFFB)
+    !matches!(character as u32, 0xAD | 0x200B..=0x200F | 0x2028..=0x202E | 0x2060..=0x2064 | 0xFEFF | 0xE000..=0xF8FF | 0xFFF9..=0xFFFB)
 }
 
 /// go_quote - strconv.Quote.
 pub fn go_quote(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
-    for c in text.chars() {
-        quote_rune(c, &mut out);
+    for character in text.chars() {
+        quote_rune(character, &mut out);
     }
     out.push('"');
     out
 }
 
-fn quote_rune(c: char, out: &mut String) {
-    match c {
+fn quote_rune(character: char, out: &mut String) {
+    match character {
         '"' => out.push_str("\\\""),
         '\\' => out.push_str("\\\\"),
         '\u{07}' => out.push_str("\\a"),
@@ -512,13 +512,13 @@ fn quote_rune(c: char, out: &mut String) {
         '\r' => out.push_str("\\r"),
         '\t' => out.push_str("\\t"),
         '\u{0b}' => out.push_str("\\v"),
-        c if is_print(c) => out.push(c),
-        c if (c as u32) < 0x20 || c as u32 == 0x7f => {
-            let _ = write!(out, "\\x{:02x}", c as u32);
+        character if is_print(character) => out.push(character),
+        character if (character as u32) < 0x20 || character as u32 == 0x7f => {
+            let _ = write!(out, "\\x{:02x}", character as u32);
         }
         // no character above U+FFFF is unprintable by `is_print`, so the long form is only a safeguard
-        c => {
-            let _ = if (c as u32) < 0x10000 { write!(out, "\\u{:04x}", c as u32) } else { write!(out, "\\U{:08x}", c as u32) };
+        character => {
+            let _ = if (character as u32) < 0x10000 { write!(out, "\\u{:04x}", character as u32) } else { write!(out, "\\U{:08x}", character as u32) };
         }
     }
 }
@@ -526,8 +526,8 @@ fn quote_rune(c: char, out: &mut String) {
 /// marshal_string - json.Marshal of a string (HTML escaping on, like the default encoder).
 pub fn marshal_string(text: &str, out: &mut String) {
     out.push('"');
-    for c in text.chars() {
-        match c {
+    for character in text.chars() {
+        match character {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
@@ -536,12 +536,12 @@ pub fn marshal_string(text: &str, out: &mut String) {
             '\u{08}' => out.push_str("\\b"),
             '\u{0c}' => out.push_str("\\f"),
             '<' | '>' | '&' | '\u{2028}' | '\u{2029}' => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
+                let _ = write!(out, "\\u{:04x}", character as u32);
             }
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
+            character if (character as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", character as u32);
             }
-            c => out.push(c),
+            character => out.push(character),
         }
     }
     out.push('"');
@@ -551,20 +551,20 @@ pub fn marshal_string(text: &str, out: &mut String) {
 pub fn sprint_node(n: &Node) -> String {
     match &n.k {
         K::Null => "<nil>".to_string(),
-        K::Bool(b) => b.to_string(),
-        K::Num(t) => sprint_float(t.parse::<f64>().unwrap_or(f64::INFINITY)),
-        K::Str(s) => s.clone(),
-        K::Arr(v) => format!("[{}]", v.iter().map(sprint_node).collect::<Vec<_>>().join(" ")),
-        K::Obj(m) => sprint_map(m),
+        K::Bool(flag) => flag.to_string(),
+        K::Num(number) => sprint_float(number.parse::<f64>().unwrap_or(f64::INFINITY)),
+        K::Str(text) => text.clone(),
+        K::Arr(elements) => format!("[{}]", elements.iter().map(sprint_node).collect::<Vec<_>>().join(" ")),
+        K::Obj(members) => sprint_map(members),
     }
 }
 
-fn sprint_map(m: &[(String, Node)]) -> String {
+fn sprint_map(members: &[(String, Node)]) -> String {
     let mut last: std::collections::BTreeMap<&str, &Node> = std::collections::BTreeMap::new();
-    for (k, v) in m {
-        last.insert(k.as_str(), v);
+    for (k, value) in members {
+        last.insert(k.as_str(), value);
     }
-    let items: Vec<String> = last.iter().map(|(k, v)| format!("{}:{}", k, sprint_node(v))).collect();
+    let items: Vec<String> = last.iter().map(|(k, value)| format!("{}:{}", k, sprint_node(value))).collect();
     format!("map[{}]", items.join(" "))
 }
 
@@ -579,7 +579,7 @@ pub fn sprint_float(f: f64) -> String {
     let sci = format!("{:e}", f.abs());
     let (mant, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
     let exp: i32 = exp.parse().unwrap_or(0);
-    let digits: String = mant.chars().filter(|c| *c != '.').collect();
+    let digits: String = mant.chars().filter(|character| *character != '.').collect();
     let sign = if f < 0.0 { "-" } else { "" };
     format!("{}{}", sign, format_g(&digits, exp))
 }
@@ -588,13 +588,13 @@ pub fn sprint_float(f: f64) -> String {
 /// precision 6 for this decision), else %f.
 fn format_g(digits: &str, exp: i32) -> String {
     if !(-4..6).contains(&exp) {
-        let mut m = digits[..1].to_string();
+        let mut mantissa = digits[..1].to_string();
         if digits.len() > 1 {
-            m.push('.');
-            m.push_str(&digits[1..]);
+            mantissa.push('.');
+            mantissa.push_str(&digits[1..]);
         }
         let sign = if exp < 0 { '-' } else { '+' };
-        return format!("{}e{}{:02}", m, sign, exp.abs());
+        return format!("{}e{}{:02}", mantissa, sign, exp.abs());
     }
     if exp < 0 {
         return format!("0.{}{}", "0".repeat((-exp - 1) as usize), digits);
@@ -624,8 +624,8 @@ pub enum JsonErr {
 }
 
 impl JsonErr {
-    pub fn msg(s: impl Into<String>) -> JsonErr {
-        JsonErr::Msg(s.into())
+    pub fn msg(message: impl Into<String>) -> JsonErr {
+        JsonErr::Msg(message.into())
     }
 
     /// type_err - UnmarshalTypeError{Value: kind, Type: ty} with no path (a value of the root).
@@ -636,14 +636,14 @@ impl JsonErr {
     /// text - UnmarshalTypeError.Error() of the json/v2 based encoding/json.
     pub fn text(&self) -> String {
         match self {
-            JsonErr::Msg(m) => m.clone(),
+            JsonErr::Msg(message) => message.clone(),
             JsonErr::Type { value, ty, st, field } => {
                 if st.is_empty() && field.is_empty() {
                     return format!("json: cannot unmarshal {} into Go value of type {}", value, ty);
                 }
                 // as a heuristic, a path ending in an array index does not say "Go struct field"
                 let last = field.rsplit('.').next().unwrap_or("");
-                let into = if !last.is_empty() && last.bytes().all(|b| b.is_ascii_digit()) { "" } else { "Go struct field " };
+                let into = if !last.is_empty() && last.bytes().all(|byte| byte.is_ascii_digit()) { "" } else { "Go struct field " };
                 format!("json: cannot unmarshal {} into {}{}.{} of type {}", value, into, st, field, ty)
             }
         }
@@ -651,8 +651,8 @@ impl JsonErr {
 }
 
 /// pointer_token - a JSON pointer reference token (RFC 6901 escaping).
-fn pointer_token(t: &str) -> String {
-    t.replace('~', "~0").replace('/', "~1")
+fn pointer_token(token: &str) -> String {
+    token.replace('~', "~0").replace('/', "~1")
 }
 
 /// Dec - the state of one Go decoder run: the root type name, the path of the value being decoded, the first
@@ -679,9 +679,9 @@ impl Dec {
     }
 
     /// fail - records an error unless one has been recorded already.
-    pub fn fail(&mut self, e: JsonErr) {
+    pub fn fail(&mut self, json_error: JsonErr) {
         if self.first.is_none() {
-            self.first = Some(e);
+            self.first = Some(json_error);
         }
     }
 
@@ -692,24 +692,24 @@ impl Dec {
     }
 
     /// finish - the result of Unmarshal: the first recorded error, or the value.
-    pub fn finish<T>(self, v: T) -> Result<T, JsonErr> {
+    pub fn finish<T>(self, value: T) -> Result<T, JsonErr> {
         match self.first {
-            Some(e) => Err(e),
-            None => Ok(v),
+            Some(error) => Err(error),
+            None => Ok(value),
         }
     }
 }
 
 /// fold_eq - strings.EqualFold for the field name lookup (ASCII, plus the two non-ASCII runes folding to ASCII).
-pub fn fold_eq(a: &str, b: &str) -> bool {
-    fn fold(c: char) -> char {
-        match c {
+pub fn fold_eq(left: &str, right: &str) -> bool {
+    fn fold(character: char) -> char {
+        match character {
             '\u{212A}' => 'k',
             '\u{017F}' => 's',
-            c => c.to_ascii_lowercase(),
+            character => character.to_ascii_lowercase(),
         }
     }
-    a.chars().map(fold).eq(b.chars().map(fold))
+    left.chars().map(fold).eq(right.chars().map(fold))
 }
 
 /// field_index - the struct field a JSON key selects: an exact name first, then a case-insensitive one.

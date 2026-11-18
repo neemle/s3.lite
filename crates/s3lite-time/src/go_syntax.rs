@@ -19,12 +19,12 @@ const STD_UNITS: &[(&str, u64)] = &[
 ];
 const DAY_NS: u64 = 24 * 3600 * 1_000_000_000;
 
-fn unit_of(u: &str, extended: bool) -> Option<u64> {
-    if let Some((_, v)) = STD_UNITS.iter().find(|(n, _)| *n == u) {
-        return Some(*v);
+fn unit_of(unit: &str, extended: bool) -> Option<u64> {
+    if let Some((_, scale)) = STD_UNITS.iter().find(|(n, _)| *n == unit) {
+        return Some(*scale);
     }
     if extended {
-        match u {
+        match unit {
             "d" => return Some(DAY_NS),
             "w" => return Some(7 * DAY_NS),
             _ => {}
@@ -34,18 +34,18 @@ fn unit_of(u: &str, extended: bool) -> Option<u64> {
 }
 
 // leadingInt consumes the leading [0-9]* from s. None = overflow.
-fn leading_int(s: &[u8], limit: u64) -> Option<(u64, usize)> {
+fn leading_int(bytes: &[u8], limit: u64) -> Option<(u64, usize)> {
     let mut x: u64 = 0;
     let mut i = 0;
-    while i < s.len() {
-        let c = s[i];
-        if !c.is_ascii_digit() {
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if !byte.is_ascii_digit() {
             break;
         }
         if x > limit / 10 {
             return None;
         }
-        x = x * 10 + (c - b'0') as u64;
+        x = x * 10 + (byte - b'0') as u64;
         if x > limit {
             return None;
         }
@@ -55,14 +55,14 @@ fn leading_int(s: &[u8], limit: u64) -> Option<(u64, usize)> {
 }
 
 // leadingFraction consumes the leading [0-9]* from s; it just stops accumulating precision on overflow.
-fn leading_fraction(s: &[u8], limit: u64) -> (u64, f64, usize) {
+fn leading_fraction(bytes: &[u8], limit: u64) -> (u64, f64, usize) {
     let mut x: u64 = 0;
     let mut scale: f64 = 1.0;
     let mut overflow = false;
     let mut i = 0;
-    while i < s.len() {
-        let c = s[i];
-        if !c.is_ascii_digit() {
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if !byte.is_ascii_digit() {
             break;
         }
         i += 1;
@@ -73,7 +73,7 @@ fn leading_fraction(s: &[u8], limit: u64) -> (u64, f64, usize) {
             overflow = true;
             continue;
         }
-        let y = x * 10 + (c - b'0') as u64;
+        let y = x * 10 + (byte - b'0') as u64;
         if y > limit {
             overflow = true;
             continue;
@@ -111,26 +111,26 @@ impl DurationParser<'_> {
     }
 
     /// Consumes `[0-9]*(\.[0-9]*)?`.
-    fn number(&self, s: &mut &[u8]) -> std::result::Result<DurationNumber, String> {
+    fn number(&self, input: &mut &[u8]) -> std::result::Result<DurationNumber, String> {
         // The next character must be [0-9.]
-        if !(s[0] == b'.' || s[0].is_ascii_digit()) {
+        if !(input[0] == b'.' || input[0].is_ascii_digit()) {
             return Err(self.invalid());
         }
         // Consume [0-9]*
-        let pl = s.len();
-        let (int, n) = leading_int(s, self.limit).ok_or_else(|| self.invalid())?;
-        *s = &s[n..];
-        let pre = pl != s.len(); // whether we consumed anything before a period
+        let pl = input.len();
+        let (int, n) = leading_int(input, self.limit).ok_or_else(|| self.invalid())?;
+        *input = &input[n..];
+        let pre = pl != input.len(); // whether we consumed anything before a period
         // Consume (\.[0-9]*)?
         let mut post = false;
         let (mut frac, mut scale) = (0u64, 1.0f64);
-        if s.first() == Some(&b'.') {
-            *s = &s[1..];
-            let pl = s.len();
-            let (ff, sc, n) = leading_fraction(s, self.limit);
+        if input.first() == Some(&b'.') {
+            *input = &input[1..];
+            let pl = input.len();
+            let (ff, sc, n) = leading_fraction(input, self.limit);
             (frac, scale) = (ff, sc);
-            *s = &s[n..];
-            post = pl != s.len();
+            *input = &input[n..];
+            post = pl != input.len();
         }
         if !pre && !post {
             // no digits (e.g. ".s" or "-.s")
@@ -140,37 +140,37 @@ impl DurationParser<'_> {
     }
 
     /// Consumes the unit and returns its size in nanoseconds.
-    fn unit(&self, s: &mut &[u8]) -> std::result::Result<u64, String> {
-        let i = s.iter().position(|&c| c == b'.' || c.is_ascii_digit()).unwrap_or(s.len());
+    fn unit(&self, input: &mut &[u8]) -> std::result::Result<u64, String> {
+        let i = input.iter().position(|&byte| byte == b'.' || byte.is_ascii_digit()).unwrap_or(input.len());
         if i == 0 {
             return Err(format!("{}missing unit in duration {}", self.prefix, self.quote(self.orig)));
         }
-        let u = String::from_utf8_lossy(&s[..i]).into_owned();
-        *s = &s[i..];
-        unit_of(&u, self.extended).ok_or_else(|| {
-            format!("{}unknown unit {} in duration {}", self.prefix, self.quote(&u), self.quote(self.orig))
+        let unit = String::from_utf8_lossy(&input[..i]).into_owned();
+        *input = &input[i..];
+        unit_of(&unit, self.extended).ok_or_else(|| {
+            format!("{}unknown unit {} in duration {}", self.prefix, self.quote(&unit), self.quote(self.orig))
         })
     }
 
     /// One `number unit` component in nanoseconds.
-    fn component(&self, s: &mut &[u8]) -> std::result::Result<u64, String> {
-        let DurationNumber { int, frac, scale } = self.number(s)?;
-        let unit = self.unit(s)?;
+    fn component(&self, input: &mut &[u8]) -> std::result::Result<u64, String> {
+        let DurationNumber { int, frac, scale } = self.number(input)?;
+        let unit = self.unit(input)?;
         if int > self.limit / unit {
             // overflow
             return Err(self.invalid());
         }
-        let mut v = int * unit;
+        let mut scaled = int * unit;
         if frac > 0 {
             // float64 is needed to be nanosecond accurate for fractions of hours.
             // v >= 0 && (f*unit/scale) <= 3.6e+12 (ns/h, h is the largest unit)
-            v += ((frac as f64) * ((unit as f64) / scale)) as u64;
-            if v > self.limit {
+            scaled += ((frac as f64) * ((unit as f64) / scale)) as u64;
+            if scaled > self.limit {
                 // overflow
                 return Err(self.invalid());
             }
         }
-        Ok(v)
+        Ok(scaled)
     }
 }
 
@@ -178,37 +178,37 @@ impl DurationParser<'_> {
 /// `prefix` is put in front of the error texts ("time: " for the std function, "" for xtime).
 pub fn parse_duration_go(orig: &str, limit: u64, extended: bool, prefix: &str) -> std::result::Result<i64, String> {
     let parser = DurationParser { orig, limit, extended, prefix };
-    let mut s = orig.as_bytes();
-    let mut d: u64 = 0;
+    let mut remaining = orig.as_bytes();
+    let mut total: u64 = 0;
     let mut neg = false;
     // Consume [-+]?
-    if let Some(&c) = s.first()
-        && (c == b'-' || c == b'+')
+    if let Some(&byte) = remaining.first()
+        && (byte == b'-' || byte == b'+')
     {
-        neg = c == b'-';
-        s = &s[1..];
+        neg = byte == b'-';
+        remaining = &remaining[1..];
     }
     // Special case: if all that is left is "0", this is zero.
-    if s == b"0" {
+    if remaining == b"0" {
         return Ok(0);
     }
-    if s.is_empty() {
+    if remaining.is_empty() {
         return Err(parser.invalid());
     }
-    while !s.is_empty() {
-        d += parser.component(&mut s)?;
-        if d > limit {
+    while !remaining.is_empty() {
+        total += parser.component(&mut remaining)?;
+        if total > limit {
             // overflow
             return Err(parser.invalid());
         }
     }
     if neg {
-        return Ok((d as i64).wrapping_neg());
+        return Ok((total as i64).wrapping_neg());
     }
-    if d > (1u64 << 63) - 1 {
+    if total > (1u64 << 63) - 1 {
         return Err(parser.invalid());
     }
-    Ok(d as i64)
+    Ok(total as i64)
 }
 
 // time.quote of the time package: control characters and every byte of a non-ASCII rune are written \xNN, `"` and `\` are
@@ -216,17 +216,17 @@ pub fn parse_duration_go(orig: &str, limit: u64, extended: bool, prefix: &str) -
 pub(crate) fn time_quote(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
-    for c in text.chars() {
-        if c as u32 >= 0x80 || (c as u32) < 0x20 {
-            let mut b = [0u8; 4];
-            for byte in c.encode_utf8(&mut b).bytes() {
+    for character in text.chars() {
+        if character as u32 >= 0x80 || (character as u32) < 0x20 {
+            let mut buffer = [0u8; 4];
+            for byte in character.encode_utf8(&mut buffer).bytes() {
                 out.push_str(&format!("\\x{:02x}", byte));
             }
         } else {
-            if c == '"' || c == '\\' {
+            if character == '"' || character == '\\' {
                 out.push('\\');
             }
-            out.push(c);
+            out.push(character);
         }
     }
     out.push('"');
@@ -237,8 +237,8 @@ pub(crate) fn time_quote(text: &str) -> String {
 pub fn quote(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
-    for c in text.chars() {
-        match c {
+    for character in text.chars() {
+        match character {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\u{7}' => out.push_str("\\a"),
@@ -248,9 +248,9 @@ pub fn quote(text: &str) -> String {
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
             '\u{b}' => out.push_str("\\v"),
-            c if (c as u32) < 0x20 || c as u32 == 0x7f => out.push_str(&format!("\\x{:02x}", c as u32)),
-            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
+            character if (character as u32) < 0x20 || character as u32 == 0x7f => out.push_str(&format!("\\x{:02x}", character as u32)),
+            character if character.is_control() => out.push_str(&format!("\\u{:04x}", character as u32)),
+            character => out.push(character),
         }
     }
     out.push('"');

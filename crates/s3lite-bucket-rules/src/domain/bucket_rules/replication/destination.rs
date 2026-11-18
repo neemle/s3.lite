@@ -33,11 +33,11 @@ struct PlainDestination {
 
 impl Destination {
     pub(crate) fn is_valid_storage_class(&self) -> bool {
-        let d = self;
-        if d.storage_class == "" {
+        let destination = self;
+        if destination.storage_class == "" {
             return true;
         }
-        d.storage_class == "STANDARD" || d.storage_class == "REDUCED_REDUNDANCY"
+        destination.storage_class == "STANDARD" || destination.storage_class == "REDUCED_REDUNDANCY"
     }
 
     /// IsValid - checks whether Destination is valid or not.
@@ -83,12 +83,12 @@ impl Destination {
 
     /// Validate - validates Resource is for given bucket or not.
     pub fn ensure_valid(&self, bucket_name: &str) -> Result<()> {
-        let d = self;
-        if !d.is_valid() {
+        let destination = self;
+        if !destination.is_valid() {
             return Err(errorf("invalid destination".to_string()));
         }
 
-        if !wildcard::match_(&d.bucket, bucket_name) {
+        if !wildcard::match_(&destination.bucket, bucket_name) {
             return Err(errorf("bucket name does not match".to_string()));
         }
         Ok(())
@@ -105,12 +105,12 @@ impl std::fmt::Display for Destination {
 impl Serialize for Destination {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        let d = self;
-        let n = if d.storage_class != "" { 2 } else { 1 };
+        let destination = self;
+        let n = if destination.storage_class != "" { 2 } else { 1 };
         let mut state = ser.serialize_struct("Destination", n)?;
-        state.serialize_field("Bucket", &d.string())?;
-        if d.storage_class != "" {
-            state.serialize_field("StorageClass", &d.storage_class)?;
+        state.serialize_field("Bucket", &destination.string())?;
+        if destination.storage_class != "" {
+            state.serialize_field("StorageClass", &destination.storage_class)?;
         }
         state.end()
     }

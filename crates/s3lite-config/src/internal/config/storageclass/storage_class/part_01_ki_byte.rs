@@ -81,9 +81,9 @@ impl Serialize for StorageClass {
 
 impl<'de> Deserialize<'de> for StorageClass {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
+        let text = String::deserialize(deserializer)?;
         let mut sc = StorageClass::default();
-        sc.unmarshal_text(s.as_bytes()).map_err(serde::de::Error::custom)?;
+        sc.unmarshal_text(text.as_bytes()).map_err(serde::de::Error::custom)?;
         Ok(sc)
     }
 }
@@ -119,14 +119,14 @@ impl Config {
             optimize: Option<String>,
         }
         let aux: Alias = serde_json::from_slice(data)?;
-        if let Some(v) = aux.standard {
-            self.standard = v;
+        if let Some(value) = aux.standard {
+            self.standard = value;
         }
-        if let Some(v) = aux.rrs {
-            self.rrs = v;
+        if let Some(value) = aux.rrs {
+            self.rrs = value;
         }
-        if let Some(v) = aux.optimize {
-            self.optimize = v;
+        if let Some(value) = aux.optimize {
+            self.optimize = value;
         }
         Ok(())
     }
@@ -146,8 +146,8 @@ impl StorageClass {
         if sc_str == "" {
             return Ok(());
         }
-        let s = parse_storage_class(&sc_str)?;
-        self.parity = s.parity;
+        let storage_class = parse_storage_class(&sc_str)?;
+        self.parity = storage_class.parity;
         Ok(())
     }
 
@@ -171,30 +171,30 @@ impl StorageClass {
 // Supported Storage Class format is "Scheme:Number of parity drives".
 // Currently only supported scheme is "EC".
 pub fn parse_storage_class(storage_class_env: &str) -> Result<StorageClass> {
-    let s: Vec<&str> = storage_class_env.split(':').collect();
+    let parts: Vec<&str> = storage_class_env.split(':').collect();
 
     // only two elements allowed in the string - "scheme" and "number of parity drives"
-    if s.len() > 2 {
+    if parts.len() > 2 {
         return Err(config::err_storage_class_value(None).msg(&format!("{}{}", "Too many sections in ", storage_class_env)).into());
-    } else if s.len() < 2 {
+    } else if parts.len() < 2 {
         return Err(config::err_storage_class_value(None).msg(&format!("{}{}", "Too few sections in ", storage_class_env)).into());
     }
 
     // only allowed scheme is "EC"
-    if s[0] != SCHEME_PREFIX {
-        return Err(config::err_storage_class_value(None).msg(&format!("Unsupported scheme {}. Supported scheme is EC", s[0])).into());
+    if parts[0] != SCHEME_PREFIX {
+        return Err(config::err_storage_class_value(None).msg(&format!("Unsupported scheme {}. Supported scheme is EC", parts[0])).into());
     }
 
     // Number of parity drives should be integer
-    let parity_drives: i32 = match s[1].parse::<i32>() {
-        Ok(v) => v,
+    let parity_drives: i32 = match parts[1].parse::<i32>() {
+        Ok(parity) => parity,
         Err(err) => {
             let err: anyhow::Error = err.into();
             return Err(config::err_storage_class_value(Some(&err)).into());
         }
     };
     if parity_drives < 0 {
-        return Err(config::err_storage_class_value(None).msg(&format!("Unsupported parity value {} provided", s[1])).into());
+        return Err(config::err_storage_class_value(None).msg(&format!("Unsupported parity value {} provided", parts[1])).into());
     }
     Ok(StorageClass {
         parity: parity_drives,

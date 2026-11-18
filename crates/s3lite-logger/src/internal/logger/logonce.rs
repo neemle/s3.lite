@@ -83,9 +83,9 @@ pub fn unwrap_errs(err: &Error) -> String {
     let mut index = 1usize;
     let mut uerr: Option<&String> = chain.get(index);
     let mut depth = 1;
-    while let Some(u) = uerr {
+    while let Some(current) = uerr {
         // Save the current `uerr`
-        leaf_err = u.clone();
+        leaf_err = current.clone();
         // continue to look for leaf errors underneath
         index += 1;
         uerr = chain.get(index);
@@ -106,10 +106,10 @@ pub fn unwrap_errs(err: &Error) -> String {
 
 // Returns logOnceType
 pub(crate) fn new_log_once_type() -> Arc<LogOnceType> {
-    let l = Arc::new(LogOnceType { id_map: parking_lot::Mutex::new(HashMap::new()) });
-    let l2 = l.clone();
+    let once = Arc::new(LogOnceType { id_map: parking_lot::Mutex::new(HashMap::new()) });
+    let l2 = once.clone();
     std::thread::spawn(move || l2.cleanup_routine()); // go l.cleanupRoutine()
-    l
+    once
 }
 
 pub static LOG_ONCE: LazyLock<Arc<LogOnceType>> = LazyLock::new(new_log_once_type);

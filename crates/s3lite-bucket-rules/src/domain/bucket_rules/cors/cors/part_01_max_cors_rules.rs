@@ -23,8 +23,8 @@ pub(crate) const MAX_CORS_RULE_ID_LEN: usize = 255;
 pub(crate) const MAX_CORS_MAX_AGE_SECONDS: i64 = (1i64 << 31) - 1;
 
 /// supportedMethods are the HTTP methods permitted in an AllowedMethod element.
-pub(crate) fn supported_methods(m: &str) -> bool {
-    matches!(m, "GET" | "PUT" | "HEAD" | "POST" | "DELETE")
+pub(crate) fn supported_methods(method: &str) -> bool {
+    matches!(method, "GET" | "PUT" | "HEAD" | "POST" | "DELETE")
 }
 
 /// encoding/xml.Name
@@ -124,80 +124,80 @@ pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: Strin
     loop {
         buffer.clear();
         match reader.read_event_into(buffer)? {
-            Event::Start(e) => {
-                let n = e.local_name().as_ref().to_string();
+            Event::Start(tag) => {
+                let n = tag.local_name().as_ref().to_string();
                 let mut b2 = Vec::new();
                 el.children.push(read_elem(reader, n, &mut b2, depth + 1)?);
             }
-            Event::Empty(e) => {
-                let n = e.local_name().as_ref().to_string();
+            Event::Empty(tag) => {
+                let n = tag.local_name().as_ref().to_string();
                 el.children.push(XElem::leaf(n));
             }
             Event::End(_) => return Ok(el),
-            Event::Text(t) => el.text.push_str(&t.into_inner()),
-            Event::GeneralRef(r) => el.text.push_str(&s3lite_xmlio::ref_text(&r).map_err(|e| anyhow!(e))?),
-            Event::CData(t) => el.text.push_str(&t.into_inner()),
+            Event::Text(text) => el.text.push_str(&text.into_inner()),
+            Event::GeneralRef(reference) => el.text.push_str(&s3lite_xmlio::ref_text(&reference).map_err(|tag| anyhow!(tag))?),
+            Event::CData(text) => el.text.push_str(&text.into_inner()),
             Event::Eof => return Err(anyhow!("XML syntax error: unexpected EOF")),
             _ => {}
         }
     }
 }
 
-pub(super) fn to_value(e: &XElem) -> CorsXMLValue {
+pub(super) fn to_value(element: &XElem) -> CorsXMLValue {
     CorsXMLValue {
-        text: e.text.clone(),
-        unknown: e
+        text: element.text.clone(),
+        unknown: element
             .children
             .iter()
-            .map(|c| CorsXMLUnknown {
+            .map(|child| CorsXMLUnknown {
                 xml_name: XmlName {
                     space: String::new(),
-                    local: c.name.clone(),
+                    local: child.name.clone(),
                 },
             })
             .collect(),
     }
 }
 
-pub(super) fn to_rule_xml(e: &XElem) -> RuleXML {
-    let mut r = RuleXML::default();
-    r.text = e.text.clone();
-    for c in &e.children {
-        match c.name.as_str() {
-            "ID" => r.id.push(to_value(c)),
-            "AllowedHeader" => r.allowed_headers.push(to_value(c)),
-            "AllowedMethod" => r.allowed_methods.push(to_value(c)),
-            "AllowedOrigin" => r.allowed_origins.push(to_value(c)),
-            "ExposeHeader" => r.expose_headers.push(to_value(c)),
-            "MaxAgeSeconds" => r.max_age_seconds.push(to_value(c)),
-            _ => r.unknown.push(CorsXMLUnknown {
+pub(super) fn to_rule_xml(element: &XElem) -> RuleXML {
+    let mut rule_xml = RuleXML::default();
+    rule_xml.text = element.text.clone();
+    for child in &element.children {
+        match child.name.as_str() {
+            "ID" => rule_xml.id.push(to_value(child)),
+            "AllowedHeader" => rule_xml.allowed_headers.push(to_value(child)),
+            "AllowedMethod" => rule_xml.allowed_methods.push(to_value(child)),
+            "AllowedOrigin" => rule_xml.allowed_origins.push(to_value(child)),
+            "ExposeHeader" => rule_xml.expose_headers.push(to_value(child)),
+            "MaxAgeSeconds" => rule_xml.max_age_seconds.push(to_value(child)),
+            _ => rule_xml.unknown.push(CorsXMLUnknown {
                 xml_name: XmlName {
                     space: String::new(),
-                    local: c.name.clone(),
+                    local: child.name.clone(),
                 },
             }),
         }
     }
-    r
+    rule_xml
 }
 
 /// ParseBucketCorsConfig parses a CORS configuration from the given reader.
-pub fn parse_bucket_cors_config<R: Read>(r: R) -> Result<Config> {
-    let mut decoder = Reader::from_reader(BufReader::new(r));
+pub fn parse_bucket_cors_config<R: Read>(reader: R) -> Result<Config> {
+    let mut decoder = Reader::from_reader(BufReader::new(reader));
     let mut buffer = Vec::new();
     let parsed = read_config_xml(&mut decoder, &mut buffer)?;
     check_config_xml(&parsed)?;
 
-    let mut c = Config {
+    let mut config = Config {
         xml_name: parsed.xml_name.clone(),
         cors_rules: Vec::with_capacity(parsed.cors_rules.len()),
     };
     for rule_xml in parsed.cors_rules.iter() {
-        c.cors_rules.push(parse_cors_rule_xml(rule_xml)?);
+        config.cors_rules.push(parse_cors_rule_xml(rule_xml)?);
     }
 
     expect_document_end(&mut decoder, &mut buffer)?;
-    Ok(c)
+    Ok(config)
 }
 
 /// read_config_xml - decoder.Decode(&parsed): skips to the first start element and decodes it.
@@ -205,14 +205,14 @@ fn read_config_xml<R: std::io::BufRead>(decoder: &mut Reader<R>, buffer: &mut Ve
     loop {
         buffer.clear();
         match decoder.read_event_into(buffer)? {
-            Event::Start(e) => {
-                let n = e.local_name().as_ref().to_string();
+            Event::Start(tag) => {
+                let n = tag.local_name().as_ref().to_string();
                 let mut b2 = Vec::new();
                 let el = read_elem(decoder, n, &mut b2, 1)?;
                 return config_xml_from_elem(&el);
             }
-            Event::Empty(e) => {
-                let n = e.local_name().as_ref().to_string();
+            Event::Empty(tag) => {
+                let n = tag.local_name().as_ref().to_string();
                 if n != "CORSConfiguration" {
                     return Err(anyhow!("expected element type <CORSConfiguration> but have <{}>", n));
                 }
@@ -243,14 +243,14 @@ fn config_xml_from_elem(el: &XElem) -> Result<ConfigXML> {
         local: el.name.clone(),
     };
     parsed.text = el.text.clone();
-    for c in &el.children {
-        if c.name == "CORSRule" {
-            parsed.cors_rules.push(to_rule_xml(c));
+    for child in &el.children {
+        if child.name == "CORSRule" {
+            parsed.cors_rules.push(to_rule_xml(child));
         } else {
             parsed.unknown.push(CorsXMLUnknown {
                 xml_name: XmlName {
                     space: String::new(),
-                    local: c.name.clone(),
+                    local: child.name.clone(),
                 },
             });
         }
@@ -279,9 +279,9 @@ fn expect_document_end<R: std::io::BufRead>(decoder: &mut Reader<R>, buffer: &mu
         buffer.clear();
         match decoder.read_event_into(buffer)? {
             Event::Eof => return Ok(()),
-            Event::Text(t) => {
+            Event::Text(text) => {
                 // xml.CharData
-                if t.into_inner().trim() != "" {
+                if text.into_inner().trim() != "" {
                     return Err(anyhow!("unexpected XML content after CORSConfiguration"));
                 }
             }
@@ -360,63 +360,63 @@ impl Config {
         if self.cors_rules.len() > MAX_CORS_RULES {
             return Err(anyhow!("CORSConfiguration exceeds the maximum number of rules"));
         }
-        for r in &self.cors_rules {
-            validate_cors_rule(r)?;
+        for rule in &self.cors_rules {
+            validate_cors_rule(rule)?;
         }
         Ok(())
     }
 }
 
 /// validate_cors_rule - checks one rule against the S3 constraints.
-fn validate_cors_rule(r: &Rule) -> Result<()> {
+fn validate_cors_rule(rule: &Rule) -> Result<()> {
     // utf8.ValidString(r.ID): always true for Rust strings
-    if r.id.chars().count() > MAX_CORS_RULE_ID_LEN {
+    if rule.id.chars().count() > MAX_CORS_RULE_ID_LEN {
         return Err(anyhow!("CORSRule ID exceeds the maximum length of 255 characters"));
     }
-    if r.allowed_origins.len() == 0 {
+    if rule.allowed_origins.len() == 0 {
         return Err(anyhow!("CORSRule must contain at least one AllowedOrigin"));
     }
-    if r.allowed_methods.len() == 0 {
+    if rule.allowed_methods.len() == 0 {
         return Err(anyhow!("CORSRule must contain at least one AllowedMethod"));
     }
-    for o in &r.allowed_origins {
-        validate_wildcard_value("AllowedOrigin", o)?;
+    for origin in &rule.allowed_origins {
+        validate_wildcard_value("AllowedOrigin", origin)?;
     }
-    if let Some(m) = r.allowed_methods.iter().find(|m| !supported_methods(m)) {
-        return Err(anyhow!("unsupported method in CORSRule: {}", m));
+    if let Some(method) = rule.allowed_methods.iter().find(|method| !supported_methods(method)) {
+        return Err(anyhow!("unsupported method in CORSRule: {}", method));
     }
-    for h in &r.allowed_headers {
-        validate_wildcard_value("AllowedHeader", h)?;
+    for header in &rule.allowed_headers {
+        validate_wildcard_value("AllowedHeader", header)?;
     }
-    if r.expose_headers.iter().any(|h| h == "") {
+    if rule.expose_headers.iter().any(|header| header == "") {
         return Err(anyhow!("ExposeHeader must not be empty"));
     }
-    if r.max_age_seconds < 0 {
+    if rule.max_age_seconds < 0 {
         return Err(anyhow!("MaxAgeSeconds must not be negative"));
     }
-    if r.max_age_seconds > MAX_CORS_MAX_AGE_SECONDS {
+    if rule.max_age_seconds > MAX_CORS_MAX_AGE_SECONDS {
         return Err(anyhow!("MaxAgeSeconds exceeds the maximum S3 integer value"));
     }
     Ok(())
 }
 
 /// validate_wildcard_value - an AllowedOrigin / AllowedHeader value: non-empty, no '?', at most one '*'.
-fn validate_wildcard_value(what: &str, v: &str) -> Result<()> {
-    if v == "" {
+fn validate_wildcard_value(what: &str, value: &str) -> Result<()> {
+    if value == "" {
         return Err(anyhow!("{} must not be empty", what));
     }
-    if v.contains('?') {
-        return Err(anyhow!("{} may not contain wildcard '?': {}", what, v));
+    if value.contains('?') {
+        return Err(anyhow!("{} may not contain wildcard '?': {}", what, value));
     }
-    if v.matches('*').count() > 1 {
-        return Err(anyhow!("{} may contain at most one wildcard '*': {}", what, v));
+    if value.matches('*').count() > 1 {
+        return Err(anyhow!("{} may contain at most one wildcard '*': {}", what, value));
     }
     Ok(())
 }
 
 pub fn match_single_wildcard(pattern: &str, value: &str) -> bool {
     let (prefix, suffix, found) = match pattern.split_once('*') {
-        Some((p, s)) => (p, s, true),
+        Some((prefix_part, suffix_part)) => (prefix_part, suffix_part, true),
         None => (pattern, "", false),
     };
     if !found {

@@ -25,8 +25,8 @@ impl Serialize for TargetID {
 
 impl<'de> Deserialize<'de> for TargetID {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        parse_target_id(&s).map_err(serde::de::Error::custom)
+        let text = String::deserialize(deserializer)?;
+        parse_target_id(&text).map_err(serde::de::Error::custom)
     }
 }
 
@@ -48,9 +48,9 @@ impl TargetID {
 
     // UnmarshalJSON - decodes JSON data.
     pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let s: String = serde_json::from_slice(data)?;
+        let text: String = serde_json::from_slice(data)?;
 
-        let target_id = parse_target_id(&s)?;
+        let target_id = parse_target_id(&text)?;
 
         *self = target_id;
         Ok(())

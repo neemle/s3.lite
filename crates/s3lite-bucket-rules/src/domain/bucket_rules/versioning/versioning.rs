@@ -42,27 +42,27 @@ pub struct Versioning {
 impl Versioning {
     /// Validate - validates the versioning configuration
     pub fn ensure_valid(&self) -> Result<()> {
-        let v = self;
+        let versioning = self;
         // Not supported yet
         // switch v.MFADelete {
         // case Enabled, Disabled:
         // default:
         // 	return Errorf("unsupported MFADelete state %s", v.MFADelete)
         // }
-        match v.status.as_str() {
+        match versioning.status.as_str() {
             ENABLED => {
                 const MAX_EXCLUDED_PREFIXES: usize = 10;
-                if v.excluded_prefixes.len() > MAX_EXCLUDED_PREFIXES {
+                if versioning.excluded_prefixes.len() > MAX_EXCLUDED_PREFIXES {
                     return Err(err_clone(&VersioningError::TooManyExcludedPrefixes));
                 }
             }
             SUSPENDED => {
-                if v.excluded_prefixes.len() > 0 {
+                if versioning.excluded_prefixes.len() > 0 {
                     return Err(err_clone(&VersioningError::ExcludedPrefixNotSupported));
                 }
             }
             _ => {
-                return Err(errorf(format!("unsupported Versioning status {}", v.status)));
+                return Err(errorf(format!("unsupported Versioning status {}", versioning.status)));
             }
         }
         Ok(())
@@ -81,19 +81,19 @@ impl Versioning {
     /// PrefixEnabled - returns true if versioning is enabled at the bucket and given
     /// prefix, false otherwise.
     pub fn prefix_enabled(&self, prefix: &str) -> bool {
-        let v = self;
-        if v.status != ENABLED {
+        let versioning = self;
+        if versioning.status != ENABLED {
             return false;
         }
 
         if prefix == "" {
             return true;
         }
-        if v.exclude_folders && prefix.ends_with('/') {
+        if versioning.exclude_folders && prefix.ends_with('/') {
             return false;
         }
 
-        for sprefix in v.excluded_prefixes.iter() {
+        for sprefix in versioning.excluded_prefixes.iter() {
             // Note: all excluded prefix patterns end with `/` (See Validate)
             let mut sp = sprefix.prefix.clone();
             sp.push_str("*");
@@ -114,19 +114,19 @@ impl Versioning {
     /// PrefixSuspended - returns true if versioning is suspended at the bucket level
     /// or suspended on the given prefix.
     pub fn prefix_suspended(&self, prefix: &str) -> bool {
-        let v = self;
-        if v.status == SUSPENDED {
+        let versioning = self;
+        if versioning.status == SUSPENDED {
             return true;
         }
-        if v.status != ENABLED || prefix == "" {
+        if versioning.status != ENABLED || prefix == "" {
             return false;
         }
-        if v.exclude_folders && prefix.ends_with('/') {
+        if versioning.exclude_folders && prefix.ends_with('/') {
             return true;
         }
 
         // Note: all excluded prefix patterns end with `/` (See Validate)
-        v.excluded_prefixes
+        versioning.excluded_prefixes
             .iter()
             .any(|sprefix| wildcard::match_simple(&format!("{}*", sprefix.prefix), prefix))
     }
@@ -142,9 +142,9 @@ impl Versioning {
 pub fn parse_config(reader: &mut dyn std::io::Read) -> Result<Versioning> {
     let mut buffer = String::new();
     reader.read_to_string(&mut buffer)?;
-    let v: Versioning = quick_xml::de::from_str(&buffer)?;
-    v.ensure_valid()?;
-    Ok(v)
+    let versioning: Versioning = quick_xml::de::from_str(&buffer)?;
+    versioning.ensure_valid()?;
+    Ok(versioning)
 }
 
 // Failures of a versioning configuration.

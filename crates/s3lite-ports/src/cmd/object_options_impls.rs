@@ -12,27 +12,27 @@ impl ObjectOptions {
     // replication-state updates. Call it again after metadata callbacks, which
     // can change an ordinary deletion into a pending purge update.
     pub fn is_version_purge(&self) -> bool {
-        let o = self;
-        if o.version_id == "" || o.version_id == NULL_VERSION_ID || o.delete_marker
-            || o.delete_prefix || o.data_movement || o.incl_free_versions || o.expiration.expire
-            || !o.transition.is_zero()
+        let object_options = self;
+        if object_options.version_id == "" || object_options.version_id == NULL_VERSION_ID || object_options.delete_marker
+            || object_options.delete_prefix || object_options.data_movement || object_options.incl_free_versions || object_options.expiration.expire
+            || !object_options.transition.is_zero()
         {
             return false;
         }
-        let _id = match uuid::Uuid::parse_str(&o.version_id) {
+        let _id = match uuid::Uuid::parse_str(&object_options.version_id) {
             Ok(id) if !id.is_nil() => id,
             _ => return false,
         };
-        let purge = o.version_purge_status();
+        let purge = object_options.version_purge_status();
         if purge == *replication::VERSION_PURGE_COMPLETE {
             return true;
         }
-        if !purge.empty() || o.delete_replication.version_purge_status_internal != "" {
+        if !purge.empty() || object_options.delete_replication.version_purge_status_internal != "" {
             return false;
         }
-        let status = o.delete_marker_replication_status();
-        (status.empty() && o.delete_replication.replication_status_internal == "")
-            || (status == *replication::REPLICA && o.replication_request.clone())
+        let status = object_options.delete_marker_replication_status();
+        (status.empty() && object_options.delete_replication.replication_status_internal == "")
+            || (status == *replication::REPLICA && object_options.replication_request.clone())
     }
 }
 

@@ -44,28 +44,28 @@ use s3lite_api::pkg::env;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 pub(crate) fn server_cmd_args(ctx: &StartArgs) -> Vec<String> {
-    let mut v = lookup_args_env(config::ENV_ARGS);
-    if v == "" {
-        v = lookup_args_env(config::ENV_VOLUMES);
+    let mut args_env = lookup_args_env(config::ENV_ARGS);
+    if args_env == "" {
+        args_env = lookup_args_env(config::ENV_VOLUMES);
     }
-    if v == "" {
+    if args_env == "" {
         // Fall back to older environment value S3LITE_ENDPOINTS
-        v = lookup_args_env(config::ENV_ENDPOINTS);
+        args_env = lookup_args_env(config::ENV_ENDPOINTS);
     }
-    if v == "" {
+    if args_env == "" {
         if ctx.dirs.is_empty() || ctx.dirs[0] == "help" {
             print!("{}", cli::command_help(&cli::app_binary_name(), ctx.command));
             std::process::exit(1);
         }
         return ctx.dirs.clone();
     }
-    v.split_whitespace().map(std::string::ToString::to_string).collect()
+    args_env.split_whitespace().map(std::string::ToString::to_string).collect()
 }
 
 /// The value of the environment variable `name` that holds the server arguments; an invalid one is reported.
 fn lookup_args_env(name: &str) -> String {
     match env::lookup_env(name) {
-        Ok((v, _, _)) => v,
+        Ok((value, _, _)) => value,
         Err(error) => {
             logger::fatal_if(Some(&error), "Unable to validate passed arguments in %s:%s",
                 &[&name, &s3lite_kernel::pkg::envname::var(name).unwrap_or_default()]);

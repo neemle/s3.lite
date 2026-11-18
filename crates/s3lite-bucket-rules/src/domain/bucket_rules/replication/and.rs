@@ -23,12 +23,12 @@ impl And {
 
     /// Validate - validates the And field
     pub fn ensure_valid(&self) -> Result<()> {
-        let a = self;
-        if a.contains_duplicate_tag() {
+        let and_filter = self;
+        if and_filter.contains_duplicate_tag() {
             return Err(err_clone(&ReplicationAndError::DuplicateTagKey));
         }
-        for t in a.tags.iter() {
-            t.ensure_valid()?;
+        for tag in and_filter.tags.iter() {
+            tag.ensure_valid()?;
         }
         Ok(())
     }
@@ -37,11 +37,11 @@ impl And {
     pub(crate) fn contains_duplicate_tag(&self) -> bool {
         let mut x: HashSet<String> = HashSet::with_capacity(self.tags.len());
 
-        for t in self.tags.iter() {
-            if x.contains(&t.key) {
+        for tag in self.tags.iter() {
+            if x.contains(&tag.key) {
                 return true;
             }
-            x.insert(t.key.clone());
+            x.insert(tag.key.clone());
         }
 
         false

@@ -258,13 +258,13 @@ pub trait SigningMethod: Send + Sync {
 pub(super) type SigningMethodFn = Box<dyn Fn() -> Arc<dyn SigningMethod> + Send + Sync>;
 
 pub(super) static SIGNING_METHODS: LazyLock<parking_lot::RwLock<HashMap<String, SigningMethodFn>>> = LazyLock::new(|| {
-    let mut m: HashMap<String, SigningMethodFn> = HashMap::new();
+    let mut methods: HashMap<String, SigningMethodFn> = HashMap::new();
     for (name, hash) in [
         ("HS256", crypto::SHA256),
         ("HS384", crypto::SHA384),
         ("HS512", crypto::SHA512),
     ] {
-        m.insert(
+        methods.insert(
             name.to_string(),
             Box::new(move || {
                 Arc::new(SigningMethodHMAC {
@@ -279,7 +279,7 @@ pub(super) static SIGNING_METHODS: LazyLock<parking_lot::RwLock<HashMap<String, 
         ("RS384", crypto::SHA384),
         ("RS512", crypto::SHA512),
     ] {
-        m.insert(
+        methods.insert(
             name.to_string(),
             Box::new(move || {
                 Arc::new(SigningMethodRSA {
@@ -294,7 +294,7 @@ pub(super) static SIGNING_METHODS: LazyLock<parking_lot::RwLock<HashMap<String, 
         ("ES384", crypto::SHA384, 48, 384),
         ("ES512", crypto::SHA512, 66, 521),
     ] {
-        m.insert(
+        methods.insert(
             name.to_string(),
             Box::new(move || {
                 Arc::new(SigningMethodECDSA {
@@ -306,8 +306,8 @@ pub(super) static SIGNING_METHODS: LazyLock<parking_lot::RwLock<HashMap<String, 
             }),
         );
     }
-    m.insert("EdDSA".to_string(), Box::new(|| Arc::new(SigningMethodEd25519) as Arc<dyn SigningMethod>));
-    parking_lot::RwLock::new(m)
+    methods.insert("EdDSA".to_string(), Box::new(|| Arc::new(SigningMethodEd25519) as Arc<dyn SigningMethod>));
+    parking_lot::RwLock::new(methods)
 });
 
 /// RegisterSigningMethod registers the "alg" name and a factory function for signing method.
@@ -323,9 +323,9 @@ pub fn get_signing_method(alg: &str) -> Option<Arc<dyn SigningMethod>> {
 
 /// GetAlgorithms returns a list of registered "alg" names
 pub fn get_algorithms() -> Vec<String> {
-    let mut v: Vec<String> = SIGNING_METHODS.read().keys().cloned().collect();
-    v.sort();
-    v
+    let mut names: Vec<String> = SIGNING_METHODS.read().keys().cloned().collect();
+    names.sort();
+    names
 }
 
 // ---- HMAC -----------------------------------------------------------------------------------
@@ -346,9 +346,9 @@ pub static SIGNING_METHOD_HS512: LazyLock<SigningMethodHMAC> = LazyLock::new(|| 
 /// mac_of - the HMAC of `data` under `key` with the MAC type `M`.
 fn mac_of<M: hmac::Mac + hmac::digest::KeyInit>(key: &[u8], data: &[u8]) -> Vec<u8> {
     // HMAC accepts keys of any length: new_from_slice cannot fail.
-    let mut m = <M as hmac::KeyInit>::new_from_slice(key).expect("HMAC accepts keys of any length");
-    m.update(data);
-    m.finalize().into_bytes().to_vec()
+    let mut mac = <M as hmac::KeyInit>::new_from_slice(key).expect("HMAC accepts keys of any length");
+    mac.update(data);
+    mac.finalize().into_bytes().to_vec()
 }
 
 pub(super) fn hmac_sum(hash: crypto::Hash, key: &[u8], data: &[u8]) -> Result<Vec<u8>> {

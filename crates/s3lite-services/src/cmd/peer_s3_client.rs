@@ -85,8 +85,8 @@ impl PeerS3Client for LocalPeerS3Client {
     fn get_host(&self) -> String {
         LocalPeerS3Client::get_host(self)
     }
-    fn set_pools(&self, p: Vec<i64>) {
-        LocalPeerS3Client::set_pools(self, p)
+    fn set_pools(&self, pools: Vec<i64>) {
+        LocalPeerS3Client::set_pools(self, pools)
     }
     fn get_pools(&self) -> Vec<i64> {
         LocalPeerS3Client::get_pools(self)

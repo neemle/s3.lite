@@ -32,7 +32,7 @@ impl LocalDrives {
     /// A copy of the registered drives (Go `cloneDrives`), in map order, read under `mu`.
     pub fn snapshot(&self) -> Vec<Option<Arc<dyn StorageAPI>>> {
         let _guard = self.mu.read();
-        self.map.read().values().map(|d| Some(d.clone())).collect()
+        self.map.read().values().map(|drive| Some(drive.clone())).collect()
     }
 
     /// The drive behind `endpoint` for a local caller (Go `getStorageViaEndpoint`): the set matrix when it is

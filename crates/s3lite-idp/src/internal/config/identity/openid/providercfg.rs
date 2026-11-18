@@ -115,7 +115,7 @@ impl ProviderCfg {
     /// on service providers making calls to IDP to fetch additional
     /// claims available from the UserInfo endpoint
     pub async fn user_info(&self, access_token: &str, transport: Option<reqwest::Client>) -> Result<serde_json::Map<String, serde_json::Value>> {
-        if self.jwks.url.as_ref().is_none_or(|u| u.string() == "") {
+        if self.jwks.url.as_ref().is_none_or(|url| url.string() == "") {
             return Err(anyhow!("openid not configured"));
         }
 
@@ -141,7 +141,7 @@ impl ProviderCfg {
         }
 
         let claims: serde_json::Map<String, serde_json::Value> = match serde_json::from_slice(&response.bytes().await?) {
-            Ok(c) => c,
+            Ok(parsed_claims) => parsed_claims,
             Err(error) => {
                 // uncomment this for debugging when needed.
                 // reqBytes, _ := httputil.DumpRequest(req, false)

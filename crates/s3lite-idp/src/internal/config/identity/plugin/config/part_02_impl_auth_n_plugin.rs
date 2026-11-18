@@ -33,16 +33,16 @@ impl AuthNPlugin {
             return Err(anyhow!("Invalid role ARN value: {}", role_arn.string()));
         }
 
-        let mut u = url::Url::parse(&self.args.url.as_ref().unwrap().to_string())?;
+        let mut endpoint_url = url::Url::parse(&self.args.url.as_ref().unwrap().to_string())?;
         {
-            let mut q: Vec<(String, String)> = u.query_pairs().into_owned().collect();
-            q.retain(|(k, _)| k != "token");
-            q.push(("token".to_string(), token.to_string()));
-            q.sort();
-            u.query_pairs_mut().clear().extend_pairs(q.iter());
+            let mut pairs: Vec<(String, String)> = endpoint_url.query_pairs().into_owned().collect();
+            pairs.retain(|(k, _)| k != "token");
+            pairs.push(("token".to_string(), token.to_string()));
+            pairs.sort();
+            endpoint_url.query_pairs_mut().clear().extend_pairs(pairs.iter());
         }
 
-        let mut request = self.client.post(u.to_string()).timeout(Duration::from_secs(5));
+        let mut request = self.client.post(endpoint_url.to_string()).timeout(Duration::from_secs(5));
 
         if self.args.auth_token != "" {
             request = request.header("Authorization", self.args.auth_token.clone());
@@ -57,7 +57,7 @@ impl AuthNPlugin {
         let req_start_time = Timestamp::now();
         let t0 = std::time::Instant::now();
         let resp = match request.send().await {
-            Ok(r) => r,
+            Ok(response) => response,
             Err(error) => {
                 self.service_metrics.accum_request_rtt(req_start_time, 0.0, false);
                 return Err(error.into());
@@ -98,31 +98,31 @@ impl AuthNPlugin {
 
     // GetRoleInfo - returns ARN to policies map.
     pub fn get_role_info(&self) -> HashMap<arn::ARN, String> {
-        let mut m = HashMap::new();
-        m.insert(self.args.role_arn.clone(), self.args.role_policy.clone());
-        m
+        let mut values = HashMap::new();
+        values.insert(self.args.role_arn.clone(), self.args.role_policy.clone());
+        values
     }
 
     // checkConnectivity returns true if we are able to connect to the plugin
     // service.
     pub async fn check_connectivity(&self, ctx: &CancellationToken) -> bool {
         // ctx, cancel := context.WithTimeout(ctx, healthCheckTimeout)
-        let u = match url::Url::parse(&self.args.url.as_ref().unwrap().to_string()) {
-            Ok(u) => u,
+        let parsed_url = match url::Url::parse(&self.args.url.as_ref().unwrap().to_string()) {
+            Ok(parsed_url) => parsed_url,
             Err(error) => {
                 auth_n_log_if(ctx, error.into());
                 return false;
             }
         };
 
-        let mut request = self.client.head(u.to_string()).timeout(HEALTH_CHECK_TIMEOUT);
+        let mut request = self.client.head(parsed_url.to_string()).timeout(HEALTH_CHECK_TIMEOUT);
 
         if self.args.auth_token != "" {
             request = request.header("Authorization", self.args.auth_token.clone());
         }
 
         let response = tokio::select! {
-            r = request.send() => r,
+            result = request.send() => result,
             _ = ctx.cancelled() => return false,
         };
         let Ok(response) = response else { return false };
@@ -178,20 +178,20 @@ impl AuthNPlugin {
     // NOTE: Go returns empty Metrics for a nil receiver ("not configured"); callers with
     // Option<Arc<AuthNPlugin>> should use Metrics::default() for None.
     pub fn metrics(&self) -> Metrics {
-        let g = self.service_metrics.mutex.lock();
-        let l = &g.last_full_minute;
+        let guard = self.service_metrics.mutex.lock();
+        let last_minute = &guard.last_full_minute;
         let mut avg: f64 = 0.0;
-        if l.success_request_count > 0 {
-            avg = l.rtt_ms_sum / l.success_request_count as f64;
+        if last_minute.success_request_count > 0 {
+            avg = last_minute.rtt_ms_sum / last_minute.success_request_count as f64;
         }
         let now = Timestamp::now();
         Metrics {
-            last_reachable_secs: (now - g.last_check_success).num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9,
-            last_unreachable_secs: (now - g.last_check_failure).num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9,
-            total_requests: l.failed_request_count + l.success_request_count,
-            failed_requests: l.failed_request_count,
+            last_reachable_secs: (now - guard.last_check_success).num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9,
+            last_unreachable_secs: (now - guard.last_check_failure).num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9,
+            total_requests: last_minute.failed_request_count + last_minute.success_request_count,
+            failed_requests: last_minute.failed_request_count,
             avg_succ_rtt_ms: avg,
-            max_succ_rtt_ms: l.max_rtt_ms,
+            max_succ_rtt_ms: last_minute.max_rtt_ms,
         }
     }
 }

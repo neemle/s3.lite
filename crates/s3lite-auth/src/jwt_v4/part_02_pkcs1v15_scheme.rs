@@ -12,8 +12,8 @@ pub(super) fn digest_of(hash: crypto::Hash, data: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// sign_err - a failed ECDSA prehash signature (the digest is shorter than half the field size).
-fn sign_err(e: p256::ecdsa::signature::Error) -> anyhow::Error {
-    anyhow!("{}", e)
+fn sign_err(error: p256::ecdsa::signature::Error) -> anyhow::Error {
+    anyhow!("{}", error)
 }
 
 /// refuse_short_digest - RustCrypto ecdsa 0.17 pads short digests; a signature is still refused below half the field size.
@@ -90,7 +90,7 @@ impl SigningMethod for SigningMethodRSA {
             return Err(anyhow::Error::new(ERR_HASH_UNAVAILABLE));
         };
         let hashed = digest_of(self.hash, signing_string.as_bytes())?;
-        let sig_bytes = privkey.sign(scheme, &hashed).map_err(|e| anyhow!("{}", e))?;
+        let sig_bytes = privkey.sign(scheme, &hashed).map_err(|error| anyhow!("{}", error))?;
         Ok(encode_segment(&sig_bytes))
     }
 
@@ -118,13 +118,13 @@ pub enum EcdsaPublicKey {
 
 impl std::fmt::Debug for EcdsaPublicKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let c = match self {
+        let curve = match self {
             EcdsaPublicKey::P256(_) => "P-256",
             EcdsaPublicKey::P384(_) => "P-384",
             EcdsaPublicKey::P521(_) => "P-521",
             EcdsaPublicKey::Invalid => "invalid",
         };
-        write!(f, "EcdsaPublicKey({})", c)
+        write!(f, "EcdsaPublicKey({})", curve)
     }
 }
 
@@ -145,20 +145,20 @@ pub enum PublicKey {
     Ed25519(Vec<u8>),
 }
 
-fn strip_leading_zeros(v: &[u8]) -> &[u8] {
-    let i = v.iter().position(|b| *b != 0).unwrap_or(v.len());
-    &v[i..]
+fn strip_leading_zeros(bytes: &[u8]) -> &[u8] {
+    let i = bytes.iter().position(|byte| *byte != 0).unwrap_or(bytes.len());
+    &bytes[i..]
 }
 
 /// padded_rs - `r || s` with both integers left padded to `fs` bytes; None when either does not fit (r or s >= N).
-fn padded_rs(r: &[u8], s: &[u8], fs: usize) -> Option<Vec<u8>> {
-    let (r, s) = (strip_leading_zeros(r), strip_leading_zeros(s));
-    if r.len() > fs || s.len() > fs {
+fn padded_rs(r_component: &[u8], s_component: &[u8], fs: usize) -> Option<Vec<u8>> {
+    let (r_component, s_component) = (strip_leading_zeros(r_component), strip_leading_zeros(s_component));
+    if r_component.len() > fs || s_component.len() > fs {
         return None;
     }
     let mut raw = vec![0u8; 2 * fs];
-    raw[fs - r.len()..fs].copy_from_slice(r);
-    raw[2 * fs - s.len()..].copy_from_slice(s);
+    raw[fs - r_component.len()..fs].copy_from_slice(r_component);
+    raw[2 * fs - s_component.len()..].copy_from_slice(s_component);
     Some(raw)
 }
 
@@ -179,12 +179,12 @@ impl EcdsaPublicKey {
         pt[0] = 4;
         pt[1 + fs - x.len()..1 + fs].copy_from_slice(x);
         pt[1 + 2 * fs - y.len()..].copy_from_slice(y);
-        let r = match curve {
+        let key = match curve {
             "P-256" => p256::ecdsa::VerifyingKey::from_sec1_bytes(&pt).map(EcdsaPublicKey::P256).ok(),
             "P-384" => p384::ecdsa::VerifyingKey::from_sec1_bytes(&pt).map(EcdsaPublicKey::P384).ok(),
             _ => p521::ecdsa::VerifyingKey::from_sec1_bytes(&pt).map(EcdsaPublicKey::P521).ok(),
         };
-        r.unwrap_or(EcdsaPublicKey::Invalid)
+        key.unwrap_or(EcdsaPublicKey::Invalid)
     }
 
     fn field_size(&self) -> usize {
@@ -198,9 +198,9 @@ impl EcdsaPublicKey {
 
     /// verify_prehash checks (r, s) over an already hashed message like Go's ecdsa.Verify; false on any failure
     /// (an invalid key, or an r or s that does not fit the curve).
-    fn verify_prehash(&self, hashed: &[u8], r: &[u8], s: &[u8]) -> bool {
+    fn verify_prehash(&self, hashed: &[u8], r_component: &[u8], s_component: &[u8]) -> bool {
         use p256::ecdsa::signature::hazmat::PrehashVerifier;
-        match (self, padded_rs(r, s, self.field_size())) {
+        match (self, padded_rs(r_component, s_component, self.field_size())) {
             (EcdsaPublicKey::P256(k), Some(raw)) => {
                 p256::ecdsa::Signature::from_slice(&raw).is_ok_and(|signal| k.verify_prehash(hashed, &signal).is_ok())
             }
@@ -249,11 +249,11 @@ impl SigningMethod for SigningMethodECDSA {
         if signal.len() != 2 * self.key_size {
             return Err(anyhow::Error::new(ERR_ECDSA_VERIFICATION));
         }
-        let (r, s) = signal.split_at(self.key_size);
+        let (r_component, s_component) = signal.split_at(self.key_size);
         // Create hasher
         let hashed = digest_of(self.hash, signing_string.as_bytes())?;
         // Verify the signature
-        if ecdsa_key.verify_prehash(&hashed, r, s) {
+        if ecdsa_key.verify_prehash(&hashed, r_component, s_component) {
             Ok(())
         } else {
             Err(anyhow::Error::new(ERR_ECDSA_VERIFICATION))
@@ -378,10 +378,10 @@ pub(super) fn now_unix() -> i64 {
     Timestamp::now().timestamp()
 }
 
-pub(super) fn number_of(v: &Value) -> Option<f64> {
-    match v {
+pub(super) fn number_of(value: &Value) -> Option<f64> {
+    match value {
         Value::Number(n) => n.as_f64(),
-        Value::String(s) => s.parse::<f64>().ok(),
+        Value::String(text) => text.parse::<f64>().ok(),
         _ => None,
     }
 }
@@ -416,15 +416,15 @@ impl MapClaimsExt for MapClaims {
 
     fn verify_audience(&self, cmp: &str, request: bool) -> bool {
         match self.get("aud") {
-            Some(Value::String(s)) => s == cmp,
-            Some(Value::Array(a)) => a.iter().any(|v| v.as_str() == Some(cmp)),
+            Some(Value::String(text)) => text == cmp,
+            Some(Value::Array(audiences)) => audiences.iter().any(|audience| audience.as_str() == Some(cmp)),
             _ => !request,
         }
     }
 
     fn verify_issuer(&self, cmp: &str, request: bool) -> bool {
         match self.get("iss") {
-            Some(Value::String(s)) => s == cmp,
+            Some(Value::String(text)) => text == cmp,
             _ => !request,
         }
     }
@@ -478,26 +478,26 @@ impl NumericDate {
 }
 
 impl Serialize for NumericDate {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         let secs = self.0.timestamp();
         let nanos = self.0.timestamp_subsec_nanos();
         if nanos == 0 {
-            s.serialize_i64(secs)
+            serializer.serialize_i64(secs)
         } else {
-            s.serialize_f64(secs as f64 + (nanos as f64) / 1e9)
+            serializer.serialize_f64(secs as f64 + (nanos as f64) / 1e9)
         }
     }
 }
 
 impl<'de> Deserialize<'de> for NumericDate {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let v = Value::deserialize(deserializer)?;
-        let f = number_of(&v).ok_or_else(|| serde::de::Error::custom("invalid numeric date"))?;
+        let value = Value::deserialize(deserializer)?;
+        let f = number_of(&value).ok_or_else(|| serde::de::Error::custom("invalid numeric date"))?;
         let secs = f.floor() as i64;
         let nanos = ((f - f.floor()) * 1e9) as u32;
         Utc.timestamp_opt(secs, nanos)
             .single()
-            .map(|t| NumericDate(Timestamp(t)))
+            .map(|time| NumericDate(Timestamp(time)))
             .ok_or_else(|| serde::de::Error::custom("numeric date out of range"))
     }
 }
@@ -508,11 +508,11 @@ impl<'de> Deserialize<'de> for NumericDate {
 pub struct ClaimStrings(pub Vec<String>);
 
 impl Serialize for ClaimStrings {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         if self.0.len() == 1 {
-            s.serialize_str(&self.0[0])
+            serializer.serialize_str(&self.0[0])
         } else {
-            self.0.serialize(s)
+            self.0.serialize(serializer)
         }
     }
 }
@@ -521,16 +521,16 @@ impl<'de> Deserialize<'de> for ClaimStrings {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         match Value::deserialize(deserializer)? {
             Value::Null => Ok(ClaimStrings(Vec::new())),
-            Value::String(s) => Ok(ClaimStrings(vec![s])),
-            Value::Array(a) => {
-                let mut v = Vec::with_capacity(a.len());
-                for e in a {
-                    match e {
-                        Value::String(s) => v.push(s),
+            Value::String(text) => Ok(ClaimStrings(vec![text])),
+            Value::Array(array) => {
+                let mut strings = Vec::with_capacity(array.len());
+                for element in array {
+                    match element {
+                        Value::String(text) => strings.push(text),
                         _ => return Err(serde::de::Error::custom("invalid audience value")),
                     }
                 }
-                Ok(ClaimStrings(v))
+                Ok(ClaimStrings(strings))
             }
             _ => Err(serde::de::Error::custom("invalid audience type")),
         }
@@ -556,8 +556,8 @@ pub struct RegisteredClaims {
     pub id: String,
 }
 
-pub(super) fn claim_strings_is_empty(c: &ClaimStrings) -> bool {
-    c.0.is_empty()
+pub(super) fn claim_strings_is_empty(claim_strings: &ClaimStrings) -> bool {
+    claim_strings.0.is_empty()
 }
 
 impl RegisteredClaims {
@@ -565,16 +565,16 @@ impl RegisteredClaims {
         if self.audience.0.is_empty() {
             return !request;
         }
-        self.audience.0.iter().any(|a| a == cmp)
+        self.audience.0.iter().any(|audience| audience == cmp)
     }
     pub fn verify_expires_at(&self, cmp: Timestamp, request: bool) -> bool {
-        self.expires_at.map_or(!request, |e| cmp < e.0)
+        self.expires_at.map_or(!request, |deadline| cmp < deadline.0)
     }
     pub fn verify_issued_at(&self, cmp: Timestamp, request: bool) -> bool {
-        self.issued_at.map_or(!request, |e| cmp >= e.0)
+        self.issued_at.map_or(!request, |deadline| cmp >= deadline.0)
     }
     pub fn verify_not_before(&self, cmp: Timestamp, request: bool) -> bool {
-        self.not_before.map_or(!request, |e| cmp >= e.0)
+        self.not_before.map_or(!request, |deadline| cmp >= deadline.0)
     }
     pub fn verify_issuer(&self, cmp: &str, request: bool) -> bool {
         if self.issuer == "" {

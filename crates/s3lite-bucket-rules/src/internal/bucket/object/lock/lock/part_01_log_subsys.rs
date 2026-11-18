@@ -98,8 +98,8 @@ pub const AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE: &str = "X-Amz-Object-Lock-Retain-Un
 pub const AMZ_OBJECT_LOCK_MODE: &str = "X-Amz-Object-Lock-Mode";
 pub const AMZ_OBJECT_LOCK_LEGAL_HOLD: &str = "X-Amz-Object-Lock-Legal-Hold";
 
-pub(super) fn err_of(e: &ObjectLockError) -> Error {
-    anyhow::Error::new(*e)
+pub(super) fn err_of(object_lock_error: &ObjectLockError) -> Error {
+    anyhow::Error::new(*object_lock_error)
 }
 
 pub(crate) const NTP_SERVER_ENV: &str = "S3LITE_NTP_SERVER";
@@ -116,21 +116,21 @@ pub fn utc_now_ntp() -> Result<Timestamp> {
     }
     // ntp.Time(ntpServer): the local clock corrected by the offset measured against the server
     let (offset, server_ahead) = ntp_time(&NTP_SERVER, Duration::from_secs(5))?;
-    let d = chrono::Duration::from_std(offset).unwrap_or_else(|_| chrono::Duration::zero());
-    Ok(Timestamp::now() + if server_ahead { d } else { -d })
+    let duration = chrono::Duration::from_std(offset).unwrap_or_else(|_| chrono::Duration::zero());
+    Ok(Timestamp::now() + if server_ahead { duration } else { -duration })
 }
 
 // NTP era 0 starts at 1900-01-01: 2208988800 s before the Unix epoch
 const NTP_EPOCH_OFFSET: i128 = 2_208_988_800;
 
-fn to_ntp(t: std::time::SystemTime) -> [u8; 8] {
-    let d = t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    let secs = (d.as_secs() as u128 + NTP_EPOCH_OFFSET as u128) as u32;
-    let frac = ((d.subsec_nanos() as u64) << 32) / 1_000_000_000;
-    let mut b = [0u8; 8];
-    b[..4].copy_from_slice(&secs.to_be_bytes());
-    b[4..].copy_from_slice(&(frac as u32).to_be_bytes());
-    b
+fn to_ntp(time: std::time::SystemTime) -> [u8; 8] {
+    let elapsed = time.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let secs = (elapsed.as_secs() as u128 + NTP_EPOCH_OFFSET as u128) as u32;
+    let frac = ((elapsed.subsec_nanos() as u64) << 32) / 1_000_000_000;
+    let mut bytes = [0u8; 8];
+    bytes[..4].copy_from_slice(&secs.to_be_bytes());
+    bytes[4..].copy_from_slice(&(frac as u32).to_be_bytes());
+    bytes
 }
 
 // nanoseconds since the Unix epoch
@@ -140,8 +140,8 @@ fn from_ntp(bytes: &[u8]) -> i128 {
     secs * 1_000_000_000 + ((frac * 1_000_000_000) >> 32)
 }
 
-fn unix_nanos(t: std::time::SystemTime) -> i128 {
-    t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos() as i128
+fn unix_nanos(time: std::time::SystemTime) -> i128 {
+    time.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos() as i128
 }
 
 // ntpConnect - a UDP socket with the given timeouts and the resolved address of the NTP server.
@@ -188,16 +188,16 @@ mod ntp_tests {
         // server clock is one hour ahead
         let ahead = std::time::SystemTime::now() + Duration::from_secs(3600);
         std::thread::spawn(move || {
-            let mut b = [0u8; 48];
-            let (_, from) = server.recv_from(&mut b).unwrap();
-            let d = ahead.duration_since(std::time::UNIX_EPOCH).unwrap();
-            let secs = (d.as_secs() + 2_208_988_800) as u32;
-            let mut r = [0u8; 48];
-            r[0] = 0x24; // version 4, mode 4 (server)
-            r[1] = 2; // stratum
-            r[32..36].copy_from_slice(&secs.to_be_bytes());
-            r[40..44].copy_from_slice(&secs.to_be_bytes());
-            server.send_to(&r, from).unwrap();
+            let mut buffer = [0u8; 48];
+            let (_, from) = server.recv_from(&mut buffer).unwrap();
+            let elapsed = ahead.duration_since(std::time::UNIX_EPOCH).unwrap();
+            let secs = (elapsed.as_secs() + 2_208_988_800) as u32;
+            let mut response = [0u8; 48];
+            response[0] = 0x24; // version 4, mode 4 (server)
+            response[1] = 2; // stratum
+            response[32..36].copy_from_slice(&secs.to_be_bytes());
+            response[40..44].copy_from_slice(&secs.to_be_bytes());
+            server.send_to(&response, from).unwrap();
         });
         let (off, ahead) = ntp_time(&address.to_string(), Duration::from_secs(2)).unwrap();
         assert!(ahead);
@@ -222,15 +222,15 @@ impl Default for Retention {
 impl Retention {
     /// Retain - check whether given date is retainable by validity time.
     pub fn retain(&self, created: Timestamp) -> bool {
-        let t = match utc_now_ntp() {
-            Ok(t) => t,
+        let now = match utc_now_ntp() {
+            Ok(now) => now,
             Err(error) => {
                 lock_log_if(error);
                 // Retain
                 return true;
             }
         };
-        created + self.validity > t
+        created + self.validity > now
     }
 }
 
@@ -320,8 +320,8 @@ impl std::fmt::Display for Config {
             if !rule.default_retention.mode.0.is_empty() {
                 parts.push(format!("Mode: {}", rule.default_retention.mode));
             }
-            if let Some(d) = rule.default_retention.days {
-                parts.push(format!("Days: {}", d));
+            if let Some(days) = rule.default_retention.days {
+                parts.push(format!("Days: {}", days));
             }
             if let Some(y) = rule.default_retention.years {
                 parts.push(format!("Years: {}", y));
@@ -356,32 +356,32 @@ impl Config {
     /// ToRetention - convert to Retention type.
     pub fn to_retention(&self) -> Retention {
         let config = self;
-        let mut r = Retention {
+        let mut retention = Retention {
             lock_enabled: config.object_lock_enabled == ENABLED,
             ..Default::default()
         };
         if let Some(rule) = &config.rule {
-            r.mode = rule.default_retention.mode.clone();
+            retention.mode = rule.default_retention.mode.clone();
 
-            let t = match utc_now_ntp() {
-                Ok(t) => t,
+            let now = match utc_now_ntp() {
+                Ok(now) => now,
                 Err(error) => {
                     lock_log_if(error);
                     // Do not change any configuration
                     // upon NTP failure.
-                    return r;
+                    return retention;
                 }
             };
 
             if let Some(days) = rule.default_retention.days {
-                r.validity = (t.0 + chrono::Days::new(days)) - t.0;
+                retention.validity = (now.0 + chrono::Days::new(days)) - now.0;
             } else {
                 let years = rule.default_retention.years.unwrap_or(0) as u32;
-                r.validity = (t.0 + chrono::Months::new(years * 12)) - t.0;
+                retention.validity = (now.0 + chrono::Months::new(years * 12)) - now.0;
             }
         }
 
-        r
+        retention
     }
 }
 
@@ -418,8 +418,8 @@ impl RetentionDate {
         self.time.is_none()
     }
 
-    pub fn before(&self, t: Timestamp) -> bool {
-        self.time.is_none_or(|x| x < t)
+    pub fn before(&self, time: Timestamp) -> bool {
+        self.time.is_none_or(|x| x < time)
     }
 
     /// UnmarshalXML parses date from Retention and validates date format
@@ -446,10 +446,10 @@ impl RetentionDate {
 }
 
 impl Serialize for RetentionDate {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         match self.marshal_xml() {
-            Some(v) => s.serialize_str(&v),
-            None => s.serialize_str(""),
+            Some(value) => serializer.serialize_str(&value),
+            None => serializer.serialize_str(""),
         }
     }
 }

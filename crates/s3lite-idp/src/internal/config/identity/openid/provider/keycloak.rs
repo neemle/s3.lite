@@ -84,8 +84,8 @@ impl Provider for KeycloakProvider {
         let status = response.status();
         match status.as_u16() {
             200 | 206 => {
-                let u: User = serde_json::from_slice(&response.bytes().await?)?;
-                return Ok(u);
+                let user: User = serde_json::from_slice(&response.bytes().await?)?;
+                return Ok(user);
             }
             404 => {
                 return Ok(User {
@@ -105,7 +105,7 @@ impl Provider for KeycloakProvider {
 
 /// Go's path.Join: joins non-empty elements with "/" and cleans the result.
 fn path_join(element: &[&str]) -> String {
-    let joined = element.iter().filter(|e| !e.is_empty()).copied().collect::<Vec<_>>().join("/");
+    let joined = element.iter().filter(|part| !part.is_empty()).copied().collect::<Vec<_>>().join("/");
     if joined.is_empty() {
         return String::new();
     }
@@ -121,11 +121,11 @@ fn path_join(element: &[&str]) -> String {
                     out.push("..");
                 }
             }
-            s => out.push(s),
+            segment => out.push(segment),
         }
     }
-    let r = out.join("/");
-    if rooted { format!("/{}", r) } else if r.is_empty() { ".".to_string() } else { r }
+    let path = out.join("/");
+    if rooted { format!("/{}", path) } else if path.is_empty() { ".".to_string() } else { path }
 }
 
 /// Option is a function type that accepts a pointer Target
@@ -134,59 +134,59 @@ pub type Option_ = Box<dyn FnOnce(&mut KeycloakProvider) + Send>;
 
 /// WithTransport provide custom transport
 pub fn with_transport(transport: std::option::Option<reqwest::Client>) -> Option_ {
-    Box::new(move |p: &mut KeycloakProvider| {
-        p.client = transport;
+    Box::new(move |provider: &mut KeycloakProvider| {
+        provider.client = transport;
     })
 }
 
 /// WithOpenIDConfig provide OpenID Endpoint configuration discovery document
 pub fn with_open_id_config(oe_config: DiscoveryDoc) -> Option_ {
-    Box::new(move |p: &mut KeycloakProvider| {
-        p.oe_config = oe_config;
+    Box::new(move |provider: &mut KeycloakProvider| {
+        provider.oe_config = oe_config;
     })
 }
 
 /// WithAdminURL provide admin URL configuration for Keycloak
 pub fn with_admin_url(url: String) -> Option_ {
-    Box::new(move |p: &mut KeycloakProvider| {
-        p.admin_url = url;
+    Box::new(move |provider: &mut KeycloakProvider| {
+        provider.admin_url = url;
     })
 }
 
 /// WithRealm provide realm configuration for Keycloak
 pub fn with_realm(realm: String) -> Option_ {
-    Box::new(move |p: &mut KeycloakProvider| {
-        p.realm = realm;
+    Box::new(move |provider: &mut KeycloakProvider| {
+        provider.realm = realm;
     })
 }
 
 /// KeyCloak initializes a new keycloak provider
 pub fn key_cloak(options: Vec<Option_>) -> Result<Arc<dyn Provider>> {
-    let mut p = KeycloakProvider::default();
+    let mut provider = KeycloakProvider::default();
 
     for opt in options {
-        opt(&mut p);
+        opt(&mut provider);
     }
 
-    if p.admin_url == "" {
+    if provider.admin_url == "" {
         return Err(anyhow!("Admin URL cannot be empty"));
     }
 
-    if let Err(error) = url::Url::parse(&p.admin_url) {
-        return Err(anyhow!("Unable to parse the adminURL {}: {}", p.admin_url, error));
+    if let Err(error) = url::Url::parse(&provider.admin_url) {
+        return Err(anyhow!("Unable to parse the adminURL {}: {}", provider.admin_url, error));
     }
 
-    if p.client.is_none() {
-        p.client = Some(reqwest::Client::new()); // http.DefaultTransport
+    if provider.client.is_none() {
+        provider.client = Some(reqwest::Client::new()); // http.DefaultTransport
     }
 
-    if p.oe_config.token_endpoint == "" {
+    if provider.oe_config.token_endpoint == "" {
         return Err(anyhow!("missing OpenID token endpoint"));
     }
 
-    if p.realm == "" {
-        p.realm = "master".to_string(); // default realm
+    if provider.realm == "" {
+        provider.realm = "master".to_string(); // default realm
     }
 
-    Ok(Arc::new(p))
+    Ok(Arc::new(provider))
 }

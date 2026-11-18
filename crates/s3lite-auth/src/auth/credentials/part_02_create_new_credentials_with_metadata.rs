@@ -11,7 +11,7 @@ use chrono::{TimeZone, Utc};
 pub fn create_new_credentials_with_metadata(
     access_key: &str,
     secret_key: &str,
-    m: &mut serde_json::Map<String, serde_json::Value>,
+    claims: &mut serde_json::Map<String, serde_json::Value>,
     token_secret: &str,
 ) -> Result<Credentials> {
     let mut cred = Credentials::default();
@@ -40,10 +40,10 @@ pub fn create_new_credentials_with_metadata(
         return Ok(cred);
     }
 
-    let expiry = exp_to_int64(m.get("exp").map_or(ExpAny::Nil, |v| ExpAny::from(v)))?;
+    let expiry = exp_to_int64(claims.get("exp").map_or(ExpAny::Nil, |value| ExpAny::from(value)))?;
     cred.expiration = expiration_time(expiry)?;
 
-    cred.session_token = jwt_sign_with_access_key(&cred.access_key, m, token_secret)?;
+    cred.session_token = jwt_sign_with_access_key(&cred.access_key, claims, token_secret)?;
 
     Ok(cred)
 }
@@ -60,10 +60,10 @@ fn expiration_time(expiry: i64) -> Result<Timestamp> {
 /// JWTSignWithAccessKey - generates a session token.
 pub fn jwt_sign_with_access_key(
     access_key: &str,
-    m: &mut serde_json::Map<String, serde_json::Value>,
+    claim_map: &mut serde_json::Map<String, serde_json::Value>,
     token_secret: &str,
 ) -> Result<String> {
-    m.insert(
+    claim_map.insert(
         "accessKey".to_string(),
         serde_json::Value::String(access_key.to_string()),
     );
@@ -74,7 +74,7 @@ pub fn jwt_sign_with_access_key(
     let header = enc.encode(br#"{"alg":"HS512","typ":"JWT"}"#);
     // json.Marshal of a map[string]interface{} sorts the keys, at every nesting level, and escapes <, >, & (and U+2028/9)
     // as \u00XX; those characters can only occur inside strings
-    let json = serde_json::to_string(&sorted_claims(m))?;
+    let json = serde_json::to_string(&sorted_claims(claim_map))?;
     let json = json
         .replace('<', "\\u003c")
         .replace('>', "\\u003e")
@@ -90,17 +90,17 @@ pub fn jwt_sign_with_access_key(
 }
 
 // sortedClaims - the claims with the keys of every object in sorted order (Go marshals maps that way, MapClaims included)
-fn sorted_claims(m: &serde_json::Map<String, serde_json::Value>) -> serde_json::Map<String, serde_json::Value> {
-    fn sort_value(v: &serde_json::Value) -> serde_json::Value {
-        match v {
-            serde_json::Value::Object(o) => serde_json::Value::Object(sorted_claims(o)),
-            serde_json::Value::Array(a) => serde_json::Value::Array(a.iter().map(sort_value).collect()),
+fn sorted_claims(claims: &serde_json::Map<String, serde_json::Value>) -> serde_json::Map<String, serde_json::Value> {
+    fn sort_value(value: &serde_json::Value) -> serde_json::Value {
+        match value {
+            serde_json::Value::Object(object) => serde_json::Value::Object(sorted_claims(object)),
+            serde_json::Value::Array(array) => serde_json::Value::Array(array.iter().map(sort_value).collect()),
             other => other.clone(),
         }
     }
-    let mut keys: Vec<&String> = m.keys().collect();
+    let mut keys: Vec<&String> = claims.keys().collect();
     keys.sort();
-    keys.into_iter().map(|k| (k.clone(), sort_value(&m[k]))).collect()
+    keys.into_iter().map(|k| (k.clone(), sort_value(&claims[k]))).collect()
 }
 
 /// ExtractClaims extracts JWT claims from a security token using a secret key

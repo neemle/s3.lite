@@ -43,10 +43,10 @@ pub fn lookup_worm() -> Result<bool> {
 /// Carries all the renamed sub-systems from their
 /// previously known names
 pub static RENAMED_SUBSYS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
-    let mut m = HashMap::new();
-    m.insert(CRAWLER_SUB_SYS.to_string(), SCANNER_SUB_SYS.to_string());
+    let mut renamed = HashMap::new();
+    renamed.insert(CRAWLER_SUB_SYS.to_string(), SCANNER_SUB_SYS.to_string());
     // Add future sub-system renames
-    m
+    renamed
 });
 
 // deprecated keys
@@ -55,10 +55,10 @@ pub(crate) const API_REPLICATION_FAILED_WORKERS: &str = "replication_failed_work
 
 /// map of subsystem to deleted keys
 pub static DELETED_SUB_SYS_KEYS: LazyLock<HashMap<String, Vec<String>>> = LazyLock::new(|| {
-    let mut m = HashMap::new();
-    m.insert(API_SUB_SYS.to_string(), vec![API_REPLICATION_WORKERS.to_string(), API_REPLICATION_FAILED_WORKERS.to_string()]);
+    let mut deleted_keys = HashMap::new();
+    deleted_keys.insert(API_SUB_SYS.to_string(), vec![API_REPLICATION_WORKERS.to_string(), API_REPLICATION_FAILED_WORKERS.to_string()]);
     // Add future sub-system deleted keys
-    m
+    deleted_keys
 });
 
 impl Config {
@@ -90,11 +90,11 @@ struct MergeTables<'a> {
 
 impl MergeTables<'_> {
     /// Merges every target of one sub-system of `c` into `cp`.
-    fn merge_sub_sys(&self, c: &Config, cp: &mut Config, sub_sys0: &str, tgt_kv: &HashMap<String, KVS>) {
+    fn merge_sub_sys(&self, config: &Config, cp: &mut Config, sub_sys0: &str, tgt_kv: &HashMap<String, KVS>) {
         // NOTE: in Go `subSys` is the range variable and the rename below persists across the inner loop
         let mut sub_sys = sub_sys0.to_string();
         for tgt in tgt_kv.keys() {
-            let Some((renamed, ckvs)) = self.merge_target(c, cp, &sub_sys, tgt) else {
+            let Some((renamed, ckvs)) = self.merge_target(config, cp, &sub_sys, tgt) else {
                 continue;
             };
             sub_sys = renamed;
@@ -104,8 +104,8 @@ impl MergeTables<'_> {
 
     /// The merged KVS of one target, with the sub-system name it is stored under (None: the sub-system was
     /// removed, or the server was downgraded, so the target is skipped).
-    fn merge_target(&self, c: &Config, cp: &Config, sub_sys: &str, tgt: &str) -> Option<(String, KVS)> {
-        let orig = c.get(sub_sys).and_then(|m| m.get(tgt)).cloned().unwrap_or_default();
+    fn merge_target(&self, config: &Config, cp: &Config, sub_sys: &str, tgt: &str) -> Option<(String, KVS)> {
+        let orig = config.get(sub_sys).and_then(|targets| targets.get(tgt)).cloned().unwrap_or_default();
         let mut ckvs = orig.clone();
         add_missing_keys(&mut ckvs, &orig, &sub_sys_defaults(cp, sub_sys));
         let mut name = sub_sys.to_string();
@@ -124,8 +124,8 @@ impl MergeTables<'_> {
 }
 
 /// The default KVS of a sub-system in a config (empty when the sub-system is absent).
-fn sub_sys_defaults(c: &Config, sub_sys: &str) -> KVS {
-    c.get(sub_sys).and_then(|m| m.get(DEFAULT)).cloned().unwrap_or_default()
+fn sub_sys_defaults(config: &Config, sub_sys: &str) -> KVS {
+    config.get(sub_sys).and_then(|targets| targets.get(DEFAULT)).cloned().unwrap_or_default()
 }
 
 /// Sets every key of `defaults` that `orig` does not carry into `kvs`.
@@ -188,7 +188,7 @@ impl Config {
             return Err(errorf(format!("sub-system target '{}' cannot be empty", input)).into());
         }
         let sub_sys_prefix: &str = &parts[0];
-        let Some(found) = self.get(sub_sys_prefix).and_then(|m| m.get(&parts[1])) else {
+        let Some(found) = self.get(sub_sys_prefix).and_then(|targets| targets.get(&parts[1])) else {
             return Err(errorf(format!("sub-system target '{}' doesn't exist", input)).into());
         };
         let mut kvs = found.clone();
@@ -202,15 +202,15 @@ impl Config {
     fn targets_with_prefix(&self, sub_sys_prefix: &str, default_kvs: &HashMap<String, KVS>) -> Targets {
         // Use help for sub-system to preserve the order. Add deprecated
         // keys at the end (in some order).
-        let mut kvs_order: Vec<HelpKV> = HELP_SUB_SYS_MAP.read().get("").map(|h| h.0.clone()).unwrap_or_default();
-        for (_, v) in HELP_DEPRECATED_SUB_SYS_MAP.read().iter() {
-            kvs_order.push(v.clone());
+        let mut kvs_order: Vec<HelpKV> = HELP_SUB_SYS_MAP.read().get("").map(|help_kv| help_kv.0.clone()).unwrap_or_default();
+        for (_, value) in HELP_DEPRECATED_SUB_SYS_MAP.read().iter() {
+            kvs_order.push(value.clone());
         }
         let mut targets: Targets = Vec::new();
         for hkv in kvs_order.iter().filter(|hkv| hkv.key.starts_with(sub_sys_prefix)) {
             let is_empty_default = self
                 .get(&hkv.key)
-                .and_then(|m| m.get(DEFAULT))
+                .and_then(|target_map| target_map.get(DEFAULT))
                 .map(super::part_01_error_config::KVS::empty)
                 .unwrap_or(true);
             if is_empty_default {
@@ -226,10 +226,10 @@ impl Config {
 
     /// Every configured target of one sub-system, filled with the sub-system defaults.
     fn sub_sys_targets(&self, sub_sys: &str, default_kvs: &HashMap<String, KVS>) -> Targets {
-        let Some(m) = self.get(sub_sys) else {
+        let Some(targets) = self.get(sub_sys) else {
             return Vec::new();
         };
-        m.iter()
+        targets.iter()
             .map(|(k, kvs)| {
                 let mut kvs = kvs.clone();
                 if let Some(dk) = default_kvs.get(sub_sys) {
@@ -244,18 +244,18 @@ impl Config {
 
     /// DelKVS - delete a specific key.
     pub fn del_kvs(&mut self, text: &str) -> Result<()> {
-        let c = self;
+        let config = self;
         let (sub_sys, inputs, tgt, err) = get_sub_sys(text);
         if let Some(err) = err {
             if !SUB_SYSTEMS.includes(&sub_sys) && inputs.len() == 1 {
                 // Unknown sub-system found try to remove it anyways.
-                c.remove(&sub_sys);
+                config.remove(&sub_sys);
                 return Ok(());
             }
             return Err(err);
         }
 
-        let ck = match c.get(&sub_sys).and_then(|m| m.get(&tgt)) {
+        let ck = match config.get(&sub_sys).and_then(|targets| targets.get(&tgt)) {
             Some(ck) => ck.clone(),
             None => {
                 return Err(error::<ErrConfigNotFound>(format!("sub-system {}:{} already deleted or does not exist", sub_sys, tgt)).into());
@@ -264,9 +264,9 @@ impl Config {
 
         if inputs.len() == 2 {
             let curr_kvs = del_keys_from(ck.duplicate(), &sub_sys, &inputs[1])?;
-            c.entry(sub_sys).or_default().insert(tgt, curr_kvs);
-        } else if let Some(m) = c.get_mut(&sub_sys) {
-            m.remove(&tgt);
+            config.entry(sub_sys).or_default().insert(tgt, curr_kvs);
+        } else if let Some(targets) = config.get_mut(&sub_sys) {
+            targets.remove(&tgt);
         }
         Ok(())
     }
@@ -277,8 +277,8 @@ impl Config {
         for (sub_sys, tgt_kv) in self.iter() {
             cp.insert(sub_sys.clone(), HashMap::new());
             for (tgt, kv) in tgt_kv.iter() {
-                let e = cp.get_mut(sub_sys).unwrap().entry(tgt.clone()).or_default();
-                e.0.extend(kv.0.iter().cloned());
+                let target_kvs = cp.get_mut(sub_sys).unwrap().entry(tgt.clone()).or_default();
+                target_kvs.0.extend(kv.0.iter().cloned());
             }
         }
         cp
@@ -298,7 +298,7 @@ fn is_known_sub_system(sub_system_value: &[String]) -> bool {
         // Check for sub-prefix only if the input value is only a
         // single value, this rejects invalid inputs if any.
         || (sub_system_value.len() == 1
-            && !SUB_SYSTEMS.func_match(|a: &str, b: &str| a.starts_with(b), &sub_system_value[0]).is_blank())
+            && !SUB_SYSTEMS.func_match(|value: &str, prefix: &str| value.starts_with(prefix), &sub_system_value[0]).is_blank())
 }
 
 /// Sets every key of `defaults` that `kvs` does not carry yet.

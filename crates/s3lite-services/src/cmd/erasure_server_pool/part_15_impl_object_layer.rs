@@ -107,7 +107,7 @@ impl ObjectLayer for ErasureServerPools {
         let bucket = obj.bucket;
         let object = obj.object;
         let rs = request.rs;
-        self.get_object_n_info(ctx, bucket, object, rs.as_ref(), request.h, options).await
+        self.get_object_n_info(ctx, bucket, object, rs.as_ref(), request.headers, options).await
     }
     async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         self.get_object_info(ctx, bucket, object, options).await

@@ -86,8 +86,8 @@ fn tag_map(and_tags: &[Tag], tag: &Tag) -> HashMap<String, String> {
     and_tags
         .iter()
         .chain(std::iter::once(tag))
-        .filter(|t| !t.is_blank())
-        .map(|t| (t.key.clone(), t.value.clone()))
+        .filter(|candidate_tag| !candidate_tag.is_blank())
+        .map(|candidate_tag| (candidate_tag.key.clone(), candidate_tag.value.clone()))
         .collect()
 }
 

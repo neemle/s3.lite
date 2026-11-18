@@ -33,8 +33,8 @@ where
     Arc::new(move |mut oi: ObjectInfo, err: Option<Error>| -> BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
         let f = f.clone();
         Box::pin(async move {
-            let (dsc, e) = f(&mut oi, err);
-            (oi, dsc, e)
+            let (dsc, new_error) = f(&mut oi, err);
+            (oi, dsc, new_error)
         })
     })
 }
@@ -255,64 +255,64 @@ pub use s3lite_types::cmd::bucket_options::BucketOptions;
 impl ObjectOptions {
     // SetReplicaStatus sets replica status and timestamp for delete operations in ObjectOptions
     pub fn set_replica_status(&mut self, state: replication::StatusType) {
-        let o = self;
-        o.delete_replication.replica_status = state;
-        o.delete_replication.replica_time_stamp = utc_now();
+        let object_options = self;
+        object_options.delete_replication.replica_status = state;
+        object_options.delete_replication.replica_time_stamp = utc_now();
     }
 
     // DeleteMarkerReplicationStatus - returns replication status of delete marker from DeleteReplication state in ObjectOptions
     pub fn delete_marker_replication_status(&self) -> replication::StatusType {
-        let o = self;
-        o.delete_replication.composite_replication_status()
+        let object_options = self;
+        object_options.delete_replication.composite_replication_status()
     }
 
     // VersionPurgeStatus - returns version purge status from DeleteReplication state in ObjectOptions
     pub fn version_purge_status(&self) -> VersionPurgeStatusType {
-        let o = self;
-        o.delete_replication.composite_version_purge_status()
+        let object_options = self;
+        object_options.delete_replication.composite_version_purge_status()
     }
 
     // SetDeleteReplicationState sets the delete replication options.
     pub fn set_delete_replication_state(&mut self, dsc: ReplicateDecision, _v_id: &str) {
-        let o = self;
-        o.delete_replication = ReplicationState {
+        let object_options = self;
+        object_options.delete_replication = ReplicationState {
             replicate_decision_str: dsc.string(),
             ..Default::default()
         };
-        match o.version_id.as_str() {
+        match object_options.version_id.as_str() {
             "" => {
-                o.delete_replication.replication_status_internal = dsc.pending_status();
-                o.delete_replication.targets = replication_statuses_map(&o.delete_replication.replication_status_internal);
+                object_options.delete_replication.replication_status_internal = dsc.pending_status();
+                object_options.delete_replication.targets = replication_statuses_map(&object_options.delete_replication.replication_status_internal);
             }
             _ => {
-                o.delete_replication.version_purge_status_internal = dsc.pending_status();
-                o.delete_replication.purge_targets = version_purge_statuses_map(&o.delete_replication.version_purge_status_internal);
+                object_options.delete_replication.version_purge_status_internal = dsc.pending_status();
+                object_options.delete_replication.purge_targets = version_purge_statuses_map(&object_options.delete_replication.version_purge_status_internal);
             }
         }
     }
 
     // PutReplicationState gets ReplicationState for PUT operation from ObjectOptions
     pub fn put_replication_state(&self) -> ReplicationState {
-        let o = self;
-        let mut r = ReplicationState::default();
-        let Some(rstatus) = o.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_STATUS}")) else {
-            return r;
+        let object_options = self;
+        let mut replication_state = ReplicationState::default();
+        let Some(rstatus) = object_options.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_STATUS}")) else {
+            return replication_state;
         };
-        r.replication_status_internal = rstatus.clone();
-        r.targets = replication_statuses_map(rstatus);
-        r
+        replication_state.replication_status_internal = rstatus.clone();
+        replication_state.targets = replication_statuses_map(rstatus);
+        replication_state
     }
 
     // SetEvalMetadataFn sets the metadata evaluation function
     pub fn set_eval_metadata_fn(&mut self, f: EvalMetadataFn) {
-        let o = self;
-        o.eval_metadata_fn = Some(f);
+        let object_options = self;
+        object_options.eval_metadata_fn = Some(f);
     }
 
     // SetEvalRetentionBypassFn sets the retention bypass function
     pub fn set_eval_retention_bypass_fn(&mut self, f: EvalRetentionBypassFn) {
-        let o = self;
-        o.eval_retention_bypass_fn = Some(f);
+        let object_options = self;
+        object_options.eval_retention_bypass_fn = Some(f);
     }
 }
 
@@ -338,24 +338,24 @@ pub async fn get_object(ctx: &Ctx, api: &dyn ObjectLayer, target: GetObjectTarge
     let GetObjectTarget { bucket, object, start_offset, length, etag } = target;
     let mut header = ::http::HeaderMap::new();
     if !etag.is_empty()
-        && let Ok(v) = ::http::HeaderValue::from_str(etag)
+        && let Ok(header_value) = ::http::HeaderValue::from_str(etag)
     {
-        header.insert(::http::header::ETAG, v);
+        header.insert(::http::header::ETAG, header_value);
     }
     let range = Some(HTTPRangeSpec { start: start_offset, end: start_offset + length, ..Default::default() });
 
-    let mut reader = api.get_object_n_info(ctx, ObjectRef::new(bucket, object), ReadRequest { rs: range, h: header }, options).await?;
+    let mut reader = api.get_object_n_info(ctx, ObjectRef::new(bucket, object), ReadRequest { rs: range, headers: header }, options).await?;
     // defer reader.Close()
     let mut buffer = vec![0u8; 32 * 1024];
     let res: Result<()> = loop {
         match tokio::io::AsyncReadExt::read(&mut reader, &mut buffer).await {
             Ok(0) => break Ok(()),
             Ok(n) => {
-                if let Err(e) = tokio::io::AsyncWriteExt::write_all(&mut *writer, &buffer[..n]).await {
-                    break Err(e.into());
+                if let Err(error) = tokio::io::AsyncWriteExt::write_all(&mut *writer, &buffer[..n]).await {
+                    break Err(error.into());
                 }
             }
-            Err(e) => break Err(e.into()),
+            Err(error) => break Err(error.into()),
         }
     };
     let _ = reader.close();

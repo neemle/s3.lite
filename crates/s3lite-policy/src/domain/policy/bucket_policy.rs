@@ -153,7 +153,7 @@ impl BucketPolicy {
             return true;
         }
         // Check all allow statements. If any one statement allows, return true.
-        self.statements.iter().any(|s| s.effect == ALLOW && s.is_allowed(args))
+        self.statements.iter().any(|candidate| candidate.effect == ALLOW && candidate.is_allowed(args))
     }
 
     /// IsEmpty - returns whether policy is empty or not.
@@ -193,11 +193,11 @@ impl BucketPolicy {
     }
 
     /// Equals returns true if the two policies are identical
-    pub fn equals(&self, p: &BucketPolicy) -> bool {
-        if self.id != p.id || self.version != p.version || self.statements.len() != p.statements.len() {
+    pub fn equals(&self, other: &BucketPolicy) -> bool {
+        if self.id != other.id || self.version != other.version || self.statements.len() != other.statements.len() {
             return false;
         }
-        self.statements.iter().zip(p.statements.iter()).all(|(a, b)| b.equals(a))
+        self.statements.iter().zip(other.statements.iter()).all(|(ours, theirs)| theirs.equals(ours))
     }
 
     pub fn duplicate(&self) -> BucketPolicy {
@@ -207,13 +207,13 @@ impl BucketPolicy {
     /// MarshalJSON - encodes the bucket policy like Go's json.Marshal(BucketPolicy).
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
         let mut out = String::new();
-        self.marshal(&mut out).map_err(|e| anyhow!("{}", e))?;
+        self.marshal(&mut out).map_err(|error| anyhow!("{}", error))?;
         Ok(out.into_bytes())
     }
 
     /// UnmarshalJSON - decodes JSON data into a bucket policy and validates it (without the bucket).
     pub fn unmarshal_json(data: &[u8]) -> Result<BucketPolicy> {
-        bucket_policy_from_json(data).map_err(|e| perr!("{}", e))
+        bucket_policy_from_json(data).map_err(|error| perr!("{}", error))
     }
 }
 
@@ -221,10 +221,10 @@ impl BucketPolicy {
 pub fn parse_bucket_policy_config<R: Read>(reader: R, bucket_name: &str) -> Result<BucketPolicy> {
     let buffer = read_all(reader)?;
     let (node, data) = object_document(&buffer, "bucket policy")?;
-    let mut dec = Dec::new("subPolicy", true);
-    let policy = decode_bucket_policy(&mut dec, &node, data);
-    let mut policy = dec.finish(policy).map_err(|e| perr!("{}", e.text()))?;
-    policy.is_valid().map_err(|e| perr!("{}", e))?;
+    let mut errors = Dec::new("subPolicy", true);
+    let policy = DocumentDecoder::new(&mut errors, data).bucket_policy(&node);
+    let mut policy = errors.finish(policy).map_err(|error| perr!("{}", error.text()))?;
+    policy.is_valid().map_err(|error| perr!("{}", error))?;
     policy.remove_duplicate_statements();
     policy.ensure_valid(bucket_name)?;
     Ok(policy)
