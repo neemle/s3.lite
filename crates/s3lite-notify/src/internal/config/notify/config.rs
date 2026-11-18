@@ -31,7 +31,7 @@ pub struct Config {
     pub Webhook: HashMap<String, target::WebhookArgs>,
 }
 
-pub const defaultTarget: &str = "1";
+pub(crate) const defaultTarget: &str = "1";
 
 // NewConfig - initialize notification config.
 pub fn NewConfig() -> Config {

@@ -8,7 +8,7 @@ use crate::pkg::net as xnet;
 use super::*;
 
 // GetNotifyRedis - returns a map of registered notification 'redis' targets
-pub fn GetNotifyRedis(redisKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::RedisArgs>> {
+pub(crate) fn GetNotifyRedis(redisKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::RedisArgs>> {
     collectTargets(redisKVS, target::EnvRedisEnable, &DefaultRedisKVS, redisArgsFrom)
 }
 
@@ -70,7 +70,7 @@ fn webhookArgsFrom(e: &TargetEnv, transport: &Option<reqwest::Client>) -> Result
 }
 
 // DefaultESKVS - default KV config for Elasticsearch target
-pub static DefaultESKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DefaultESKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KVp(config::Enable, config::EnableOff),
         KVp(target::ElasticURL, ""),
@@ -84,7 +84,7 @@ pub static DefaultESKVS: LazyLock<KVS> = LazyLock::new(|| {
 });
 
 // GetNotifyES - returns a map of registered notification 'elasticsearch' targets
-pub fn GetNotifyES(esKVS: &HashMap<String, KVS>, transport: Option<reqwest::Client>) -> Result<HashMap<String, target::ElasticsearchArgs>> {
+pub(crate) fn GetNotifyES(esKVS: &HashMap<String, KVS>, transport: Option<reqwest::Client>) -> Result<HashMap<String, target::ElasticsearchArgs>> {
     collectTargets(esKVS, target::EnvElasticEnable, &DefaultESKVS, |e| esArgsFrom(e, &transport))
 }
 
@@ -108,7 +108,7 @@ fn esArgsFrom(e: &TargetEnv, transport: &Option<reqwest::Client>) -> Result<targ
 }
 
 // DefaultAMQPKVS - default KV for AMQP config
-pub static DefaultAMQPKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DefaultAMQPKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KVp(config::Enable, config::EnableOff),
         KVp(target::AmqpURL, ""),

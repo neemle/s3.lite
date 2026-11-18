@@ -8,7 +8,7 @@ use crate::pkg::net as xnet;
 use super::*;
 
 // GetNotifyKafka - returns a map of registered notification 'kafka' targets
-pub fn GetNotifyKafka(kafkaKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::KafkaArgs>> {
+pub(crate) fn GetNotifyKafka(kafkaKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::KafkaArgs>> {
     collectTargets(kafkaKVS, target::EnvKafkaEnable, &DefaultKafkaKVS, kafkaArgsFrom)
 }
 
@@ -66,7 +66,7 @@ fn applyKafkaSASL(e: &TargetEnv, kafkaArgs: &mut target::KafkaArgs) {
 }
 
 // DefaultMQTTKVS - default MQTT config
-pub static DefaultMQTTKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DefaultMQTTKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KVp(config::Enable, config::EnableOff),
         KVp(target::MqttBroker, ""),
@@ -82,7 +82,7 @@ pub static DefaultMQTTKVS: LazyLock<KVS> = LazyLock::new(|| {
 });
 
 // GetNotifyMQTT - returns a map of registered notification 'mqtt' targets
-pub fn GetNotifyMQTT(mqttKVS: &HashMap<String, KVS>, rootCAs: Option<Vec<u8>>) -> Result<HashMap<String, target::MQTTArgs>> {
+pub(crate) fn GetNotifyMQTT(mqttKVS: &HashMap<String, KVS>, rootCAs: Option<Vec<u8>>) -> Result<HashMap<String, target::MQTTArgs>> {
     collectTargets(mqttKVS, target::EnvMQTTEnable, &DefaultMQTTKVS, |e| mqttArgsFrom(e, rootCAs.clone()))
 }
 
@@ -113,7 +113,7 @@ fn mqttArgsFrom(e: &TargetEnv, rootCAs: Option<Vec<u8>>) -> Result<target::MQTTA
 }
 
 // DefaultMySQLKVS - default KV for MySQL
-pub static DefaultMySQLKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DefaultMySQLKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KVp(config::Enable, config::EnableOff),
         KVp(target::MySQLFormat, formatNamespace),
@@ -126,7 +126,7 @@ pub static DefaultMySQLKVS: LazyLock<KVS> = LazyLock::new(|| {
 });
 
 // GetNotifyMySQL - returns a map of registered notification 'mysql' targets
-pub fn GetNotifyMySQL(mysqlKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::MySQLArgs>> {
+pub(crate) fn GetNotifyMySQL(mysqlKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::MySQLArgs>> {
     collectTargets(mysqlKVS, target::EnvMySQLEnable, &DefaultMySQLKVS, mysqlArgsFrom)
 }
 
@@ -148,7 +148,7 @@ fn mysqlArgsFrom(e: &TargetEnv) -> Result<target::MySQLArgs> {
 }
 
 // DefaultNATSKVS - NATS KV for nats config.
-pub static DefaultNATSKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DefaultNATSKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KVp(config::Enable, config::EnableOff),
         KVp(target::NATSAddress, ""),

@@ -40,7 +40,7 @@ pub(super) fn transportRootCAs(_transport: &Option<reqwest::Client>) -> Option<V
     None
 }
 
-pub const formatNamespace: &str = "namespace";
+pub(crate) const formatNamespace: &str = "namespace";
 
 pub const logSubsys: &str = "notify";
 
@@ -49,7 +49,7 @@ pub fn logOnceIf(ctx: &Ctx, err: Option<&Error>, id: &str, errKind: &[&str]) {
 }
 
 // ErrTargetsOffline - Indicates single/multiple target failures.
-pub fn ErrTargetsOffline() -> Error {
+pub(crate) fn ErrTargetsOffline() -> Error {
     anyhow!("one or more targets are offline. Check the server info of the admin API for the offline targets")
 }
 
@@ -322,7 +322,7 @@ pub fn checkValidNotificationKeysForSubSys(subSys: &str, tgt: &HashMap<String, K
 }
 
 // DefaultKafkaKVS - default KV for kafka target
-pub static DefaultKafkaKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DefaultKafkaKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KVp(config::Enable, config::EnableOff),
         KVp(target::KafkaTopic, ""),
@@ -380,9 +380,3 @@ impl_event_target!(target::WebhookTarget);
 #[cfg(feature = "kafka")]
 impl_event_target!(target::KafkaTarget);
 
-
-/// targetKindDisabled - the configuration enables a target of a kind whose client was left out of this build
-/// (cargo feature of `s3lite-notify` is off).
-pub fn targetKindDisabled(feature: &str, id: &str) -> Error {
-    anyhow!("notification target `{id}` needs the `{feature}` support, which this build does not include (cargo feature `{feature}` of s3lite-notify is off)")
-}

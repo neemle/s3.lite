@@ -14,7 +14,7 @@ use crate::pkg::workers;
 pub const logSubsys: &str = "notify";
 
 // The maximum allowed number of concurrent Send() calls to all configured notifications targets
-pub const maxConcurrentAsyncSend: usize = 50000;
+pub(crate) const maxConcurrentAsyncSend: usize = 50000;
 
 // Target - event target interface (Go `event.Target`); the root crate re-exports it as `ports::events::EventTarget`.
 pub trait EventTarget: Send + Sync {
@@ -64,19 +64,19 @@ pub struct TargetList {
 
     // sync.RWMutex (embedded) guards targets
     pub targets: PlRwLock<HashMap<TargetID, Arc<dyn Target>>>,
-    pub queue: tokio::sync::mpsc::Sender<asyncEvent>,
+    pub(crate) queue: tokio::sync::mpsc::Sender<asyncEvent>,
     // receiving half of `queue` (Go channel is both); taken by the send workers
-    pub queueRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<asyncEvent>>>,
+    pub(crate) queueRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<asyncEvent>>>,
     pub ctx: CancellationToken,
 
     pub statLock: PlRwLock<()>,
-    pub targetStats: PlRwLock<HashMap<TargetID, targetStat>>,
+    pub(crate) targetStats: PlRwLock<HashMap<TargetID, targetStat>>,
     // the send workers are started once per list (Go: the `startOnce sync.Once` field)
     pub startOnce: std::sync::Once,
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct targetStat {
+pub(crate) struct targetStat {
     // The number of concurrent async Send calls per targets
     pub currentSendCalls: i64,
     // The number of total events per target
@@ -86,13 +86,13 @@ pub struct targetStat {
 }
 
 impl TargetList {
-    pub fn getStatsByTargetID(&self, id: &TargetID) -> targetStat {
+    pub(crate) fn getStatsByTargetID(&self, id: &TargetID) -> targetStat {
         let _g = self.statLock.read();
 
         self.targetStats.read().get(id).cloned().unwrap_or_default()
     }
 
-    pub fn incCurrentSendCalls(&self, id: &TargetID) {
+    pub(crate) fn incCurrentSendCalls(&self, id: &TargetID) {
         let _g = self.statLock.write();
 
         let mut ts = self.targetStats.write();
@@ -105,7 +105,7 @@ impl TargetList {
         ts.insert(id.clone(), stats);
     }
 
-    pub fn decCurrentSendCalls(&self, id: &TargetID) {
+    pub(crate) fn decCurrentSendCalls(&self, id: &TargetID) {
         let _g = self.statLock.write();
 
         let mut ts = self.targetStats.write();
@@ -121,7 +121,7 @@ impl TargetList {
         ts.insert(id.clone(), stats);
     }
 
-    pub fn incFailedEvents(&self, id: &TargetID) {
+    pub(crate) fn incFailedEvents(&self, id: &TargetID) {
         let _g = self.statLock.write();
 
         let mut ts = self.targetStats.write();
@@ -134,7 +134,7 @@ impl TargetList {
         ts.insert(id.clone(), stats);
     }
 
-    pub fn incTotalEvents(&self, id: &TargetID) {
+    pub(crate) fn incTotalEvents(&self, id: &TargetID) {
         let _g = self.statLock.write();
 
         let mut ts = self.targetStats.write();
@@ -148,7 +148,7 @@ impl TargetList {
     }
 }
 
-pub struct asyncEvent {
+pub(crate) struct asyncEvent {
     pub ev: Event,
     pub targetSet: TargetIDSet,
 }
@@ -180,15 +180,6 @@ impl TargetLookup for TargetList {
     fn Exists(&self, id: &TargetID) -> bool {
         TargetList::Exists(self, id)
     }
-}
-
-// TargetIDResult returns result of Remove/Send operation, sets err if
-// any for the associated TargetID
-pub struct TargetIDResult {
-    // ID where the remove or send were initiated.
-    pub ID: TargetID,
-    // Stores any error while removing a target or while sending an event.
-    pub Err: Option<Error>,
 }
 
 impl TargetList {
@@ -293,7 +284,7 @@ impl TargetList {
         }
     }
 
-    pub fn sendAsync(&self, event: Event, targetIDset: TargetIDSet) {
+    pub(crate) fn sendAsync(&self, event: Event, targetIDset: TargetIDSet) {
         // select { case queue <- ...: ; case <-ctx.Done(): ; default: }
         if self.ctx.is_cancelled() {
             self.eventsSkipped.fetch_add(self.queueLen() as i64, Ordering::SeqCst);
@@ -309,7 +300,7 @@ impl TargetList {
     }
 
     // len(list.queue)
-    pub fn queueLen(&self) -> usize {
+    pub(crate) fn queueLen(&self) -> usize {
         maxConcurrentAsyncSend - self.queue.capacity()
     }
 

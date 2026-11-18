@@ -8,7 +8,7 @@ use crate::pkg::net as xnet;
 use super::*;
 
 // GetNotifyNATS - returns a map of registered notification 'nats' targets
-pub fn GetNotifyNATS(natsKVS: &HashMap<String, KVS>, rootCAs: Option<Vec<u8>>) -> Result<HashMap<String, target::NATSArgs>> {
+pub(crate) fn GetNotifyNATS(natsKVS: &HashMap<String, KVS>, rootCAs: Option<Vec<u8>>) -> Result<HashMap<String, target::NATSArgs>> {
     collectTargets(natsKVS, target::EnvNATSEnable, &DefaultNATSKVS, |e| natsArgsFrom(e, rootCAs.clone()))
 }
 
@@ -65,7 +65,7 @@ fn applyNatsStreaming(e: &TargetEnv, natsArgs: &mut target::NATSArgs) -> Result<
 }
 
 // DefaultNSQKVS - NSQ KV for config
-pub static DefaultNSQKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DefaultNSQKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KVp(config::Enable, config::EnableOff),
         KVp(target::NSQAddress, ""),
@@ -78,7 +78,7 @@ pub static DefaultNSQKVS: LazyLock<KVS> = LazyLock::new(|| {
 });
 
 // GetNotifyNSQ - returns a map of registered notification 'nsq' targets
-pub fn GetNotifyNSQ(nsqKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::NSQArgs>> {
+pub(crate) fn GetNotifyNSQ(nsqKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::NSQArgs>> {
     collectTargets(nsqKVS, target::EnvNSQEnable, &DefaultNSQKVS, nsqArgsFrom)
 }
 
@@ -101,7 +101,7 @@ fn nsqArgsFrom(e: &TargetEnv) -> Result<target::NSQArgs> {
 }
 
 // DefaultPostgresKVS - default Postgres KV for server config.
-pub static DefaultPostgresKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DefaultPostgresKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KVp(config::Enable, config::EnableOff),
         KVp(target::PostgresFormat, formatNamespace),
@@ -114,7 +114,7 @@ pub static DefaultPostgresKVS: LazyLock<KVS> = LazyLock::new(|| {
 });
 
 // GetNotifyPostgres - returns a map of registered notification 'postgres' targets
-pub fn GetNotifyPostgres(postgresKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::PostgreSQLArgs>> {
+pub(crate) fn GetNotifyPostgres(postgresKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::PostgreSQLArgs>> {
     collectTargets(postgresKVS, target::EnvPostgresEnable, &DefaultPostgresKVS, psqlArgsFrom)
 }
 
@@ -136,7 +136,7 @@ fn psqlArgsFrom(e: &TargetEnv) -> Result<target::PostgreSQLArgs> {
 }
 
 // DefaultRedisKVS - default KV for redis config
-pub static DefaultRedisKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DefaultRedisKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KVp(config::Enable, config::EnableOff),
         KVp(target::RedisFormat, formatNamespace),

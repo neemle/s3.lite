@@ -6,6 +6,6 @@ mod part_02_get_notify_kafka;
 mod part_03_get_notify_nats;
 mod part_04_get_notify_redis;
 pub use part_01_k_vp::*;
-pub use part_02_get_notify_kafka::*;
-pub use part_03_get_notify_nats::*;
+pub(crate) use part_02_get_notify_kafka::*;
+pub(crate) use part_03_get_notify_nats::*;
 pub use part_04_get_notify_redis::*;

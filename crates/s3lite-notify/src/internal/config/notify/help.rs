@@ -7,9 +7,9 @@ use crate::internal::config;
 use crate::internal::config::{HelpKV, HelpKVS};
 use crate::internal::event::target;
 
-pub const formatComment: &str = r#"'namespace' reflects current bucket/object list and 'access' reflects a journal of object operations, defaults to 'namespace'"#;
-pub const queueDirComment: &str = r#"staging dir for undelivered messages e.g. '/home/events'"#;
-pub const queueLimitComment: &str = r#"maximum limit for undelivered messages, defaults to '100000'"#;
+pub(crate) const formatComment: &str = r#"'namespace' reflects current bucket/object list and 'access' reflects a journal of object operations, defaults to 'namespace'"#;
+pub(crate) const queueDirComment: &str = r#"staging dir for undelivered messages e.g. '/home/events'"#;
+pub(crate) const queueLimitComment: &str = r#"maximum limit for undelivered messages, defaults to '100000'"#;
 
 // How much of a setting the help output may reveal.
 #[derive(Clone, Copy)]
