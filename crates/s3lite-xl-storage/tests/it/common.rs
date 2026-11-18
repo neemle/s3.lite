@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
-use s3lite_ports::ports::storage::StorageAPI;
+pub use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::{Endpoint, new_endpoint};
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use s3lite_types::reloc::usage_cache::DataUsageCache;

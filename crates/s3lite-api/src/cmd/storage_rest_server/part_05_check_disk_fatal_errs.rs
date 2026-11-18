@@ -316,7 +316,7 @@ impl DriveStarter {
             }
         };
         let storage = new_xl_storage_disk_id_check(xl.clone(), true);
-        storage.set_disk_id(xl.r_lock().disk_id.clone());
+        storage.set_disk_id(&xl.r_lock().disk_id);
         // We do not have to do SetFormatData() since 'xl'
         // already captures formatData cached.
 

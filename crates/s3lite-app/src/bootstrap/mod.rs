@@ -88,7 +88,6 @@ fn init_cmd_files(app: App) {
     metrics_v2::init_metrics_v2(app); // metrics-v2.go
     metrics::init_metrics(app); // metrics.go
     let _ = &*COMPRESS_OPTS; // object-api-utils.go
-    s3lite_xl_storage::cmd::os_instrumented::init(); // os-instrumented.go
     let _ = &*XL_VERSION_CURRENT; // xl-storage-format-v2.go
     let _ = &*ALIGNED_BUF; // xl-storage.go
 }

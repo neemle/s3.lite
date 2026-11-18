@@ -6,6 +6,7 @@ use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_services::cmd::*;
 use s3lite_ports::cmd::ObjectOptions;
+use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::{Endpoint, ListMultipartsInfo, new_endpoint};
 use s3lite_xl_storage::cmd::{new_xl_storage, new_xl_storage_disk_id_check};
 use s3lite_xl_storage::cmd::OsMetrics;
@@ -79,7 +80,7 @@ async fn four_drive_set(tag: &str) -> (Fixture, Arc<ErasureObjects>) {
         let disk = new_xl_storage_disk_id_check(new_xl_storage(endpoint(&directory, i as i64), false, drive_host(), SysDirs::new(".minio.sys").unwrap()).expect("newXLStorage"), false);
         disk.set_disk_id(&format!("disk-{i}")); // a drive is online once its ID is known
         for volume in ["bkt", "other", ".minio.sys/multipart"] {
-            let _ = disk.make_vol(&ctx(), volume).await; // the meta volume may exist already
+            let _ = disk.make_vol(&ctx(), volume.to_string()).await; // the meta volume may exist already
         }
         dirs.push(directory);
         drives.push(Some(disk));

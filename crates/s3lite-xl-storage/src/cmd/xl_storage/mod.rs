@@ -19,3 +19,6 @@ pub(crate) use part_06_impl_xl_storage::*;
 pub(crate) use part_07_impl_xl_storage::*;
 pub(crate) use part_08_impl_read_send_file_reader::*;
 pub use part_12_impl_xl_storage::*;
+
+#[cfg(test)]
+mod tests;

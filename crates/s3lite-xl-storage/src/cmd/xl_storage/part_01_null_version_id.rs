@@ -41,11 +41,7 @@ pub static ALIGNED_BUF: LazyLock<disk::AlignedBuf> = LazyLock::new(|| {
 // isValidVolname verifies a volname name in accordance with object
 // layer requirements.
 pub(crate) fn is_valid_volname(volname: &str) -> bool {
-    if volname.len() < 3 {
-        return false;
-    }
-
-    true
+    volname.len() >= 3
 }
 
 // xlStorageFormatState is the state of xlStorage guarded by its embedded sync.RWMutex.
@@ -111,58 +107,37 @@ impl XlStorage {
 // checkPathLength - returns error if given path name length more than 255
 pub(crate) fn check_path_length(path_name: &str) -> Result<()> {
     // We reject paths if they are just '.', '..' or '/'
-    if path_name == "." || path_name == ".." || path_name == SLASH_PATH_SEPARATOR {
+    if matches!(path_name, "." | ".." | SLASH_PATH_SEPARATOR) {
         return Err(StorageError::FileAccessDenied.into());
     }
 
     // Check each path segment length is > 255, look for this value as NAME_MAX in
     // /usr/include/linux/limits.h
-    let mut count: i64 = 0;
-    for character in path_name.chars() {
-        match character {
-            '/' => {
-                count = 0; // Reset
-            }
-            _ => {
-                count += 1;
-                if count > 255 {
-                    return Err(StorageError::FileNameTooLong.into());
-                }
-            }
-        }
-    } // Success.
+    if path_name.split('/').any(|segment| segment.chars().count() > 255) {
+        return Err(StorageError::FileNameTooLong.into());
+    }
     Ok(())
 }
 
 pub(crate) fn get_valid_path(host: &dyn XlStorageHost, path: &str) -> Result<String> {
-    if path == "" {
+    if path.is_empty() {
         return Err(RequestError::InvalidArgument.into());
     }
 
     // Disallow relative paths, figure out absolute paths.
     let path = pathx::abs(path)?;
 
-    let file_info = lstat(host, &path);
-    if file_info.as_ref().is_err_and(|error| !os_is_not_exist(error)) {
-        return file_info.map(|_| path);
+    match lstat(host, &path) {
+        Ok(file_info) if !file_info.is_dir() => Err(StorageError::DiskNotDir.into()),
+        Ok(_) => Ok(path),
+        // Disk not found create it.
+        Err(error) if os_is_not_exist(&error) => make_all_directories(host, &path, FileMode(0o777), "").map(|()| path),
+        Err(error) => Err(error),
     }
-    if let Err(error) = &file_info
-        && os_is_not_exist(error) {
-            // Disk not found create it.
-            make_all_directories(host, &path, FileMode(0o777), "")?;
-        }
-    if let Ok(file_info) = &file_info
-        && !file_info.is_dir() {
-            return Err(StorageError::DiskNotDir.into());
-        }
-
-    Ok(path)
 }
 
 // Make Erasure backend meta volumes.
-pub(crate) async fn make_format_erasure_meta_volumes(disk: Option<&XlStorage>) -> Result<()> {
-    // TODO(port): Go takes the StorageAPI interface; only xlStorage is passed here.
-    let Some(disk) = disk else { return Err(StorageError::DiskNotFound.into()) };
+pub(crate) async fn make_format_erasure_meta_volumes(disk: &XlStorage) -> Result<()> {
     let sys = &disk.sys;
     let volumes: Vec<String> = vec![
         sys.trash().to_string(), // creates <sys>/tmp as well as <sys>/tmp/.trash
@@ -196,9 +171,11 @@ fn new_xl_storage_unset(ep: &Endpoint, host: Arc<dyn XlStorageHost>, sys_dirs: S
         immediate_purge: purge_tx,
         immediate_purge_rx: parking_lot::Mutex::new(Some(purge_rx)),
         immediate_purge_cancel: cancel,
-        rotational: false,
-        walk_mu: None,
-        walk_read_mu: None,
+        // The kind of the drive is not probed (the sysfs lookup of the queue depth and the rotational flag is not made),
+        // and an unknown kind counts as rotational: listings are staggered.
+        rotational: true,
+        walk_mu: Some(Arc::new(tokio::sync::Mutex::new(()))),
+        walk_read_mu: Some(Arc::new(tokio::sync::Mutex::new(()))),
     }
 }
 
@@ -208,17 +185,13 @@ pub fn new_xl_storage(ep: Endpoint, clean_up: bool, host: Arc<dyn XlStorageHost>
 
     let mut storage = new_xl_storage_unset(&ep, host, sys_dirs, cancel);
 
-    // defer func() { if cleanUp && err == nil { go s.cleanupTrashImmediateCallers(ctx) } }()
     // The struct is set up while it is still exclusively owned, the DiskInfo cache needs the shared pointer.
-    let mut result = new_xl_storage_inner(&mut storage, &ep, clean_up);
+    new_xl_storage_inner(&mut storage, &ep, clean_up)?;
     let storage = Arc::new(storage);
-    if result.is_ok() {
-        result = new_xl_storage_disk_info_cache(&storage);
+    new_xl_storage_disk_info_cache(&storage);
+    if clean_up {
+        let cleaner = storage.clone();
+        tokio::spawn(async move { cleaner.cleanup_trash_immediate_callers(&ctx).await });
     }
-    if clean_up && result.is_ok() {
-        let s2 = storage.clone();
-        tokio::spawn(async move { s2.cleanup_trash_immediate_callers(&ctx).await });
-    }
-    result?;
     Ok(storage)
 }

@@ -42,7 +42,7 @@ fn drive_of(host: Arc<dyn XlStorageHost>, tag: &str) -> Drive {
 }
 
 fn os_ops(h: &Named) -> u64 {
-    h.os_metrics().operations.iter().map(|c| c.load(Ordering::SeqCst)).sum()
+    h.os_metrics().report().life_time_ops.map_or(0, |operations| operations.values().sum())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

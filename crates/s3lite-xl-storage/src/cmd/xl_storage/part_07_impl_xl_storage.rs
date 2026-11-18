@@ -67,7 +67,7 @@ impl XlStorage {
         if self.skip_access_checks(volume) {
             return Ok(());
         }
-        check_access(&*self.host, volume_dir).map_err(|error| convert_access_error(error, perm_err.into()))
+        check_access(&*self.host, volume_dir).map_err(|error| convert_access_error(error, perm_err))
     }
 
     /// inlineDataSettled decides the inline-data state of an already read version; true means `fi` is final.
@@ -119,10 +119,6 @@ impl XlStorage {
     }
 
     pub(crate) fn read_all_data_with_dm_time(&self, ctx: &Ctx, volume: &str, volume_dir: &str, file_path: &str) -> Result<(Vec<u8>, Timestamp)> {
-        if file_path == "" {
-            return Err(StorageError::FileNotFound.into());
-        }
-
         if context_canceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
@@ -132,9 +128,7 @@ impl XlStorage {
         // defer f.Close() -- closed on drop
 
         // Get size for precise allocation.
-        let Ok(stat) = f.metadata() else {
-            return read_unsized_file(&mut f);
-        };
+        let stat = f.metadata()?;
         if stat.is_dir() {
             return Err(StorageError::FileNotFound.into());
         }
@@ -260,24 +254,7 @@ impl XlStorage {
     }
 
     pub(crate) fn open_file_direct(&self, path: &str, mode: i32) -> Result<std::fs::File> {
-        match open_file_direct_io(&*self.host, path, mode, FileMode(0o666)) {
-            Err(error) => {
-                if is_sys_err_invalid_arg(&error) {
-                    return Err(StorageError::UnsupportedDisk.into());
-                } else if os_is_permission(&error) {
-                    return Err(StorageError::DiskAccessDenied.into());
-                } else if is_sys_err_io(&error) {
-                    return Err(StorageError::FaultyDisk.into());
-                } else if is_sys_err_not_dir(&error) {
-                    return Err(StorageError::DiskNotDir.into());
-                } else if os_is_not_exist(&error) {
-                    return Err(StorageError::DiskNotFound.into());
-                }
-                // Go falls through here returning (w, nil) with a nil file.
-                Err(error)
-            }
-            Ok(w) => Ok(w),
-        }
+        open_file_direct_io(&*self.host, path, mode, FileMode(0o666)).map_err(direct_open_error)
     }
 
     pub(crate) fn open_file_sync(&self, file_path: &str, mode: i32, skip_parent: &str) -> Result<std::fs::File> {
@@ -290,58 +267,48 @@ impl XlStorage {
             skip_parent = self.drive_path.clone();
         }
         // Create top level directories if they don't exist, then open the file.
-        match open_file_all(&*self.host, file_path, mode, false, &skip_parent) {
-            Err(error) => {
-                // File path cannot be verified since one of the parents is a file.
-                if is_sys_err_is_dir(&error) {
-                    Err(StorageError::IsNotRegular.into())
-                } else if os_is_permission(&error) {
-                    Err(StorageError::FileAccessDenied.into())
-                } else if is_sys_err_not_dir(&error) {
-                    Err(StorageError::FileAccessDenied.into())
-                } else if is_sys_err_io(&error) {
-                    Err(StorageError::FaultyDisk.into())
-                } else if is_sys_err_too_many_files(&error) {
-                    Err(StorageError::TooManyOpenFiles.into())
-                } else {
-                    Err(error)
-                }
-            }
-            Ok(w) => Ok(w),
-        }
+        open_file_all(&*self.host, file_path, mode, false, &skip_parent).map_err(write_open_error)
+    }
+}
+
+/// The storage error of an error of opening a file for writing through O_DIRECT.
+pub(super) fn direct_open_error(err: Error) -> Error {
+    if is_sys_err_invalid_arg(&err) {
+        StorageError::UnsupportedDisk.into()
+    } else if is_sys_err_not_dir(&err) {
+        StorageError::DiskNotDir.into()
+    } else if os_is_not_exist(&err) {
+        StorageError::DiskNotFound.into()
+    } else {
+        map_os_error(err, StorageError::DiskAccessDenied)
+    }
+}
+
+/// The storage error of an error of opening a file for writing; one of the parents being a file (so that the path
+/// cannot be verified) is an access error as well.
+pub(super) fn write_open_error(err: Error) -> Error {
+    if is_sys_err_is_dir(&err) {
+        StorageError::IsNotRegular.into()
+    } else if is_sys_err_not_dir(&err) {
+        StorageError::FileAccessDenied.into()
+    } else {
+        map_os_error(err, StorageError::FileAccessDenied)
     }
 }
 
 /// commonOpenError maps the open errors every read-side open handles alike; any other error passes through.
 pub(crate) fn common_open_error(err: Error) -> Error {
-    if os_is_permission(&err) {
-        StorageError::FileAccessDenied.into()
-    } else if is_sys_err_io(&err) {
-        StorageError::FaultyDisk.into()
-    } else if is_sys_err_too_many_files(&err) {
-        StorageError::TooManyOpenFiles.into()
-    } else {
-        err
-    }
+    map_os_error(err, StorageError::FileAccessDenied)
 }
 
 /// readFileOpenError maps the error of opening the file of ReadFile.
-fn read_file_open_error(err: Error) -> Error {
+pub(super) fn read_file_open_error(err: Error) -> Error {
     if os_is_not_exist(&err) {
         StorageError::FileNotFound.into()
     } else if is_sys_err_not_dir(&err) {
         StorageError::FileAccessDenied.into()
     } else {
         common_open_error(err)
-    }
-}
-
-/// readUnsizedFile reads a whole file whose size is unknown (the stat failed).
-fn read_unsized_file(f: &mut std::fs::File) -> Result<(Vec<u8>, Timestamp)> {
-    let mut all = Vec::new();
-    match std::io::Read::read_to_end(f, &mut all) {
-        Ok(_) => Ok((all, Timestamp::default())),
-        Err(error) => Err(os_err_to_file_err(Some(Error::from(error))).unwrap()),
     }
 }
 
@@ -358,10 +325,4 @@ fn read_verified(mut file: std::fs::File, buffer: &mut [u8], offset: i64, verifi
     }
 
     Ok(buffer.len() as i64)
-}
-
-pub(crate) struct SendFileReader {
-    // embedded io.Reader
-    pub reader: Box<dyn std::io::Read + Send>,
-    // embedded io.Closer: the file is owned by Reader and closed when dropped
 }

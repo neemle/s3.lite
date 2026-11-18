@@ -24,17 +24,18 @@ impl XlStorage {
         self.host.ns_scanner(self, ctx, request).await
     }
 
+    // The counter kept in an extended attribute of the format file, zero when there is none (or it is malformed).
+    fn read_counter(&self, attribute: &str) -> u64 {
+        let buffer = xattr::get(&self.format_file, attribute).ok().flatten().unwrap_or_default();
+        buffer.first_chunk::<8>().map_or(0, |bytes| u64::from_le_bytes(*bytes))
+    }
+
     pub(crate) fn get_delete_attribute(&self) -> u64 {
-        let attribute = "user.total_deletes";
-        let Ok(Some(buffer)) = xattr::get(&self.format_file, attribute) else { return 0 };
-        u64::from_le_bytes(buffer[..8].try_into().unwrap())
+        self.read_counter("user.total_deletes")
     }
 
     pub(crate) fn get_write_attribute(&self) -> u64 {
-        let attribute = "user.total_writes";
-        let Ok(Some(buffer)) = xattr::get(&self.format_file, attribute) else { return 0 };
-
-        u64::from_le_bytes(buffer[..8].try_into().unwrap())
+        self.read_counter("user.total_writes")
     }
 
     pub fn set_delete_attribute(&self, delete_count: u64) -> Result<()> {
@@ -52,19 +53,13 @@ impl XlStorage {
     // DiskInfo provides current information about disk space usage,
     // total free inodes and underlying filesystem.
     pub async fn disk_info(&self, _ctx: &Ctx, _: DiskInfoOptions) -> Result<DiskInfo> {
-        let (mut info, error) = match self.disk_info_cache.get_with_ctx() {
-            Ok(i) => (i, None),
-            Err(error) => (DiskInfo::default(), Some(error)),
-        };
+        let mut info = self.disk_info_cache.get_with_ctx()?;
         info.nr_requests = self.nr_requests;
         info.rotational = self.rotational;
         info.mount_path = self.drive_path.clone();
         info.endpoint = self.endpoint.string();
         info.scanning = self.scanning.load(Ordering::SeqCst) == 1;
-        match error {
-            Some(error) => Err(error),
-            None => Ok(info),
-        }
+        Ok(info)
     }
 
     // getVolDir - will convert incoming volume names to

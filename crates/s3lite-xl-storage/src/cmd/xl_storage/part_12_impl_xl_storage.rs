@@ -104,15 +104,26 @@ fn stale_inline_entries(xl: &XlMetaV2, want_dirs: &[String]) -> Result<Vec<Strin
     Ok(found.into_iter().collect())
 }
 
-pub fn convert_access_error(err: Error, perm_err: Error) -> Error {
-    if os_is_not_exist(&err) {
-        StorageError::VolumeNotFound.into()
+/// The storage error of an OS error of a call on a drive: access that is refused is `permission_denied`, a failing
+/// drive is faulty, too many open files is told as such. Any other error passes through unchanged.
+pub(crate) fn map_os_error(err: Error, permission_denied: StorageError) -> Error {
+    if os_is_permission(&err) {
+        permission_denied.into()
     } else if is_sys_err_io(&err) {
         StorageError::FaultyDisk.into()
-    } else if os_is_permission(&err) {
-        perm_err
+    } else if is_sys_err_too_many_files(&err) {
+        StorageError::TooManyOpenFiles.into()
     } else {
         err
+    }
+}
+
+/// The error of the access check of a volume: a missing volume is told as such, see [`map_os_error`] for the rest.
+pub fn convert_access_error(err: Error, permission_denied: StorageError) -> Error {
+    if os_is_not_exist(&err) {
+        StorageError::VolumeNotFound.into()
+    } else {
+        map_os_error(err, permission_denied)
     }
 }
 

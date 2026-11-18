@@ -276,7 +276,7 @@ pub(crate) struct BitrotSpec<'a> {
 
 /// renamePartError maps the error of renaming a multipart part into place: a vanished or denied source means the
 /// upload ID is gone.
-fn rename_part_error(err: Error) -> Error {
+pub(super) fn rename_part_error(err: Error) -> Error {
     if is_sys_err_not_empty(&err) || is_sys_err_not_dir(&err) {
         return StorageError::FileAccessDenied.into();
     }

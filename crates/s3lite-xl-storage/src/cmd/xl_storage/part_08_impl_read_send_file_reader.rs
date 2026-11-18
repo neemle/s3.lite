@@ -8,13 +8,6 @@ use crate::internal::disk;
 use crate::internal::ioutil as xioutil;
 use super::*;
 
-impl std::io::Read for SendFileReader {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        self.reader.read(buffer)
-    }
-}
-
-
 /// ByteRange is the window of a file read as a stream: `length` bytes from `offset` (negative length reads to the end).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ByteRange {
@@ -98,7 +91,7 @@ impl XlStorage {
         if offset > 0 {
             std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(offset as u64))?;
         }
-        Ok(Box::new(SendFileReader { reader: Box::new(std::io::Read::take(file, length.max(0) as u64)) }))
+        Ok(Box::new(std::io::Read::take(file, length.max(0) as u64)))
     }
 
     /// streamOpenError maps the error of opening the file of ReadFileStream.

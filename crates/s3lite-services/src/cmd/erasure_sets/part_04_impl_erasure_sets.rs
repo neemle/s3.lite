@@ -99,10 +99,7 @@ impl FormatHealing<'_> {
         let _ = xl_disk.storage.set_delete_attribute(common_deletes); // Go ignores the returned error
 
         if *self.erasure_sets.deps.life.drive_monitoring {
-            tokio::spawn(async move {
-                let disk_ctx = xl_disk.disk_ctx.clone();
-                xl_disk.monitor_disk_writable(disk_ctx).await
-            });
+            tokio::spawn(xl_disk.monitor_disk_writable());
         }
     }
 

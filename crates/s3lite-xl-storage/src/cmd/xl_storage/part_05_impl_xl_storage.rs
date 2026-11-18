@@ -13,20 +13,13 @@ impl XlStorage {
         let volume_dir = self.get_vol_dir(volume)?;
 
         // Stat a volume entry.
-        let state = match lstat(&*self.host, &volume_dir) {
-            Ok(state) => state,
-            Err(error) => {
-                if os_is_not_exist(&error) {
-                    return Err(StorageError::VolumeNotFound.into());
-                } else if os_is_permission(&error) {
-                    return Err(StorageError::DiskAccessDenied.into());
-                } else if is_sys_err_io(&error) {
-                    return Err(StorageError::FaultyDisk.into());
-                } else {
-                    return Err(error);
-                }
+        let state = lstat(&*self.host, &volume_dir).map_err(|error| {
+            if os_is_not_exist(&error) {
+                StorageError::VolumeNotFound.into()
+            } else {
+                map_os_error(error, StorageError::DiskAccessDenied)
             }
-        };
+        })?;
         // As os.Lstat() doesn't carry other than ModTime(), use ModTime()
         // as CreatedTime.
         let created_time = mod_time(&state);
@@ -41,29 +34,21 @@ impl XlStorage {
         // Verify if volume is valid and it exists.
         let volume_dir = self.get_vol_dir(volume)?;
 
-        let result: Result<()>;
-        if force_delete {
-            result = self.move_to_trash(&volume_dir, true, true).await;
+        let result = if force_delete {
+            self.move_to_trash(&volume_dir, true, true).await
         } else {
-            result = remove_entries(&*self.host, &volume_dir);
-        }
+            remove_entries(&*self.host, &volume_dir)
+        };
 
-        if let Err(error) = result {
-            if s3lite_errkit::has(&error, &StorageError::FileNotFound) {
-                return Err(StorageError::VolumeNotFound.into());
-            } else if os_is_not_exist(&error) {
-                return Err(StorageError::VolumeNotFound.into());
+        result.map_err(|error| {
+            if s3lite_errkit::has(&error, &StorageError::FileNotFound) || os_is_not_exist(&error) {
+                StorageError::VolumeNotFound.into()
             } else if is_sys_err_not_empty(&error) {
-                return Err(StorageError::VolumeNotEmpty.into());
-            } else if os_is_permission(&error) {
-                return Err(StorageError::DiskAccessDenied.into());
-            } else if is_sys_err_io(&error) {
-                return Err(StorageError::FaultyDisk.into());
+                StorageError::VolumeNotEmpty.into()
             } else {
-                return Err(error);
+                map_os_error(error, StorageError::DiskAccessDenied)
             }
-        }
-        Ok(())
+        })
     }
 
     // ListDir - return all the entries at the given directory path.
@@ -80,7 +65,8 @@ impl XlStorage {
         let volume_dir = self.get_vol_dir(volume)?;
 
         let dir_path_abs = path_join(&[&volume_dir, dir_path]);
-        let listing = if count > 0 { read_dir_n(&*self.host, &dir_path_abs, count) } else { read_dir(&*self.host, &dir_path_abs) };
+        let limit = usize::try_from(count).ok().filter(|limit| *limit > 0);
+        let listing = list_entries(&*self.host, &dir_path_abs, limit);
         listing.map_err(|err| self.list_dir_err(volume, &volume_dir, err))
     }
 
@@ -90,7 +76,7 @@ impl XlStorage {
             return Ok(());
         }
         let origvolume_dir = self.get_vol_dir(origvolume)?;
-        check_access(&*self.host, &origvolume_dir).map_err(|error| convert_access_error(error, StorageError::VolumeAccessDenied.into()))
+        check_access(&*self.host, &origvolume_dir).map_err(|error| convert_access_error(error, StorageError::VolumeAccessDenied))
     }
 
     // The error of ListDir for an error of reading the directory: a missing directory in a missing volume is told by
@@ -98,7 +84,7 @@ impl XlStorage {
     fn list_dir_err(&self, volume: &str, volume_dir: &str, err: Error) -> Error {
         if s3lite_errkit::has(&err, &StorageError::FileNotFound) && !self.skip_access_checks(volume)
             && let Err(ierr) = check_access(&*self.host, volume_dir) {
-                return convert_access_error(ierr, StorageError::VolumeAccessDenied.into());
+                return convert_access_error(ierr, StorageError::VolumeAccessDenied);
             }
         err
     }

@@ -89,13 +89,6 @@ impl XlStorage {
         Ok(disk_id)
     }
 
-    // Make a volume entry.
-    pub fn set_disk_id(&self, id: impl Into<String>) {
-    let _id: String = id.into();
-        // NO-OP for xlStorage as it is handled either by xlStorageDiskIDCheck{} for local disks or
-        // storage rest server for remote disks.
-    }
-
     pub async fn make_vol_bulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
         for volume in volumes.iter() {
             let result = self.make_vol(ctx, volume).await;
@@ -124,7 +117,7 @@ impl XlStorage {
             } else {
                 Err(error)
             };
-            return res.map_err(make_vol_err);
+            return res.map_err(|error| map_os_error(error, StorageError::DiskAccessDenied));
         }
 
         // Stat succeeds we return StorageError::VolumeExists.
@@ -138,7 +131,7 @@ impl XlStorage {
 }
 
 // The storage error of an error of reading the volumes of a drive.
-fn list_vols_err(err: Error) -> Error {
+pub(super) fn list_vols_err(err: Error) -> Error {
     if s3lite_errkit::has(&err, &StorageError::FileAccessDenied) {
         return StorageError::DiskAccessDenied.into();
     }
@@ -154,17 +147,6 @@ fn parse_format_file(bytes: &[u8]) -> Result<DiskFormat> {
         bug_log_if(&GLOBAL_CONTEXT, Some(&anyhow::Error::from(err)), &[]); // log unexpected errors
         StorageError::CorruptedFormat.into()
     })
-}
-
-// The storage error of an error of creating a volume.
-fn make_vol_err(err: Error) -> Error {
-    if os_is_permission(&err) {
-        return StorageError::DiskAccessDenied.into();
-    }
-    if is_sys_err_io(&err) {
-        return StorageError::FaultyDisk.into();
-    }
-    err
 }
 
 // List all the volumes from drivePath.

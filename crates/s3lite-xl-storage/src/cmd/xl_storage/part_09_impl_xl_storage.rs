@@ -113,7 +113,7 @@ impl XlStorage {
 
 /// deleteFileError is the outcome of deleteFile for a failed removal: a non-empty directory or a missing file is not an
 /// error (a non-empty directory with a trailing slash means an empty prefix), anything else maps to a storage error.
-fn delete_file_error(err: Error, delete_path: &str) -> Result<()> {
+pub(super) fn delete_file_error(err: Error, delete_path: &str) -> Result<()> {
     if is_sys_err_not_empty(&err) {
         // if object is a directory, but if its not empty
         // return FileNotFound to indicate its an empty prefix.
@@ -128,13 +128,7 @@ fn delete_file_error(err: Error, delete_path: &str) -> Result<()> {
     if os_is_not_exist(&err) || s3lite_errkit::has(&err, &StorageError::FileNotFound) {
         return Ok(());
     }
-    if os_is_permission(&err) {
-        return Err(StorageError::FileAccessDenied.into());
-    }
-    if is_sys_err_io(&err) {
-        return Err(StorageError::FaultyDisk.into());
-    }
-    Err(err)
+    Err(map_os_error(err, StorageError::FileAccessDenied))
 }
 
 impl XlStorage {

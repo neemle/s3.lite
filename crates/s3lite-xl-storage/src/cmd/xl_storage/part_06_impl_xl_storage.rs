@@ -44,7 +44,7 @@ fn version_not_found_err(file_info: &FileInfo) -> Error {
 }
 
 // The error of renameLegacyMetadata for an error of renaming xl.json to xl.meta.
-fn rename_legacy_err(err: Error, src_file_path: &str, dst_file_path: &str) -> Error {
+pub(super) fn rename_legacy_err(err: Error, src_file_path: &str, dst_file_path: &str) -> Error {
     if is_sys_err_not_dir(&err) || is_sys_err_path_not_found(&err) {
         return StorageError::FileNotFound.into();
     }
@@ -53,11 +53,6 @@ fn rename_legacy_err(err: Error, src_file_path: &str, dst_file_path: &str) -> Er
     }
     if os_is_not_exist(&err) {
         return StorageError::FileNotFound.into();
-    }
-    if os_is_exist(&err) {
-        // This is returned only when destination is a directory and we
-        // are attempting a rename from file to directory.
-        return StorageError::IsNotRegular.into();
     }
     err
 }
@@ -79,7 +74,6 @@ impl XlStorage {
         if !s3lite_errkit::has(&error, &StorageError::FileNotFound) {
             return Err(error);
         }
-        meta_data_pool_put(Vec::new()); // Never used, return it
         if file_info.deleted && request.force_del_marker {
             return Ok(None);
         }
@@ -216,7 +210,7 @@ impl XlStorage {
             if !self.skip_access_checks(origvolume) {
                 // Stat a volume entry.
                 check_access(&*self.host, &origvolume_dir)
-                    .map_err(|error| convert_access_error(error, StorageError::VolumeAccessDenied.into()))?;
+                    .map_err(|error| convert_access_error(error, StorageError::VolumeAccessDenied))?;
             }
         }
 
@@ -314,10 +308,6 @@ impl XlStorage {
 
     pub(crate) fn read_raw(&self, ctx: &Ctx, file: &VolumeFile<'_>, read_data: bool) -> Result<(Vec<u8>, Timestamp)> {
         let VolumeFile { volume, volume_dir, file_path } = *file;
-        if file_path == "" {
-            return Err(StorageError::FileNotFound.into());
-        }
-
         let xl_path = path_join(&[file_path, XL_STORAGE_FORMAT_FILE]);
         let mut result: Result<(Vec<u8>, Timestamp)>;
         if read_data {

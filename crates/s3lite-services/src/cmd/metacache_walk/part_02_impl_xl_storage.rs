@@ -18,7 +18,7 @@ pub(crate) async fn xl_storage_walk_dir(storage: &XlStorage, ctx: &Ctx, options:
     if !storage.skip_access_checks(&options.bucket) {
         // Stat a volume entry.
         if let Err(err) = check_access(&*storage.host, &volume_dir) {
-            return Err(convert_access_error(err, anyhow::Error::new(StorageError::VolumeAccessDenied)));
+            return Err(convert_access_error(err, StorageError::VolumeAccessDenied));
         }
     }
 

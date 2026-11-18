@@ -95,7 +95,7 @@ fn read_dir_lists_files_and_directories_with_a_trailing_slash() {
     assert_eq!(all, vec!["a", "b", "sub/"]);
     assert_eq!(read_dir_n(env(), &d.base(), 2).unwrap().len(), 2, "count limits the result");
     assert!(
-        read_dir_n(env(), &d.s("missing"), -1).is_err(),
+        read_dir_n(env(), &d.s("missing"), 1).is_err(),
         "a missing directory is an error"
     );
 }
@@ -174,44 +174,42 @@ fn mkdir_all_creates_exactly_the_requested_chain() {
 }
 
 #[test]
-fn os_metric_names_are_stable() {
-    // The names are part of the trace output (`os.<name>`) that operators read.
-    let names: Vec<String> = (0..18u8).map(|i| OsMetric(i).string()).collect();
-    assert_eq!(
-        names,
-        [
-            "RemoveAll",
-            "MkdirAll",
-            "Mkdir",
-            "Rename",
-            "OpenFileW",
-            "OpenFileR",
-            "OpenFileWFd",
-            "OpenFileRFd",
-            "Open",
-            "OpenFileDirectIO",
-            "Lstat",
-            "Remove",
-            "Stat",
-            "Access",
-            "Create",
-            "ReadDirent",
-            "Fdatasync",
-            "Sync"
-        ]
-    );
-    assert_eq!(OsMetric(99).string(), "osMetric(99)");
-    assert_eq!(format!("{OS_METRIC_ACCESS}"), "Access");
-}
+fn the_os_report_names_the_calls_that_ran_and_leaves_out_the_others() {
+    use s3lite_sysio::fsops::oflag;
+    let host = TestEnv::new();
+    let fresh = host.os.report();
+    assert!(fresh.life_time_ops.is_none() && fresh.last_minute.operations.is_none(), "nothing ran yet");
 
-#[test]
-fn instrumented_calls_count_in_the_os_metrics() {
     let d = Dir::new("metrics");
-    let count = || env().os.operations[OS_METRIC_MKDIR_ALL.0 as usize].load(std::sync::atomic::Ordering::SeqCst);
-    let before = count();
-    mkdir_all(env(), &d.s("m/n"), FileMode(0o777), &d.base()).unwrap();
-    lstat(env(), &d.s("m")).unwrap();
-    assert!(count() > before, "MkdirAll was counted");
-    assert!(lstat(env(), &d.s("nope")).is_err());
-    assert!(check_access(env(), &d.s("m")).is_ok());
+    let host: &TestEnv = &host;
+    mkdir(host, &d.s("m"), FileMode(0o777)).unwrap();
+    std::fs::write(d.0.join("m/f"), b"x").unwrap();
+    lstat(host, &d.s("m")).unwrap();
+    fetch_stat(host, &d.s("m")).unwrap();
+    check_access(host, &d.s("m")).unwrap();
+    let file = open(host, &d.s("m/f")).unwrap();
+    fdatasync(host, &file, &d.s("m/f")).unwrap();
+    open_file(host, &d.s("m/f"), READ_MODE, FileMode(0o666)).unwrap();
+    let write_mode = 0x1000 | libc::O_NONBLOCK; // O_DSYNC
+    open_file(host, &d.s("m/g"), write_mode | oflag::CREATE | oflag::WRONLY, FileMode(0o666)).unwrap();
+    // The direct I/O open is counted whether the filesystem supports it or not.
+    let _ = open_file_direct_io(host, &d.s("m/h"), oflag::CREATE | oflag::WRONLY, FileMode(0o666));
+    rename(host, &d.s("m/g"), &d.s("m/g2")).unwrap();
+    remove_entries(host, &d.s("m/g2")).unwrap();
+    remove_all(host, &d.s("m")).unwrap();
+
+    let report = host.os.report();
+    let mut ran: Vec<String> = report.life_time_ops.expect("lifetime operations").into_keys().collect();
+    ran.sort();
+    assert_eq!(
+        ran,
+        [
+            "Access", "Fdatasync", "Lstat", "Mkdir", "Open", "OpenFileDirectIO", "OpenFileR", "OpenFileW", "Remove",
+            "RemoveAll", "Rename", "Stat"
+        ],
+        "the names are part of the trace output (`os.<name>`) that operators read"
+    );
+    let mut timed: Vec<String> = report.last_minute.operations.expect("last minute operations").into_keys().collect();
+    timed.sort();
+    assert_eq!(timed, ran, "every call that ran has its latency of the last minute");
 }

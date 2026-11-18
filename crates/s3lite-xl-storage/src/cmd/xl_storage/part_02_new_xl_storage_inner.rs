@@ -11,7 +11,7 @@ use crate::internal::disk;
 use super::*;
 
 // The result of newXLStorageInner for an error of migrating/reading format.json; a missing one is not an error.
-fn format_migrate_err(err: Error) -> Result<()> {
+pub(super) fn format_migrate_err(err: Error) -> Result<()> {
     if os_is_not_exist(&err) {
         return Ok(());
     }
@@ -75,14 +75,6 @@ fn apply_format_data(storage: &mut XlStorage, ep: &Endpoint) -> Result<()> {
     Ok(())
 }
 
-// The kind of the drive is not probed (the sysfs lookup of the queue depth and the rotational flag is not made), and an
-// unknown kind counts as rotational: listings are staggered.
-fn apply_disk_tuning(storage: &mut XlStorage) {
-    storage.rotational = true;
-    storage.walk_mu = Some(Arc::new(tokio::sync::Mutex::new(())));
-    storage.walk_read_mu = Some(Arc::new(tokio::sync::Mutex::new(())));
-}
-
 // Return an error if ODirect is not supported. Single disk will have
 // oDirect off.
 fn detect_o_direct(storage: &mut XlStorage, fs_type: &str) -> Result<()> {
@@ -115,8 +107,6 @@ pub(super) fn new_xl_storage_inner(storage: &mut XlStorage, ep: &Endpoint, clean
         return Err(StorageError::DriveIsRoot.into());
     }
 
-    apply_disk_tuning(storage);
-
     if clean_up {
         storage.host.cleanup_tmp(&storage.drive_path, &storage.sys); // cleanup any old data.
     }
@@ -125,7 +115,7 @@ pub(super) fn new_xl_storage_inner(storage: &mut XlStorage, ep: &Endpoint, clean
     refuse_foreign_format(storage)?;
 
     // Create all necessary bucket folders if possible.
-    s3lite_rt::block_on(make_format_erasure_meta_volumes(Some(&*storage)))?;
+    s3lite_rt::block_on(make_format_erasure_meta_volumes(storage))?;
 
     if !storage.rw_mutex.get_mut().format_data.is_empty() {
         apply_format_data(storage, ep)?;
@@ -169,7 +159,7 @@ fn refresh_disk_info(storage: &XlStorage) -> Result<DiskInfo> {
 }
 
 // newXLStorageDiskInfoCache initializes the DiskInfo cache of a set up xlStorage.
-pub(super) fn new_xl_storage_disk_info_cache(storage: &Arc<XlStorage>) -> Result<()> {
+pub(super) fn new_xl_storage_disk_info_cache(storage: &Arc<XlStorage>) {
     // Initialize DiskInfo cache
     let ws = Arc::downgrade(storage);
     storage.disk_info_cache.init_once(Duration::from_secs(1), cachevalue::Opts::default(),
@@ -178,28 +168,21 @@ pub(super) fn new_xl_storage_disk_info_cache(storage: &Arc<XlStorage>) -> Result
             refresh_disk_info(&storage)
         }),
     );
-
-    // Success.
-    Ok(())
 }
 
-// Tells if the drive is a root drive: below the S3LITE_ROOTDISK_THRESHOLD_SIZE size or on the root disk. `err` is the
-// error so far, a failure to find that out replaces it.
-fn detect_root_drive(host: &dyn XlStorageHost, drive_path: &str, total: u64, err: Option<Error>) -> (bool, Option<Error>) {
+// Tells if the drive is a root drive: below the S3LITE_ROOTDISK_THRESHOLD_SIZE size or on the root disk.
+fn is_root_drive(host: &dyn XlStorageHost, drive_path: &str, total: u64) -> Result<bool> {
     if host.root_disk_threshold() > 0 {
         // Use S3LITE_ROOTDISK_THRESHOLD_SIZE to figure out if
         // this disk is a root disk. treat those disks with
         // size less than or equal to the threshold as rootDrives.
-        return (total <= host.root_disk_threshold(), err);
+        return Ok(total <= host.root_disk_threshold());
     }
-    match disk::is_root_disk(drive_path, SLASH_SEPARATOR) {
-        Ok(is_root) => (is_root, None),
-        Err(error) => (false, Some(error)),
-    }
+    disk::is_root_disk(drive_path, SLASH_SEPARATOR)
 }
 
 // The storage error of an error of getDiskInfo.
-fn disk_info_err(error: Error) -> Error {
+pub(super) fn disk_info_err(error: Error) -> Error {
     if os_is_not_exist(&error) {
         StorageError::DiskNotFound.into()
     } else if is_sys_err_too_long(&error) {
@@ -211,26 +194,12 @@ fn disk_info_err(error: Error) -> Error {
     }
 }
 
-// getDiskInfo returns given disk information.
+// getDiskInfo returns given disk information and whether the drive is a root drive.
 pub(crate) fn get_disk_info(host: &dyn XlStorageHost, drive_path: &str) -> Result<(disk::Info, bool)> {
-    let mut di = disk::Info::default();
-    let mut root_drive = false;
-    let mut err: Option<Error> = check_path_length(drive_path).err();
-    if err.is_none() {
-        match disk::get_info(drive_path) {
-            Ok(info) => di = info,
-            Err(error) => err = Some(error),
-        }
-
-        if !host.is_cicd() && !host.is_erasure_sd() {
-            (root_drive, err) = detect_root_drive(host, drive_path, di.total, err);
-        }
-    }
-
-    match err {
-        Some(error) => Err(disk_info_err(error)),
-        None => Ok((di, root_drive)),
-    }
+    check_path_length(drive_path)?;
+    let info = disk::get_info(drive_path).map_err(disk_info_err)?;
+    let root_drive = !host.is_cicd() && !host.is_erasure_sd() && is_root_drive(host, drive_path, info.total).map_err(disk_info_err)?;
+    Ok((info, root_drive))
 }
 
 impl XlStorage {
