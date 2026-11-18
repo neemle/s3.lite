@@ -1,7 +1,7 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-hash",
- "gate": null,
+ "gate": 100,
  "lines": {
   "covered": 1461,
   "total": 1461,
@@ -15,10 +15,10 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 1793,
+  "covered": 1794,
   "total": 1794,
-  "percent": 99.9443,
-  "uncovered": 1
+  "percent": 100.0,
+  "uncovered": 0
  },
  "branches": {
   "covered": 502,
@@ -30,7 +30,7 @@
   "crates/s3lite-hash/src/internal/etag/etag.rs": {
    "lines": [189, 189],
    "functions": [23, 23],
-   "regions": [255, 256],
+   "regions": [256, 256],
    "branches": [74, 74]
   },
   "crates/s3lite-hash/src/internal/etag/reader.rs": {

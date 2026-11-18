@@ -1,7 +1,7 @@
 {
  "schema": "cov-baseline/1",
  "crate": "s3lite-dsync",
- "gate": null,
+ "gate": 100,
  "lines": {
   "covered": 504,
   "total": 504,

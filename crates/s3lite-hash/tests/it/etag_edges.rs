@@ -33,3 +33,9 @@ fn strict_parsing_accepts_part_numbers_in_range() {
         assert_eq!(e.parts(), part);
     }
 }
+
+#[test]
+fn a_multipart_etag_needs_a_hex_digest_before_the_dash() {
+    let error = etag::parse_text(&format!("{}-3", "z".repeat(32))).unwrap_err();
+    assert!(!error.to_string().is_empty());
+}
