@@ -48,6 +48,15 @@ impl State {
         }
     }
 
+    /// Moves up to `buffer.len()` buffered bytes into `buffer`; returns how many.
+    fn take(&mut self, buffer: &mut [u8]) -> usize {
+        let count = self.bytes.len().min(buffer.len());
+        for (slot, byte) in buffer.iter_mut().zip(self.bytes.drain(..count)) {
+            *slot = byte;
+        }
+        count
+    }
+
     /// What a write fails with once the buffer is closed.
     fn write_err(&self) -> Option<RbErr> {
         self.closed.as_ref().map(|error| if *error == RbErr::EOF { RbErr::WriteOnClosed } else { error.clone() })
@@ -79,11 +88,8 @@ impl RingBuffer {
             if buffer.is_empty() {
                 return (0, None);
             }
-            let count = state.bytes.len().min(buffer.len());
+            let count = state.take(buffer);
             if count > 0 {
-                for (slot, byte) in buffer.iter_mut().zip(state.bytes.drain(..count)) {
-                    *slot = byte;
-                }
                 self.space_ready.notify_all();
                 return (count, None);
             }
