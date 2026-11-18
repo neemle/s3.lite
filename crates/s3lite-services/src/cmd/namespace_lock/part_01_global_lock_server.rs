@@ -87,9 +87,9 @@ impl NsLockMap {
 
         // Locking here will block (until timeout).
         let locked: bool = if request.read_lock {
-            ns_lock.lrw_mutex.get_r_lock(ctx.clone().into(), request.ops_id, request.lock_source, request.timeout).await
+            ns_lock.lrw_mutex.get_r_lock(ctx.clone().into(), request.timeout).await
         } else {
-            ns_lock.lrw_mutex.get_lock(ctx.clone().into(), request.ops_id, request.lock_source, request.timeout).await
+            ns_lock.lrw_mutex.get_lock(ctx.clone().into(), request.timeout).await
         };
 
         if !locked {

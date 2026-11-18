@@ -97,38 +97,21 @@ impl MonitoredReader {
     }
 
     /// Idle -> Waiting: works out the budget of this read and starts waiting for its tokens.
-    fn start_wait(&mut self, throttle: &Arc<parking_lot::RwLock<BucketThrottle>>, want: usize) -> std::io::Result<()> {
+    fn start_wait(&mut self, throttle: &Arc<parking_lot::RwLock<BucketThrottle>>, want: usize) -> std::io::Result<Phase> {
         if let Some(error) = &self.last_err {
             return Err(std::io::Error::other(error.error()));
         }
-        let limiter = throttle.read().limiter.clone().unwrap();
+        let limiter = throttle.read().limiter.clone();
         let (need, tokens) = self.budget(&limiter, want);
         let ctx = self.ctx.clone();
         let wait: BoxFuture<'static, Result<()>> = Box::pin(async move { limiter.wait_n(&ctx, tokens).await });
-        self.phase = Phase::Waiting { wait, need, tokens };
-        Ok(())
-    }
-
-    /// Waiting -> Reading once the tokens are granted.
-    fn poll_wait(&mut self, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        let Phase::Waiting { wait, need, tokens } = &mut self.phase else {
-            return Poll::Ready(Ok(()));
-        };
-        let (need, tokens) = (*need, *tokens);
-        let granted = ready!(wait.as_mut().poll(cx));
-        self.phase = if granted.is_ok() { Phase::Reading { need, tokens } } else { Phase::Idle };
-        Poll::Ready(granted.map_err(std::io::Error::other))
+        Ok(Phase::Waiting { wait, need, tokens })
     }
 
     /// Reading -> Idle: reads the granted bytes and books them.
-    fn poll_reading(&mut self, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-        let Phase::Reading { need, tokens } = &self.phase else {
-            return Poll::Ready(Ok(()));
-        };
-        let (need, tokens) = (*need, *tokens);
-        let read = ready!(self.poll_source(cx, buffer, need));
-        self.phase = Phase::Idle;
-        if read? > 0 {
+    fn poll_reading(&mut self, cx: &mut Context<'_>, buffer: &mut ReadBuf<'_>, need: usize, tokens: isize) -> Poll<std::io::Result<()>> {
+        let read = ready!(self.poll_source(cx, buffer, need))?;
+        if read > 0 {
             self.monitor.update_measurement(&self.opts.bucket_options, tokens as u64);
         }
         Poll::Ready(Ok(()))
@@ -144,10 +127,26 @@ impl AsyncRead for MonitoredReader {
             return Pin::new(&mut this.inner).poll_read(cx, buffer);
         };
         loop {
-            match this.phase {
-                Phase::Idle => this.start_wait(&throttle, buffer.remaining())?,
-                Phase::Waiting { .. } => ready!(this.poll_wait(cx))?,
-                Phase::Reading { .. } => return this.poll_reading(cx, buffer),
+            // each arm leaves the phase the next poll continues from; a pending poll puts its own phase back
+            match std::mem::replace(&mut this.phase, Phase::Idle) {
+                Phase::Idle => this.phase = this.start_wait(&throttle, buffer.remaining())?,
+                Phase::Waiting { mut wait, need, tokens } => match wait.as_mut().poll(cx) {
+                    Poll::Pending => {
+                        this.phase = Phase::Waiting { wait, need, tokens };
+                        return Poll::Pending;
+                    }
+                    Poll::Ready(granted) => {
+                        granted.map_err(std::io::Error::other)?;
+                        this.phase = Phase::Reading { need, tokens };
+                    }
+                },
+                Phase::Reading { need, tokens } => {
+                    let result = this.poll_reading(cx, buffer, need, tokens);
+                    if result.is_pending() {
+                        this.phase = Phase::Reading { need, tokens };
+                    }
+                    return result;
+                }
             }
         }
     }

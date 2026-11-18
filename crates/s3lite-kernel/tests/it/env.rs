@@ -73,20 +73,6 @@ fn get_int_parses_like_atoi() {
 }
 
 #[test]
-fn get_duration_parses_go_durations() {
-    let _g = guard();
-    assert_eq!(get_duration("S3L_ENV_DUR_UNSET", Duration::from_secs(9)).unwrap(), Duration::from_secs(9));
-    set("S3L_ENV_DUR", "1m30s");
-    assert_eq!(get_duration("S3L_ENV_DUR", Duration::ZERO).unwrap(), Duration::from_secs(90));
-    set("S3L_ENV_DUR", "1500ms");
-    assert_eq!(get_duration("S3L_ENV_DUR", Duration::ZERO).unwrap(), Duration::from_millis(1500));
-    set("S3L_ENV_DUR", "-5s");
-    assert!(get_duration("S3L_ENV_DUR", Duration::ZERO).unwrap_err().to_string().contains("negative duration"));
-    set("S3L_ENV_DUR", "soon");
-    assert!(get_duration("S3L_ENV_DUR", Duration::ZERO).is_err());
-}
-
-#[test]
 fn list_and_environ() {
     let _g = guard();
     set("S3L_ENV_LIST_ONE", "1");
@@ -95,9 +81,6 @@ fn list_and_environ() {
     keys.sort();
     assert_eq!(keys, vec!["S3L_ENV_LIST_ONE", "S3L_ENV_LIST_TWO"]);
     assert!(list_all("S3L_ENV_NO_SUCH_PREFIX_").is_empty());
-    let all = environ();
-    assert!(all.contains(&"S3L_ENV_LIST_ONE=1".to_string()));
-    assert!(all.iter().all(|e| e.contains('=')));
 }
 
 // ---- remote values (env://) ----

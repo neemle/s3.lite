@@ -231,13 +231,6 @@ fn env_semantics_match_s3lite_pkg_env() {
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("PKGDIFF_ENV_I", "x") };
     assert_eq!(env::get_int("PKGDIFF_ENV_I", 7).unwrap_err().to_string(), "strconv.Atoi: parsing \"x\": invalid syntax");
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("PKGDIFF_ENV_D", "1h30m") };
-    assert_eq!(env::get_duration("PKGDIFF_ENV_D", std::time::Duration::from_secs(1)).unwrap(), std::time::Duration::from_secs(5400));
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("PKGDIFF_ENV_D", "1d") };
-    assert_eq!(env::get_duration("PKGDIFF_ENV_D", std::time::Duration::from_secs(1)).unwrap_err().to_string(), "time: unknown unit \"d\" in duration \"1d\"");
-    assert_eq!(env::get_duration("PKGDIFF_ENV_UNSET", std::time::Duration::from_secs(3)).unwrap(), std::time::Duration::from_secs(3));
     // List: names with the prefix (value must contain '=' split, empty values are listed too)
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("PKGDIFF_ENV_LIST_1", "") };

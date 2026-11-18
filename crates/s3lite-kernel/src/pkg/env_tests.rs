@@ -29,3 +29,28 @@ fn userinfo_comes_from_the_url_when_the_text_form_does_not_match() {
     let only_user = url::Url::parse("http://bob@example.com/p").unwrap();
     assert_eq!(fetch_http_constituent_parts(&only_user).0, "bob");
 }
+
+#[test]
+fn the_user_of_the_text_form_may_be_empty() {
+    let url = url::Url::parse("http://:secret@example.com/p").unwrap();
+    assert_eq!(fetch_http_constituent_parts(&url), (String::new(), "secret".to_string(), "http://example.com/p".to_string()));
+}
+
+#[tokio::test]
+async fn a_certificate_that_is_not_der_is_skipped_and_the_fetch_still_runs() {
+    let error = fetch_remote("http://127.0.0.1:1/".to_string(), "token".to_string(), Some(vec![vec![1, 2, 3]])).await.unwrap_err();
+    assert!(!error.to_string().is_empty());
+}
+
+#[test]
+fn a_tls_remote_value_that_cannot_be_fetched_falls_back_to_the_cached_one() {
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe {
+        std::env::set_var("S3L_TLS_REMOTE_KEY", "env+tls://127.0.0.1:1/value");
+        std::env::set_var("_S3L_TLS_REMOTE_KEY", "cached");
+    }
+    assert_eq!(lookup_env("S3L_TLS_REMOTE_KEY").unwrap(), ("cached".to_string(), String::new(), String::new()));
+    unsafe { std::env::remove_var("_S3L_TLS_REMOTE_KEY") };
+    assert!(lookup_env("S3L_TLS_REMOTE_KEY").is_err(), "without a cached value the fetch error is reported");
+    unsafe { std::env::remove_var("S3L_TLS_REMOTE_KEY") };
+}

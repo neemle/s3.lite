@@ -110,26 +110,6 @@ impl Host {
         join_host_and_port(&self.name, &self.port.string())
     }
 
-    /// Equal - checks whether given host is equal or not.
-    pub fn equal(&self, host: &Host) -> bool {
-        self.string() == host.string()
-    }
-
-    /// MarshalJSON - converts Host into JSON data
-    pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.string()).unwrap_or_default())
-    }
-
-    /// UnmarshalJSON - parses data into Host.
-    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let text: String = serde_json::from_slice(data)?;
-        if text.is_empty() {
-            *self = Host::default();
-            return Ok(());
-        }
-        *self = parse_host(&text)?;
-        Ok(())
-    }
 }
 
 impl fmt::Display for Host {

@@ -92,14 +92,8 @@ pub mod rate {
 }
 
 pub struct BucketThrottle {
-    pub(crate) limiter: Option<Arc<rate::Limiter>>, // embedded *rate.Limiter
+    pub(crate) limiter: Arc<rate::Limiter>, // embedded *rate.Limiter
     pub node_bandwidth_per_sec: i64,
-}
-
-impl Default for BucketThrottle {
-    fn default() -> Self {
-        BucketThrottle { limiter: None, node_bandwidth_per_sec: 0 }
-    }
 }
 
 /// Monitor holds the state of the global bucket monitor
@@ -260,14 +254,18 @@ impl Monitor {
         let mut tlock = self.buckets_throttle.write();
         let limit_bytes = limit / (self.node_count as i64);
         let key = BucketOptions { name: bucket.to_string(), replication_arn: arn.to_string() };
-        let throttle =
-            tlock.get(&key).cloned().unwrap_or_else(|| Arc::new(parking_lot::RwLock::new(BucketThrottle::default())));
-        {
-            let mut limits = throttle.write();
-            limits.node_bandwidth_per_sec = limit_bytes;
-            limits.limiter = Some(Arc::new(rate::new_limiter(limit_bytes as f64, limit_bytes)));
+        let limiter = Arc::new(rate::new_limiter(limit_bytes as f64, limit_bytes));
+        match tlock.get(&key) {
+            // readers in flight hold this throttle: the new limit applies to them too
+            Some(throttle) => {
+                let mut limits = throttle.write();
+                limits.node_bandwidth_per_sec = limit_bytes;
+                limits.limiter = limiter;
+            }
+            None => {
+                tlock.insert(key, Arc::new(parking_lot::RwLock::new(BucketThrottle { limiter, node_bandwidth_per_sec: limit_bytes })));
+            }
         }
-        tlock.insert(key, throttle);
     }
 
     /// IsThrottled returns true if a bucket has bandwidth throttling enabled.

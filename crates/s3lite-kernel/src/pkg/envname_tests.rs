@@ -48,3 +48,16 @@ fn the_warning_text_names_variables_and_never_values() {
         assert!(text.contains(part), "{part} in {text}");
     }
 }
+
+#[test]
+fn the_deprecation_notice_names_what_is_used_and_what_is_shadowed() {
+    assert_eq!(legacy_warning_text(&LegacyUse::default()), None);
+    let used = legacy_warning_text(&LegacyUse { used: vec!["MINIO_ROOT_USER".into()], shadowed: Vec::new() }).unwrap();
+    assert!(used.contains(": MINIO_ROOT_USER (rename to S3LITE_ROOT_USER)"), "{used}");
+    assert!(!used.contains("ignored because"), "{used}");
+    let shadowed = legacy_warning_text(&LegacyUse { used: Vec::new(), shadowed: vec!["MINIO_ROOT_PASSWORD".into()] }).unwrap();
+    assert!(shadowed.contains("ignored because the S3LITE_ name is set too: MINIO_ROOT_PASSWORD"), "{shadowed}");
+    assert!(!shadowed.contains("rename to"), "{shadowed}");
+    let both = legacy_warning_text(&LegacyUse { used: vec!["MINIO_A".into()], shadowed: vec!["MINIO_B".into()] }).unwrap();
+    assert!(both.contains("rename to S3LITE_A") && both.contains("MINIO_B"), "{both}");
+}

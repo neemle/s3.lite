@@ -19,8 +19,8 @@ fn paint_if_wraps_text_in_sgr_sequences_only_when_enabled() {
 fn every_helper_paints_with_its_own_attributes() {
     let _g = SWITCH.lock();
     // whether colors are really on depends on stdout being a terminal when the process started
-    let enabled = *INITIAL_IS_TERMINAL && is_terminal();
-    let table: [(Painter, &[u8]); 12] = [
+    let enabled = is_terminal();
+    let table: [(Painter, &[u8]); 11] = [
         (bold, &[BOLD_]),
         (red_bold, &[FG_RED_, BOLD_]),
         (red, &[FG_RED_]),
@@ -30,7 +30,6 @@ fn every_helper_paints_with_its_own_attributes() {
         (yellow_bold, &[FG_YELLOW, BOLD_]),
         (bg_yellow, &[BG_YELLOW_]),
         (black, &[FG_BLACK]),
-        (fg_red, &[FG_RED_]),
         (bg_red, &[BG_RED_]),
         (fg_white, &[FG_WHITE_]),
     ];

@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 use crate::prelude::*;
 use std::io::{Read, Write};
-use std::sync::{Condvar, Mutex as StdMutex};
+use parking_lot::{Condvar, Mutex};
 
 // ---- stand-ins for Go's io.Pipe and sync.WaitGroup ----
 
@@ -16,13 +16,13 @@ fn blocking<R>(f: impl FnOnce() -> R) -> R {
 // sync_WaitGroup - stand-in for sync.WaitGroup
 #[derive(Clone, Default)]
 pub struct SyncWaitGroup {
-    inner: Arc<(StdMutex<i64>, Condvar)>,
+    inner: Arc<(Mutex<i64>, Condvar)>,
 }
 
 impl SyncWaitGroup {
     pub fn add_entry(&self, delta: i64) {
         let (mutex, cv) = &*self.inner;
-        let mut n = mutex.lock().unwrap();
+        let mut n = mutex.lock();
         *n += delta;
         if *n <= 0 {
             cv.notify_all();
@@ -33,9 +33,9 @@ impl SyncWaitGroup {
     }
     pub fn wait(&self) {
         let (mutex, cv) = &*self.inner;
-        let mut n = mutex.lock().unwrap();
+        let mut n = mutex.lock();
         while *n > 0 {
-            n = blocking(|| cv.wait(n).unwrap());
+            blocking(|| cv.wait(&mut n));
         }
     }
 }
@@ -49,7 +49,7 @@ pub(crate) struct PipeState {
     werr: Option<Option<String>>, // writer closed: Some(None) == io.EOF, Some(Some(e)) == custom error
 }
 
-type PipeShared = Arc<(StdMutex<PipeState>, Condvar)>;
+type PipeShared = Arc<(Mutex<PipeState>, Condvar)>;
 
 // io_PipeReader - stand-in for *io.PipeReader
 pub struct IoPipeReader {
@@ -63,7 +63,7 @@ pub struct IoPipeWriter {
 
 // io_Pipe - stand-in for io.Pipe (synchronous, unbuffered)
 pub fn io_pipe() -> (IoPipeReader, IoPipeWriter) {
-    let pipe: PipeShared = Arc::new((StdMutex::new(PipeState::default()), Condvar::new()));
+    let pipe: PipeShared = Arc::new((Mutex::new(PipeState::default()), Condvar::new()));
     (IoPipeReader { pipe: pipe.clone() }, IoPipeWriter { pipe: pipe })
 }
 
@@ -91,7 +91,7 @@ fn writer_end_result(werr: &Option<String>) -> std::io::Result<usize> {
 impl IoPipeReader {
     pub fn read_into(&self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let (mutex, cv) = &*self.pipe;
-        let mut state = mutex.lock().unwrap();
+        let mut state = mutex.lock();
         loop {
             if let Some(error) = &state.rerr {
                 return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, error.clone()));
@@ -104,13 +104,13 @@ impl IoPipeReader {
             if let Some(w) = &state.werr {
                 return writer_end_result(w);
             }
-            state = blocking(|| cv.wait(state).unwrap());
+            blocking(|| cv.wait(&mut state));
         }
     }
 
     pub fn close_with_error(&self, err: Option<Error>) -> Result<()> {
         let (mutex, cv) = &*self.pipe;
-        let mut state = mutex.lock().unwrap();
+        let mut state = mutex.lock();
         if state.rerr.is_none() {
             state.rerr = Some(match err {
                 Some(error) => error.to_string(),
@@ -135,13 +135,13 @@ impl Read for IoPipeReader {
 impl IoPipeWriter {
     pub fn write_from(&self, bytes: &[u8]) -> std::io::Result<usize> {
         let (mutex, cv) = &*self.pipe;
-        let mut state = mutex.lock().unwrap();
-        if state.werr.is_some() {
-            return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "io: read/write on closed pipe"));
-        }
+        let mut state = mutex.lock();
         // wait for any previous data to be consumed
         while state.has_data && state.rerr.is_none() && state.werr.is_none() {
-            state = blocking(|| cv.wait(state).unwrap());
+            blocking(|| cv.wait(&mut state));
+        }
+        if state.werr.is_some() {
+            return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "io: read/write on closed pipe"));
         }
         if let Some(error) = &state.rerr {
             return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, error.clone()));
@@ -161,14 +161,14 @@ impl IoPipeWriter {
                 state.has_data = false;
                 return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, error));
             }
-            state = blocking(|| cv.wait(state).unwrap());
+            blocking(|| cv.wait(&mut state));
         }
         Ok(total)
     }
 
     pub fn close_with_error(&self, err: Option<Error>) -> Result<()> {
         let (mutex, cv) = &*self.pipe;
-        let mut state = mutex.lock().unwrap();
+        let mut state = mutex.lock();
         if state.werr.is_none() {
             state.werr = Some(err.map(|error| error.to_string()));
         }

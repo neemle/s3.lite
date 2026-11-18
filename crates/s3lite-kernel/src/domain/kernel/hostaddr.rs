@@ -70,14 +70,9 @@ async fn resolve(host: &str, timeout: Duration) -> Result<Vec<String>> {
     if let Ok(ip) = host.parse::<IpAddr>() {
         return Ok(vec![ip.to_string()]);
     }
-    let mut out: Vec<String> = Vec::new();
-    for address in lookup_blocking(host, timeout).await? {
-        let ip = address.ip().to_string();
-        if !out.contains(&ip) {
-            out.push(ip);
-        }
-    }
-    Ok(out)
+    let mut seen = std::collections::HashSet::new();
+    let addresses = lookup_blocking(host, timeout).await?;
+    Ok(addresses.into_iter().map(|address| address.ip().to_string()).filter(|ip| seen.insert(ip.clone())).collect())
 }
 
 /// The process-wide caching DNS resolver (5 s lookup timeout).
@@ -194,6 +189,14 @@ mod tests {
         cache.refresh().await;
         assert_eq!(cache.lookup_host("localhost").await.unwrap().len(), first.len());
         assert!(cache.lookup_host("no-such-host.invalid").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_name_that_no_longer_resolves_keeps_its_previous_addresses() {
+        let cache = DnsCache::new(Duration::from_secs(5));
+        cache.hosts.write().insert("no-such-host.invalid".to_string(), vec!["10.9.8.7".to_string()]);
+        cache.refresh().await;
+        assert_eq!(cache.lookup_host("no-such-host.invalid").await.unwrap(), vec!["10.9.8.7"]);
     }
 
     #[test]

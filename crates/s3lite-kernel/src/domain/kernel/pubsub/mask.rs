@@ -29,11 +29,6 @@ impl std::ops::BitOrAssign for Mask {
 // MaskAll is the mask for all entries.
 pub const MASK_ALL: Mask = Mask(u64::MAX);
 
-// MaskFromMaskable extracts mask from an interface.
-pub fn mask_from_maskable<M: Maskable + ?Sized>(maskable: &M) -> Mask {
-    Mask(maskable.mask())
-}
-
 impl Mask {
     // Contains returns whether *all* flags in other is present in t.
     pub fn includes(&self, other: Mask) -> bool {
@@ -58,11 +53,6 @@ impl Mask {
     // Merge will merge other into t.
     pub fn merge(&mut self, other: Mask) {
         *self |= other;
-    }
-
-    // MergeMaskable will merge other into t.
-    pub fn merge_maskable<M: Maskable + ?Sized>(&mut self, other: &M) {
-        *self |= Mask(other.mask());
     }
 
     // SetIf will add other if b is true.

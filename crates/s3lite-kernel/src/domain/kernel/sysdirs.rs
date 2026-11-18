@@ -164,8 +164,10 @@ mod tests {
         assert_eq!(dirs.trash(), ".s3lite.sys/tmp/.trash");
         assert_eq!(dirs.config(), ".s3lite.sys/config");
         assert_eq!(dirs.buckets(), ".s3lite.sys/buckets");
-        assert!(dirs.is_meta_bucket(".s3lite.sys") && dirs.is_meta_bucket(".s3lite.sys/tmp"));
-        assert!(!dirs.is_meta_bucket("photos") && !dirs.is_meta_bucket(".minio.sys"));
+        assert!(dirs.is_meta_bucket(".s3lite.sys"));
+        assert!(dirs.is_meta_bucket(".s3lite.sys/tmp"));
+        assert!(!dirs.is_meta_bucket("photos"));
+        assert!(!dirs.is_meta_bucket(".minio.sys"));
     }
 
     #[test]

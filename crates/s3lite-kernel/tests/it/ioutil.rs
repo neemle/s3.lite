@@ -14,13 +14,9 @@ struct Rec {
     closed: Arc<AtomicBool>,
     fail_close: bool,
     fail_write: bool,
-    closable: bool,
 }
 
 impl Rec {
-    fn closable() -> Rec {
-        Rec { closable: true, ..Default::default() }
-    }
     fn bytes(&self) -> Vec<u8> {
         self.data.lock().clone()
     }
@@ -40,15 +36,7 @@ impl Write for Rec {
     }
 }
 
-impl IoWriter for Rec {
-    fn as_closer(&mut self) -> Option<&mut dyn IoCloser> {
-        if self.closable {
-            Some(self)
-        } else {
-            None
-        }
-    }
-}
+impl IoWriter for Rec {}
 
 impl IoCloser for Rec {
     fn close(&mut self) -> anyhow::Result<()> {
@@ -165,87 +153,6 @@ fn aligned_pool_hands_out_blocks_of_its_size_and_ignores_foreign_ones() {
 
 // ---- writers ----
 
-#[test]
-fn write_on_closer_writes_once_on_close_when_nothing_was_written() {
-    let rec = Rec::closable();
-    let mut w = write_on_close(Box::new(rec.clone()));
-    assert!(!w.has_written());
-    w.close().unwrap();
-    assert!(w.has_written());
-    assert_eq!(rec.writes.load(Ordering::SeqCst), 1, "one empty write so HTTP headers go out");
-    assert!(rec.closed.load(Ordering::SeqCst));
-    assert!(rec.bytes().is_empty());
-}
-
-#[test]
-fn write_on_closer_does_not_add_a_write_after_data() {
-    let rec = Rec::closable();
-    let mut w = write_on_close(Box::new(rec.clone()));
-    w.write_all(b"data").unwrap();
-    w.flush().unwrap();
-    assert!(w.has_written());
-    IoCloser::close(&mut w).unwrap();
-    assert_eq!(rec.writes.load(Ordering::SeqCst), 1);
-    assert_eq!(rec.bytes(), b"data");
-    // writer without Close support: Close is Ok
-    let mut plain = write_on_close(Box::new(Rec::default()));
-    plain.close().unwrap();
-    // close errors propagate, and a failing first write aborts Close
-    let mut bad_close = write_on_close(Box::new(Rec { fail_close: true, closable: true, ..Default::default() }));
-    assert_eq!(bad_close.close().unwrap_err().to_string(), "close failed");
-    let mut bad_write = write_on_close(Box::new(Rec { fail_write: true, closable: true, ..Default::default() }));
-    assert_eq!(bad_write.close().unwrap_err().to_string(), "disk full");
-    let _: &dyn IoWriter = &w;
-}
-
-#[test]
-fn limit_writer_skips_then_limits() {
-    let rec = Rec::closable();
-    let mut w = limited_writer(Box::new(rec.clone()), 3, 4);
-    assert_eq!(w.write(b"ab").unwrap(), 2, "entirely skipped");
-    assert_eq!(w.write(b"cdefg").unwrap(), 5, "reports the full length even when truncated");
-    assert_eq!(rec.bytes(), b"defg");
-    assert_eq!(w.write(b"more").unwrap(), 4, "limit reached: swallowed");
-    assert_eq!(rec.bytes(), b"defg");
-    w.flush().unwrap();
-    IoCloser::close(&mut w).unwrap();
-    assert!(rec.closed.load(Ordering::SeqCst));
-    let _: &dyn IoWriter = &w;
-}
-
-#[test]
-fn limit_writer_partial_limit_and_error_paths() {
-    let rec = Rec::default();
-    let mut w = limited_writer(Box::new(rec.clone()), 0, 3);
-    assert_eq!(w.write(b"abcdef").unwrap(), 6);
-    assert_eq!(rec.bytes(), b"abc");
-    assert_eq!(w.write(b"x").unwrap(), 1);
-    assert_eq!(rec.bytes(), b"abc");
-    assert!(w.close().is_ok(), "closing a writer without Close support is fine");
-    // within-limit write that fails at the sink
-    let mut f = limited_writer(Box::new(Rec { fail_write: true, ..Default::default() }), 0, 10);
-    assert_eq!(f.write(b"abc").unwrap_err().to_string(), "disk full");
-    // truncating write that fails at the sink
-    let mut f = limited_writer(Box::new(Rec { fail_write: true, ..Default::default() }), 0, 2);
-    assert_eq!(f.write(b"abc").unwrap_err().to_string(), "disk full");
-    // zero limit: everything swallowed, nothing written
-    let rec = Rec::default();
-    let mut z = limited_writer(Box::new(rec.clone()), 0, 0);
-    assert_eq!(z.write(b"abc").unwrap(), 3);
-    assert!(rec.bytes().is_empty());
-}
-
-#[test]
-fn nop_closer_hides_the_close_of_the_underlying_writer() {
-    let rec = Rec::closable();
-    let mut w = nop_closer(Box::new(rec.clone()));
-    w.write_all(b"hi").unwrap();
-    w.flush().unwrap();
-    w.close().unwrap();
-    assert!(!rec.closed.load(Ordering::SeqCst));
-    assert_eq!(rec.bytes(), b"hi");
-}
-
 // ---- readers ----
 
 #[test]
@@ -319,11 +226,6 @@ fn read_file_and_open_helpers() {
     assert!(read_file_with_file_info(directory.join("missing").to_str().unwrap()).is_err());
     std::fs::write(directory.join("empty"), b"").unwrap();
     assert!(read_file(directory.join("empty").to_str().unwrap()).unwrap().is_empty());
-    let mut opened = os_open(path).unwrap();
-    let mut s = String::new();
-    opened.read_to_string(&mut s).unwrap();
-    assert_eq!(s, "hello world");
-    assert!(os_open(directory.join("missing").to_str().unwrap()).is_err());
     // flags: write-only create, then read-write
     let w = os_open_file(directory.join("w.txt").to_str().unwrap(), libc::O_WRONLY | libc::O_CREAT, 0o644).unwrap();
     (&w).write_all(b"data").unwrap();
@@ -733,7 +635,7 @@ async fn deadline_worker_runs_blocking_closures() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn deadline_writer_enforces_per_write_deadlines_and_remembers_failures() {
-    let rec = Rec::closable();
+    let rec = Rec::default();
     let mut w = new_deadline_writer(Box::new(DwSink { rec: rec.clone(), delay: Duration::ZERO }), Duration::from_secs(5));
     assert_eq!(w.write_from(b"abc").await.unwrap(), 3);
     assert_eq!(rec.bytes(), b"abc");
@@ -742,15 +644,15 @@ async fn deadline_writer_enforces_per_write_deadlines_and_remembers_failures() {
     assert_eq!(w.write_from(b"more").await.unwrap_err().to_string(), "we are closed", "no reuse after Close");
 
     // a write that takes longer than the deadline
-    let slow = Rec::closable();
+    let slow = Rec::default();
     let mut w = new_deadline_writer(Box::new(DwSink { rec: slow.clone(), delay: Duration::from_millis(300) }), Duration::from_millis(40));
     assert_eq!(w.write_from(b"x").await.unwrap_err().to_string(), "context deadline exceeded");
     assert_eq!(w.write_from(b"y").await.unwrap_err().to_string(), "context deadline exceeded", "the error is sticky");
 
     // a failing sink and a failing close
-    let mut w = new_deadline_writer(Box::new(DwSink { rec: Rec { fail_write: true, closable: true, ..Default::default() }, delay: Duration::ZERO }), Duration::from_secs(5));
+    let mut w = new_deadline_writer(Box::new(DwSink { rec: Rec { fail_write: true, ..Default::default() }, delay: Duration::ZERO }), Duration::from_secs(5));
     assert_eq!(w.write_from(b"x").await.unwrap_err().to_string(), "disk full");
-    let mut w = new_deadline_writer(Box::new(DwSink { rec: Rec { fail_close: true, closable: true, ..Default::default() }, delay: Duration::ZERO }), Duration::from_secs(5));
+    let mut w = new_deadline_writer(Box::new(DwSink { rec: Rec { fail_close: true, ..Default::default() }, delay: Duration::ZERO }), Duration::from_secs(5));
     assert_eq!(w.close().unwrap_err().to_string(), "close failed");
     assert_eq!(w.write_from(b"x").await.unwrap_err().to_string(), "close failed", "the close error is remembered");
 }
@@ -794,15 +696,6 @@ fn io_closer_blanket_impls_cover_read_closers() {
     r.read_to_string(&mut s).unwrap();
     r.close().unwrap();
     assert_eq!(s, "ab");
-}
-
-#[test]
-fn writers_without_close_support_report_no_closer() {
-    let mut d = DISCARD;
-    assert!(d.as_closer().is_none());
-    let mut v = Rec::default();
-    assert!(v.as_closer().is_none());
-    assert!(Rec::closable().as_closer().is_some());
 }
 
 #[test]

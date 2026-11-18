@@ -58,9 +58,6 @@ pub fn is_valid_object_prefix(object: &str) -> bool {
     if has_bad_path_component(object) {
         return false;
     }
-    if std::str::from_utf8(object.as_bytes()).is_err() {
-        return false;
-    }
     if object.contains("//") {
         return false;
     }

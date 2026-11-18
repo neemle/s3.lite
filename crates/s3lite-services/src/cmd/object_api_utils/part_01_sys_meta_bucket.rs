@@ -134,7 +134,7 @@ pub fn concat(ss: &[&str]) -> String {
     unsafe { String::from_utf8_unchecked(joined) }
 }
 
-pub use s3lite_kernel::domain::kernel::pathjoin::{has_suffix_byte, path_join, path_needs_clean};
+pub use s3lite_kernel::domain::kernel::pathjoin::{has_suffix_byte, path_join};
 
 // Create an s3 compatible MD5sum for complete multipart transaction.
 pub(crate) fn get_complete_multipart_md5(parts: &[CompletePart]) -> String {

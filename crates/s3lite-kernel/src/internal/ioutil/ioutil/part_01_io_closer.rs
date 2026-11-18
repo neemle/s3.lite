@@ -10,7 +10,7 @@ use crate::domain::kernel::bpool;
 use s3lite_sysio::disk;
 
 // ---- stand-ins for Go's io interfaces (io.Closer, io.ReadCloser, io.Writer, io.WriteCloser) ----
-// io.Reader == std::io::Read, io.Writer == IoWriter (adds the `w.(io.Closer)` type assertion as as_Closer)
+// io.Reader == std::io::Read, io.Writer == IoWriter
 
 // IoCloser - io.Closer
 pub use s3lite_rt::io::IoCloser;
@@ -19,12 +19,8 @@ pub use s3lite_rt::io::IoCloser;
 pub trait IoReadCloser: Read + IoCloser {}
 impl<T: Read + IoCloser + ?Sized> IoReadCloser for T {}
 
-// IoWriter - io.Writer; as_Closer is the `w.(io.Closer)` type assertion
-pub trait IoWriter: Write + Send {
-    fn as_closer(&mut self) -> Option<&mut dyn IoCloser> {
-        None
-    }
-}
+// IoWriter - io.Writer
+pub trait IoWriter: Write + Send {}
 
 // IoWriteCloser - io.WriteCloser
 pub trait IoWriteCloser: IoWriter + IoCloser {}
@@ -103,60 +99,6 @@ impl AlignedBytePool {
             self.pool.put(pb);
         }
     }
-}
-
-// WriteOnCloser implements io.WriteCloser and always
-// executes at least one write operation if it is closed.
-//
-// This can be useful within the context of HTTP. At least
-// one write operation must happen to send the HTTP headers
-// to the peer.
-pub struct WriteOnCloser {
-    pub writer: Box<dyn IoWriter>,
-    pub has_written: bool,
-}
-
-impl WriteOnCloser {
-    pub fn write_from(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        self.has_written = true;
-        self.writer.write(buffer)
-    }
-
-    // Close closes the WriteOnCloser. It behaves like io.Closer.
-    pub fn close(&mut self) -> Result<()> {
-        if !self.has_written {
-            self.write_from(&[])?;
-        }
-        if let Some(closer) = self.writer.as_closer() {
-            return closer.close();
-        }
-        Ok(())
-    }
-
-    // HasWritten returns true if at least one write operation was performed.
-    pub fn has_written(&self) -> bool {
-        self.has_written
-    }
-}
-
-impl Write for WriteOnCloser {
-    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        self.write_from(buffer)
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.writer.flush()
-    }
-}
-impl IoWriter for WriteOnCloser {}
-impl IoCloser for WriteOnCloser {
-    fn close(&mut self) -> Result<()> {
-        WriteOnCloser::close(self)
-    }
-}
-
-// WriteOnClose takes an io.Writer and returns an ioutil.WriteOnCloser.
-pub fn write_on_close(w: Box<dyn IoWriter>) -> WriteOnCloser {
-    WriteOnCloser { writer: w, has_written: false }
 }
 
 pub(crate) struct Ioret<V> {
@@ -314,92 +256,3 @@ impl DeadlineWriter {
         error
     }
 }
-
-// LimitWriter implements io.WriteCloser.
-//
-// This is implemented such that we want to restrict
-// an enscapsulated writer upto a certain length
-// and skip a certain number of bytes.
-pub struct LimitWriter {
-    pub writer: Box<dyn IoWriter>,
-    pub skip_bytes: i64,
-    pub w_limit: i64,
-}
-
-impl LimitWriter {
-    // Write implements the io.Writer interface limiting upto
-    // configured length, also skips the first N bytes.
-    pub fn write_from(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        let n = buffer.len();
-        let mut buffer = buffer;
-        if self.skip_bytes > 0 {
-            if self.skip_bytes >= buffer.len() as i64 {
-                self.skip_bytes -= buffer.len() as i64;
-                return Ok(n);
-            }
-            buffer = &buffer[self.skip_bytes as usize..];
-            self.skip_bytes = 0;
-        }
-        if self.w_limit == 0 {
-            return Ok(n);
-        }
-        if self.w_limit < buffer.len() as i64 {
-            let n1 = self.w_limit as usize;
-            self.writer.write_all(&buffer[..n1])?;
-            self.w_limit -= n1 as i64;
-            return Ok(n);
-        }
-        let n1 = buffer.len();
-        self.writer.write_all(buffer)?;
-        self.w_limit -= n1 as i64;
-        Ok(n)
-    }
-
-    // Close closes the LimitWriter. It behaves like io.Closer.
-    pub fn close(&mut self) -> Result<()> {
-        if let Some(closer) = self.writer.as_closer() {
-            return closer.close();
-        }
-        Ok(())
-    }
-}
-
-impl Write for LimitWriter {
-    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        self.write_from(buffer)
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.writer.flush()
-    }
-}
-impl IoWriter for LimitWriter {}
-impl IoCloser for LimitWriter {
-    fn close(&mut self) -> Result<()> {
-        LimitWriter::close(self)
-    }
-}
-
-// LimitedWriter takes an io.Writer and returns an ioutil.LimitWriter.
-pub fn limited_writer(w: Box<dyn IoWriter>, skip_bytes: i64, limit: i64) -> LimitWriter {
-    LimitWriter { writer: w, skip_bytes, w_limit: limit }
-}
-
-pub(crate) struct NopCloser {
-    pub writer: Box<dyn IoWriter>,
-}
-
-impl NopCloser {
-    pub fn close(&mut self) -> Result<()> {
-        Ok(())
-    }
-}
-
-impl Write for NopCloser {
-    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        self.writer.write(buffer)
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.writer.flush()
-    }
-}
-impl IoWriter for NopCloser {}

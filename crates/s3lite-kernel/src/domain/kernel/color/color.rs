@@ -31,19 +31,16 @@ const FG_WHITE_: u8 = 37;
 const BG_RED_: u8 = 41;
 const BG_YELLOW_: u8 = 43;
 
-// Evaluated once, like the Go package-level var initializers.
-static INITIAL_IS_TERMINAL: LazyLock<bool> = LazyLock::new(|| !NO_COLOR.load(Ordering::SeqCst));
-
 /// Check if we stderr, stdout are dumb terminals, we do not apply
 /// ansi coloring on dumb terminals.
 pub fn is_terminal() -> bool {
     !NO_COLOR.load(Ordering::SeqCst)
 }
 
-/// Mirrors `color.New(attrs...).SprintFunc()` when IsTerminal() was true at init
-/// (the closure still honours color.NoColor at call time), else plain fmt.Sprint.
+/// Mirrors `color.New(attrs...).SprintFunc()`: colors only while the process-wide switch is on (it can only be
+/// turned off, so a process that started without colors never paints), else plain fmt.Sprint.
 fn paint(attributes: &[u8], text: &str) -> String {
-    paint_if(*INITIAL_IS_TERMINAL && !NO_COLOR.load(Ordering::SeqCst), attributes, text)
+    paint_if(is_terminal(), attributes, text)
 }
 
 // paintIf wraps `s` in the SGR escape sequences for `attrs` when `enabled`, else returns it unchanged.
@@ -92,10 +89,6 @@ pub fn bg_yellow(text: &str) -> String {
 
 pub fn black(text: &str) -> String {
     paint(&[FG_BLACK], text)
-}
-
-pub fn fg_red(text: &str) -> String {
-    paint(&[FG_RED_], text)
 }
 
 pub fn bg_red(text: &str) -> String {

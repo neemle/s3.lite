@@ -29,7 +29,7 @@
 //!   pumps and a subscriber limit; needs a tokio runtime), [`workers`](domain::kernel::workers) (ticket pool),
 //!   [`cachevalue`](domain::kernel::cachevalue) (TTL cache with last-good and no-wait refresh, sync and async
 //!   update functions), [`bpool`](domain::kernel::bpool) (`BytePoolCap`, `Pool<T>`),
-//!   [`ringbuffer`](domain::kernel::ringbuffer) (blocking/non-blocking byte ring buffer),
+//!   [`ringbuffer`](domain::kernel::ringbuffer) (bounded blocking byte pipe),
 //!   [`dynamic_timeouts`](domain::kernel::dynamic_timeouts) (adaptive timeouts), [`randreader`](domain::kernel::randreader)
 //!   (infinite pseudo-random reader).
 //! * `Timestamp` and the Go-syntax durations live in `s3lite-time` (R0).
@@ -37,7 +37,7 @@
 //! ## `internal`
 //! * [`ioutil`](internal::ioutil): the `io` stand-ins (`IoCloser`, `IoReadCloser`, `IoWriter`,
 //!   `IoWriteCloser`, `io_ReadFull`, `io_CopyBuffer`, `io_Pipe`), `WaitPipe`, `Copy`, `CopyAligned`, `AppendFile`,
-//!   `ReadFile`, `HardLimitReader`, `SkipReader`, `LimitedWriter`, `WriteOnClose`, `NopCloser`, the O_DIRECT block
+//!   `ReadFile`, `HardLimitReader`, `SkipReader`, the O_DIRECT block
 //!   pools and `WithDeadline`/`DeadlineWorker`/`DeadlineWriter`. A panic inside work run by `WithDeadline` is
 //!   converted into an error; at most `maxDeadlineWorkPanicStacks` stack traces are written to stderr.
 //! * [`init`](internal::init): `init()` forces the process time zone to UTC.
@@ -55,8 +55,8 @@
 //!
 //! ## `pkg`
 //! * [`env`](pkg::env): environment lookup with `env://` / `env+tls://` remote values (`Get`, `GetInt`,
-//!   `GetDuration`, `LookupEnv`, `List`, global on/off switch, root CA registration).
-//! * [`os`](pkg::os): `IsNotExist`, `IsExist`, `IsPermission`, `IsTimeout` over `anyhow` chains.
+//!   `LookupEnv`, `List`, global on/off switch, root CA registration).
+//! * [`os`](pkg::os): `IsNotExist`, `IsTimeout` over `anyhow` chains.
 //! * [`sync`](pkg::sync): `errgroup` (`WithNErrs`, `Go`, `Wait`; tasks run on tokio, panics become errors).
 //!
 //! # Global state

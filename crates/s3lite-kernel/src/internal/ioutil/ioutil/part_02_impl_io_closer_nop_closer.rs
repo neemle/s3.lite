@@ -4,18 +4,6 @@ use std::io::{Read, Write};
 use s3lite_sysio::disk;
 use super::*;
 
-impl IoCloser for NopCloser {
-    fn close(&mut self) -> Result<()> {
-        NopCloser::close(self)
-    }
-}
-
-// NopCloser returns a WriteCloser with a no-op Close method wrapping
-// the provided Writer w.
-pub fn nop_closer(w: Box<dyn IoWriter>) -> Box<dyn IoWriteCloser> {
-    Box::new(NopCloser { writer: w })
-}
-
 // SkipReader skips a given number of bytes and then returns all
 // remaining data.
 pub(crate) struct SkipReader {
@@ -176,15 +164,15 @@ pub(crate) fn copy_with_alignment(
             return Err(anyhow!("short write")); // io.ErrShortWrite
         }
 
-        if total_size > 0 && written == total_size {
+        if written == total_size {
             // we have written the entire stream, return right here.
             return Ok(written);
         }
 
         if eof {
             // We reached EOF prematurely but we did not write everything
-            // that we promised that we would write.
-            if total_size > 0 && written != total_size {
+            // that we promised that we would write (an unknown size, total_size < 0, just ends here).
+            if total_size > 0 {
                 return Err(anyhow!("unexpected EOF")); // io.ErrUnexpectedEOF
             }
             return Ok(written);

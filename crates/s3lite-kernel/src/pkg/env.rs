@@ -68,22 +68,6 @@ pub fn get_int(key: &str, default_value: i64) -> Result<i64> {
     go_atoi(&value)
 }
 
-/// GetDuration returns a parsed time.Duration if found in
-/// the environment value, returns the default value duration
-/// otherwise.
-pub fn get_duration(key: &str, default_value: Duration) -> Result<Duration> {
-    let value = get_value(key, "");
-    if value.is_empty() {
-        return Ok(default_value);
-    }
-    use s3lite_time::go_syntax::{parse_duration_go, LIMIT_STD};
-    let ns = parse_duration_go(&value, LIMIT_STD, false, "time: ").map_err(|error| anyhow!("{}", error))?;
-    if ns < 0 {
-        return Err(anyhow!("time: negative duration {:?} is not representable", value));
-    }
-    Ok(Duration::new((ns / 1_000_000_000) as u64, (ns % 1_000_000_000) as u32))
-}
-
 /// List all envs with a given prefix. The names are reported under their primary spelling (once, however many spellings are
 /// set) and the prefix may be given in any spelling; `Get` then finds the value under whichever spelling carries it.
 pub fn list_all(prefix: &str) -> Vec<String> {
@@ -102,11 +86,6 @@ pub fn list_all(prefix: &str) -> Vec<String> {
 // os.Environ as (key, value) pairs.
 fn environ_pairs() -> Vec<(String, String)> {
     std::env::vars_os().map(|(k, value)| (k.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())).collect()
-}
-
-/// Environ returns a copy of strings representing the environment, in the form "key=value".
-pub fn environ() -> Vec<String> {
-    environ_pairs().into_iter().map(|(k, value)| format!("{}={}", k, value)).collect()
 }
 
 /// RegisterGlobalCAs register the global root CAs (DER certificates) used by `env+tls://` lookups.
@@ -158,7 +137,7 @@ async fn fetch_remote(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>)
             builder = builder.add_root_certificate(certificate);
         }
     }
-    let client = builder.build().expect("an HTTP client with the bundled TLS backend");
+    let client = builder.build()?;
     let response = client.get(&req_url).header("Authorization", format!("Bearer {}", token)).send().await?;
     Ok(String::from_utf8_lossy(&response.bytes().await?).into_owned())
 }
