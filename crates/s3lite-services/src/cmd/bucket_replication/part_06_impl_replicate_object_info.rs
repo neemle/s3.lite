@@ -6,208 +6,282 @@ use crate::s3_client as s3c;
 use crate::internal::bucket::bandwidth;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
-use crate::internal::event;
 use super::*;
 
-#[async_trait::async_trait]
-pub trait ReplicateObjectInfoObject {
-    async fn replicate_object(&self, app: &'static AppState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> ReplicatedTargetInfo;
+/// Replication of one object version to one remote target: the per target part of an object replication.
+pub(crate) struct TargetReplication<'a> {
+    app: &'static AppState,
+    ctx: &'a Ctx,
+    object_api: Arc<dyn ObjectLayer>,
+    info: &'a ReplicateObjectInfo,
+    target: &'a TargetClient,
+    started: std::time::Instant,
+    result: ReplicatedTargetInfo,
+    /// The deadline context of a small object sent to a throttled target, cancelled when the replication ends.
+    throttle: Option<Ctx>,
+    /// Set once the data is about to be sent: only then the duration and the resync stamp are recorded.
+    attempted: bool,
 }
 
-#[async_trait::async_trait]
-impl ReplicateObjectInfoObject for ReplicateObjectInfo {
+impl<'a> TargetReplication<'a> {
+    pub(crate) fn new(app: &'static AppState, ctx: &'a Ctx, object_api: Arc<dyn ObjectLayer>, info: &'a ReplicateObjectInfo, target: &'a TargetClient) -> Self {
+        let result = ReplicatedTargetInfo {
+            size: info.actual_size,
+            arn: target.arn.clone(),
+            prev_replication_status: info.target_replication_status(&target.arn),
+            replication_status: replication::FAILED.clone(),
+            op_type: info.op_type,
+            endpoint: target.endpoint_url().host,
+            secure: target.endpoint_url().scheme == "https",
+            ..Default::default()
+        };
+        Self { app, ctx, object_api, info, target, started: std::time::Instant::now(), result, throttle: None, attempted: false }
+    }
+
     /// replicateObject replicates object data for specified version of the object to destination bucket
     /// The source object is then updated to reflect the replication status.
-    async fn replicate_object(&self, app: &'static AppState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> ReplicatedTargetInfo {
-        let repl = &app.repl;
-        let ri = self;
-        let start_time = std::time::Instant::now();
-        let bucket = ri.bucket.clone();
-        let object = ri.name.clone();
+    pub(crate) async fn replicate_object(mut self) -> ReplicatedTargetInfo {
+        self.result.replication_action = REPLICATE_ALL;
+        let status = self.info.target_replication_status(&self.target.arn);
+        if self.resync_settled(&status) || self.target_is_offline("replication-target-offline") {
+            return self.result;
+        }
+        let Some(mut source) = self.open_source().await else {
+            return self.result;
+        };
+        self.send_new(&mut source).await;
+        self.finish(source)
+    }
 
-        let r_action = REPLICATE_ALL;
-        let mut rinfo = ReplicatedTargetInfo {
-            size: ri.actual_size,
-            arn: tgt.arn.clone(),
-            prev_replication_status: ri.target_replication_status(&tgt.arn),
-            replication_status: replication::FAILED.clone(),
-            op_type: ri.op_type,
-            replication_action: r_action,
-            endpoint: tgt.endpoint_url().host,
-            secure: tgt.endpoint_url().scheme == "https",
+    /// replicateAll replicates metadata for specified version of the object to destination bucket
+    /// if the destination version is missing it automatically does fully copy as well.
+    /// The source object is then updated to reflect the replication status.
+    pub(crate) async fn replicate_all(mut self) -> ReplicatedTargetInfo {
+        // set defaults for replication action based on operation being performed - actual
+        // replication action can only be determined after stat on remote. This default is
+        // needed for updating replication metrics correctly when target is offline.
+        self.result.replication_action = REPLICATE_METADATA;
+        if self.target_is_offline("replication-target-offline-heal") {
+            return self.result;
+        }
+        let Some(mut source) = self.open_source().await else {
+            return self.result;
+        };
+        self.heal_target(&mut source).await;
+        self.finish(source)
+    }
+
+    async fn send_new(&mut self, source: &mut GetObjectReader) {
+        let object = source.obj_info.clone();
+        // make sure we have the latest metadata for metrics calculation
+        self.result.prev_replication_status = object.target_replication_status(&self.target.arn);
+        // Set the encrypted size for SSE-C objects
+        let size = if crypto::SSEC.is_encrypted(&object.user_defined) { Some(object.size) } else { self.actual_size(&object) };
+        let Some(size) = size else {
+            return;
+        };
+        if !self.has_target_bucket(&object) {
+            return;
+        }
+        self.attempted = true;
+        self.result.replication_status = replication::COMPLETED.clone();
+        self.result.size = size;
+        self.put_object(source, &object, size).await;
+    }
+
+    async fn heal_target(&mut self, source: &mut GetObjectReader) {
+        let object = source.obj_info.clone();
+        // make sure we have the latest metadata for metrics calculation
+        let status = object.target_replication_status(&self.target.arn);
+        self.result.prev_replication_status = status.clone();
+        // use latest ObjectInfo to check if previous replication attempt succeeded
+        if self.resync_settled(&status) {
+            return;
+        }
+        let Some(actual_size) = self.actual_size(&object) else {
+            return;
+        };
+        // Set the encrypted size for SSE-C objects
+        let size = if crypto::SSEC.is_encrypted(&object.user_defined) { object.size } else { actual_size };
+        if !self.has_target_bucket(&object) {
+            return;
+        }
+        self.attempted = true;
+        let Some(action) = self.compare_with_target(&object).await else {
+            return;
+        };
+        self.result.replication_status = replication::COMPLETED.clone();
+        self.result.size = size;
+        self.result.replication_action = action;
+        if action == REPLICATE_ALL {
+            self.put_object(source, &object, size).await;
+        } else if let Err(error) = MetadataCopy::new(self.ctx, self.info, self.target, &object).run().await {
+            self.result.replication_status = replication::FAILED.clone();
+            self.result.err = Some(Arc::new(error));
+        }
+    }
+
+    /// The action the target needs; none when it needs nothing, or when it answered with an error (kept in the result).
+    async fn compare_with_target(&mut self, object: &ObjectInfo) -> Option<ReplicationAction> {
+        match TargetComparison::new(self.app, self.ctx, self.info, self.target, object).decide().await {
+            HeadOutcome::Apply(action) => Some(action),
+            HeadOutcome::InSync { recorded } => {
+                self.result.replication_status = replication::COMPLETED.clone();
+                if recorded {
+                    self.result.replication_action = REPLICATE_NONE;
+                }
+                None
+            }
+            HeadOutcome::Rejected(error) => {
+                self.result.err = Some(Arc::new(error));
+                None
+            }
+        }
+    }
+
+    /// Sends the data of `object` to the target, as one PUT or as a multipart upload.
+    async fn put_object(&mut self, source: &mut GetObjectReader, object: &ObjectInfo, size: i64) {
+        let (put_options, multipart) = match put_replication_opts(&self.app.cfg, self.ctx, &self.target.storage_class, object).await {
+            Ok(options) => options,
+            Err(error) => return self.options_failed(object, error),
+        };
+        // use core client to avoid doing multipart on PUT
+        let core = s3c::Core { client: self.target.client.clone(), ..Default::default() };
+        let mut reader = self.monitored_reader(source, object, &put_options);
+        let failure = if multipart {
+            let target = UploadTarget { config: &self.app.cfg, ctx: self.ctx, core: &core, bucket: &self.target.bucket, object: &self.info.name };
+            MultipartReplication::new(target, object, put_options).replicate(&mut reader).await.err()
+        } else {
+            core.put_object(self.ctx, s3lite_s3client::ObjectUpload::new(&self.target.bucket, &self.info.name, &mut reader, size), s3lite_s3client::PayloadChecksums::new("", ""), put_options).await.err()
+        };
+        self.record_upload(object, failure);
+    }
+
+    /// The source data as the reader of the bandwidth monitor; a small object sent to a throttled target gets a deadline.
+    fn monitored_reader(&mut self, source: &mut GetObjectReader, object: &ObjectInfo, put_options: &s3c::PutObjectOptions) -> bandwidth::MonitoredReader {
+        let header_size: usize = put_options.header().iter().map(|(name, value)| name.len() + value.len()).sum();
+        let options = bandwidth::MonitorReaderOptions {
+            bucket_options: bandwidth::BucketOptions {
+                name: self.info.bucket.clone(),
+                replication_arn: self.target.arn.clone(),
+                ..Default::default()
+            },
+            header_size: header_size as isize,
             ..Default::default()
         };
-        if ri.target_replication_status(&tgt.arn) == *replication::COMPLETED && !ri.existing_obj_resync.empty() && !ri.existing_obj_resync.must_resync_target(&tgt.arn) {
-            rinfo.replication_status = replication::COMPLETED.clone();
-            rinfo.replication_resynced = true;
-            return rinfo;
+        let mut reader_ctx = self.ctx.clone();
+        if self.app.repl.bucket_monitor.is_throttled(&self.info.bucket, &self.target.arn) && object.size < MIN_LARGE_OBJ_SIZE {
+            reader_ctx = self.ctx.with_timeout(THROTTLE_DEADLINE);
+            self.throttle = Some(reader_ctx.clone());
         }
+        bandwidth::new_monitored_reader(reader_ctx.to_token(), self.app.repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(source)), options)
+    }
 
-        if repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
-            repl_log_once_if(ctx, anyhow!("remote target is offline for bucket:{} arn:{} retry:{}", bucket, tgt.arn, ri.retry_count), &format!("replication-target-offline{}", tgt.arn), &[]);
-            send_event_to(app, EventArgs {
-                event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                bucket_name: bucket.clone(),
-                object: ri.to_object_info(),
-                user_agent: "Internal: [Replication]".to_string(),
-                host: app.rt.local_node_name.read().clone(),
-                ..Default::default()
-            });
-            return rinfo;
+    fn options_failed(&mut self, object: &ObjectInfo, error: Error) {
+        // The result was primed Completed; a failure to build the write options means nothing
+        // reached the target, so mark it Failed and carry the error instead of reporting a phantom success.
+        self.result.replication_status = replication::FAILED.clone();
+        repl_log_if(self.ctx, anyhow!("failed to set replicate options for object {}/{}({}) (target {}) err:{}", self.info.bucket, object.name, object.version_id, self.target.endpoint_url(), error), &[]);
+        self.result.err = Some(Arc::new(error));
+        self.report_not_tracked(object.clone());
+    }
+
+    fn record_upload(&mut self, object: &ObjectInfo, failure: Option<Error>) {
+        self.result.err = failure.map(Arc::new);
+        let Some(error) = self.result.err.clone() else {
+            return;
+        };
+        if s3c::to_error_response(&error).code != "PreconditionFailed" {
+            self.result.replication_status = replication::FAILED.clone();
+            repl_log_if(self.ctx, anyhow!("unable to replicate for object {}/{}({}) to target {}: {}", self.info.bucket, object.name, object.version_id, self.target.endpoint_url(), error), &[]);
         }
+        mark_offline_when_down(self.app, self.target, &error);
+    }
 
-        let versioned = app.buckets.bucket_versioning_sys.prefix_enabled(&bucket, &object).await;
-        let version_suspended = app.buckets.bucket_versioning_sys.prefix_suspended(&bucket, &object).await;
-
-        let mut gr = match ObjectLayer::get_object_n_info(&object_api, ctx, ObjectRef::new(&bucket, &object), ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, ObjectOptions {
-            version_id: ri.version_id.clone(),
-            versioned: versioned,
-            version_suspended: version_suspended,
+    /// The source version, read for the replication; none (reported) when it cannot be read.
+    async fn open_source(&self) -> Option<GetObjectReader> {
+        let info = self.info;
+        let options = ObjectOptions {
+            version_id: info.version_id.clone(),
+            versioned: self.app.buckets.bucket_versioning_sys.prefix_enabled(&info.bucket, &info.name).await,
+            version_suspended: self.app.buckets.bucket_versioning_sys.prefix_suspended(&info.bucket, &info.name).await,
             replication_request: true,
             ..Default::default()
-        }).await {
-            Ok(gr) => gr,
-            Err(err) => {
-                if !is_err_version_not_found(&err) && !is_err_object_not_found(&err) {
-                    let obj_info = ri.to_object_info();
-                    send_event_to(app, EventArgs {
-                        event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                        bucket_name: bucket.clone(),
-                        object: obj_info.clone(),
-                        user_agent: "Internal: [Replication]".to_string(),
-                        host: app.rt.local_node_name.read().clone(),
-                        ..Default::default()
-                    });
-                    repl_log_once_if(ctx, anyhow!("unable to read source object {}/{}({}): {}", bucket, object, obj_info.version_id, err), &format!("{}:{}", object, obj_info.version_id), &[]);
-                }
-                return rinfo;
-            }
         };
-        // defer gr.Close() / defer cancel() / the rinfo-finalizing defer are emulated after the async block below.
-        // TODO(port): Go `defer` emulated by running the body in an async block and running the deferred code after it.
-        let mut defer_registered = false;
-        let mut cancel: Option<Ctx> = None;
-        async {
-            let obj_info = gr.obj_info.clone();
-
-            // make sure we have the latest metadata for metrics calculation
-            rinfo.prev_replication_status = obj_info.target_replication_status(&tgt.arn);
-
-            // Set the encrypted size for SSE-C objects
-            let size: i64;
-            if crypto::SSEC.is_encrypted(&obj_info.user_defined) {
-                size = obj_info.size;
-            } else {
-                match obj_info.get_actual_size() {
-                    Ok(actual_size) => {
-                        size = actual_size;
-                    }
-                    Err(err) => {
-                        repl_log_if(ctx, err, &[]);
-                        send_event_to(app, EventArgs {
-                            event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                            bucket_name: bucket.clone(),
-                            object: obj_info.clone(),
-                            user_agent: "Internal: [Replication]".to_string(),
-                            host: app.rt.local_node_name.read().clone(),
-                            ..Default::default()
-                        });
-                        return;
-                    }
+        let request = ReadRequest { rs: None, headers: ::http::HeaderMap::new() };
+        match ObjectLayer::get_object_n_info(&self.object_api, self.ctx, ObjectRef::new(&info.bucket, &info.name), request, options).await {
+            Ok(reader) => Some(reader),
+            Err(error) => {
+                if !is_err_version_not_found(&error) && !is_err_object_not_found(&error) {
+                    let object = info.to_object_info();
+                    repl_log_if(self.ctx, anyhow!("unable to replicate to target {} for {}/{}({}): {}", self.target.endpoint_url(), info.bucket, info.name, object.version_id, error), &[]);
+                    self.report_not_tracked(object);
                 }
+                None
             }
-
-            if tgt.bucket.is_empty() {
-                repl_log_if(ctx, anyhow!("unable to replicate object {}({}), bucket is empty for target {}", obj_info.name, obj_info.version_id, tgt.endpoint_url()), &[]);
-                send_event_to(app, EventArgs {
-                    event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                    bucket_name: bucket.clone(),
-                    object: obj_info.clone(),
-                    user_agent: "Internal: [Replication]".to_string(),
-                    host: app.rt.local_node_name.read().clone(),
-                    ..Default::default()
-                });
-                return;
-            }
-            defer_registered = true;
-
-            rinfo.replication_status = replication::COMPLETED.clone();
-            rinfo.size = size;
-            rinfo.replication_action = r_action;
-            // use core client to avoid doing multipart on PUT
-            let core = s3c::Core { client: tgt.client.clone(), ..Default::default() };
-
-            let (put_opts, is_mp) = match put_replication_opts(&app.cfg, ctx, &tgt.storage_class, &obj_info).await {
-                Ok(replication_options) => replication_options,
-                Err(err) => {
-                    rinfo.replication_status = replication::FAILED.clone();
-                    repl_log_if(ctx, anyhow!("failure setting options for replication bucket:{bucket} err:{err}"), &[]);
-                    rinfo.err = Some(Arc::new(err));
-                    send_event_to(app, EventArgs {
-                        event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                        bucket_name: bucket.clone(),
-                        object: obj_info.clone(),
-                        user_agent: "Internal: [Replication]".to_string(),
-                        host: app.rt.local_node_name.read().clone(),
-                        ..Default::default()
-                    });
-                    return;
-                }
-            };
-
-            let mut header_size: usize = 0;
-            for (k, replication_options) in put_opts.header().iter() {
-                header_size += k.len() + replication_options.len();
-            }
-
-            let options = bandwidth::MonitorReaderOptions {
-                bucket_options: bandwidth::BucketOptions {
-                    name: ri.bucket.clone(),
-                    replication_arn: tgt.arn.clone(),
-                    ..Default::default()
-                },
-                header_size: header_size as isize,
-                ..Default::default()
-            };
-            let mut new_ctx = ctx.clone();
-            if repl.bucket_monitor.is_throttled(&bucket, &tgt.arn) && obj_info.size < MIN_LARGE_OBJ_SIZE {
-                let nc = ctx.with_timeout(THROTTLE_DEADLINE); let c_ = nc.clone();
-                new_ctx = nc;
-                cancel = Some(c_);
-            }
-            let mut reader = bandwidth::new_monitored_reader(new_ctx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), options);
-            let perr: Option<Error>;
-            if is_mp {
-                perr = replicate_object_with_multipart(&app.cfg, ctx, &core, &tgt.bucket, &object, &mut reader, &obj_info, put_opts).await.err();
-            } else {
-                perr = core.put_object(ctx, s3lite_s3client::ObjectUpload::new(&tgt.bucket, &object, &mut reader, size), s3lite_s3client::PayloadChecksums::new("", ""), put_opts).await.err();
-            }
-            rinfo.err = perr.map(Arc::new);
-            if let Some(error) = rinfo.err.clone() {
-                if s3c::to_error_response(&error).code != "PreconditionFailed" {
-                    rinfo.replication_status = replication::FAILED.clone();
-                    repl_log_if(ctx, anyhow!("unable to replicate for object {}/{}({}): to (target: {}): {}",
-                        bucket, obj_info.name, obj_info.version_id, tgt.endpoint_url(), error), &[]);
-                }
-                if s3c::is_network_or_host_down(&error, true) && !repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
-                    repl.bucket_target_sys.mark_offline(&tgt.endpoint_url());
-                }
-            }
-        }.await;
-
-        // deferred funcs (LIFO): rinfo finalizer, cancel(), gr.Close()
-        if defer_registered {
-            if rinfo.replication_status == *replication::COMPLETED && ri.op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE && !tgt.reset_id.is_empty() {
-                // http.TimeFormat
-                rinfo.resync_timestamp = format!("{};{}", utc_now().format("%a, %d %b %Y %H:%M:%S GMT"), tgt.reset_id);
-                rinfo.replication_resynced = true;
-            }
-            rinfo.duration = start_time.elapsed();
         }
-        if let Some(cancel) = cancel {
-            cancel.cancel();
+    }
+
+    /// Whether an earlier replication of the version is complete and the resync has nothing left to do for the target.
+    fn resync_settled(&mut self, status: &replication::StatusType) -> bool {
+        let resync = &self.info.existing_obj_resync;
+        let settled = *status == *replication::COMPLETED && !resync.empty() && !resync.must_resync_target(&self.target.arn);
+        if settled {
+            self.result.replication_status = replication::COMPLETED.clone();
+            self.result.replication_resynced = true;
         }
-        let _ = gr.close(); // Go ignores the returned error
-        rinfo
+        settled
+    }
+
+    fn target_is_offline(&self, log_id: &str) -> bool {
+        if !self.app.repl.bucket_target_sys.is_offline(&self.target.endpoint_url()) {
+            return false;
+        }
+        repl_log_once_if(self.ctx, anyhow!("remote target is offline for bucket:{} arn:{} retry:{}", self.info.bucket, self.target.arn, self.info.retry_count), &format!("{log_id}{}", self.target.arn), &[]);
+        self.report_not_tracked(self.info.to_object_info());
+        true
+    }
+
+    /// The size the target gets; none (reported) when the stored size of the object cannot be told.
+    fn actual_size(&self, object: &ObjectInfo) -> Option<i64> {
+        match object.get_actual_size() {
+            Ok(size) => Some(size),
+            Err(error) => {
+                repl_log_if(self.ctx, error, &[]);
+                self.report_not_tracked(object.clone());
+                None
+            }
+        }
+    }
+
+    fn has_target_bucket(&self, object: &ObjectInfo) -> bool {
+        if !self.target.bucket.is_empty() {
+            return true;
+        }
+        repl_log_if(self.ctx, anyhow!("unable to replicate object {}({}) to {}, target bucket is missing", object.name, object.version_id, self.target.endpoint_url()), &[]);
+        self.report_not_tracked(object.clone());
+        false
+    }
+
+    fn report_not_tracked(&self, object: ObjectInfo) {
+        send_not_tracked(self.app, &self.info.bucket, object);
+    }
+
+    /// The deferred part of the replication: records how long it took and the resync stamp, releases the
+    /// deadline context and closes the source reader.
+    fn finish(mut self, mut source: GetObjectReader) -> ReplicatedTargetInfo {
+        if self.attempted {
+            let resynced = self.result.replication_status == *replication::COMPLETED && self.info.op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE && !self.target.reset_id.is_empty();
+            if resynced {
+                self.result.resync_timestamp = resync_timestamp(&self.target.reset_id);
+                self.result.replication_resynced = true;
+            }
+            self.result.duration = self.started.elapsed();
+        }
+        if let Some(throttle) = self.throttle.take() {
+            throttle.cancel();
+        }
+        let _ = source.close(); // Go ignores the returned error
+        self.result
     }
 }

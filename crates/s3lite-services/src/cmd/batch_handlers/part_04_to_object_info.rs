@@ -167,7 +167,8 @@ impl PushCopy<'_> {
         }
         let key = self.target_key(&opened.name);
         if is_multipart {
-            return replicate_object_with_multipart(&app.cfg, ctx, self.env.core, self.target_bucket(), &key, reader, &opened, options).await;
+            let target = UploadTarget { config: &app.cfg, ctx, core: self.env.core, bucket: self.target_bucket(), object: &key };
+            return MultipartReplication::new(target, &opened, options).replicate(reader).await;
         }
         let upload = s3c::ObjectUpload::new(self.target_bucket(), &key, reader, size);
         self.env.core.put_object(ctx, upload, s3c::PayloadChecksums::new("", ""), options).await?;

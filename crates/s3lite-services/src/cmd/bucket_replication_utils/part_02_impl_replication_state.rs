@@ -59,86 +59,117 @@ pub(crate) fn get_replication_state(rinfos: &ReplicatedInfos, prev_state: &Repli
 }
 
 /// getHealReplicateObjectInfo returns info needed by heal replication in ReplicateObjectInfo
-pub(crate) async fn get_heal_replicate_object_info(app: &'static AppState, mut oi: ObjectInfo, rcfg: &ReplicationConfig) -> ReplicateObjectInfo {
-    let mut user_defined = clone_mss(&oi.user_defined);
-    if let Some(cfg) = rcfg.config.as_ref()
-        && !cfg.role_arn.is_empty()
-    {
-        let role_arn = cfg.role_arn.clone();
-        // For backward compatibility of objects pending/failed replication.
-        // Save replication related statuses in the new internal representation for
-        // compatible behavior.
-        if !oi.replication_status.empty() {
-            oi.replication_status_internal = format!("{}={};", role_arn, oi.replication_status);
+pub(crate) async fn get_heal_replicate_object_info(app: &'static AppState, oi: ObjectInfo, rcfg: &ReplicationConfig) -> ReplicateObjectInfo {
+    HealCandidate::new(app, oi, rcfg).info().await
+}
+
+/// An object version whose replication is to be healed, with the metadata its replication decision is taken from.
+struct HealCandidate<'a> {
+    app: &'static AppState,
+    object: ObjectInfo,
+    user_defined: HashMap<String, String>,
+    rcfg: &'a ReplicationConfig,
+}
+
+impl<'a> HealCandidate<'a> {
+    fn new(app: &'static AppState, object: ObjectInfo, rcfg: &'a ReplicationConfig) -> Self {
+        let user_defined = clone_mss(&object.user_defined);
+        let mut candidate = Self { app, object, user_defined, rcfg };
+        if let Some(config) = rcfg.config.as_ref()
+            && !config.role_arn.is_empty()
+        {
+            candidate.adopt_role_arn(&config.role_arn);
         }
-        if !oi.version_purge_status.empty() {
-            oi.version_purge_status_internal = format!("{}={};", role_arn, oi.version_purge_status);
+        candidate
+    }
+
+    /// For backward compatibility of objects pending/failed replication.
+    /// Save replication related statuses in the new internal representation for
+    /// compatible behavior.
+    fn adopt_role_arn(&mut self, role_arn: &str) {
+        let object = &mut self.object;
+        if !object.replication_status.empty() {
+            object.replication_status_internal = format!("{}={};", role_arn, object.replication_status);
         }
-        let keys: Vec<String> = user_defined.keys().cloned().collect();
-        for k in keys {
-            if k.eq_ignore_ascii_case(&format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_RESET}")) {
-                let value = user_defined.remove(&k).unwrap();
-                user_defined.insert(target_reset_header(&role_arn), value);
+        if !object.version_purge_status.empty() {
+            object.version_purge_status_internal = format!("{}={};", role_arn, object.version_purge_status);
+        }
+        let reset_key = format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_RESET}");
+        let keys: Vec<String> = self.user_defined.keys().filter(|key| key.eq_ignore_ascii_case(&reset_key)).cloned().collect();
+        for key in keys {
+            if let Some(value) = self.user_defined.remove(&key) {
+                self.user_defined.insert(target_reset_header(role_arn), value);
             }
         }
     }
 
-    let dsc: ReplicateDecision;
-    if oi.delete_marker || !oi.version_purge_status.empty() {
-        dsc = check_replicate_delete(app, &GLOBAL_CONTEXT, &oi.bucket, &ObjectToDelete {
+    async fn decision(&self) -> ReplicateDecision {
+        let object = &self.object;
+        if !object.delete_marker && object.version_purge_status.empty() {
+            let options = get_must_replicate_options(&self.user_defined, &object.user_tags, replication::StatusType::default(), replication::HEAL_REPLICATION_TYPE, &ObjectOptions::default());
+            return must_replicate(self.app, &GLOBAL_CONTEXT, &object.bucket, &object.name, options).await;
+        }
+        let request = ObjectToDelete {
             object_v: ObjectV {
-                object_name: oi.name.clone(),
-                version_id: oi.version_id.clone(),
+                object_name: object.name.clone(),
+                version_id: object.version_id.clone(),
                 ..Default::default()
             },
             ..Default::default()
-        }, &oi, &ObjectOptions {
-            versioned: app.buckets.bucket_versioning_sys.prefix_enabled(&oi.bucket, &oi.name).await,
-            version_suspended: app.buckets.bucket_versioning_sys.prefix_suspended(&oi.bucket, &oi.name).await,
+        };
+        let options = ObjectOptions {
+            versioned: self.app.buckets.bucket_versioning_sys.prefix_enabled(&object.bucket, &object.name).await,
+            version_suspended: self.app.buckets.bucket_versioning_sys.prefix_suspended(&object.bucket, &object.name).await,
             ..Default::default()
-        }, None).await;
-    } else {
-        dsc = must_replicate(app, &GLOBAL_CONTEXT, &oi.bucket, &oi.name, get_must_replicate_options(&user_defined, &oi.user_tags, replication::StatusType::default(), replication::HEAL_REPLICATION_TYPE, &ObjectOptions::default())).await;
+        };
+        check_replicate_delete(self.app, &GLOBAL_CONTEXT, &DeleteCheck { bucket: &object.bucket, request: &request, version: object, options: &options, lookup_error: None }).await
     }
 
-    let tgt_statuses = replication_statuses_map(&oi.replication_status_internal);
-    let purge_statuses = version_purge_statuses_map(&oi.version_purge_status_internal);
-    let existing_obj_resync = rcfg.resync_with_state(app, &oi, &dsc, &tgt_statuses).await;
-    let tm = DateTime::parse_from_rfc3339(user_defined.get(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_TIMESTAMP)).map_or("", std::string::String::as_str))
-        .map_or_default(|timestamp| timestamp.with_timezone(&Utc));
-    let mut rstate = oi.replication_state();
-    rstate.replicate_decision_str = dsc.string();
-    let asz = oi.get_actual_size().unwrap_or_default();
-
-    let mut info = ReplicateObjectInfo {
-        name: oi.name.clone(),
-        size: oi.size,
-        actual_size: asz,
-        bucket: oi.bucket.clone(),
-        version_id: oi.version_id.clone(),
-        e_tag: oi.e_tag.clone(),
-        mod_time: oi.mod_time,
-        replication_status: oi.replication_status.clone(),
-        replication_status_internal: oi.replication_status_internal.clone(),
-        delete_marker: oi.delete_marker,
-        version_purge_status_internal: oi.version_purge_status_internal.clone(),
-        version_purge_status: oi.version_purge_status.clone(),
-
-        replication_state: rstate,
-        op_type: replication::HEAL_REPLICATION_TYPE,
-        dsc: dsc,
-        existing_obj_resync: existing_obj_resync,
-        target_statuses: tgt_statuses,
-        target_purge_statuses: purge_statuses,
-        replication_timestamp: Timestamp(tm),
-        ssec: crypto::SSEC.is_encrypted(&oi.user_defined),
-        user_tags: oi.user_tags.clone(),
-        ..Default::default()
-    };
-    if info.ssec {
-        info.checksum = oi.checksum.clone();
+    async fn info(self) -> ReplicateObjectInfo {
+        let decision = self.decision().await;
+        let object = &self.object;
+        let target_statuses = replication_statuses_map(&object.replication_status_internal);
+        let target_purge_statuses = version_purge_statuses_map(&object.version_purge_status_internal);
+        let existing_obj_resync = self.rcfg.resync_with_state(self.app, object, &decision, &target_statuses).await;
+        let replicated_at = DateTime::parse_from_rfc3339(self.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_TIMESTAMP}")).map_or("", std::string::String::as_str))
+            .map_or_default(|timestamp| timestamp.with_timezone(&Utc));
+        let mut replication_state = object.replication_state();
+        replication_state.replicate_decision_str = decision.string();
+        let ssec = crypto::SSEC.is_encrypted(&object.user_defined);
+        ReplicateObjectInfo {
+            replication_state,
+            op_type: replication::HEAL_REPLICATION_TYPE,
+            dsc: decision,
+            existing_obj_resync,
+            target_statuses,
+            target_purge_statuses,
+            replication_timestamp: Timestamp(replicated_at),
+            ssec,
+            checksum: if ssec { object.checksum.clone() } else { Default::default() },
+            ..self.object_info()
+        }
     }
-    info
+
+    /// The facts about the version itself, which the replication info repeats.
+    fn object_info(&self) -> ReplicateObjectInfo {
+        let object = &self.object;
+        ReplicateObjectInfo {
+            name: object.name.clone(),
+            size: object.size,
+            actual_size: object.get_actual_size().unwrap_or_default(),
+            bucket: object.bucket.clone(),
+            version_id: object.version_id.clone(),
+            e_tag: object.e_tag.clone(),
+            mod_time: object.mod_time,
+            replication_status: object.replication_status.clone(),
+            replication_status_internal: object.replication_status_internal.clone(),
+            delete_marker: object.delete_marker,
+            version_purge_status_internal: object.version_purge_status_internal.clone(),
+            version_purge_status: object.version_purge_status.clone(),
+            user_tags: object.user_tags.clone(),
+            ..Default::default()
+        }
+    }
 }
 
 // The inherent impls of ObjectToDelete and DeletedObject moved with the types (s3lite-types reloc::usage).

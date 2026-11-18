@@ -8,82 +8,82 @@ use super::*;
 /// queueReplicationHeal enqueues objects that failed replication OR eligible for resyncing through
 /// an ongoing resync operation or via existing objects replication configuration setting.
 pub(crate) async fn enqueue_replication_heal(app: &'static AppState, _ctx: &Ctx, oi: ObjectInfo, rcfg: ReplicationConfig, retry_count: i32) -> ReplicateObjectInfo {
-    let repl = &app.repl;
-    let mut roi = ReplicateObjectInfo::default();
     // ignore modtime zero objects
-    if t_is_zero(&oi.mod_time) {
-        return roi;
+    if t_is_zero(&oi.mod_time) || is_veeam_sosapi_object(&oi.name) || rcfg.config.is_none() || rcfg.remotes.is_none() {
+        return ReplicateObjectInfo::default();
     }
-
-    if is_veeam_sosapi_object(&oi.name) {
-        return roi;
-    }
-    if rcfg.config.is_none() || rcfg.remotes.is_none() {
-        return roi;
-    }
-    roi = get_heal_replicate_object_info(app, oi.clone(), &rcfg).await;
-    roi.retry_count = retry_count as u32;
-    if !roi.dsc.replicate_any() {
-        return roi;
-    }
+    let mut heal = ReplicationHeal { app, info: get_heal_replicate_object_info(app, oi.clone(), &rcfg).await, retry_count };
+    heal.info.retry_count = retry_count as u32;
     // early return if replication already done, otherwise we need to determine if this
     // version is an existing object that needs healing.
-    if oi.replication_status == *replication::COMPLETED && oi.version_purge_status.empty() && !roi.existing_obj_resync.must_resync() {
-        return roi;
+    let done = oi.replication_status == *replication::COMPLETED && oi.version_purge_status.empty() && !heal.info.existing_obj_resync.must_resync();
+    if !heal.info.dsc.replicate_any() || done {
+        return heal.info;
+    }
+    heal.queue().await;
+    heal.info
+}
+
+/// The healing of one object version whose replication failed or is due: queues the task for the replication pool.
+struct ReplicationHeal {
+    app: &'static AppState,
+    info: ReplicateObjectInfo,
+    retry_count: i32,
+}
+
+impl ReplicationHeal {
+    async fn queue(&mut self) {
+        if self.info.delete_marker || !self.info.version_purge_status.empty() {
+            self.queue_delete().await;
+        } else {
+            self.queue_object().await;
+        }
     }
 
-    if roi.delete_marker || !roi.version_purge_status.empty() {
-        let mut version_id = String::new();
-        let mut dm_version_id = String::new();
-        if roi.version_purge_status.empty() {
-            dm_version_id = roi.version_id.clone();
-        } else {
-            version_id = roi.version_id.clone();
-        }
-
-        let dv = DeletedObjectReplicationInfo {
+    async fn queue_delete(&self) {
+        let info = &self.info;
+        let (version_id, delete_marker_version_id) = if info.version_purge_status.empty() { (String::new(), info.version_id.clone()) } else { (info.version_id.clone(), String::new()) };
+        let deletion = DeletedObjectReplicationInfo {
             deleted_object: DeletedObject {
-                object_name: roi.name.clone(),
-                delete_marker_version_id: dm_version_id,
-                version_id: version_id,
-                replication_state: roi.replication_state.clone(),
-                delete_marker_m_time: DeleteMarkerMTime { time: Some(roi.mod_time) },
-                delete_marker: roi.delete_marker,
+                object_name: info.name.clone(),
+                delete_marker_version_id,
+                version_id,
+                replication_state: info.replication_state.clone(),
+                delete_marker_m_time: DeleteMarkerMTime { time: Some(info.mod_time) },
+                delete_marker: info.delete_marker,
                 ..Default::default()
             },
-            bucket: roi.bucket.clone(),
+            bucket: info.bucket.clone(),
             op_type: replication::HEAL_REPLICATION_TYPE,
             event_type: REPLICATE_HEAL_DELETE.to_string(),
-            retry_count: retry_count,
+            retry_count: self.retry_count,
             ..Default::default()
         };
         // heal delete marker replication failure or versioned delete replication failure
-        if roi.replication_status == *replication::PENDING ||
-            roi.replication_status == *replication::FAILED ||
-            roi.version_purge_status == *replication::VERSION_PURGE_FAILED || roi.version_purge_status == *replication::VERSION_PURGE_PENDING {
-            repl.replication_pool.get_value().await.unwrap().queue_replica_delete_task(dv);
-            return roi;
+        let failed = info.replication_status == *replication::PENDING || info.replication_status == *replication::FAILED ||
+            info.version_purge_status == *replication::VERSION_PURGE_FAILED || info.version_purge_status == *replication::VERSION_PURGE_PENDING;
+        if failed {
+            self.app.repl.replication_pool.get_value().await.unwrap().queue_replica_delete_task(deletion);
+        } else if info.existing_obj_resync.must_resync() && (info.replication_status == *replication::COMPLETED || info.replication_status.empty()) {
+            // if replication status is Complete on DeleteMarker and existing object resync required
+            queue_replicate_deletes_wrapper(&self.app.repl, deletion, info.existing_obj_resync.clone());
         }
-        // if replication status is Complete on DeleteMarker and existing object resync required
-        if roi.existing_obj_resync.must_resync() && (roi.replication_status == *replication::COMPLETED || roi.replication_status.empty()) {
-            queue_replicate_deletes_wrapper(repl, dv, roi.existing_obj_resync.clone());
-            return roi;
+    }
+
+    async fn queue_object(&mut self) {
+        let info = &mut self.info;
+        if info.existing_obj_resync.must_resync() {
+            info.op_type = replication::EXISTING_OBJECT_REPLICATION_TYPE;
         }
-        return roi;
+        if info.replication_status == *replication::PENDING || info.replication_status == *replication::FAILED {
+            info.event_type = REPLICATE_HEAL.to_string();
+        } else if info.existing_obj_resync.must_resync() {
+            info.event_type = REPLICATE_EXISTING.to_string();
+        } else {
+            return;
+        }
+        self.app.repl.replication_pool.get_value().await.unwrap().queue_replica_task(info.clone());
     }
-    if roi.existing_obj_resync.must_resync() {
-        roi.op_type = replication::EXISTING_OBJECT_REPLICATION_TYPE;
-    }
-    if roi.replication_status == *replication::PENDING || roi.replication_status == *replication::FAILED {
-        roi.event_type = REPLICATE_HEAL.to_string();
-        repl.replication_pool.get_value().await.unwrap().queue_replica_task(roi.clone());
-        return roi;
-    }
-    if roi.existing_obj_resync.must_resync() {
-        roi.event_type = REPLICATE_EXISTING.to_string();
-        repl.replication_pool.get_value().await.unwrap().queue_replica_task(roi.clone());
-    }
-    roi
 }
 
 pub(crate) const MRF_SAVE_INTERVAL: Duration = Duration::from_secs(5 * 60);

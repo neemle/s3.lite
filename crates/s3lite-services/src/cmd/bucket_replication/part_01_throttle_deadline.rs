@@ -11,6 +11,7 @@ use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
+use crate::internal::event;
 use super::*;
 
 pub(crate) const THROTTLE_DEADLINE: Duration = Duration::from_secs(3600);
@@ -18,6 +19,47 @@ pub use s3lite_types::reloc::replication::{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJ
 // time.Time zero value is s3lite_time::Timestamp::default() (year 1) in this port.
 pub(super) fn t_is_zero(timestamp: &Timestamp) -> bool {
     timestamp.is_zero()
+}
+
+/// The replication config of `bucket`; none when the bucket has no config, and a failed read is logged and counts as none.
+pub(super) async fn configured_replication(buckets: &BucketsState, ctx: &Ctx, bucket: &str) -> Option<replication::Config> {
+    match get_replication_config(buckets, ctx, bucket).await {
+        Ok(config) => config,
+        Err(error) => {
+            repl_log_once_if(ctx, error, bucket, &[]);
+            None
+        }
+    }
+}
+
+/// Notifies the listeners of `bucket` with `event_name` about `object` on behalf of the replication.
+pub(super) fn send_replication_event(app: &AppState, bucket: &str, object: ObjectInfo, event_name: event::Name) {
+    send_event_to(app, EventArgs {
+        event_name,
+        bucket_name: bucket.to_string(),
+        object,
+        user_agent: "Internal: [Replication]".to_string(),
+        host: app.rt.local_node_name.read().clone(),
+        ..Default::default()
+    });
+}
+
+/// Notifies that the replication of `object` is not tracked.
+pub(super) fn send_not_tracked(app: &AppState, bucket: &str, object: ObjectInfo) {
+    send_replication_event(app, bucket, object, event::OBJECT_REPLICATION_NOT_TRACKED);
+}
+
+/// Marks the endpoint of `target` offline when `error` says that the network or the host is down.
+pub(super) fn mark_offline_when_down(app: &AppState, target: &TargetClient, error: &Error) {
+    let endpoint = target.endpoint_url();
+    if s3c::is_network_or_host_down(error, true) && !app.repl.bucket_target_sys.is_offline(&endpoint) {
+        app.repl.bucket_target_sys.mark_offline(&endpoint);
+    }
+}
+
+/// The stamp a resynced version records: the HTTP date of now and the reset id of the target.
+pub(super) fn resync_timestamp(reset_id: &str) -> String {
+    format!("{};{}", utc_now().format("%a, %d %b %Y %H:%M:%S GMT"), reset_id)
 }
 
 /// gets replication config associated to a given bucket name.
@@ -37,92 +79,93 @@ pub async fn get_replication_config(buckets: &BucketsState, ctx: &Ctx, bucket_na
 /// validateReplicationDestination returns error if replication destination bucket missing or not configured
 /// It also returns true if replication destination is same as this server.
 pub async fn validate_replication_destination(app: &'static AppState, ctx: &Ctx, bucket: &str, r_cfg: &replication::Config, options: Option<&ValidateReplicationDestinationOptions>) -> (bool, APIError) {
-    let repl = &app.repl;
-    let default_opts = ValidateReplicationDestinationOptions::default();
-    let options = options.unwrap_or(&default_opts);
-    let mut arns: Vec<String> = Vec::new();
-    if !r_cfg.role_arn.is_empty() {
-        arns.push(r_cfg.role_arn.clone());
-    } else {
-        for rule in r_cfg.rules.iter() {
-            arns.push(rule.destination.string());
+    let default_options = ValidateReplicationDestinationOptions::default();
+    let mut validation = DestinationValidation { app, ctx, bucket, options: options.unwrap_or(&default_options), same_target: false };
+    let arns: Vec<String> = if r_cfg.role_arn.is_empty() { r_cfg.rules.iter().map(|rule| rule.destination.string()).collect() } else { vec![r_cfg.role_arn.clone()] };
+    if arns.is_empty() {
+        return (false, validation.target_not_found());
+    }
+    for arn in &arns {
+        if let Err(error) = validation.check(arn).await {
+            return (validation.same_target, error);
         }
     }
-    let mut same_target = false;
-    for arn_str in arns.iter() {
-        let arn = match admin_types::parse_arn(arn_str) {
-            Ok(arn) => arn,
-            Err(err) => {
-                return (same_target, ERROR_CODES.to_api_err_with_err(ERR_BUCKET_REMOTE_ARN_INVALID, Some(&err)));
-            }
-        };
-        if arn.type_ != admin_types::REPLICATION_SERVICE {
-            return (same_target, to_api_error(ctx, &anyhow::Error::new(BucketRemoteArnTypeInvalid { bucket: bucket.to_string(), ..Default::default() })));
-        }
-        let clnt = repl.bucket_target_sys.get_remote_target_client(bucket, arn_str);
-        let Some(clnt) = clnt else {
-            return (
-                same_target,
-                to_api_error(
-                    ctx,
-                    &anyhow::Error::new(BucketRemoteTargetNotFound {
-                        bucket: bucket.to_string(),
-                        ..Default::default()
-                    }),
-                ),
-            );
-        };
-        if options.check_remote_bucket {
-            // validate remote bucket
-            let found = match clnt.bucket_exists(ctx, &arn.bucket).await {
-                Ok(f) => f,
-                Err(err) => {
-                    return (same_target, ERROR_CODES.to_api_err_with_err(ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR, Some(&err)));
-                }
-            };
-            if !found {
-                return (same_target, ERROR_CODES.to_api_err_with_err(ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR, Some(&anyhow::Error::new(BucketRemoteTargetNotFound { bucket: arn.bucket.clone(), ..Default::default() }))));
-            }
-            if let Ok(ret) = app.buckets.bucket_object_lock_sys.get_value(bucket).await
-                && ret.lock_enabled {
-                    let lock = match clnt.get_object_lock_config(ctx, &arn.bucket).await {
-                        Ok((lock, _, _, _)) => lock,
-                        Err(err) => {
-                            return (same_target, ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_DESTINATION_MISSING_LOCK, Some(&err)));
-                        }
-                    };
-                    if lock != objectlock::ENABLED {
-                        return (same_target, ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_DESTINATION_MISSING_LOCK, None));
-                    }
-                }
-        }
-        // if checked bucket, then check the ready is unnecessary
-        if !options.check_remote_bucket && options.check_ready {
-            let endpoint = clnt.endpoint_url().string();
-            let err: Option<Arc<Error>> = match options.check_ready_err.get(&endpoint) {
-                None => {
-                    let err = check_remote_endpoint(app, ctx, &clnt.endpoint_url().to_net_url()).await.err().map(Arc::new);
-                    options.check_ready_err.insert(endpoint.clone(), err.clone());
-                    err
-                }
-                Some(err_int) => err_int.value().clone(),
-            };
-            if let Some(error) = &err
-                && error.is::<BucketRemoteIdenticalToSource>() {
-                    return (true, ERROR_CODES.to_api_err_with_err(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE, Some(&anyhow!("remote target endpoint {} is self referential", clnt.endpoint_url().string()))));
-                }
-        }
-        // validate replication ARN against target endpoint
-        let self_target = is_local_host(&clnt.endpoint_url().hostname(), &clnt.endpoint_url().port(), &app.rt.srv_port.read()).unwrap_or(false);
-        if !same_target {
-            same_target = self_target;
-        }
+    (validation.same_target, NO_ERROR.clone()) // toAPIError(ctx, nil)
+}
+
+/// Checks the destinations of a replication config one ARN after the other and remembers whether one of them is this server.
+struct DestinationValidation<'a> {
+    app: &'static AppState,
+    ctx: &'a Ctx,
+    bucket: &'a str,
+    options: &'a ValidateReplicationDestinationOptions,
+    same_target: bool,
+}
+
+impl DestinationValidation<'_> {
+    fn target_not_found(&self) -> APIError {
+        to_api_error(self.ctx, &anyhow::Error::new(BucketRemoteTargetNotFound { bucket: self.bucket.to_string(), ..Default::default() }))
     }
 
-    if arns.is_empty() {
-        return (false, to_api_error(ctx, &anyhow::Error::new(BucketRemoteTargetNotFound { bucket: bucket.to_string(), ..Default::default() })));
+    async fn check(&mut self, arn_text: &str) -> std::result::Result<(), APIError> {
+        let arn = admin_types::parse_arn(arn_text).map_err(|error| ERROR_CODES.to_api_err_with_err(ERR_BUCKET_REMOTE_ARN_INVALID, Some(&error)))?;
+        if arn.type_ != admin_types::REPLICATION_SERVICE {
+            return Err(to_api_error(self.ctx, &anyhow::Error::new(BucketRemoteArnTypeInvalid { bucket: self.bucket.to_string(), ..Default::default() })));
+        }
+        let Some(client) = self.app.repl.bucket_target_sys.get_remote_target_client(self.bucket, arn_text) else {
+            return Err(self.target_not_found());
+        };
+        if self.options.check_remote_bucket {
+            self.check_remote_bucket(&client, &arn.bucket).await?;
+        } else if self.options.check_ready {
+            // if checked bucket, then check the ready is unnecessary
+            self.check_ready(&client).await?;
+        }
+        // validate replication ARN against target endpoint
+        let endpoint = client.endpoint_url();
+        let self_target = is_local_host(&endpoint.hostname(), &endpoint.port(), &self.app.rt.srv_port.read()).unwrap_or(false);
+        self.same_target = self.same_target || self_target;
+        Ok(())
     }
-    (same_target, NO_ERROR.clone()) // toAPIError(ctx, nil)
+
+    /// validate remote bucket
+    async fn check_remote_bucket(&self, client: &TargetClient, remote_bucket: &str) -> std::result::Result<(), APIError> {
+        let found = client.bucket_exists(self.ctx, remote_bucket).await.map_err(|error| ERROR_CODES.to_api_err_with_err(ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR, Some(&error)))?;
+        if !found {
+            let missing = anyhow::Error::new(BucketRemoteTargetNotFound { bucket: remote_bucket.to_string(), ..Default::default() });
+            return Err(ERROR_CODES.to_api_err_with_err(ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR, Some(&missing)));
+        }
+        let lock_enabled = self.app.buckets.bucket_object_lock_sys.get_value(self.bucket).await.is_ok_and(|config| config.lock_enabled);
+        if !lock_enabled {
+            return Ok(());
+        }
+        let (lock, ..) = client.get_object_lock_config(self.ctx, remote_bucket).await.map_err(|error| ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_DESTINATION_MISSING_LOCK, Some(&error)))?;
+        if lock == objectlock::ENABLED {
+            return Ok(());
+        }
+        Err(ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_DESTINATION_MISSING_LOCK, None))
+    }
+
+    /// Asks the endpoint once (the answer is cached in the options) whether it is this very deployment.
+    async fn check_ready(&mut self, client: &TargetClient) -> std::result::Result<(), APIError> {
+        let endpoint = client.endpoint_url();
+        let key = endpoint.string();
+        let cached = self.options.check_ready_err.get(&key).map(|entry| entry.value().clone());
+        let failure = match cached {
+            Some(failure) => failure,
+            None => {
+                let failure = check_remote_endpoint(self.app, self.ctx, &endpoint.to_net_url()).await.err().map(Arc::new);
+                self.options.check_ready_err.insert(key.clone(), failure.clone());
+                failure
+            }
+        };
+        if failure.is_some_and(|error| error.is::<BucketRemoteIdenticalToSource>()) {
+            self.same_target = true;
+            let message = anyhow!("remote target endpoint {key} is self referential");
+            return Err(ERROR_CODES.to_api_err_with_err(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE, Some(&message)));
+        }
+        Ok(())
+    }
 }
 
 /// performs a http request to remote endpoint to check if deployment id of remote endpoint is same as
@@ -203,63 +246,42 @@ pub fn get_must_replicate_options(user_defined: &HashMap<String, String>, user_t
 /// mustReplicate returns 2 booleans - true if object meets replication criteria and true if replication is to be done in
 /// a synchronous manner.
 pub async fn must_replicate(app: &'static AppState, ctx: &Ctx, bucket: &str, object: &str, mopts: MustReplicateOptions) -> ReplicateDecision {
-    let mut dsc = ReplicateDecision::default();
-    // object layer not initialized we return with no decision.
-    if app.infra.objects.clone().is_none() {
-        return dsc;
+    let mut decision = ReplicateDecision::default();
+    if !replication_possible(app, bucket, object, &mopts).await {
+        return decision;
     }
-
-    // Disable server-side replication on object prefixes which are excluded
-    // from versioning via the s3.lite bucket versioning extension.
-    if !app.buckets.bucket_versioning_sys.prefix_enabled(bucket, object).await {
-        return dsc;
-    }
-
-    let repl_status = mopts.replication_status();
-    if repl_status == *replication::REPLICA && !mopts.is_metadata_replication() {
-        return dsc;
-    }
-
-    if mopts.replication_request {
-        // incoming replication request on target cluster
-        return dsc;
-    }
-
-    let config = match get_replication_config(&app.buckets, ctx, bucket).await {
-        Err(error) => {
-            repl_log_once_if(ctx, error, bucket, &[]);
-            return dsc;
-        }
-        Ok(None) => {
-            return dsc;
-        }
-        Ok(Some(config)) => config,
+    let Some(config) = configured_replication(&app.buckets, ctx, bucket).await else {
+        return decision;
     };
-
     let mut options = replication::ObjectOpts {
         name: object.to_string(),
         ssec: crypto::SSEC.is_encrypted(&mopts.meta),
-        replica: repl_status == *replication::REPLICA,
+        replica: mopts.replication_status() == *replication::REPLICA,
         existing_object: mopts.is_existing_object_replication(),
+        user_tags: mopts.meta.get(xhttp::AMZ_OBJECT_TAGGING).cloned().unwrap_or_default(),
         ..Default::default()
     };
-    if let Some(tag_str) = mopts.meta.get(xhttp::AMZ_OBJECT_TAGGING) {
-        options.user_tags = tag_str.clone();
-    }
-    let tgt_arns = config.filter_target_arns(&options);
-    for tgt_arn in tgt_arns.iter() {
-        let tgt = app.repl.bucket_target_sys.get_remote_target_client(bucket, tgt_arn);
+    for arn in config.filter_target_arns(&options) {
         // the target online status should not be used here while deciding
         // whether to replicate as the target could be temporarily down
-        options.target_arn = tgt_arn.clone();
-        let replicate = config.replicate(&options);
-        let mut synchronous = false;
-        if let Some(tgt) = &tgt {
-            synchronous = tgt.replicate_sync;
-        }
-        dsc.set(new_replicate_target_decision(tgt_arn, replicate, synchronous));
+        let synchronous = app.repl.bucket_target_sys.get_remote_target_client(bucket, &arn).is_some_and(|target| target.replicate_sync);
+        options.target_arn = arn.clone();
+        decision.set(new_replicate_target_decision(&arn, config.replicate(&options), synchronous));
     }
-    dsc
+    decision
+}
+
+/// Whether the object may be replicated at all, before its bucket config is read: the object layer is up, the prefix is
+/// versioned (server-side replication is disabled on prefixes excluded from versioning by the bucket versioning extension)
+/// and the request is neither a write of a replica (metadata updates excepted) nor a replication request of another cluster.
+async fn replication_possible(app: &'static AppState, bucket: &str, object: &str, mopts: &MustReplicateOptions) -> bool {
+    // object layer not initialized we return with no decision.
+    if app.infra.objects.clone().is_none() || !app.buckets.bucket_versioning_sys.prefix_enabled(bucket, object).await {
+        return false;
+    }
+    let replica = mopts.replication_status() == *replication::REPLICA;
+    // an incoming replication request on target cluster needs no decision
+    !(replica && !mopts.is_metadata_replication()) && !mopts.replication_request
 }
 
 /// Standard headers that needs to be extracted from User metadata.
@@ -281,22 +303,10 @@ pub(crate) static STANDARD_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::new(
 
 /// returns true if any of the objects being deleted qualifies for replication.
 pub async fn has_replication_rules(buckets: &BucketsState, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete]) -> bool {
-    let config = match get_replication_config(buckets, ctx, bucket).await {
-        Err(error) => {
-            repl_log_once_if(ctx, error, bucket, &[]);
-            return false;
-        }
-        Ok(None) => {
-            return false;
-        }
-        Ok(Some(config)) => config,
+    let Some(config) = configured_replication(buckets, ctx, bucket).await else {
+        return false;
     };
-    for object in objects.iter() {
-        if config.has_active_rules(&object.object_v.object_name, true) {
-            return true;
-        }
-    }
-    false
+    objects.iter().any(|object| config.has_active_rules(&object.object_v.object_name, true))
 }
 
 /// isStandardHeader returns true if header is a supported header and not a custom header

@@ -13,127 +13,123 @@ pub(crate) const REPLICATE_NONE: ReplicationAction = ReplicationAction("none");
 pub(crate) const REPLICATE_ALL: ReplicationAction = ReplicationAction("all");
 pub use s3lite_types::reloc::replication::equals;
 
-/// nullVersionExcludedFromResync reports the exclusion at the head of getReplicationAction, kept
-/// verbatim from upstream: an existing object resync leaves a null version alone when the source
-/// modification time is later than the one the target reports, without comparing anything else.
-pub(crate) fn null_version_excluded_from_resync(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, op_type: replication::Type) -> bool {
-    op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE &&
-        oi1.mod_time.timestamp() > oi2.last_modified.timestamp() && oi1.version_id == NULL_VERSION_ID
+/// The headers the replication keeps in sync between a version and its replica.
+const COMPARED_HEADER_PREFIXES: [&str; 9] = [
+    "Expires",
+    "Cache-Control",
+    "Content-Language",
+    "Content-Disposition",
+    "X-Amz-Object-Lock-Mode",
+    "X-Amz-Object-Lock-Retain-Until-Date",
+    "X-Amz-Object-Lock-Legal-Hold",
+    "X-Amz-Website-Redirect-Location",
+    "X-Amz-Meta-",
+];
+
+/// A version of the source compared with what the target reports for the version.
+pub(crate) struct ReplicaComparison<'a> {
+    source: &'a ObjectInfo,
+    replica: &'a s3c::ObjectInfo,
+    op_type: replication::Type,
 }
 
-/// returns replicationAction by comparing metadata between source and target
-pub(crate) fn get_replication_action(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, op_type: replication::Type) -> ReplicationAction {
-    if null_version_excluded_from_resync(oi1, oi2, op_type) {
-        return REPLICATE_NONE;
-    }
-    let sz = oi1.get_actual_size().unwrap_or_default();
-
-    // needs full replication
-    if oi1.e_tag != oi2.e_tag ||
-        oi1.version_id != oi2.version_id ||
-        sz != oi2.size ||
-        oi1.delete_marker != oi2.is_delete_marker ||
-        oi1.mod_time.timestamp() != oi2.last_modified.timestamp() {
-        return REPLICATE_ALL;
+impl<'a> ReplicaComparison<'a> {
+    pub(crate) fn new(source: &'a ObjectInfo, replica: &'a s3c::ObjectInfo, op_type: replication::Type) -> Self {
+        Self { source, replica, op_type }
     }
 
-    if oi1.content_type != oi2.content_type {
-        return REPLICATE_METADATA;
+    /// nullVersionExcludedFromResync reports the exclusion at the head of getReplicationAction, kept
+    /// verbatim from upstream: an existing object resync leaves a null version alone when the source
+    /// modification time is later than the one the target reports, without comparing anything else.
+    pub(crate) fn null_version_excluded_from_resync(&self) -> bool {
+        self.op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE &&
+            self.source.mod_time.timestamp() > self.replica.last_modified.timestamp() && self.source.version_id == NULL_VERSION_ID
     }
 
-    if !oi1.content_encoding.is_empty() {
-        let enc = match oi2.metadata.get(xhttp::CONTENT_ENCODING) {
-            Some(enc) => enc,
-            None => match oi2.metadata.get(&xhttp::CONTENT_ENCODING.to_lowercase()) {
-                Some(enc) => enc,
-                None => return REPLICATE_METADATA,
-            },
-        };
-        if enc.join(",") != oi1.content_encoding {
+    /// returns replicationAction by comparing metadata between source and target
+    pub(crate) fn action(&self) -> ReplicationAction {
+        if self.null_version_excluded_from_resync() {
+            return REPLICATE_NONE;
+        }
+        if self.needs_full_copy() {
+            return REPLICATE_ALL;
+        }
+        if self.source.content_type != self.replica.content_type || self.content_encoding_differs() || self.tags_differ() || self.has_tagging_timestamp() || self.compared_metadata_differs() {
             return REPLICATE_METADATA;
         }
+        REPLICATE_NONE
     }
 
-    let tags = tags::parse_object_tags(&oi1.user_tags).ok();
-    let mut oi2_map: HashMap<String, String> = HashMap::new();
-    oi2_map.extend(oi2.user_tags.iter().map(|(k, value)| (k.clone(), value.clone())));
-    let t_map: HashMap<String, String> = tags.map_or_default(|tags| tags.to_map());
-    if (oi2.user_tag_count > 0 && oi2_map != t_map) || (oi2.user_tag_count as usize != t_map.len()) {
-        return REPLICATE_METADATA;
-    }
-    // HEAD does not report the tag revision. Equal values can hide a newer
-    // deletion or re-addition, so scheduled metadata/heal work must deliver it.
-    // Completed objects are still excluded by the existing scanner gates.
-    let (_, ok) = CaseInsensitiveMap(&oi1.user_defined).lookup(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}"));
-    if ok {
-        return REPLICATE_METADATA;
-    }
-
-    // Compare only necessary headers
-    let compare_keys: Vec<&str> = vec![
-        "Expires",
-        "Cache-Control",
-        "Content-Language",
-        "Content-Disposition",
-        "X-Amz-Object-Lock-Mode",
-        "X-Amz-Object-Lock-Retain-Until-Date",
-        "X-Amz-Object-Lock-Legal-Hold",
-        "X-Amz-Website-Redirect-Location",
-        "X-Amz-Meta-",
-    ];
-
-    // An empty object lock mode or retain-until-date records a removed retention, but
-    // it is omitted from GET/HEAD response headers: setObjectHeaders() skips both keys
-    // when the value is empty, and FilterObjectLockMetadata() drops them when the mode
-    // is not valid. The target can therefore never report them, so treat empty and
-    // absent as equal rather than as a permanent difference.
-    let empty_lock_value = |k: &str, value: &str| -> bool {
-        value.is_empty() && equals(k, &[xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE])
-    };
-
-    // compare metadata on both maps to see if meta is identical
-    let mut compare_meta1: HashMap<String, String> = HashMap::new();
-    for (k, value) in oi1.user_defined.iter() {
-        if empty_lock_value(k, value) {
-            continue;
+    /// replicationActionForTarget returns the action for a source version against a destination that
+    /// answered HEAD. It is getReplicationAction plus the confirmation that a removed retention which
+    /// compares as in sync really is: see targetRetentionConfirmedAbsent.
+    pub(crate) async fn action_for_target(&self, ctx: &Ctx, target: &dyn ObjectRetentionGetter, bucket: &str, object: &str) -> ReplicationAction {
+        let action = self.action();
+        if action != REPLICATE_NONE || !retention_removed_at_source(self.source) {
+            return action;
         }
-        let mut found = false;
-        for prefix in compare_keys.iter() {
-            if !strings_has_prefix_fold(k, prefix) {
-                continue;
-            }
-            found = true;
-            break;
+        // A null version the resync deliberately leaves alone is not a comparison result, so it is
+        // not the confirmation's to reopen.
+        if self.null_version_excluded_from_resync() || target_retention_confirmed_absent(ctx, target, bucket, object, &self.source.version_id).await {
+            return action;
         }
-        if found {
-            compare_meta1.insert(k.to_lowercase(), value.clone());
+        REPLICATE_METADATA
+    }
+
+    fn needs_full_copy(&self) -> bool {
+        let (source, replica) = (self.source, self.replica);
+        source.e_tag != replica.e_tag ||
+            source.version_id != replica.version_id ||
+            source.get_actual_size().unwrap_or_default() != replica.size ||
+            source.delete_marker != replica.is_delete_marker ||
+            source.mod_time.timestamp() != replica.last_modified.timestamp()
+    }
+
+    fn content_encoding_differs(&self) -> bool {
+        if self.source.content_encoding.is_empty() {
+            return false;
+        }
+        let metadata = &self.replica.metadata;
+        match metadata.get(xhttp::CONTENT_ENCODING).or_else(|| metadata.get(&xhttp::CONTENT_ENCODING.to_lowercase())) {
+            Some(encoding) => encoding.join(",") != self.source.content_encoding,
+            None => true,
         }
     }
 
-    let mut compare_meta2: HashMap<String, String> = HashMap::new();
-    for (k, value) in oi2.metadata.iter() {
-        let value = value.join(",");
-        if empty_lock_value(k, &value) {
-            continue;
-        }
-        let mut found = false;
-        for prefix in compare_keys.iter() {
-            if !strings_has_prefix_fold(k, prefix) {
-                continue;
-            }
-            found = true;
-            break;
-        }
-        if found {
-            compare_meta2.insert(k.to_lowercase(), value);
-        }
+    fn tags_differ(&self) -> bool {
+        let source_tags: HashMap<String, String> = tags::parse_object_tags(&self.source.user_tags).ok().map_or_default(|tags| tags.to_map());
+        let replica_tags: HashMap<String, String> = self.replica.user_tags.iter().map(|(key, value)| (key.clone(), value.clone())).collect();
+        (self.replica.user_tag_count > 0 && replica_tags != source_tags) || (self.replica.user_tag_count as usize != source_tags.len())
     }
 
-    if compare_meta1 != compare_meta2 {
-        return REPLICATE_METADATA;
+    /// HEAD does not report the tag revision. Equal values can hide a newer
+    /// deletion or re-addition, so scheduled metadata/heal work must deliver it.
+    /// Completed objects are still excluded by the existing scanner gates.
+    fn has_tagging_timestamp(&self) -> bool {
+        let (_, found) = CaseInsensitiveMap(&self.source.user_defined).lookup(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}"));
+        found
     }
 
-    REPLICATE_NONE
+    /// compare metadata on both maps to see if meta is identical
+    fn compared_metadata_differs(&self) -> bool {
+        let source = comparable_metadata(self.source.user_defined.iter().map(|(key, value)| (key.as_str(), value.clone())));
+        let replica = comparable_metadata(self.replica.metadata.iter().map(|(key, values)| (key.as_str(), values.join(","))));
+        source != replica
+    }
+}
+
+/// The entries the replication keeps in sync, under lower case keys.
+/// An empty object lock mode or retain-until-date records a removed retention, but
+/// it is omitted from GET/HEAD response headers: setObjectHeaders() skips both keys
+/// when the value is empty, and FilterObjectLockMetadata() drops them when the mode
+/// is not valid. The target can therefore never report them, so treat empty and
+/// absent as equal rather than as a permanent difference.
+fn comparable_metadata<'a>(entries: impl Iterator<Item = (&'a str, String)>) -> HashMap<String, String> {
+    entries
+        .filter(|(key, value)| !(value.is_empty() && equals(key, &[xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE])))
+        .filter(|(key, _)| COMPARED_HEADER_PREFIXES.iter().any(|prefix| strings_has_prefix_fold(key, prefix)))
+        .map(|(key, value)| (key.to_lowercase(), value))
+        .collect()
 }
 
 /// objectRetentionGetter is the part of the replication target client used to confirm whether a
@@ -203,23 +199,4 @@ pub(crate) async fn target_retention_confirmed_absent(ctx: &Ctx, tgt: &dyn Objec
         None => true,
         Some(mode) => mode.0.is_empty(),
     }
-}
-
-/// replicationActionForTarget returns the action for a source version against a destination that
-/// answered HEAD. It is getReplicationAction plus the confirmation that a removed retention which
-/// compares as in sync really is: see targetRetentionConfirmedAbsent.
-pub(crate) async fn replication_action_for_target(ctx: &Ctx, oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, op_type: replication::Type, tgt: &dyn ObjectRetentionGetter, bucket: &str, object: &str) -> ReplicationAction {
-    let r_action = get_replication_action(oi1, oi2, op_type);
-    if r_action != REPLICATE_NONE || !retention_removed_at_source(oi1) {
-        return r_action;
-    }
-    // A null version the resync deliberately leaves alone is not a comparison result, so it is
-    // not the confirmation's to reopen.
-    if null_version_excluded_from_resync(oi1, oi2, op_type) {
-        return r_action;
-    }
-    if target_retention_confirmed_absent(ctx, tgt, bucket, object, &oi1.version_id).await {
-        return r_action;
-    }
-    REPLICATE_METADATA
 }

@@ -7,7 +7,7 @@ use crate::delete::{target, Sweeper};
 use crate::delete_multi_run::Sweepers;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::object_api_interface::{EvalMetadataFn, EvalRetentionBypassFn, ObjectOptions};
-use s3lite_services::cmd::{ AuthCtx,check_replicate_delete, DeleteRetentionCheck, AppState, ObjectToDelete};
+use s3lite_services::cmd::{ AuthCtx,check_replicate_delete, DeleteCheck, DeleteRetentionCheck, AppState, ObjectToDelete};
 use s3lite_types::cmd::{is_err_object_not_found, ObjectInfo};
 use s3lite_types::reloc::replication::ReplicateDecision;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
@@ -81,7 +81,7 @@ impl Scope {
     /// The replication decision for the delete of `dobj`, given what the object layer read of the stored version.
     pub(crate) async fn decide_for(&self, dobj: &ObjectToDelete, options: &ObjectOptions, stored: (&ObjectInfo, Option<&anyhow::Error>)) -> ReplicateDecision {
         let (oi, gerr) = stored;
-        check_replicate_delete(self.state, &self.ctx, &self.bucket, dobj, oi, options, gerr).await
+        check_replicate_delete(self.state, &self.ctx, &DeleteCheck { bucket: &self.bucket, request: dobj, version: oi, options, lookup_error: gerr }).await
     }
 
     /// DeleteObjects: the retention check of one object, refused as it is (a missing object is no exception here).

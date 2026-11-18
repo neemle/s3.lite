@@ -14,189 +14,182 @@ use super::*;
 /// replication may ignore the return value; the resync path uses it to classify
 /// success/failure per target rather than inferring it from the mere existence
 /// of the target version.
-pub(crate) async fn replicate_object(app: &'static AppState, ctx: &Ctx, mut ri: ReplicateObjectInfo, object_api: Arc<dyn ObjectLayer>) -> ReplicatedInfos {
-    let repl = &app.repl;
-    let mut ctx = ctx.clone();
-    let mut replication_status_ = replication::StatusType::default();
-    // TODO(port): Go `defer func(){...}()` emulated by running the body in an async block and running the deferred code after it.
-    let __ret = async {
-        let bucket = ri.bucket.clone();
-        let object = ri.name.clone();
+pub(crate) async fn replicate_object(app: &'static AppState, ctx: &Ctx, info: ReplicateObjectInfo, object_api: Arc<dyn ObjectLayer>) -> ReplicatedInfos {
+    ObjectReplication { app, ctx: ctx.clone(), object_api, info, status: replication::StatusType::default() }.run().await
+}
 
-        let config = match get_replication_config(&app.buckets, &ctx, &bucket).await {
-            Ok(Some(config)) => config,
-            res => {
-                if let Err(err) = res {
-                    repl_log_once_if(&ctx, err, &format!("get-replication-config-{bucket}"), &[]);
-                }
-                send_event_to(app, EventArgs {
-                    event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                    bucket_name: bucket.clone(),
-                    object: ri.to_object_info(),
-                    user_agent: "Internal: [Replication]".to_string(),
-                    host: app.rt.local_node_name.read().clone(),
-                    ..Default::default()
-                });
-                return ReplicatedInfos::default();
-            }
-        };
-        let tgt_arns = config.filter_target_arns(&replication::ObjectOpts {
-            name: object.clone(),
-            ssec: ri.ssec,
-            user_tags: ri.user_tags.clone(),
+/// Replication of one object version to all the targets of its bucket config, and the record of the outcome at the source.
+struct ObjectReplication {
+    app: &'static AppState,
+    ctx: Ctx,
+    object_api: Arc<dyn ObjectLayer>,
+    info: ReplicateObjectInfo,
+    /// The status the audit log reports; stays empty while no target was tried.
+    status: replication::StatusType,
+}
+
+impl ObjectReplication {
+    async fn run(mut self) -> ReplicatedInfos {
+        let infos = self.replicate().await;
+        self.audit();
+        infos
+    }
+
+    fn audit(&self) {
+        // replication status is empty means replication was not attempted for some
+        // reason, notify the state of the object on disk.
+        let status = if self.status.empty() { &self.info.replication_status } else { &self.status };
+        audit_log_internal(&self.app.rt, &self.ctx, AuditLogOptions {
+            event: self.info.event_type.clone(),
+            api_name: REPLICATE_OBJECT_API.to_string(),
+            bucket: self.info.bucket.clone(),
+            object: self.info.name.clone(),
+            version_id: self.info.version_id.clone(),
+            status: status.string(),
             ..Default::default()
         });
+    }
+
+    async fn replicate(&mut self) -> ReplicatedInfos {
+        let Some(target_arns) = self.target_arns().await else {
+            return ReplicatedInfos::default();
+        };
         // Lock the object name before starting replication.
         // Use separate lock that doesn't collide with regular objects.
-        let lk = object_api.new_ns_lock(&bucket, &[&format!("/[replicate]/{object}")]);
-        let lkctx = match lk.get_lock(&ctx, &app.infra.operation_timeout).await {
-            Err(_err) => {
-                send_event_to(app, EventArgs {
-                    event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                    bucket_name: bucket.clone(),
-                    object: ri.to_object_info(),
-                    user_agent: "Internal: [Replication]".to_string(),
-                    host: app.rt.local_node_name.read().clone(),
-                    ..Default::default()
-                });
-                repl.replication_pool.get_value().await.unwrap().queue_mrf_save(ri.to_mrf_entry());
-                return ReplicatedInfos::default();
-            }
-            Ok(lock_context) => lock_context,
+        let lock = self.object_api.new_ns_lock(&self.info.bucket, &[&format!("/[replicate]/{}", self.info.name)]);
+        let Ok(lock_context) = lock.get_lock(&self.ctx, &self.app.infra.operation_timeout).await else {
+            self.report_not_tracked();
+            self.queue_mrf().await;
+            return ReplicatedInfos::default();
         };
-        ctx = lkctx.context();
-        // defer lk.Unlock(lkctx) -> emulated by explicit Unlock before return
+        self.ctx = lock_context.context();
+        let infos = self.replicate_locked(&target_arns).await;
+        lock.unlock_exclusive(lock_context);
+        infos
+    }
 
-        let mut rinfos = ReplicatedInfos { targets: Vec::with_capacity(tgt_arns.len()), ..Default::default() };
-        // var wg sync.WaitGroup / var mu sync.Mutex -> futures::future::join_all
-        let mut futs = Vec::new();
-        for tgt_arn in tgt_arns.iter() {
-            let tgt = repl.bucket_target_sys.get_remote_target_client(&bucket, tgt_arn);
-            let Some(tgt) = tgt else {
-                repl_log_once_if(
-                    &ctx,
-                    anyhow!("failed to get target for bucket:{bucket} arn:{tgt_arn}"),
-                    tgt_arn,
-                    &[],
-                );
-                send_event_to(
-                    app,
-                    EventArgs {
-                        event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                        bucket_name: bucket.clone(),
-                        object: ri.to_object_info(),
-                        user_agent: "Internal: [Replication]".to_string(),
-                        host: app.rt.local_node_name.read().clone(),
-                        ..Default::default()
-                    },
-                );
-                continue;
-            };
-            let ctx_ref = &ctx;
-            let ri_ref = &ri;
-            let object_api = object_api.clone();
-            futs.push(async move {
-                let tgt_info: ReplicatedTargetInfo;
-                if ri_ref.op_type == replication::OBJECT_REPLICATION_TYPE {
-                    // all incoming calls go through optimized path.
-                    tgt_info = ri_ref.replicate_object(app, ctx_ref, object_api, &tgt).await;
-                } else {
-                    tgt_info = ri_ref.replicate_all(app, ctx_ref, object_api, &tgt).await;
+    /// The targets the config of the bucket names for the object; none (reported) when the bucket has no config.
+    async fn target_arns(&self) -> Option<Vec<String>> {
+        let config = match get_replication_config(&self.app.buckets, &self.ctx, &self.info.bucket).await {
+            Ok(Some(config)) => config,
+            outcome => {
+                if let Err(error) = outcome {
+                    repl_log_once_if(&self.ctx, error, &format!("get-replication-config-{}", self.info.bucket), &[]);
                 }
-                tgt_info
-            });
-        }
-        rinfos.targets.extend(futures::future::join_all(futs).await);
+                self.report_not_tracked();
+                return None;
+            }
+        };
+        Some(config.filter_target_arns(&replication::ObjectOpts {
+            name: self.info.name.clone(),
+            ssec: self.info.ssec,
+            user_tags: self.info.user_tags.clone(),
+            ..Default::default()
+        }))
+    }
 
-        replication_status_ = rinfos.replication_status(); // used in defer function
+    /// The part of the replication that runs under the object lock.
+    async fn replicate_locked(&mut self, target_arns: &[String]) -> ReplicatedInfos {
+        let infos = self.replicate_targets(target_arns).await;
+        self.status = infos.replication_status(); // used by the audit log
         // FIXME: add support for missing replication events
         // - event.ObjectReplicationMissedThreshold
         // - event.ObjectReplicationReplicatedAfterThreshold
-        let mut event_name = event::OBJECT_REPLICATION_COMPLETE;
-        if replication_status_ == *replication::FAILED {
-            event_name = event::OBJECT_REPLICATION_FAILED;
-        }
-        let new_repl_status_internal = rinfos.replication_status_internal();
-        // Note that internal replication status(es) may match for previously replicated objects - in such cases
-        // metadata should be updated with last resync timestamp.
-        let mut obj_info = ri.to_object_info();
-        if ri.replication_status_internal != new_repl_status_internal || rinfos.replication_resynced() {
-            let rinfos_c = rinfos.clone();
-            let new_repl_status_internal_c = new_repl_status_internal.clone();
-            let popts = ObjectOptions {
-                m_time: ri.mod_time,
-                version_id: ri.version_id.clone(),
-                eval_metadata_fn: Some(eval_metadata_fn_sync(move |oi: &mut ObjectInfo, _gerr: Option<Error>| -> (ReplicateDecision, Option<Error>) {
-                    let dsc = ReplicateDecision::default();
-                    oi.user_defined.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_STATUS}"), new_repl_status_internal_c.clone());
-                    oi.user_defined.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_TIMESTAMP}"), rfc3339_nano(&utc_now()));
-                    oi.user_defined.insert(xhttp::AMZ_BUCKET_REPLICATION_STATUS.to_string(), rinfos_c.replication_status().0);
-                    for rinfo in rinfos_c.targets.iter() {
-                        if !rinfo.resync_timestamp.is_empty() {
-                            oi.user_defined.insert(target_reset_header(&rinfo.arn), rinfo.resync_timestamp.clone());
-                        }
-                    }
-                    (dsc, None)
-                })),
-                ..Default::default()
-            };
-
-            let uobj_info = object_api.put_object_metadata(&ctx, &bucket, &object, popts).await.unwrap_or_default();
-            if !uobj_info.name.is_empty() {
-                obj_info = uobj_info;
-            }
-
-            let mut op_type = replication::METADATA_REPLICATION_TYPE;
-            if rinfos.action() == REPLICATE_ALL {
-                op_type = replication::OBJECT_REPLICATION_TYPE;
-            }
-            for rinfo in rinfos.targets.iter() {
-                if rinfo.replication_status != rinfo.prev_replication_status {
-                    let mut rinfo = rinfo.clone();
-                    rinfo.op_type = op_type; // update optype to reflect correct operation.
-                    current_replication_stats(&app.repl).update(&bucket, &rinfo, rinfo.replication_status.clone(), rinfo.prev_replication_status.clone()).await;
-                }
-            }
-        }
-
-        send_event_to(app, EventArgs {
-            event_name: event_name,
-            bucket_name: bucket.clone(),
-            object: obj_info,
-            user_agent: "Internal: [Replication]".to_string(),
-            host: app.rt.local_node_name.read().clone(),
-            ..Default::default()
-        });
-
+        let event_name = if self.status == *replication::FAILED { event::OBJECT_REPLICATION_FAILED } else { event::OBJECT_REPLICATION_COMPLETE };
+        let object = self.record_outcome(&infos).await;
+        send_replication_event(self.app, &self.info.bucket, object, event_name);
         // re-queue failures once more - keep a retry count to avoid flooding the queue if
         // the target site is down. Leave it to scanner to catch up instead.
-        if rinfos.replication_status() != *replication::COMPLETED {
-            ri.op_type = replication::HEAL_REPLICATION_TYPE;
-            ri.event_type = REPLICATE_MRF.to_string();
-            ri.replication_status_internal = rinfos.replication_status_internal();
-            ri.retry_count += 1;
-            repl.replication_pool.get_value().await.unwrap().queue_mrf_save(ri.to_mrf_entry());
+        if self.status != *replication::COMPLETED {
+            self.queue_failure(&infos).await;
         }
-        lk.unlock_exclusive(lkctx.clone());
-        rinfos
-    }.await;
-
-    // deferred func
-    if replication_status_.empty() {
-        // replication status is empty means
-        // replication was not attempted for some
-        // reason, notify the state of the object
-        // on disk.
-        replication_status_ = ri.replication_status.clone();
+        infos
     }
-    audit_log_internal(&app.rt, &ctx.clone(), AuditLogOptions {
-        event: ri.event_type.clone(),
-        api_name: REPLICATE_OBJECT_API.to_string(),
-        bucket: ri.bucket.clone(),
-        object: ri.name.clone(),
-        version_id: ri.version_id.clone(),
-        status: replication_status_.string(),
-        ..Default::default()
-    });
-    __ret
+
+    async fn replicate_targets(&self, target_arns: &[String]) -> ReplicatedInfos {
+        let mut futures = Vec::with_capacity(target_arns.len());
+        for arn in target_arns {
+            match self.app.repl.bucket_target_sys.get_remote_target_client(&self.info.bucket, arn) {
+                Some(target) => futures.push(async move { self.replicate_target(&target).await }),
+                None => self.report_missing_target(arn),
+            }
+        }
+        ReplicatedInfos { targets: futures::future::join_all(futures).await, ..Default::default() }
+    }
+
+    async fn replicate_target(&self, target: &TargetClient) -> ReplicatedTargetInfo {
+        let transfer = TargetReplication::new(self.app, &self.ctx, self.object_api.clone(), &self.info, target);
+        if self.info.op_type == replication::OBJECT_REPLICATION_TYPE {
+            // all incoming calls go through optimized path.
+            transfer.replicate_object().await
+        } else {
+            transfer.replicate_all().await
+        }
+    }
+
+    /// Records the outcome in the metadata of the object and in the stats; returns the object as it is stored then.
+    async fn record_outcome(&self, infos: &ReplicatedInfos) -> ObjectInfo {
+        let status_internal = infos.replication_status_internal();
+        // Note that internal replication status(es) may match for previously replicated objects - in such cases
+        // metadata should be updated with last resync timestamp.
+        if self.info.replication_status_internal == status_internal && !infos.replication_resynced() {
+            return self.info.to_object_info();
+        }
+        let updated = self.object_api.put_object_metadata(&self.ctx, &self.info.bucket, &self.info.name, self.status_options(infos, status_internal)).await.unwrap_or_default();
+        self.update_stats(infos).await;
+        if updated.name.is_empty() { self.info.to_object_info() } else { updated }
+    }
+
+    fn status_options(&self, infos: &ReplicatedInfos, status_internal: String) -> ObjectOptions {
+        let infos = infos.clone();
+        ObjectOptions {
+            m_time: self.info.mod_time,
+            version_id: self.info.version_id.clone(),
+            eval_metadata_fn: Some(eval_metadata_fn_sync(move |object: &mut ObjectInfo, _error: Option<Error>| -> (ReplicateDecision, Option<Error>) {
+                Self::write_status(object, &status_internal, &infos);
+                (ReplicateDecision::default(), None)
+            })),
+            ..Default::default()
+        }
+    }
+
+    fn write_status(object: &mut ObjectInfo, status_internal: &str, infos: &ReplicatedInfos) {
+        let metadata = &mut object.user_defined;
+        metadata.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_STATUS}"), status_internal.to_string());
+        metadata.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_TIMESTAMP}"), rfc3339_nano(&utc_now()));
+        metadata.insert(xhttp::AMZ_BUCKET_REPLICATION_STATUS.to_string(), infos.replication_status().0);
+        for target in infos.targets.iter().filter(|target| !target.resync_timestamp.is_empty()) {
+            metadata.insert(target_reset_header(&target.arn), target.resync_timestamp.clone());
+        }
+    }
+
+    async fn update_stats(&self, infos: &ReplicatedInfos) {
+        let op_type = if infos.action() == REPLICATE_ALL { replication::OBJECT_REPLICATION_TYPE } else { replication::METADATA_REPLICATION_TYPE };
+        for target in infos.targets.iter().filter(|target| target.replication_status != target.prev_replication_status) {
+            // update optype to reflect correct operation.
+            let target = ReplicatedTargetInfo { op_type, ..target.clone() };
+            current_replication_stats(&self.app.repl).update(&self.info.bucket, &target, target.replication_status.clone(), target.prev_replication_status.clone()).await;
+        }
+    }
+
+    async fn queue_failure(&mut self, infos: &ReplicatedInfos) {
+        self.info.op_type = replication::HEAL_REPLICATION_TYPE;
+        self.info.event_type = REPLICATE_MRF.to_string();
+        self.info.replication_status_internal = infos.replication_status_internal();
+        self.info.retry_count += 1;
+        self.queue_mrf().await;
+    }
+
+    async fn queue_mrf(&self) {
+        self.app.repl.replication_pool.get_value().await.unwrap().queue_mrf_save(self.info.to_mrf_entry());
+    }
+
+    fn report_not_tracked(&self) {
+        send_not_tracked(self.app, &self.info.bucket, self.info.to_object_info());
+    }
+
+    fn report_missing_target(&self, arn: &str) {
+        repl_log_once_if(&self.ctx, anyhow!("failed to get target for bucket:{} arn:{arn}", self.info.bucket), arn, &[]);
+        self.report_not_tracked();
+    }
 }

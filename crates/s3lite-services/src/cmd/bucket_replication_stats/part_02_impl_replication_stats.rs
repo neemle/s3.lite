@@ -164,108 +164,26 @@ impl ReplicationStats {
 impl ReplicationStats {
     /// getNodeQueueStats returns replication operational stats at the node level
     pub fn get_node_queue_stats(&self, bucket: &str) -> ReplQNodeStats {
-        let mut qs = ReplQNodeStats::default();
-        qs.node_name = self.app.rt.local_node_name.read().clone();
-        qs.uptime = utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.app.life.boot_time).timestamp();
-        match self.app.repl.replication_stats.load_full() { Some(grs) => {
-            qs.active_workers = grs.active_workers();
-        } _ => {
-            qs.active_workers = ActiveWorkerStat::default();
-        }}
-        qs.xfer_stats = HashMap::new();
-        qs.q_stats = self.q_cache.get_bucket_stats(bucket);
-        qs.tgt_xfer_stats = HashMap::new();
-        qs.mrf_stats = self.mrf_stats.snapshot();
-
+        let mut stats = ReplQNodeStats {
+            node_name: self.app.rt.local_node_name.read().clone(),
+            uptime: utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.app.life.boot_time).timestamp(),
+            active_workers: self.app.repl.replication_stats.load_full().map_or_default(|global| global.active_workers()),
+            q_stats: self.q_cache.get_bucket_stats(bucket),
+            mrf_stats: self.mrf_stats.snapshot(),
+            ..Default::default()
+        };
         let cache = self.rw_mutex.read();
-
-        let Some(brs) = cache.get(bucket) else { return qs };
-        for (arn, _) in brs.stats.iter() {
-            qs.tgt_xfer_stats.insert(arn.clone(), HashMap::new());
-        }
-        let mut count = 0;
-        let mut tot_peak: f64 = 0.0;
+        let Some(bucket_stats) = cache.get(bucket) else { return stats };
         // calculate large, small transfers and total transfer rates per replication target at bucket level
-        for (arn, stat) in brs.stats.iter() {
-            let lcurr_tgt = stat.xfer_rate_lrg.curr();
-            let scurr_tgt = stat.xfer_rate_sml.curr();
-            tot_peak = f64::max(f64::max(stat.xfer_rate_lrg.peak, stat.xfer_rate_sml.peak), tot_peak);
-            tot_peak = f64::max(f64::max(lcurr_tgt, scurr_tgt), tot_peak);
-            let mut tcount = 0;
-            if stat.xfer_rate_lrg.peak > 0.0 {
-                tcount += 1;
-            }
-            if stat.xfer_rate_sml.peak > 0.0 {
-                tcount += 1;
-            }
-            qs.tgt_xfer_stats.get_mut(arn).unwrap().insert(
-                LARGE.to_string(),
-                XferStats {
-                    avg: stat.xfer_rate_lrg.avg,
-                    curr: lcurr_tgt,
-                    peak: f64::max(stat.xfer_rate_lrg.peak, lcurr_tgt), ..Default::default()
-                },
-            );
-            qs.tgt_xfer_stats.get_mut(arn).unwrap().insert(
-                SMALL.to_string(),
-                XferStats {
-                    avg: stat.xfer_rate_sml.avg,
-                    curr: scurr_tgt,
-                    peak: f64::max(stat.xfer_rate_sml.peak, scurr_tgt), ..Default::default()
-                },
-            );
-            if tcount > 0 {
-                qs.tgt_xfer_stats.get_mut(arn).unwrap().insert(
-                    TOTAL.to_string(),
-                    XferStats {
-                        avg: (stat.xfer_rate_lrg.avg + stat.xfer_rate_sml.avg) / tcount as f64,
-                        curr: (scurr_tgt + lcurr_tgt) / tcount as f64,
-                        peak: tot_peak, ..Default::default()
-                    },
-                );
-            }
-        }
+        let mut total_peak = 0f64;
+        stats.tgt_xfer_stats = bucket_stats.stats.iter().map(|(arn, stat)| (arn.clone(), target_transfer_stats(stat, &mut total_peak))).collect();
         // calculate large, small and total transfer rates for a s3.lite node
-        let (mut lavg, mut lcurr, mut lpeak, mut savg, mut scurr, mut speak, mut totpeak) =
-            (0f64, 0f64, 0f64, 0f64, 0f64, 0f64, 0f64);
-        for (_, stat) in qs.tgt_xfer_stats.iter() {
-            let tot = stat.get(TOTAL).cloned().unwrap_or_default();
-            let vl = stat.get(LARGE).cloned().unwrap_or_default();
-            let vs = stat.get(SMALL).cloned().unwrap_or_default();
-            lavg += vl.avg;
-            lcurr += vl.curr;
-            savg += vs.avg;
-            scurr += vs.curr;
-            totpeak = f64::max(f64::max(tot.peak, totpeak), tot.curr);
-            lpeak = f64::max(f64::max(vl.peak, lpeak), vl.curr);
-            speak = f64::max(f64::max(vs.peak, speak), vs.curr);
-            if lpeak > 0.0 || speak > 0.0 {
-                count += 1;
-            }
+        let mut node = NodeTransferRates::default();
+        for target in stats.tgt_xfer_stats.values() {
+            node.add(target);
         }
-        if count > 0 {
-            let lrg = XferStats {
-                avg: lavg / count as f64,
-                curr: lcurr / count as f64,
-                peak: lpeak, ..Default::default()
-            };
-            let sml = XferStats {
-                avg: savg / count as f64,
-                curr: scurr / count as f64,
-                peak: speak, ..Default::default()
-            };
-            qs.xfer_stats.insert(LARGE.to_string(), lrg);
-            qs.xfer_stats.insert(SMALL.to_string(), sml);
-            qs.xfer_stats.insert(
-                TOTAL.to_string(),
-                XferStats {
-                    avg: (savg + lavg) / count as f64,
-                    curr: (lcurr + scurr) / count as f64,
-                    peak: totpeak, ..Default::default()
-                },
-            );
-        }
-        qs
+        stats.xfer_stats = node.into_stats();
+        stats
     }
 
     /// populate queue totals for node and active workers in use for metrics
@@ -288,5 +206,77 @@ impl ReplicationStats {
         }
         qs.xfer_stats.insert(TOTAL.to_string(), sender);
         qs
+    }
+}
+
+/// The transfer rates of one replication target: large and small objects, and both together.
+/// `total_peak` is the highest rate seen so far over the targets of the bucket.
+fn target_transfer_stats(stat: &BucketReplicationStat, total_peak: &mut f64) -> HashMap<RMetricName, XferStats> {
+    let (large, small) = (&stat.xfer_rate_lrg, &stat.xfer_rate_sml);
+    let (large_curr, small_curr) = (large.curr(), small.curr());
+    *total_peak = total_peak.max(large.peak).max(small.peak).max(large_curr).max(small_curr);
+    let active = [large.peak, small.peak].iter().filter(|peak| **peak > 0.0).count();
+    let mut rates = HashMap::from([
+        (LARGE.to_string(), XferStats { avg: large.avg, curr: large_curr, peak: f64::max(large.peak, large_curr), ..Default::default() }),
+        (SMALL.to_string(), XferStats { avg: small.avg, curr: small_curr, peak: f64::max(small.peak, small_curr), ..Default::default() }),
+    ]);
+    if active > 0 {
+        rates.insert(TOTAL.to_string(), XferStats { avg: (large.avg + small.avg) / active as f64, curr: (small_curr + large_curr) / active as f64, peak: *total_peak, ..Default::default() });
+    }
+    rates
+}
+
+/// Sum of the rates of one kind (large or small objects) over the targets of a node.
+#[derive(Default)]
+struct RateSum {
+    avg: f64,
+    curr: f64,
+    peak: f64,
+}
+
+impl RateSum {
+    fn add(&mut self, rate: &XferStats) {
+        self.avg += rate.avg;
+        self.curr += rate.curr;
+        self.peak = f64::max(f64::max(rate.peak, self.peak), rate.curr);
+    }
+
+    fn mean(&self, count: f64) -> XferStats {
+        XferStats { avg: self.avg / count, curr: self.curr / count, peak: self.peak, ..Default::default() }
+    }
+}
+
+/// The transfer rates of all the targets of a node added up.
+#[derive(Default)]
+struct NodeTransferRates {
+    large: RateSum,
+    small: RateSum,
+    total_peak: f64,
+    count: u32,
+}
+
+impl NodeTransferRates {
+    fn add(&mut self, target: &HashMap<RMetricName, XferStats>) {
+        let rate = |name: &str| target.get(name).cloned().unwrap_or_default();
+        let total = rate(TOTAL);
+        self.large.add(&rate(LARGE));
+        self.small.add(&rate(SMALL));
+        self.total_peak = f64::max(f64::max(total.peak, self.total_peak), total.curr);
+        if self.large.peak > 0.0 || self.small.peak > 0.0 {
+            self.count += 1;
+        }
+    }
+
+    /// The mean rates over the targets that transferred; none while no target did.
+    fn into_stats(self) -> HashMap<RMetricName, XferStats> {
+        if self.count == 0 {
+            return HashMap::new();
+        }
+        let count = f64::from(self.count);
+        HashMap::from([
+            (LARGE.to_string(), self.large.mean(count)),
+            (SMALL.to_string(), self.small.mean(count)),
+            (TOTAL.to_string(), XferStats { avg: (self.small.avg + self.large.avg) / count, curr: (self.large.curr + self.small.curr) / count, peak: self.total_peak, ..Default::default() }),
+        ])
     }
 }

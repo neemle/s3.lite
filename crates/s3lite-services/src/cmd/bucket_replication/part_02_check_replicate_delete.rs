@@ -7,77 +7,82 @@ use crate::internal::crypto;
 use crate::internal::event;
 use super::*;
 
+/// A delete request and the version it hits: what `check_replicate_delete` decides about.
+pub struct DeleteCheck<'a> {
+    pub bucket: &'a str,
+    pub request: &'a ObjectToDelete,
+    pub version: &'a ObjectInfo,
+    pub options: &'a ObjectOptions,
+    /// The error of the version lookup. Removing a delete marker (a versioned delete) reports the marker found even though the lookup fails.
+    pub lookup_error: Option<&'a Error>,
+}
+
 /// returns whether object version is a deletemarker and if object qualifies for replication
-pub async fn check_replicate_delete(app: &'static AppState, ctx: &Ctx, bucket: &str, dobj: &ObjectToDelete, oi: &ObjectInfo, del_opts: &ObjectOptions, gerr: Option<&Error>) -> ReplicateDecision {
-    let mut dsc = ReplicateDecision::default();
-    let rcfg = match get_replication_config(&app.buckets, ctx, bucket).await {
-        Err(err) => {
-            repl_log_once_if(ctx, err, bucket, &[]);
-            return dsc;
-        }
-        Ok(None) => {
-            return dsc;
-        }
-        Ok(Some(rcfg)) => rcfg,
+pub async fn check_replicate_delete(app: &'static AppState, ctx: &Ctx, check: &DeleteCheck<'_>) -> ReplicateDecision {
+    let mut decision = ReplicateDecision::default();
+    let Some(config) = configured_replication(&app.buckets, ctx, check.bucket).await else {
+        return decision;
     };
     // If incoming request is a replication request, it does not need to be re-replicated.
-    if del_opts.replication_request {
-        return dsc;
+    // Skip replication if this object's prefix is excluded from being versioned.
+    if check.options.replication_request || !check.options.versioned {
+        return decision;
     }
-    // Skip replication if this object's prefix is excluded from being
-    // versioned.
-    if !del_opts.versioned {
-        return dsc;
-    }
-    let mut options = replication::ObjectOpts {
-        name: dobj.object_v.object_name.clone(),
-        ssec: crypto::SSEC.is_encrypted(&oi.user_defined),
-        user_tags: oi.user_tags.clone(),
-        delete_marker: oi.delete_marker,
-        version_id: dobj.object_v.version_id.clone(),
-        op_type: replication::DELETE_REPLICATION_TYPE,
-        ..Default::default()
-    };
-    let tgt_arns = rcfg.filter_target_arns(&options);
-    dsc.targets_map = HashMap::with_capacity(tgt_arns.len());
-    if tgt_arns.is_empty() {
-        return dsc;
-    }
-    let sync = false;
-    let mut replicate: bool;
-    for tgt_arn in tgt_arns.iter() {
-        options.target_arn = tgt_arn.clone();
-        replicate = rcfg.replicate(&options);
-        // when incoming delete is removal of a delete marker(a.k.a versioned delete),
-        // GetObjectInfo returns extra information even though it returns StorageError::FileNotFound
-        if gerr.is_some() {
-            let mut valid_repl_status = false;
-            let state = oi.target_replication_status(tgt_arn);
-            if state == *replication::PENDING || state == *replication::COMPLETED || state == *replication::FAILED {
-                valid_repl_status = true;
-            }
-            if oi.delete_marker && (valid_repl_status || replicate) {
-                dsc.set(new_replicate_target_decision(tgt_arn, replicate, sync));
-                continue;
-            }
-            // can be the case that other cluster is down and duplicate a version delete
-            // is issued - this still needs to be replicated back to the other target
-            if !oi.version_purge_status.empty() {
-                replicate = oi.version_purge_status == *replication::VERSION_PURGE_PENDING || oi.version_purge_status == *replication::VERSION_PURGE_FAILED;
-                dsc.set(new_replicate_target_decision(tgt_arn, replicate, sync));
-            }
-            continue;
+    let mut options = check.object_options();
+    let tgt_arns = config.filter_target_arns(&options);
+    decision.targets_map = HashMap::with_capacity(tgt_arns.len());
+    for arn in &tgt_arns {
+        options.target_arn = arn.clone();
+        let replicate = config.replicate(&options);
+        let target_decision = match check.lookup_error {
+            Some(_) => check.known_version_decision(arn, replicate),
+            None => Some(check.live_decision(app, arn, replicate)),
+        };
+        if let Some(target_decision) = target_decision {
+            decision.set(target_decision);
         }
-        let tgt = app.repl.bucket_target_sys.get_remote_target_client(bucket, tgt_arn);
+    }
+    decision
+}
+
+impl DeleteCheck<'_> {
+    fn object_options(&self) -> replication::ObjectOpts {
+        replication::ObjectOpts {
+            name: self.request.object_v.object_name.clone(),
+            ssec: crypto::SSEC.is_encrypted(&self.version.user_defined),
+            user_tags: self.version.user_tags.clone(),
+            delete_marker: self.version.delete_marker,
+            version_id: self.request.object_v.version_id.clone(),
+            op_type: replication::DELETE_REPLICATION_TYPE,
+            ..Default::default()
+        }
+    }
+
+    /// The decision for a delete whose version lookup failed: it rests on what the lookup knows about the version.
+    fn known_version_decision(&self, arn: &str, replicate: bool) -> Option<ReplicateTargetDecision> {
+        let version = self.version;
+        let state = version.target_replication_status(arn);
+        let tracked = state == *replication::PENDING || state == *replication::COMPLETED || state == *replication::FAILED;
+        if version.delete_marker && (tracked || replicate) {
+            return Some(new_replicate_target_decision(arn, replicate, false));
+        }
+        // can be the case that other cluster is down and duplicate a version delete
+        // is issued - this still needs to be replicated back to the other target
+        if version.version_purge_status.empty() {
+            return None;
+        }
+        let retry = version.version_purge_status == *replication::VERSION_PURGE_PENDING || version.version_purge_status == *replication::VERSION_PURGE_FAILED;
+        Some(new_replicate_target_decision(arn, retry, false))
+    }
+
+    fn live_decision(&self, app: &AppState, arn: &str, replicate: bool) -> ReplicateTargetDecision {
         // the target online status should not be used here while deciding
         // whether to replicate deletes as the target could be temporarily down
-        let mut tgt_dsc = new_replicate_target_decision(tgt_arn, false, false);
-        if let Some(tgt) = &tgt {
-            tgt_dsc = new_replicate_target_decision(tgt_arn, replicate, tgt.replicate_sync);
+        match app.repl.bucket_target_sys.get_remote_target_client(self.bucket, arn) {
+            Some(target) => new_replicate_target_decision(arn, replicate, target.replicate_sync),
+            None => new_replicate_target_decision(arn, false, false),
         }
-        dsc.set(tgt_dsc);
     }
-    dsc
 }
 
 /// replicate deletes to the designated replication target if replication configuration
@@ -95,269 +100,221 @@ pub async fn check_replicate_delete(app: &'static AppState, ctx: &Ctx, bucket: &
 /// that only trigger replication may ignore the return value; the resync path
 /// uses it to classify success/failure per target rather than inferring it from
 /// the mere presence or absence of the target version.
-pub(crate) async fn replicate_delete(app: &'static AppState, ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, object_api: Arc<dyn ObjectLayer>) -> ReplicatedInfos {
-    let repl = &app.repl;
-    let mut ctx = ctx.clone();
-    let mut replication_status_ = replication::StatusType::default();
-    let is_purge = dobj.is_version_purge();
-    let bucket = dobj.bucket.clone();
-    let mut version_id = dobj.deleted_object.delete_marker_version_id.clone();
-    if version_id.is_empty() {
-        version_id = dobj.deleted_object.version_id.clone();
+pub(crate) async fn replicate_delete(app: &'static AppState, ctx: &Ctx, deletion: DeletedObjectReplicationInfo, object_api: Arc<dyn ObjectLayer>) -> ReplicatedInfos {
+    DeleteReplication::new(app, ctx, deletion, object_api).run().await
+}
+
+/// Replication of one delete (a delete marker or a version purge) to all the targets that are to hear about it.
+struct DeleteReplication {
+    app: &'static AppState,
+    ctx: Ctx,
+    object_api: Arc<dyn ObjectLayer>,
+    deletion: DeletedObjectReplicationInfo,
+    is_purge: bool,
+    /// The status the audit log reports; stays empty while no target was tried.
+    status: replication::StatusType,
+}
+
+impl DeleteReplication {
+    fn new(app: &'static AppState, ctx: &Ctx, deletion: DeletedObjectReplicationInfo, object_api: Arc<dyn ObjectLayer>) -> Self {
+        let is_purge = deletion.is_version_purge();
+        Self { app, ctx: ctx.clone(), object_api, deletion, is_purge, status: replication::StatusType::default() }
     }
 
-    // TODO(port): Go `defer func(){...}()` emulated by running the body in an async block and running the deferred code after it.
-    let __ret = async {
-        let _rcfg = match get_replication_config(&app.buckets, &ctx, &bucket).await {
-            Ok(Some(rcfg)) => rcfg,
-            res => {
-                let error = res.err();
-                repl_log_once_if(&ctx, anyhow!("unable to obtain replication config for bucket: {}: err: {}", bucket, match &error { Some(error) => error.to_string(), None => "<nil>".to_string() }), &bucket, &[]);
-                send_event_to(app, EventArgs {
-                    bucket_name: bucket.clone(),
-                    object: ObjectInfo {
-                        bucket: bucket.clone(),
-                        name: dobj.deleted_object.object_name.clone(),
-                        version_id: version_id.clone(),
-                        delete_marker: dobj.deleted_object.delete_marker,
-                        ..Default::default()
-                    },
-                    user_agent: "Internal: [Replication]".to_string(),
-                    host: app.rt.local_node_name.read().clone(),
-                    event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                    ..Default::default()
-                });
-                return ReplicatedInfos::default();
-            }
-        };
-        let (dsc, error) = parse_replicate_decision(&ctx, &bucket, &dobj.deleted_object.replication_state.replicate_decision_str);
-        if let Some(error) = error {
-            repl_log_once_if(&ctx, anyhow!("unable to parse replication decision parameters for bucket: {}, err: {}, decision: {}",
-                bucket, error, dobj.deleted_object.replication_state.replicate_decision_str), &dobj.deleted_object.replication_state.replicate_decision_str, &[]);
-            send_event_to(app, EventArgs {
-                bucket_name: bucket.clone(),
-                object: ObjectInfo {
-                    bucket: bucket.clone(),
-                    name: dobj.deleted_object.object_name.clone(),
-                    version_id: version_id.clone(),
-                    delete_marker: dobj.deleted_object.delete_marker,
-                    ..Default::default()
-                },
-                user_agent: "Internal: [Replication]".to_string(),
-                host: app.rt.local_node_name.read().clone(),
-                event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                ..Default::default()
-            });
-            return ReplicatedInfos::default();
-        }
+    async fn run(mut self) -> ReplicatedInfos {
+        let infos = self.replicate().await;
+        self.audit();
+        infos
+    }
 
+    fn audit(&self) {
+        audit_log_internal(&self.app.rt, &Ctx::background(), AuditLogOptions {
+            event: self.deletion.event_type.clone(),
+            api_name: REPLICATE_DELETE_API.to_string(),
+            bucket: self.deletion.bucket.clone(),
+            object: self.deletion.deleted_object.object_name.clone(),
+            version_id: self.deletion.version_id(),
+            status: self.status.0.clone(),
+            ..Default::default()
+        });
+    }
+
+    async fn replicate(&mut self) -> ReplicatedInfos {
+        let Some(decision) = self.decision().await else {
+            return ReplicatedInfos::default();
+        };
         // Lock the object name before starting replication operation.
         // Use separate lock that doesn't collide with regular objects.
-        let lk = object_api.new_ns_lock(&bucket, &[&format!("/[replicate]/{}", dobj.deleted_object.object_name)]);
-        let lkctx = match lk.get_lock(&ctx, &app.infra.operation_timeout).await {
-            Err(_err) => {
-                dobj.retry_count += 1;
-                repl.replication_pool.get_value().await.unwrap().queue_mrf_save(dobj.to_mrf_entry());
-                send_event_to(app, EventArgs {
-                    bucket_name: bucket.clone(),
-                    object: ObjectInfo {
-                        bucket: bucket.clone(),
-                        name: dobj.deleted_object.object_name.clone(),
-                        version_id: version_id.clone(),
-                        delete_marker: dobj.deleted_object.delete_marker,
-                        ..Default::default()
-                    },
-                    user_agent: "Internal: [Replication]".to_string(),
-                    host: app.rt.local_node_name.read().clone(),
-                    event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                    ..Default::default()
-                });
-                return ReplicatedInfos::default();
-            }
-            Ok(lock_context) => lock_context,
+        let lock = self.object_api.new_ns_lock(&self.deletion.bucket, &[&format!("/[replicate]/{}", self.deletion.deleted_object.object_name)]);
+        let Ok(lock_context) = lock.get_lock(&self.ctx, &self.app.infra.operation_timeout).await else {
+            self.retry_later().await;
+            return ReplicatedInfos::default();
         };
-        ctx = lkctx.context();
-        // defer lk.Unlock(lkctx)  -> emulated by the Unlock calls before every return below
-        let __unlock_lk = || lk.unlock_exclusive(lkctx.clone());
+        self.ctx = lock_context.context();
+        let infos = self.replicate_locked(&decision).await;
+        lock.unlock_exclusive(lock_context);
+        infos
+    }
 
-        if !is_purge && !dobj.deleted_object.delete_marker_version_id.is_empty() {
-            // A creation task carries the marker as it looked when it was queued
-            // by the DELETE handler, a GET/HEAD/LIST heal, the scanner or MRF.
-            // While it waited for this lock, another frontend may have purged the
-            // marker and replicated that purge. The targets no longer hold the
-            // marker, so the queued creation would recreate it from the stale
-            // snapshot. Confirm the source version under the lock first.
-            let state = delete_marker_creation_state(&app.buckets, &ctx, object_api.clone(), &dobj).await;
-            if state == CREATION_STALE {
-                __unlock_lk();
-                return ReplicatedInfos::default();
-            } else if state == CREATION_UNVERIFIED {
-                dobj.retry_count += 1;
-                repl.replication_pool.get_value().await.unwrap().queue_mrf_save(dobj.to_mrf_entry());
-                send_event_to(app, EventArgs {
-                    bucket_name: bucket.clone(),
-                    object: ObjectInfo {
-                        bucket: bucket.clone(),
-                        name: dobj.deleted_object.object_name.clone(),
-                        version_id: version_id.clone(),
-                        delete_marker: dobj.deleted_object.delete_marker,
-                        ..Default::default()
-                    },
-                    user_agent: "Internal: [Replication]".to_string(),
-                    host: app.rt.local_node_name.read().clone(),
-                    event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                    ..Default::default()
-                });
-                __unlock_lk();
-                return ReplicatedInfos::default();
-            }
+    /// The replication decision queued with the delete; none when the bucket lost its config or the decision is garbled.
+    async fn decision(&self) -> Option<ReplicateDecision> {
+        let bucket = &self.deletion.bucket;
+        let config = get_replication_config(&self.app.buckets, &self.ctx, bucket).await;
+        if !matches!(config, Ok(Some(_))) {
+            let reason = config.err().map_or_else(|| "<nil>".to_string(), |error| error.to_string());
+            repl_log_once_if(&self.ctx, anyhow!("unable to obtain replication config for bucket: {bucket}: err: {reason}"), bucket, &[]);
+            self.report_not_tracked();
+            return None;
         }
-
-        let mut rinfos = ReplicatedInfos { targets: Vec::with_capacity(dsc.targets_map.len()), ..Default::default() };
-        // var wg sync.WaitGroup / var mu sync.Mutex -> futures::future::join_all
-        let mut futs = Vec::new();
-        for tgt_entry in dsc.targets_map.values() {
-            if !tgt_entry.replicate {
-                continue;
-            }
-            // if dobj.TargetArn is not empty string, this is a case of specific target being re-synced.
-            if !dobj.target_arn.is_empty() && dobj.target_arn != tgt_entry.arn {
-                continue;
-            }
-            let tgt_clnt = repl.bucket_target_sys.get_remote_target_client(&bucket, &tgt_entry.arn);
-            let Some(tgt_clnt) = tgt_clnt else {
-                // Skip stale targets if any and log them to be missing at least once.
-                repl_log_once_if(
-                    &ctx,
-                    anyhow!("failed to get target for bucket:{} arn:{}", bucket, tgt_entry.arn),
-                    &tgt_entry.arn,
-                    &[],
-                );
-                send_event_to(
-                    app,
-                    EventArgs {
-                        event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
-                        bucket_name: bucket.clone(),
-                        object: ObjectInfo {
-                            bucket: bucket.clone(),
-                            name: dobj.deleted_object.object_name.clone(),
-                            version_id: version_id.clone(),
-                            delete_marker: dobj.deleted_object.delete_marker,
-                            ..Default::default()
-                        },
-                        user_agent: "Internal: [Replication]".to_string(),
-                        host: app.rt.local_node_name.read().clone(),
-                        ..Default::default()
-                    },
-                );
-                continue;
-            };
-            let ctx_ref = &ctx;
-            let dobj_ref = &dobj;
-            futs.push(async move {
-                
-                replicate_delete_to_target(app, ctx_ref, dobj_ref, &tgt_clnt).await
-            });
+        let encoded = &self.deletion.deleted_object.replication_state.replicate_decision_str;
+        let (decision, error) = parse_replicate_decision(&self.ctx, bucket, encoded);
+        if let Some(error) = error {
+            repl_log_once_if(&self.ctx, anyhow!("unable to parse replication decision parameters for bucket: {bucket}, err: {error}, decision: {encoded}"), encoded, &[]);
+            self.report_not_tracked();
+            return None;
         }
-        rinfos.targets.extend(futures::future::join_all(futs).await);
+        Some(decision)
+    }
 
-        replication_status_ = rinfos.replication_status();
-        let mut prev_status = dobj.deleted_object.delete_marker_replication_status();
-
-        if is_purge {
-            prev_status = purge_replication_status(dobj.deleted_object.version_purge_status());
-            replication_status_ = purge_replication_status(rinfos.version_purge_status());
+    /// The part of the replication that runs under the object lock.
+    async fn replicate_locked(&mut self, decision: &ReplicateDecision) -> ReplicatedInfos {
+        if !self.creation_is_current().await {
+            return ReplicatedInfos::default();
         }
-
-        // to decrement pending count later.
-        for rinfo in rinfos.targets.iter() {
-            let (mut status, mut previous) = (rinfo.replication_status.clone(), rinfo.prev_replication_status.clone());
-            if is_purge {
-                status = purge_replication_status(rinfo.version_purge_status.clone());
-                previous = purge_replication_status(dobj.deleted_object.replication_state.purge_targets.get(&rinfo.arn).cloned().unwrap_or_default());
-            }
-            if status != previous {
-                current_replication_stats(&app.repl).update(&dobj.bucket, rinfo, status, previous).await;
-            }
-        }
-
+        let infos = ReplicatedInfos { targets: self.replicate_targets(decision).await, ..Default::default() };
+        let (status, previous) = self.statuses(&infos);
+        self.status = status;
+        self.update_stats(&infos).await;
         let mut event_name = event::OBJECT_REPLICATION_COMPLETE;
-        if replication_status_ == *replication::FAILED {
+        if self.status == *replication::FAILED {
             event_name = event::OBJECT_REPLICATION_FAILED;
-            dobj.retry_count += 1;
-            repl.replication_pool.get_value().await.unwrap().queue_mrf_save(dobj.to_mrf_entry());
+            self.queue_retry().await;
         }
-        let mut drs = get_replication_state(&rinfos, &dobj.deleted_object.replication_state, &dobj.deleted_object.version_id);
-        if is_purge {
+        let state = self.delete_state(&infos, self.status != previous);
+        self.delete_from_source(state, event_name).await;
+        infos
+    }
+
+    /// A creation task carries the marker as it looked when it was queued
+    /// by the DELETE handler, a GET/HEAD/LIST heal, the scanner or MRF.
+    /// While it waited for this lock, another frontend may have purged the
+    /// marker and replicated that purge. The targets no longer hold the
+    /// marker, so the queued creation would recreate it from the stale
+    /// snapshot. Confirm the source version under the lock first.
+    async fn creation_is_current(&mut self) -> bool {
+        if self.is_purge || self.deletion.deleted_object.delete_marker_version_id.is_empty() {
+            return true;
+        }
+        match delete_marker_creation_state(&self.app.buckets, &self.ctx, self.object_api.clone(), &self.deletion).await {
+            CREATION_STALE => false,
+            CREATION_UNVERIFIED => {
+                self.retry_later().await;
+                false
+            }
+            _ => true,
+        }
+    }
+
+    async fn replicate_targets(&self, decision: &ReplicateDecision) -> Vec<ReplicatedTargetInfo> {
+        let mut futures = Vec::new();
+        for entry in decision.targets_map.values().filter(|entry| entry.replicate && self.selects(&entry.arn)) {
+            match self.app.repl.bucket_target_sys.get_remote_target_client(&self.deletion.bucket, &entry.arn) {
+                Some(target) => futures.push(async move { TargetDeletion::new(self.app, &self.ctx, &self.deletion, &target).run().await }),
+                None => self.report_missing_target(&entry.arn),
+            }
+        }
+        futures::future::join_all(futures).await
+    }
+
+    /// if the delete names a target, this is a case of specific target being re-synced.
+    fn selects(&self, arn: &str) -> bool {
+        self.deletion.target_arn.is_empty() || self.deletion.target_arn == arn
+    }
+
+    /// The status the targets reached together with the one the source recorded before. A purge reports its
+    /// own status, which spells a completed purge `COMPLETE` where the others say `COMPLETED`.
+    fn statuses(&self, infos: &ReplicatedInfos) -> (replication::StatusType, replication::StatusType) {
+        let removed = &self.deletion.deleted_object;
+        if self.is_purge {
+            return (purge_replication_status(infos.version_purge_status()), purge_replication_status(removed.version_purge_status()));
+        }
+        (infos.replication_status(), removed.delete_marker_replication_status())
+    }
+
+    /// to decrement pending count later.
+    async fn update_stats(&self, infos: &ReplicatedInfos) {
+        for info in &infos.targets {
+            let (status, previous) = if self.is_purge {
+                let recorded = self.deletion.deleted_object.replication_state.purge_targets.get(&info.arn).cloned().unwrap_or_default();
+                (purge_replication_status(info.version_purge_status.clone()), purge_replication_status(recorded))
+            } else {
+                (info.replication_status.clone(), info.prev_replication_status.clone())
+            };
+            if status != previous {
+                current_replication_stats(&self.app.repl).update(&self.deletion.bucket, info, status, previous).await;
+            }
+        }
+    }
+
+    fn delete_state(&self, infos: &ReplicatedInfos, changed: bool) -> ReplicationState {
+        let removed = &self.deletion.deleted_object;
+        let mut state = get_replication_state(infos, &removed.replication_state, &removed.version_id);
+        if self.is_purge {
             // A purge must not rewrite the marker's creation/replica metadata.
             // Multiple serialized empty target statuses can parse as nonempty,
             // so explicitly send an empty creation update to the metadata writer.
-            drs.replication_status_internal = "".to_string();
-            drs.targets = HashMap::new(); // nil
-            drs.replica_status = replication::StatusType("".to_string());
+            state.replication_status_internal = String::new();
+            state.targets = HashMap::new();
+            state.replica_status = replication::StatusType(String::new());
         }
-        if replication_status_ != prev_status {
-            drs.replication_time_stamp = utc_now();
+        if changed {
+            state.replication_time_stamp = utc_now();
         }
+        state
+    }
 
-        let res = ObjectLayer::delete_object(&object_api, &ctx, &bucket, &dobj.deleted_object.object_name, ObjectOptions {
-            version_id: version_id.clone(),
-            m_time: dobj.deleted_object.delete_marker_m_time.time.unwrap_or_default(),
-            delete_replication: drs,
-            versioned: app.buckets.bucket_versioning_sys.prefix_enabled(&bucket, &dobj.deleted_object.object_name).await,
+    async fn delete_from_source(&self, state: ReplicationState, event_name: event::Name) {
+        let bucket = &self.deletion.bucket;
+        let removed = &self.deletion.deleted_object;
+        let options = ObjectOptions {
+            version_id: self.deletion.version_id(),
+            m_time: removed.delete_marker_m_time.time.unwrap_or_default(),
+            delete_replication: state,
+            versioned: self.app.buckets.bucket_versioning_sys.prefix_enabled(bucket, &removed.object_name).await,
             // Objects matching prefixes should not leave delete markers,
             // dramatically reduces namespace pollution while keeping the
             // benefits of replication, make sure to apply version suspension
             // only at bucket level instead.
-            version_suspended: app.buckets.bucket_versioning_sys.suspended(&bucket).await,
+            version_suspended: self.app.buckets.bucket_versioning_sys.suspended(bucket).await,
             ..Default::default()
-        }).await;
-        match res {
-            Err(error) if !is_err_version_not_found(&error) => {
-                // VersionNotFound would be reported by pool that object version is missing on.
-                send_event_to(app, EventArgs {
-                    bucket_name: bucket.clone(),
-                    object: ObjectInfo {
-                        bucket: bucket.clone(),
-                        name: dobj.deleted_object.object_name.clone(),
-                        version_id: version_id.clone(),
-                        delete_marker: dobj.deleted_object.delete_marker,
-                        ..Default::default()
-                    },
-                    user_agent: "Internal: [Replication]".to_string(),
-                    host: app.rt.local_node_name.read().clone(),
-                    event_name: event_name,
-                    ..Default::default()
-                });
-            }
-            res => {
-                let dobj_info = res.unwrap_or_default();
-                send_event_to(app, EventArgs {
-                    bucket_name: bucket.clone(),
-                    object: dobj_info,
-                    user_agent: "Internal: [Replication]".to_string(),
-                    host: app.rt.local_node_name.read().clone(),
-                    event_name: event_name,
-                    ..Default::default()
-                });
-            }
+        };
+        match ObjectLayer::delete_object(&self.object_api, &self.ctx, bucket, &removed.object_name, options).await {
+            // VersionNotFound would be reported by pool that object version is missing on.
+            Err(error) if !is_err_version_not_found(&error) => send_replication_event(self.app, bucket, self.deletion.marker_info(), event_name),
+            result => send_replication_event(self.app, bucket, result.unwrap_or_default(), event_name),
         }
-        __unlock_lk();
-        rinfos
-    }.await;
+    }
 
-    // deferred: audit log
-    let repl_status = replication_status_.0.clone();
-    audit_log_internal(&app.rt, &Ctx::background(), AuditLogOptions {
-        event: dobj.event_type.clone(),
-        api_name: REPLICATE_DELETE_API.to_string(),
-        bucket: bucket.clone(),
-        object: dobj.deleted_object.object_name.clone(),
-        version_id: version_id.clone(),
-        status: repl_status,
-        ..Default::default()
-    });
-    __ret
+    /// Queues the delete for another round of the most recent failures.
+    async fn queue_retry(&mut self) {
+        self.deletion.retry_count += 1;
+        self.app.repl.replication_pool.get_value().await.unwrap().queue_mrf_save(self.deletion.to_mrf_entry());
+    }
+
+    async fn retry_later(&mut self) {
+        self.queue_retry().await;
+        self.report_not_tracked();
+    }
+
+    fn report_not_tracked(&self) {
+        send_not_tracked(self.app, &self.deletion.bucket, self.deletion.marker_info());
+    }
+
+    fn report_missing_target(&self, arn: &str) {
+        // Skip stale targets if any and log them to be missing at least once.
+        repl_log_once_if(&self.ctx, anyhow!("failed to get target for bucket:{} arn:{arn}", self.deletion.bucket), arn, &[]);
+        self.report_not_tracked();
+    }
 }
 
 // Adapter for Go's nil-tolerant isErrXxx(err) helpers: applies the Rust `fn(&Error) -> bool` predicate to an optional error.

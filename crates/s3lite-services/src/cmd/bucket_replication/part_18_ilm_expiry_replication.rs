@@ -28,7 +28,7 @@ pub fn with_ilm_expiry_replication(app: &'static AppState, ctx: &Ctx, options: &
                 object_v: ObjectV { object_name: object, version_id: opts_c.version_id.clone() },
                 ..Default::default()
             };
-            let dsc = check_replicate_delete(app, &ctx, &bucket, &target, &oi, &opts_c, gerr.as_ref()).await;
+            let dsc = check_replicate_delete(app, &ctx, &DeleteCheck { bucket: &bucket, request: &target, version: &oi, options: &opts_c, lookup_error: gerr.as_ref() }).await;
             (oi, dsc, None)
         })
     }));
