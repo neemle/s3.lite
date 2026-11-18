@@ -47,7 +47,7 @@ pub(crate) fn err_eof() -> Error {
 /// The masked CRC-32C of a chunk body.
 pub(crate) fn crc(bytes: &[u8]) -> u32 {
     let checksum = crc32c::crc32c(bytes);
-    ((checksum >> 15) | (checksum << 17)).wrapping_add(0xa282ead8)
+    checksum.rotate_right(15).wrapping_add(0xa282ead8)
 }
 
 /// The body length of the chunk whose 4 byte header starts `bytes`.

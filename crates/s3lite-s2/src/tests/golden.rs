@@ -22,62 +22,62 @@ struct Sm(u64);
 impl Sm {
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
+        let mut mixed = self.0;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        mixed ^ (mixed >> 31)
     }
 }
 
 fn gen_random(n: usize, seed: u64) -> Vec<u8> {
-    let mut r = Sm(seed);
-    let mut b = Vec::with_capacity(n + 8);
-    while b.len() < n {
-        b.extend_from_slice(&r.next().to_le_bytes());
+    let mut random = Sm(seed);
+    let mut bytes = Vec::with_capacity(n + 8);
+    while bytes.len() < n {
+        bytes.extend_from_slice(&random.next().to_le_bytes());
     }
-    b.truncate(n);
-    b
+    bytes.truncate(n);
+    bytes
 }
 
 fn gen_text_v(n: usize, seed: u64, vocab: u64) -> Vec<u8> {
     let words: Vec<&str> = WORDS.split_whitespace().take(64).collect();
-    let mut r = Sm(seed);
-    let mut b = Vec::with_capacity(n + 16);
-    while b.len() < n {
-        b.extend_from_slice(words[(r.next() % vocab) as usize].as_bytes());
-        if r.next().is_multiple_of(16) {
-            b.extend_from_slice(b".\n");
+    let mut random = Sm(seed);
+    let mut bytes = Vec::with_capacity(n + 16);
+    while bytes.len() < n {
+        bytes.extend_from_slice(words[(random.next() % vocab) as usize].as_bytes());
+        if random.next().is_multiple_of(16) {
+            bytes.extend_from_slice(b".\n");
         } else {
-            b.push(b' ');
+            bytes.push(b' ');
         }
     }
-    b.truncate(n);
-    b
+    bytes.truncate(n);
+    bytes
 }
 
 fn gen_repeat(n: usize, seed: u64, seg: usize) -> Vec<u8> {
-    let s = gen_random(seg, seed);
-    let mut b = Vec::with_capacity(n + seg);
-    while b.len() < n {
-        b.extend_from_slice(&s);
+    let segment = gen_random(seg, seed);
+    let mut bytes = Vec::with_capacity(n + seg);
+    while bytes.len() < n {
+        bytes.extend_from_slice(&segment);
     }
-    b.truncate(n);
-    b
+    bytes.truncate(n);
+    bytes
 }
 
 fn gen_mixed(n: usize, seed: u64) -> Vec<u8> {
-    let mut b = Vec::with_capacity(n + 100_000);
+    let mut bytes = Vec::with_capacity(n + 100_000);
     let mut i = 0u64;
-    while b.len() < n {
+    while bytes.len() < n {
         match i % 3 {
-            0 => b.extend_from_slice(&gen_random(300, seed + i)),
-            1 => b.extend_from_slice(&gen_text_v(6000, seed + i, 4)),
-            _ => b.extend_from_slice(&gen_repeat(20000, seed + i, 777)),
+            0 => bytes.extend_from_slice(&gen_random(300, seed + i)),
+            1 => bytes.extend_from_slice(&gen_text_v(6000, seed + i, 4)),
+            _ => bytes.extend_from_slice(&gen_repeat(20000, seed + i, 777)),
         }
         i += 1;
     }
-    b.truncate(n);
-    b
+    bytes.truncate(n);
+    bytes
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -96,7 +96,7 @@ impl Plain {
             "text" => gen_text_v(self.size, self.seed, 64),
             "repeat" => gen_repeat(self.size, self.seed, self.seg),
             "mixed" => gen_mixed(self.size, self.seed),
-            g => panic!("unknown generator {g}"),
+            other => panic!("unknown generator {other}"),
         }
     }
 }
@@ -144,7 +144,7 @@ fn manifest() -> Manifest {
 }
 
 fn read(name: &str) -> Vec<u8> {
-    std::fs::read(dir().join(name)).unwrap_or_else(|e| panic!("read {name}: {e}"))
+    std::fs::read(dir().join(name)).unwrap_or_else(|error| panic!("read {name}: {error}"))
 }
 
 fn sha(bytes: &[u8]) -> String {
@@ -157,19 +157,19 @@ fn sha(bytes: &[u8]) -> String {
 fn rust_compress(plain: &[u8], options: Vec<s2::WriterOption>, chunk: usize) -> (Vec<u8>, Vec<u8>) {
     let sink = Sink::default();
     let mut w = s2::new_writer(sink.clone(), options);
-    for c in plain.chunks(chunk.max(1)) {
-        block_on(w.write_from(c)).expect("write");
+    for piece in plain.chunks(chunk.max(1)) {
+        block_on(w.write_from(piece)).expect("write");
     }
-    let (index, r) = block_on(w.close_index());
-    r.expect("close");
+    let (index, result) = block_on(w.close_index());
+    result.expect("close");
     let out = sink.bytes();
     (out, index)
 }
 
 fn decode_all(stream: &[u8]) -> Vec<u8> {
-    let mut r = s2::new_reader_sync(std::io::Cursor::new(stream.to_vec()));
+    let mut reader = s2::new_reader_sync(std::io::Cursor::new(stream.to_vec()));
     let mut out = Vec::new();
-    r.read_to_end(&mut out).expect("s2 stream decode");
+    reader.read_to_end(&mut out).expect("s2 stream decode");
     out
 }
 
@@ -179,16 +179,16 @@ fn range_read(stream: &[u8], stripped_index: &[u8], off: i64, n: usize) -> Vec<u
     let mut idx = s2::Index::default();
     idx.load(&s2::restore_index_headers(stripped_index)).expect("index load");
     let (co, uo) = idx.find(off).expect("find");
-    let mut r = s2::new_reader(std::io::Cursor::new(stream[co as usize..].to_vec()), vec![s2::reader_ignore_stream_identifier()]);
-    r.skip(off - uo).expect("skip");
+    let mut reader = s2::new_reader(std::io::Cursor::new(stream[co as usize..].to_vec()), vec![s2::reader_ignore_stream_identifier()]);
+    reader.skip(off - uo).expect("skip");
     let mut out = Vec::new();
-    block_on(tokio::io::AsyncReadExt::read_to_end(&mut tokio::io::AsyncReadExt::take(r, n as u64), &mut out)).expect("range read");
+    block_on(tokio::io::AsyncReadExt::read_to_end(&mut tokio::io::AsyncReadExt::take(reader, n as u64), &mut out)).expect("range read");
     out
 }
 
 fn offsets(total: usize) -> Vec<i64> {
-    let t = total as i64;
-    [0, 1, 1 << 20, (1 << 20) + 5, (2 << 20) + 511, t / 2, t - 1, t / 3 * 2].into_iter().filter(|o| *o >= 0 && *o < t).collect()
+    let end = total as i64;
+    [0, 1, 1 << 20, (1 << 20) + 5, (2 << 20) + 511, end / 2, end - 1, end / 3 * 2].into_iter().filter(|offset| *offset >= 0 && *offset < end).collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -197,29 +197,29 @@ fn offsets(total: usize) -> Vec<i64> {
 
 #[test]
 fn plain_generators_match_go() {
-    for c in manifest().cases {
-        assert_eq!(sha(&c.plain.bytes()), c.sha256, "plain data for {} drifted from the Go generator", c.name);
+    for case in manifest().cases {
+        assert_eq!(sha(&case.plain.bytes()), case.sha256, "plain data for {} drifted from the Go generator", case.name);
     }
 }
 
 #[test]
 fn go_streams_decode() {
-    let m = manifest();
+    let fixtures = manifest();
     let mut n = 0;
-    for c in m.cases.iter().filter(|c| c.kind == "s2stream" || c.kind == "snappystream") {
-        let stream = read(&c.file);
-        let plain = c.plain.bytes();
+    for case in fixtures.cases.iter().filter(|case| case.kind == "s2stream" || case.kind == "snappystream") {
+        let stream = read(&case.file);
+        let plain = case.plain.bytes();
         let got = decode_all(&stream);
-        assert_eq!(got.len(), plain.len(), "{} ({}): length", c.name, c.opts);
-        assert!(got == plain, "{} ({}): content", c.name, c.opts);
+        assert_eq!(got.len(), plain.len(), "{} ({}): length", case.name, case.opts);
+        assert!(got == plain, "{} ({}): content", case.name, case.opts);
 
         // async reader with lazy Skip (GetObjectReader path)
         let skip = (plain.len() / 3) as i64;
         let mut ar = s2::new_reader(Box::new(std::io::Cursor::new(stream)), Vec::new());
         ar.skip(skip).unwrap();
         let mut rest = Vec::new();
-        block_on(tokio::io::AsyncReadExt::read_to_end(&mut ar, &mut rest)).unwrap_or_else(|e| panic!("{}: async skip read: {:#}", c.name, e));
-        assert!(rest == plain[skip as usize..], "{}: async reader after Skip({})", c.name, skip);
+        block_on(tokio::io::AsyncReadExt::read_to_end(&mut ar, &mut rest)).unwrap_or_else(|error| panic!("{}: async skip read: {:#}", case.name, error));
+        assert!(rest == plain[skip as usize..], "{}: async reader after Skip({})", case.name, skip);
         n += 1;
     }
     assert!(n >= 25, "only {n} stream cases");
@@ -235,47 +235,47 @@ fn go_empty_stream_is_empty() {
 #[test]
 fn go_stream_headers() {
     // S2 identifier for s2 writers, sNaPpY for WriterSnappyCompat and golang/snappy.
-    for c in manifest().cases {
-        if c.kind != "s2stream" && c.kind != "snappystream" {
+    for case in manifest().cases {
+        if case.kind != "s2stream" && case.kind != "snappystream" {
             continue;
         }
-        let b = read(&c.file);
-        if b.is_empty() {
+        let bytes = read(&case.file);
+        if bytes.is_empty() {
             continue;
         }
-        let want: &[u8] = if c.name.contains("snappycompat") || c.kind == "snappystream" { b"\xff\x06\x00\x00sNaPpY" } else { b"\xff\x06\x00\x00S2sTwO" };
-        assert_eq!(&b[..10], want, "{}", c.name);
+        let want: &[u8] = if case.name.contains("snappycompat") || case.kind == "snappystream" { b"\xff\x06\x00\x00sNaPpY" } else { b"\xff\x06\x00\x00S2sTwO" };
+        assert_eq!(&bytes[..10], want, "{}", case.name);
     }
 }
 
 #[test]
 fn go_indexes_load_find_and_range_read() {
-    let m = manifest();
+    let fixtures = manifest();
     let mut n = 0;
-    for c in m.cases.iter().filter(|c| c.index_file.is_some()) {
-        let stream = read(&c.file);
-        let plain = c.plain.bytes();
-        let full = read(c.index_file.as_ref().unwrap());
-        let stripped = read(c.index_stripped_file.as_ref().unwrap());
+    for case in fixtures.cases.iter().filter(|case| case.index_file.is_some()) {
+        let stream = read(&case.file);
+        let plain = case.plain.bytes();
+        let full = read(case.index_file.as_ref().unwrap());
+        let stripped = read(case.index_stripped_file.as_ref().unwrap());
 
         let mut idx = s2::Index::default();
-        let rest = idx.load(&full).unwrap_or_else(|e| panic!("{}: Load: {:#}", c.name, e));
-        assert!(rest.is_empty(), "{}", c.name);
-        assert_eq!(idx.total_uncompressed, c.index_total_uncompressed, "{}", c.name);
-        assert_eq!(idx.total_compressed, c.index_total_compressed, "{}: TotalCompressed (-1 when padded)", c.name);
+        let rest = idx.load(&full).unwrap_or_else(|error| panic!("{}: Load: {:#}", case.name, error));
+        assert!(rest.is_empty(), "{}", case.name);
+        assert_eq!(idx.total_uncompressed, case.index_total_uncompressed, "{}", case.name);
+        assert_eq!(idx.total_compressed, case.index_total_compressed, "{}: TotalCompressed (-1 when padded)", case.name);
 
         // what s3.lite stores in Parts[].Index and restores on read
-        assert_eq!(s2::remove_index_headers(&full), stripped, "{}: RemoveIndexHeaders", c.name);
-        assert_eq!(s2::restore_index_headers(&stripped), full, "{}: RestoreIndexHeaders", c.name);
+        assert_eq!(s2::remove_index_headers(&full), stripped, "{}: RemoveIndexHeaders", case.name);
+        assert_eq!(s2::restore_index_headers(&stripped), full, "{}: RestoreIndexHeaders", case.name);
 
-        for f in &c.finds {
+        for f in &case.finds {
             let (co, uo) = idx.find(f.offset).unwrap();
-            assert_eq!((co, uo), (f.compressed, f.uncompressed), "{}: Find({})", c.name, f.offset);
+            assert_eq!((co, uo), (f.compressed, f.uncompressed), "{}: Find({})", case.name, f.offset);
         }
         for off in offsets(plain.len()) {
             let n_ = 50_000.min(plain.len() - off as usize);
             let got = range_read(&stream, &stripped, off, n_);
-            assert!(got == plain[off as usize..off as usize + n_], "{}: range at {}", c.name, off);
+            assert!(got == plain[off as usize..off as usize + n_], "{}: range at {}", case.name, off);
         }
         n += 1;
     }
@@ -285,20 +285,20 @@ fn go_indexes_load_find_and_range_read() {
 #[test]
 fn go_trailing_index_stream() {
     // WriterAddIndex appends the index as the last chunk; readers skip it like any skippable chunk.
-    let c = manifest().cases.into_iter().find(|c| c.name == "mixed1100k_addindex").unwrap();
-    let stream = read(&c.file);
-    assert_eq!(decode_all(&stream), c.plain.bytes(), "trailing index chunk must be skipped by readers");
+    let case = manifest().cases.into_iter().find(|case| case.name == "mixed1100k_addindex").unwrap();
+    let stream = read(&case.file);
+    assert_eq!(decode_all(&stream), case.plain.bytes(), "trailing index chunk must be skipped by readers");
 }
 
 #[test]
 fn go_blocks_decode() {
     let mut n = 0;
-    for c in manifest().cases.iter().filter(|c| c.kind == "s2block" || c.kind == "snappyblock") {
-        let b = read(&c.file);
-        let plain = c.plain.bytes();
-        assert_eq!(crate::block::decoded_len(&b).unwrap().0, plain.len(), "{}", c.name);
-        let got = s2::decode_value(&b).unwrap_or_else(|e| panic!("{} ({}): {:#}", c.name, c.opts, e));
-        assert!(got == plain, "{} ({})", c.name, c.opts);
+    for case in manifest().cases.iter().filter(|case| case.kind == "s2block" || case.kind == "snappyblock") {
+        let bytes = read(&case.file);
+        let plain = case.plain.bytes();
+        assert_eq!(crate::block::decoded_len(&bytes).unwrap().0, plain.len(), "{}", case.name);
+        let got = s2::decode_value(&bytes).unwrap_or_else(|error| panic!("{} ({}): {:#}", case.name, case.opts, error));
+        assert!(got == plain, "{} ({})", case.name, case.opts);
         n += 1;
     }
     assert!(n >= 20, "{}", n);
@@ -306,27 +306,27 @@ fn go_blocks_decode() {
 
 #[test]
 fn go_zstd_and_gzip_decode() {
-    for c in manifest().cases.iter().filter(|c| c.kind == "zstd" || c.kind == "gzip") {
-        let b = read(&c.file);
-        let plain = c.plain.bytes();
+    for case in manifest().cases.iter().filter(|case| case.kind == "zstd" || case.kind == "gzip") {
+        let bytes = read(&case.file);
+        let plain = case.plain.bytes();
         let mut got = Vec::new();
-        if c.kind == "zstd" {
+        if case.kind == "zstd" {
             // data-usage-cache reads with the streaming decoder
-            let mut d = zstd::stream::read::Decoder::new(&b[..]).unwrap();
-            d.read_to_end(&mut got).unwrap_or_else(|e| panic!("{}: {}", c.name, e));
-            assert_eq!(zstd::stream::decode_all(&b[..]).unwrap(), plain, "{}: decode_all", c.name);
+            let mut decoder = zstd::stream::read::Decoder::new(&bytes[..]).unwrap();
+            decoder.read_to_end(&mut got).unwrap_or_else(|error| panic!("{}: {}", case.name, error));
+            assert_eq!(zstd::stream::decode_all(&bytes[..]).unwrap(), plain, "{}: decode_all", case.name);
         } else {
-            flate2::read::MultiGzDecoder::new(&b[..]).read_to_end(&mut got).unwrap_or_else(|e| panic!("{}: {}", c.name, e));
+            flate2::read::MultiGzDecoder::new(&bytes[..]).read_to_end(&mut got).unwrap_or_else(|error| panic!("{}: {}", case.name, error));
         }
-        assert!(got == plain, "{} ({})", c.name, c.opts);
+        assert!(got == plain, "{} ({})", case.name, case.opts);
     }
 }
 
 #[test]
 fn s2_decoder_rejects_corruption() {
-    let c = manifest().cases.into_iter().find(|c| c.name == "text100k_ref").unwrap();
-    let good = read(&c.file);
-    let plain = c.plain.bytes();
+    let case = manifest().cases.into_iter().find(|case| case.name == "text100k_ref").unwrap();
+    let good = read(&case.file);
+    let plain = case.plain.bytes();
     // flipped payload byte => CRC / decode error, never silently wrong data
     let mut bad = good.clone();
     let at = bad.len() / 2;
@@ -423,19 +423,19 @@ fn rust_blocks_roundtrip() {
         gen_mixed(500_000, 10),
         vec![0u8; 5 << 20],
     ];
-    for p in inputs {
-        let e = s2::encode_value(&p);
-        assert_eq!(s2::decode_value(&e).unwrap(), p, "Encode len {}", p.len());
+    for input in inputs {
+        let encoded = s2::encode_value(&input);
+        assert_eq!(s2::decode_value(&encoded).unwrap(), input, "Encode len {}", input.len());
     }
     // repeats and long offsets must actually be used (compression ratio proves it)
-    let l = s2::encode_value(&gen_repeat(1_000_000, 8, 70_000)).len();
-    assert!(l < 120_000, "long-offset repeat block is {l} bytes");
+    let length = s2::encode_value(&gen_repeat(1_000_000, 8, 70_000)).len();
+    assert!(length < 120_000, "long-offset repeat block is {length} bytes");
     assert!(s2::encode_value(&gen_repeat(3_000_000, 9, 1000)).len() < 3_000);
 }
 
 #[test]
 fn queue_store_block_roundtrip_with_go_block() {
     // internal/store/queuestore.go: os.WriteFile(path, s2.Encode(nil, b)) / s2.Decode on load.
-    let c = manifest().cases.into_iter().find(|c| c.name == "block_encode_text100").unwrap();
-    assert_eq!(s2::decode_value(&read(&c.file)).unwrap(), c.plain.bytes());
+    let case = manifest().cases.into_iter().find(|case| case.name == "block_encode_text100").unwrap();
+    assert_eq!(s2::decode_value(&read(&case.file)).unwrap(), case.plain.bytes());
 }

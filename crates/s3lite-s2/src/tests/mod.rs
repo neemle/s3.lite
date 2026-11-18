@@ -37,18 +37,30 @@ impl Sink {
     pub(crate) fn bytes(&self) -> Vec<u8> {
         self.data.lock().unwrap().clone()
     }
+
+    /// Counts one write against the budget: `Err(silent)` when the sink refuses it.
+    fn admit(&mut self) -> Result<(), bool> {
+        let Some(failure) = &mut self.failure else {
+            return Ok(());
+        };
+        if failure.writes_left == 0 {
+            return Err(failure.silent);
+        }
+        failure.writes_left -= 1;
+        Ok(())
+    }
 }
 
 impl AsyncWrite for Sink {
     fn poll_write(mut self: Pin<&mut Self>, _: &mut Context<'_>, bytes: &[u8]) -> Poll<std::io::Result<usize>> {
-        if let Some(failure) = &mut self.failure {
-            if failure.writes_left == 0 {
-                return Poll::Ready(if failure.silent { Ok(0) } else { Err(std::io::Error::other("sink failed")) });
+        match self.admit() {
+            Err(true) => Poll::Ready(Ok(0)),
+            Err(false) => Poll::Ready(Err(std::io::Error::other("sink failed"))),
+            Ok(()) => {
+                self.data.lock().unwrap().extend_from_slice(bytes);
+                Poll::Ready(Ok(bytes.len()))
             }
-            failure.writes_left -= 1;
         }
-        self.data.lock().unwrap().extend_from_slice(bytes);
-        Poll::Ready(Ok(bytes.len()))
     }
     fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         Poll::Ready(Ok(()))
