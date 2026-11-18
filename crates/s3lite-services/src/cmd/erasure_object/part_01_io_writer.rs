@@ -346,7 +346,17 @@ impl ObjectReadSession<'_> {
 
     async fn open_remote(&mut self, obj_info: &ObjectInfo) -> Result<GetObjectReader> {
         let deps = &self.objects.deps;
-        let mut reader = get_transitioned_object_reader(deps.cfg, deps.tiers, &GLOBAL_CONTEXT, self.object.bucket, self.object.object, self.range, self.headers, obj_info, self.options.clone()).await?;
+        let read = TransitionedObjectRead {
+            config: deps.cfg,
+            tiers: deps.tiers,
+            ctx: &GLOBAL_CONTEXT,
+            object: self.object,
+            range: self.range,
+            headers: self.headers,
+            info: obj_info,
+            options: self.options.clone(),
+        };
+        let mut reader = read.open().await?;
         reader.with_cleanup_funcs(self.lock.hand_over());
         Ok(reader)
     }

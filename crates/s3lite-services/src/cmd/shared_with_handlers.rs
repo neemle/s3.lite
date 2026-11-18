@@ -333,14 +333,17 @@ impl ExpiryBatch<'_> {
             ..Default::default()
         };
         let trace_fn = self.app.ilm.lifecycle_sys.trace(object_info.clone());
-        report_ilm_expiry_not_done(
-            self.app, &GLOBAL_CONTEXT, &object_info,
-            self.events[index].clone(),
-            LC_EVENT_SRC_SCANNER,
-            Some(error),
-            &format!("noncurrent-expiry{}", object_info.name),
-            &|event: &str, metadata: HashMap<String, String>, trace_error: Option<&Error>| trace_fn(event, Some(metadata), trace_error),
-        );
+        let log_id = format!("noncurrent-expiry{}", object_info.name);
+        IlmExpiryReport {
+            app: self.app,
+            ctx: &GLOBAL_CONTEXT,
+            object: &object_info,
+            event: self.events[index].clone(),
+            source: LC_EVENT_SRC_SCANNER,
+            log_id: &log_id,
+            trace_fn: &|event: &str, metadata: HashMap<String, String>, trace_error: Option<&Error>| trace_fn(event, Some(metadata), trace_error),
+        }
+        .report_not_done(error);
     }
 
     /// Audits and announces the removal of one version; `error` is the tolerated error of a version that was already gone.

@@ -13,28 +13,6 @@ use super::*;
 
 pub use s3lite_types::reloc::ilm::{TRANSITION_STATUS, TRANSITIONED_OBJECT_NAME, TRANSITIONED_VERSION_ID, TRANSITION_TIER};
 
- // encoding/xml
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // Disabled means the lifecycle rule is inactive
 pub const DISABLED: &str = "Disabled";
 // LifecycleSys - Bucket lifecycle subsystem.
@@ -49,8 +27,8 @@ pub struct LifecycleSys {
 impl LifecycleSys {
     // Get - gets lifecycle config associated to a given bucket name.
     pub async fn get_value(&self, bucket_name: &str) -> Result<lifecycle::Lifecycle> {
-        let (lc, _) = self.meta.get_lifecycle_config(bucket_name).await?;
-        Ok((*lc).clone())
+        let (lifecycle_config, _) = self.meta.get_lifecycle_config(bucket_name).await?;
+        Ok((*lifecycle_config).clone())
     }
 }
 
@@ -59,41 +37,50 @@ pub fn new_lifecycle_sys_over(metadata: BucketMetaSlot, tele: &'static TeleState
     Box::new(LifecycleSys { meta: metadata, tele, rt: runtime })
 }
 
-pub(crate) fn ilm_trace(start_time: Timestamp, duration: std::time::Duration, oi: &ObjectInfo, event: &str, metadata: Option<HashMap<String, String>>, err: &str) -> admin_types::TraceInfo {
-    let size = oi.get_actual_size().unwrap_or_default();
-    let mut metadata = metadata.unwrap_or_default();
-    metadata.insert("version-id".to_string(), oi.version_id.clone());
-    admin_types::TraceInfo {
-        trace_type: admin_types::TRACE_ILM,
-        time: start_time,
-        node_name: String::new(),
-        func_name: event.to_string(),
-        duration: duration,
-        path: path_join(&[&oi.bucket, &oi.name]),
-        bytes: size,
-        error: err.to_string(),
-        message: get_source(4),
-        custom: metadata,
-        ..Default::default()
+// The trace of one ILM operation on an object: the operation starts when the tracer is created and each reported event
+// is published on the trace bus when it has subscribers.
+struct IlmTracer {
+    start_time: Timestamp,
+    object: ObjectInfo,
+    tele: &'static TeleState,
+    runtime: &'static RuntimeState,
+}
+
+impl IlmTracer {
+    fn record(&self, event: &str, metadata: Option<HashMap<String, String>>, error: Option<&Error>) {
+        let duration = self.start_time.elapsed();
+        if self.tele.trace.num_subscribers(admin_types::TRACE_ILM) == 0 {
+            return;
+        }
+        let error_text = error.map_or_else(String::new, ToString::to_string);
+        let mut info = self.trace_info(duration, event, metadata, error_text);
+        info.node_name = self.runtime.local_node_name.read().clone();
+        self.tele.trace.publish(info);
+    }
+
+    fn trace_info(&self, duration: std::time::Duration, event: &str, metadata: Option<HashMap<String, String>>, error_text: String) -> admin_types::TraceInfo {
+        let mut custom = metadata.unwrap_or_default();
+        custom.insert("version-id".to_string(), self.object.version_id.clone());
+        admin_types::TraceInfo {
+            trace_type: admin_types::TRACE_ILM,
+            time: self.start_time,
+            node_name: String::new(),
+            func_name: event.to_string(),
+            duration,
+            path: path_join(&[&self.object.bucket, &self.object.name]),
+            bytes: self.object.get_actual_size().unwrap_or_default(),
+            error: error_text,
+            message: get_source(4),
+            custom,
+            ..Default::default()
+        }
     }
 }
 
 impl LifecycleSys {
-    pub fn trace(&self, oi: ObjectInfo) -> Box<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> {
-        let start_time = Timestamp::now();
-        let (tele, runtime) = (self.tele, self.rt);
-        Box::new(move |event: &str, metadata: Option<HashMap<String, String>>, err: Option<&Error>| {
-            let duration = start_time.elapsed();
-            if tele.trace.num_subscribers(admin_types::TRACE_ILM) > 0 {
-                let mut e = String::new();
-                if let Some(err) = err {
-                    e = err.to_string();
-                }
-                let mut info = ilm_trace(start_time, duration, &oi, event, metadata, &e);
-                info.node_name = runtime.local_node_name.read().clone();
-                tele.trace.publish(info);
-            }
-        })
+    pub fn trace(&self, object: ObjectInfo) -> Box<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> {
+        let tracer = IlmTracer { start_time: Timestamp::now(), object, tele: self.tele, runtime: self.rt };
+        Box::new(move |event: &str, metadata: Option<HashMap<String, String>>, error: Option<&Error>| tracer.record(event, metadata, error))
     }
 }
 
@@ -150,44 +137,28 @@ pub(crate) struct FreeVersionTask {
     pub object_info: ObjectInfo,
 }
 
-impl FreeVersionTask {
-    pub(crate) fn op_hash(&self) -> u64 {
+impl ExpiryOp for FreeVersionTask {
+    fn op_hash(&self) -> u64 {
         xxh3_64((self.object_info.transitioned_object.tier.clone() + &self.object_info.transitioned_object.name).as_bytes())
     }
-}
-
-impl NoncurrentVersionsTask {
-    pub(crate) fn op_hash(&self) -> u64 {
-        xxh3_64((self.bucket.clone() + &self.versions[0].object_name).as_bytes())
-    }
-}
-
-impl Jentry {
-    pub(crate) fn op_hash(&self) -> u64 {
-        xxh3_64((self.bucket.clone() + &self.object + &self.tier_name + &self.remote_object + &self.remote_version_id).as_bytes())
-    }
-}
-
-impl ExpiryTask {
-    pub(crate) fn op_hash(&self) -> u64 {
-        xxh3_64((self.obj_info.bucket.clone() + &self.obj_info.name).as_bytes())
-    }
-}
-
-impl ExpiryOp for FreeVersionTask {
-    fn op_hash(&self) -> u64 { FreeVersionTask::op_hash(self) }
     fn as_any(&self) -> &dyn Any { self }
 }
 impl ExpiryOp for NoncurrentVersionsTask {
-    fn op_hash(&self) -> u64 { NoncurrentVersionsTask::op_hash(self) }
+    fn op_hash(&self) -> u64 {
+        xxh3_64((self.bucket.clone() + &self.versions[0].object_name).as_bytes())
+    }
     fn as_any(&self) -> &dyn Any { self }
 }
 impl ExpiryOp for Jentry {
-    fn op_hash(&self) -> u64 { Jentry::op_hash(self) }
+    fn op_hash(&self) -> u64 {
+        xxh3_64((self.bucket.clone() + &self.object + &self.tier_name + &self.remote_object + &self.remote_version_id).as_bytes())
+    }
     fn as_any(&self) -> &dyn Any { self }
 }
 impl ExpiryOp for ExpiryTask {
-    fn op_hash(&self) -> u64 { ExpiryTask::op_hash(self) }
+    fn op_hash(&self) -> u64 {
+        xxh3_64((self.obj_info.bucket.clone() + &self.obj_info.name).as_bytes())
+    }
     fn as_any(&self) -> &dyn Any { self }
 }
 
@@ -201,7 +172,6 @@ pub(crate) struct ExpiryState {
     pub workers: parking_lot::RwLock<Option<Arc<Vec<mpsc::Sender<ExpiryOpMsg>>>>>,
     // receivers are handed to Worker at creation time; the channel length is
     // computed from the sender capacity.
-
     pub ctx: Ctx,
     pub obj_api: Arc<dyn ObjectLayer>,
 
@@ -213,84 +183,45 @@ pub(crate) struct ExpiryState {
 impl ExpiryState {
     // PendingTasks returns the number of pending ILM expiry tasks.
     pub(crate) fn pending_tasks(&self) -> usize {
-        let w = self.workers.read().clone();
-        if w.as_ref().is_none_or(|w| w.is_empty()) {
-            return 0;
+        let Some(workers) = self.workers.read().clone() else { return 0 };
+        workers.iter().map(|worker| worker.max_capacity() - worker.capacity()).sum() // len(worker)
+    }
+
+    // Hands `operation` to the worker its hash selects. A task that finds no worker, or whose worker queue is full, is
+    // counted in `missed`.
+    fn dispatch(&self, operation: impl ExpiryOp + 'static, missed: &AtomicI64) {
+        let Some(worker) = self.get_worker_ch(operation.op_hash()) else {
+            missed.fetch_add(1, Ordering::SeqCst);
+            return;
+        };
+        // select { case <-GlobalContext.Done(): case worker <- operation: default: ... }
+        if !GLOBAL_CONTEXT.is_cancelled() && worker.try_send(Some(Box::new(operation))).is_err() {
+            missed.fetch_add(1, Ordering::SeqCst);
         }
-        let mut tasks: usize = 0;
-        for wrkr in w.unwrap().iter() {
-            tasks += wrkr.max_capacity() - wrkr.capacity(); // len(wrkr)
-        }
-        tasks
     }
 
     // enqueueTierJournalEntry enqueues a tier journal entry referring to a remote
     // object corresponding to a 'replaced' object versions. This applies only to
     // non-versioned or version suspended buckets.
-    pub(crate) fn enqueue_tier_journal_entry(&self, je: Jentry) {
-        let wrkr = self.get_worker_ch(je.op_hash());
-        if wrkr.is_none() {
-            self.stats.missed_tier_journal_tasks.fetch_add(1, Ordering::SeqCst);
-            return;
-        }
-        let wrkr = wrkr.unwrap();
-        // select { case <-GlobalContext.Done(): case wrkr <- je: default: ... }
-        if GLOBAL_CONTEXT.is_cancelled() {
-        } else if wrkr.try_send(Some(Box::new(je))).is_err() {
-            self.stats.missed_tier_journal_tasks.fetch_add(1, Ordering::SeqCst);
-        }
+    pub(crate) fn enqueue_tier_journal_entry(&self, entry: Jentry) {
+        self.dispatch(entry, &self.stats.missed_tier_journal_tasks);
     }
 
     // enqueueFreeVersion enqueues a free version to be deleted
-    pub(crate) fn enqueue_free_version(&self, oi: ObjectInfo) {
-        let task = FreeVersionTask { object_info: oi };
-        let wrkr = self.get_worker_ch(task.op_hash());
-        if wrkr.is_none() {
-            self.stats.missed_free_vers_tasks.fetch_add(1, Ordering::SeqCst);
-            return;
-        }
-        let wrkr = wrkr.unwrap();
-        if GLOBAL_CONTEXT.is_cancelled() {
-        } else if wrkr.try_send(Some(Box::new(task))).is_err() {
-            self.stats.missed_free_vers_tasks.fetch_add(1, Ordering::SeqCst);
-        }
+    pub(crate) fn enqueue_free_version(&self, object_info: ObjectInfo) {
+        self.dispatch(FreeVersionTask { object_info }, &self.stats.missed_free_vers_tasks);
     }
 
     // enqueueByDays enqueues object versions expired by days for expiry.
-    pub(crate) fn enqueue_by_days(&self, oi: ObjectInfo, event: lifecycle::Event, source: LcEventSrc) {
-        let task = ExpiryTask { obj_info: oi, event: event, src: source };
-        let wrkr = self.get_worker_ch(task.op_hash());
-        if wrkr.is_none() {
-            self.stats.missed_expiry_tasks.fetch_add(1, Ordering::SeqCst);
-            return;
-        }
-        let wrkr = wrkr.unwrap();
-        if GLOBAL_CONTEXT.is_cancelled() {
-        } else if wrkr.try_send(Some(Box::new(task))).is_err() {
-            self.stats.missed_expiry_tasks.fetch_add(1, Ordering::SeqCst);
-        }
+    pub(crate) fn enqueue_by_days(&self, object_info: ObjectInfo, event: lifecycle::Event, source: LcEventSrc) {
+        self.dispatch(ExpiryTask { obj_info: object_info, event, src: source }, &self.stats.missed_expiry_tasks);
     }
 
     pub(crate) fn enqueue_noncurrent_versions(&self, bucket: &str, versions: Vec<ObjectToDelete>, events: Vec<lifecycle::Event>) {
         if versions.is_empty() {
             return;
         }
-
-        let task = NoncurrentVersionsTask {
-            bucket: bucket.to_string(),
-            versions: versions,
-            events: events,
-        };
-        let wrkr = self.get_worker_ch(task.op_hash());
-        if wrkr.is_none() {
-            self.stats.missed_expiry_tasks.fetch_add(1, Ordering::SeqCst);
-            return;
-        }
-        let wrkr = wrkr.unwrap();
-        if GLOBAL_CONTEXT.is_cancelled() {
-        } else if wrkr.try_send(Some(Box::new(task))).is_err() {
-            self.stats.missed_expiry_tasks.fetch_add(1, Ordering::SeqCst);
-        }
+        self.dispatch(NoncurrentVersionsTask { bucket: bucket.to_string(), versions, events }, &self.stats.missed_expiry_tasks);
     }
 }
 
@@ -298,16 +229,14 @@ impl ExpiryState {
 // newExpiryState creates an expiryState with buffered channels allocated for
 // each ILM expiry task type.
 pub(crate) fn new_expiry_state(ctx: Ctx, obj_api: Arc<dyn ObjectLayer>, n: i32, app: &'static AppState) -> Arc<ExpiryState> {
-    let es = Arc::new(ExpiryState {
+    let state = Arc::new(ExpiryState {
         mu: parking_lot::RwLock::new(()),
         workers: parking_lot::RwLock::new(None),
-        ctx: ctx,
-        obj_api: obj_api,
+        ctx,
+        obj_api,
         stats: ExpiryStats::default(),
         app,
     });
-    let workers: Vec<mpsc::Sender<ExpiryOpMsg>> = Vec::with_capacity(n as usize);
-    *es.workers.write() = Some(Arc::new(workers));
-    es.resize_workers(n);
-    es
+    state.resize_workers(n);
+    state
 }

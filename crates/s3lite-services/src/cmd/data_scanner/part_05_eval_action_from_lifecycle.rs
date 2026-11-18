@@ -71,7 +71,9 @@ pub(crate) async fn apply_expiry_on_transitioned_object(app: &'static AppState, 
     let (lc_event, src) = (lae.event.clone(), lae.source);
     let time_ilm = app.scanner.scanner_metrics.time_ilm(lc_event.action);
     if let Err(error) = expire_transitioned_object(app, ctx, obj_layer, &mut object, lae).await {
-        report_ilm_expiry_not_done(app, ctx, &object, lc_event.clone(), src, Some(&error), &format!("transition-expiry{}", object.name), &ilm_trace_adapter(&*app.ilm.lifecycle_sys.trace(object.clone())));
+        let log_id = format!("transition-expiry{}", object.name);
+        let trace_fn = app.ilm.lifecycle_sys.trace(object.clone());
+        IlmExpiryReport { app, ctx, object: &object, event: lc_event.clone(), source: src, log_id: &log_id, trace_fn: &ilm_trace_adapter(&*trace_fn) }.report_not_done(&error);
         return false;
     }
     time_ilm(1);
@@ -127,7 +129,9 @@ pub(crate) async fn apply_expiry_on_non_transitioned_objects(app: &'static AppSt
         }
         if let Some(err) = err {
             // Assume it is still there, unless it is gone already.
-            if !report_ilm_expiry_not_done(app, ctx, &obj, lc_event.clone(), src, Some(&err), &format!("non-transition-expiry{}", obj.name), &ilm_trace_adapter(&*trace_fn)) {
+            let log_id = format!("non-transition-expiry{}", obj.name);
+            let report = IlmExpiryReport { app, ctx, object: &obj, event: lc_event.clone(), source: src, log_id: &log_id, trace_fn: &ilm_trace_adapter(&*trace_fn) };
+            if !report.report_not_done(&err) {
                 trace_fn(ILM_EXPIRY, None, None);
             }
             return false;
@@ -251,7 +255,8 @@ pub(crate) async fn delete_all_not_completed(
         // Kept until tiered versions can be purged; see deleteAllVersions.
         ilm_log_once_if(ctx, anyhow!("ILM expiry of all versions of {}/{} refused: a version is in a remote tier, and a purge of all versions does not remove tiered versions yet", obj.bucket, obj.name), &log_id, &[]);
     }
-    if !report_ilm_expiry_not_done(app, ctx, &obj, lc_event, source, Some(&err), &log_id, &ilm_trace_adapter(&*trace_fn)) {
+    let report = IlmExpiryReport { app, ctx, object: &obj, event: lc_event, source, log_id: &log_id, trace_fn: &ilm_trace_adapter(&*trace_fn) };
+    if !report.report_not_done(&err) {
         trace_fn(ILM_EXPIRY, None, None); // gone already
     }
     false

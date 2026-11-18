@@ -186,7 +186,7 @@ impl ReconciledDelete<'_> {
                 }
             }
             None if self.options.refuse_locked_overwrite && self.is_unqualified_unversioned() => {
-                refuse_locked_marker_overwrite(self.ctx, self.object.bucket, self.object.object, NULL_VERSION_ID, logical, failure)?;
+                refuse_locked_marker_overwrite(self.ctx, self.object, NULL_VERSION_ID, logical, failure)?;
                 self.options.refuse_locked_overwrite = false;
             }
             None => {}

@@ -20,34 +20,33 @@ pub trait RestoreObjectRequestValidate {
 #[async_trait::async_trait]
 impl RestoreObjectRequestValidate for RestoreObjectRequest {
     async fn validate(&self, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
-        let r = self;
-        if r.type_ != SELECT_RESTORE_REQUEST && !SelectParameters::is_blank(&r.select_parameters) {
+        if self.type_ != SELECT_RESTORE_REQUEST && !SelectParameters::is_blank(&self.select_parameters) {
             return Err(anyhow!("Select parameters can only be specified with SELECT request type"));
         }
-        if r.type_ == SELECT_RESTORE_REQUEST && SelectParameters::is_blank(&r.select_parameters) {
+        if self.type_ == SELECT_RESTORE_REQUEST && SelectParameters::is_blank(&self.select_parameters) {
             return Err(anyhow!("SELECT restore request requires select parameters to be specified"));
         }
 
-        if r.type_ != SELECT_RESTORE_REQUEST && !r.output_location.is_blank() {
+        if self.type_ != SELECT_RESTORE_REQUEST && !self.output_location.is_blank() {
             return Err(anyhow!("OutputLocation required only for SELECT request type"));
         }
-        if r.type_ == SELECT_RESTORE_REQUEST && r.output_location.is_blank() {
+        if self.type_ == SELECT_RESTORE_REQUEST && self.output_location.is_blank() {
             return Err(anyhow!("OutputLocation required for SELECT requests"));
         }
 
-        if r.days != 0 && r.type_ == SELECT_RESTORE_REQUEST {
+        if self.days != 0 && self.type_ == SELECT_RESTORE_REQUEST {
             return Err(anyhow!("Days cannot be specified with SELECT restore request"));
         }
-        if r.days == 0 && r.type_ != SELECT_RESTORE_REQUEST {
+        if self.days == 0 && self.type_ != SELECT_RESTORE_REQUEST {
             return Err(anyhow!("restoration days should be at least 1"));
         }
         // Check if bucket exists.
-        if !r.output_location.is_blank() {
-            obj_api.get_bucket_info(ctx, &r.output_location.s3.bucket_name, BucketOptions::default()).await?;
-            if r.output_location.s3.prefix.is_empty() {
+        if !self.output_location.is_blank() {
+            obj_api.get_bucket_info(ctx, &self.output_location.s3.bucket_name, BucketOptions::default()).await?;
+            if self.output_location.s3.prefix.is_empty() {
                 return Err(anyhow!("Prefix is a required parameter in OutputLocation"));
             }
-            if r.output_location.s3.encryption.encryption_type != xhttp::AMZ_ENCRYPTION_AES {
+            if self.output_location.s3.encryption.encryption_type != xhttp::AMZ_ENCRYPTION_AES {
                 return Err(anyhow::Error::new(NotImplemented::default()));
             }
         }
@@ -91,8 +90,8 @@ pub async fn post_restore_opts(buckets: &BucketsState, ctx: &Ctx, request_head: 
 // expires by its own reason: lifecycle expires the restored copy of this
 // version, its restore deadline is valid and has passed, its transition is
 // complete and no restore is running. Another rule falling due is no reason.
-pub(crate) async fn restored_copy_expires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lr: lock::Retention, rcfg: Option<&replication::Config>, oi: &ObjectInfo) -> bool {
-    if !eval_action_from_lifecycle(ctx, lc.clone(), lr, rcfg, oi.clone()).await.action.delete_restored() {
+pub(crate) async fn restored_copy_expires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lock_retention: lock::Retention, replication_config: Option<&replication::Config>, oi: &ObjectInfo) -> bool {
+    if !eval_action_from_lifecycle(ctx, lc.clone(), lock_retention, replication_config, oi.clone()).await.action.delete_restored() {
         return false;
     }
     let Ok(status) = parse_restore_obj_status(

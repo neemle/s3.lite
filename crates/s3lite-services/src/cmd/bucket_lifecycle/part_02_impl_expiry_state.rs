@@ -10,46 +10,43 @@ use crate::pkg::net as xnet;
 use super::*;
 
 impl ExpiryState {
-    pub(crate) fn get_worker_ch(&self, h: u64) -> Option<mpsc::Sender<ExpiryOpMsg>> {
-        let w = self.workers.read().clone();
-        let workers = w.filter(|w| !w.is_empty())?;
-        Some(workers[(h % (workers.len() as u64)) as usize].clone())
+    pub(crate) fn get_worker_ch(&self, hash: u64) -> Option<mpsc::Sender<ExpiryOpMsg>> {
+        let workers = self.workers.read().clone().filter(|workers| !workers.is_empty())?;
+        Some(workers[(hash % (workers.len() as u64)) as usize].clone())
     }
 
-    pub(crate) fn resize_workers(self: &Arc<Self>, n: i32) {
-        let mut n = n;
-        if n == 0 {
-            n = 100;
-        }
+    pub(crate) fn resize_workers(self: &Arc<Self>, worker_count: i32) {
+        let worker_count = if worker_count == 0 { 100 } else { worker_count };
 
         // Lock to avoid multiple resizes to happen at the same time.
         let _guard = self.mu.write();
-        let mut workers: Vec<mpsc::Sender<ExpiryOpMsg>> = Vec::new();
-        let v = self.workers.read().clone();
-        if let Some(v) = v {
-            // Copy to new array.
-            workers.extend(v.iter().cloned());
-        }
+        // Copy to new array.
+        let mut workers: Vec<mpsc::Sender<ExpiryOpMsg>> = self.workers.read().as_deref().cloned().unwrap_or_default();
 
-        if n as usize == workers.len() || n < 1 {
+        if worker_count < 1 || worker_count as usize == workers.len() {
             return;
         }
 
-        while workers.len() < n as usize {
-            let (sender, receiver) = mpsc::channel::<ExpiryOpMsg>(10000);
-            workers.push(sender);
-            let (es, receiver) = (self.clone(), Arc::new(tokio::sync::Mutex::new(receiver)));
-            spawn_supervised("ILM expiry worker", self.ctx.to_token(), move || es.clone().worker(receiver.clone()));
-            self.stats.workers.fetch_add(1, Ordering::SeqCst);
+        while workers.len() < worker_count as usize {
+            workers.push(self.spawn_worker());
         }
 
-        while workers.len() > n as usize {
+        while workers.len() > worker_count as usize {
             let worker = workers.pop().unwrap();
             let _ = worker.try_send(None); // worker <- expiryOp(nil)
             self.stats.workers.fetch_add(-1, Ordering::SeqCst);
         }
         // Atomically replace workers.
         *self.workers.write() = Some(Arc::new(workers));
+    }
+
+    // Starts a worker and returns the sender of its queue.
+    fn spawn_worker(self: &Arc<Self>) -> mpsc::Sender<ExpiryOpMsg> {
+        let (sender, receiver) = mpsc::channel::<ExpiryOpMsg>(10000);
+        let (state, receiver) = (self.clone(), Arc::new(tokio::sync::Mutex::new(receiver)));
+        spawn_supervised("ILM expiry worker", self.ctx.to_token(), move || state.clone().worker(receiver.clone()));
+        self.stats.workers.fetch_add(1, Ordering::SeqCst);
+        sender
     }
 
     // Worker handles 4 types of expiration tasks.
@@ -59,85 +56,87 @@ impl ExpiryState {
     // 4. Expiry of remote objects corresponding to objects in a
     // non-versioned/version suspended buckets
     pub(crate) async fn worker(self: Arc<Self>, input: Arc<tokio::sync::Mutex<mpsc::Receiver<ExpiryOpMsg>>>) {
-        let es = self;
         loop {
             tokio::select! {
-                _ = es.ctx.cancelled() => {
+                _ = self.ctx.cancelled() => {
                     return;
                 }
-                v = async { input.lock().await.recv().await } => {
-                    let Some(v) = v else { return };
-                    let Some(v) = v else {
-                        // ResizeWorkers signaling worker to quit
-                        return;
-                    };
-                    if let Some(v) = v.as_any().downcast_ref::<ExpiryTask>() {
-                        if !v.obj_info.transitioned_object.status.is_empty() {
-                            apply_expiry_on_transitioned_object(es.app, &es.ctx, es.obj_api.clone(), v.obj_info.clone(), new_lifecycle_audit_event(v.src, v.event.clone())).await;
-                        } else {
-                            apply_expiry_on_non_transitioned_objects(es.app, &es.ctx, es.obj_api.clone(), v.obj_info.clone(), new_lifecycle_audit_event(v.src, v.event.clone())).await;
-                        }
-                    } else if let Some(v) = v.as_any().downcast_ref::<NoncurrentVersionsTask>() {
-                        delete_object_versions(es.app, &*es.obj_api, &v.bucket, v.versions.clone(), &v.events).await;
-                    } else if let Some(v) = v.as_any().downcast_ref::<Jentry>() {
-                        let z = es.obj_api.as_any().downcast_ref::<ErasureServerPools>();
-                        if z.is_none() {
-                            transition_log_if(&es.ctx, Err::<(), Error>(anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)), &[]);
-                            continue;
-                        }
-                        let z = z.unwrap();
-                        transition_log_if(&es.ctx, z.delete_tier_tuple(&es.ctx, &v.bucket, &v.object, TierRemoteTuple {
-                            tier: v.tier_name.clone(),
-                            object: v.remote_object.clone(),
-                            version_id: v.remote_version_id.clone(),
-                        }).await, &[]);
-                    } else if let Some(v) = v.as_any().downcast_ref::<FreeVersionTask>() {
-                        let oi = v.object_info.clone();
-                        let trace_fn = es.app.ilm.lifecycle_sys.trace(oi.clone());
-                        if !oi.transitioned_object.free_version {
-                            // nothing to be done
-                            continue;
-                        }
-
-                        let ignore_not_found_err = |err: Option<Error>| -> Option<Error> {
-                            if let Some(e) = &err
-                                && (is_err_version_not_found(e) || is_err_object_not_found(e)) {
-                                    return None;
-                                }
-                            err
-                        };
-                        let z = es.obj_api.as_any().downcast_ref::<ErasureServerPools>();
-                        if z.is_none() {
-                            transition_log_if(&es.ctx, Err::<(), Error>(anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)), &[]);
-                            trace_fn(ILM_FREE_VERSION_DELETE, None, Some(&anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
-                            continue;
-                        }
-                        let z = z.unwrap();
-
-                        // Check ownership, remove the remote object, and remove only the
-                        // matching free record while the object lock is held.
-                        let err = z.delete_tier_tuple(&es.ctx, &oi.bucket, &oi.name, TierRemoteTuple {
-                            tier: oi.transitioned_object.tier.clone(),
-                            object: oi.transitioned_object.name.clone(),
-                            version_id: oi.transitioned_object.version_id.clone(),
-                        }).await.err();
-                        let err_is_nil = err.is_none();
-                        let _err_str = err.as_ref().map(std::string::ToString::to_string);
-                        let ignored = ignore_not_found_err(err);
-                        if let Some(e) = ignored {
-                            transition_log_if(&es.ctx, &e, &[]);
-                            trace_fn(ILM_FREE_VERSION_DELETE, None, Some(&e));
-                            continue;
-                        }
-
-                        if err_is_nil {
-                            audit_log_lifecycle(&es.app.rt, &es.ctx, oi.clone(), (ILM_FREE_VERSION_DELETE, HashMap::new()), Arc::from(trace_fn));
-                        }
-                        // ignoreNotFoundErr(err) != nil is unreachable here: it was handled above.
-                    } else {
-                        bug_log_if(&es.ctx, anyhow!("Invalid work type - {v:?}"), &[]);
-                    }
+                message = async { input.lock().await.recv().await } => {
+                    // A closed queue, or ResizeWorkers signaling worker to quit
+                    let Some(Some(operation)) = message else { return };
+                    self.run_operation(operation.as_ref()).await;
                 }
+            }
+        }
+    }
+
+    async fn run_operation(&self, operation: &dyn ExpiryOp) {
+        let operation_any = operation.as_any();
+        if let Some(task) = operation_any.downcast_ref::<ExpiryTask>() {
+            self.expire_object(task).await;
+        } else if let Some(task) = operation_any.downcast_ref::<NoncurrentVersionsTask>() {
+            delete_object_versions(self.app, &*self.obj_api, &task.bucket, task.versions.clone(), &task.events).await;
+        } else if let Some(entry) = operation_any.downcast_ref::<Jentry>() {
+            self.delete_tier_object(entry).await;
+        } else if let Some(task) = operation_any.downcast_ref::<FreeVersionTask>() {
+            self.delete_free_version(task).await;
+        } else {
+            bug_log_if(&self.ctx, anyhow!("Invalid work type - {operation:?}"), &[]);
+        }
+    }
+
+    async fn expire_object(&self, task: &ExpiryTask) {
+        let audit_event = new_lifecycle_audit_event(task.src, task.event.clone());
+        if task.obj_info.transitioned_object.status.is_empty() {
+            apply_expiry_on_non_transitioned_objects(self.app, &self.ctx, self.obj_api.clone(), task.obj_info.clone(), audit_event).await;
+        } else {
+            apply_expiry_on_transitioned_object(self.app, &self.ctx, self.obj_api.clone(), task.obj_info.clone(), audit_event).await;
+        }
+    }
+
+    // Deletes the remote object of a tier journal entry.
+    async fn delete_tier_object(&self, entry: &Jentry) {
+        let Some(pools) = self.obj_api.as_any().downcast_ref::<ErasureServerPools>() else {
+            transition_log_if(&self.ctx, Err::<(), Error>(anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)), &[]);
+            return;
+        };
+        let remote = TierRemoteTuple {
+            tier: entry.tier_name.clone(),
+            object: entry.remote_object.clone(),
+            version_id: entry.remote_version_id.clone(),
+        };
+        transition_log_if(&self.ctx, pools.delete_tier_tuple(&self.ctx, &entry.bucket, &entry.object, remote).await, &[]);
+    }
+
+    // Deletes the remote object of an expired free version.
+    async fn delete_free_version(&self, task: &FreeVersionTask) {
+        let object = &task.object_info;
+        let trace = self.app.ilm.lifecycle_sys.trace(object.clone());
+        if !object.transitioned_object.free_version {
+            // nothing to be done
+            return;
+        }
+        let Some(pools) = self.obj_api.as_any().downcast_ref::<ErasureServerPools>() else {
+            let unavailable = || anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable);
+            transition_log_if(&self.ctx, Err::<(), Error>(unavailable()), &[]);
+            trace(ILM_FREE_VERSION_DELETE, None, Some(&unavailable()));
+            return;
+        };
+
+        // Check ownership, remove the remote object, and remove only the
+        // matching free record while the object lock is held.
+        let remote = TierRemoteTuple {
+            tier: object.transitioned_object.tier.clone(),
+            object: object.transitioned_object.name.clone(),
+            version_id: object.transitioned_object.version_id.clone(),
+        };
+        match pools.delete_tier_tuple(&self.ctx, &object.bucket, &object.name, remote).await {
+            Ok(_) => audit_log_lifecycle(&self.app.rt, &self.ctx, object.clone(), (ILM_FREE_VERSION_DELETE, HashMap::new()), Arc::from(trace)),
+            // An object that is gone already needs no deletion.
+            Err(error) if is_err_version_not_found(&error) || is_err_object_not_found(&error) => {}
+            Err(error) => {
+                transition_log_if(&self.ctx, &error, &[]);
+                trace(ILM_FREE_VERSION_DELETE, None, Some(&error));
             }
         }
     }
@@ -182,8 +181,8 @@ pub struct TransitionState {
 }
 
 impl TransitionState {
-    pub(crate) fn queue_transition_task(&self, oi: ObjectInfo, event: lifecycle::Event, source: LcEventSrc) {
-        let task = TransitionTask { obj_info: oi, event: event, src: source };
+    pub(crate) fn queue_transition_task(&self, object_info: ObjectInfo, event: lifecycle::Event, source: LcEventSrc) {
+        let task = TransitionTask { obj_info: object_info, event, src: source };
         if self.ctx.is_cancelled() {
         } else if self.transition_ch.try_send(task).is_err()
             && (source == LC_EVENT_SRC_S3_PUT_OBJECT || source == LC_EVENT_SRC_S3_COPY_OBJECT || source == LC_EVENT_SRC_S3_COMPLETE_MULTIPART_UPLOAD) {
@@ -202,7 +201,7 @@ pub fn new_transition_state(ctx: Ctx, app: &'static AppState) -> Arc<TransitionS
     Arc::new(TransitionState {
         transition_ch: sender,
         transition_ch_rx: Arc::new(tokio::sync::Mutex::new(receiver)),
-        ctx: ctx,
+        ctx,
         obj_api: parking_lot::RwLock::new(None),
         mu: parking_lot::Mutex::new(()),
         num_workers: AtomicI32::new(0),
@@ -220,16 +219,16 @@ impl TransitionState {
     // Init initializes t with given objAPI and instantiates the configured number
     // of transition workers.
     pub fn initialize(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>) {
-        let mut n = self.app.cfg.api_config.get_transition_workers();
+        let mut worker_count = self.app.cfg.api_config.get_transition_workers();
         // Prefer ilm.transition_workers over now deprecated api.transition_workers
-        let tw = self.app.ilm.ilm_config.get_transition_workers();
-        if tw > 0 {
-            n = tw as isize;
+        let ilm_workers = self.app.ilm.ilm_config.get_transition_workers();
+        if ilm_workers > 0 {
+            worker_count = ilm_workers as isize;
         }
         let _guard = self.mu.lock();
 
         *self.obj_api.write() = Some(obj_api);
-        self.resize_workers(n as i32);
+        self.resize_workers(worker_count as i32);
     }
 
     // PendingTasks returns the number of ILM transition tasks waiting for a worker
@@ -251,90 +250,93 @@ impl TransitionState {
 
     // worker waits for transition tasks
     pub async fn worker(self: Arc<Self>, object_api: Arc<dyn ObjectLayer>) {
-        let t = self;
         loop {
-            let kill_rx = t.kill_ch_rx.clone();
-            let ch_rx = t.transition_ch_rx.clone();
+            let kill_rx = self.kill_ch_rx.clone();
+            let ch_rx = self.transition_ch_rx.clone();
             tokio::select! {
                 _ = async { kill_rx.lock().await.recv().await } => {
                     return;
                 }
-                _ = t.ctx.cancelled() => {
+                _ = self.ctx.cancelled() => {
                     return;
                 }
                 task = async { ch_rx.lock().await.recv().await } => {
                     let Some(task) = task else { return };
-                    t.active_tasks.fetch_add(1, Ordering::SeqCst);
-                    match transition_object(t.app, &t.ctx, object_api.clone(), &task.obj_info, new_lifecycle_audit_event(task.src, task.event.clone())).await { Err(err) => {
-                        if !is_err_version_not_found(&err) && !is_err_object_not_found(&err) && !xnet::is_network_or_host_down(&err, false)
-                            && !err.to_string().contains("use of closed network connection") {
-                                transition_log_if(&t.ctx, Err::<(), Error>(anyhow!("Transition to {} failed for {}/{} version:{} with {}",
-                                    task.event.storage_class, task.obj_info.bucket, task.obj_info.name, task.obj_info.version_id, err)), &[]);
-                            }
-                    } _ => {
-                        let mut ts = TierStats {
-                            total_size: task.obj_info.size as u64,
-                            num_versions: 1,
-                            ..Default::default()
-                        };
-                        if task.obj_info.is_latest {
-                            ts.num_objects = 1;
-                        }
-                        t.add_last_day_stats(&task.event.storage_class, ts);
-                    }}
-                    t.active_tasks.fetch_add(-1, Ordering::SeqCst);
+                    self.active_tasks.fetch_add(1, Ordering::SeqCst);
+                    self.run_task(object_api.clone(), &task).await;
+                    self.active_tasks.fetch_add(-1, Ordering::SeqCst);
                 }
             }
         }
     }
 
-    pub(crate) fn add_last_day_stats(&self, tier: &str, ts: TierStats) {
-        let _guard = self.last_day_mu.write();
-
-        let mut stats = self.last_day_stats.lock();
-        if !stats.contains_key(tier) {
-            stats.insert(tier.to_string(), LastDayTierStats::default());
+    async fn run_task(&self, object_api: Arc<dyn ObjectLayer>, task: &TransitionTask) {
+        let audit_event = new_lifecycle_audit_event(task.src, task.event.clone());
+        match transition_object(self.app, &self.ctx, object_api, &task.obj_info, audit_event).await {
+            Ok(()) => self.record_transitioned(task),
+            Err(error) => self.log_transition_failure(task, &error),
         }
-        stats.get_mut(tier).unwrap().add_stats(ts);
+    }
+
+    fn record_transitioned(&self, task: &TransitionTask) {
+        let mut tier_stats = TierStats {
+            total_size: task.obj_info.size as u64,
+            num_versions: 1,
+            ..Default::default()
+        };
+        if task.obj_info.is_latest {
+            tier_stats.num_objects = 1;
+        }
+        self.add_last_day_stats(&task.event.storage_class, tier_stats);
+    }
+
+    // A vanished object or a lost connection to the tier is no failure worth a log entry.
+    fn log_transition_failure(&self, task: &TransitionTask, error: &Error) {
+        let expected = is_err_version_not_found(error)
+            || is_err_object_not_found(error)
+            || xnet::is_network_or_host_down(error, false)
+            || error.to_string().contains("use of closed network connection");
+        if expected {
+            return;
+        }
+        let failure = anyhow!("Transition to {} failed for {}/{} version:{} with {}",
+            task.event.storage_class, task.obj_info.bucket, task.obj_info.name, task.obj_info.version_id, error);
+        transition_log_if(&self.ctx, Err::<(), Error>(failure), &[]);
+    }
+
+    pub(crate) fn add_last_day_stats(&self, tier: &str, tier_stats: TierStats) {
+        let _guard = self.last_day_mu.write();
+        self.last_day_stats.lock().entry(tier.to_string()).or_default().add_stats(tier_stats);
     }
 
     pub fn get_daily_all_tier_stats(&self) -> DailyAllTierStats {
         let _guard = self.last_day_mu.read();
-
-        let stats = self.last_day_stats.lock();
-        let mut res: DailyAllTierStats = DailyAllTierStats(HashMap::with_capacity(stats.len()));
-        for (tier, state) in stats.iter() {
-            res.insert(tier.clone(), state.clone());
-        }
-        res
+        DailyAllTierStats(self.last_day_stats.lock().clone())
     }
 
     // UpdateWorkers at the end of this function leaves n goroutines waiting for
     // transition tasks
-    pub(crate) fn update_workers(self: &Arc<Self>, n: i32) {
+    pub(crate) fn update_workers(self: &Arc<Self>, worker_count: i32) {
         let _guard = self.mu.lock();
         if self.obj_api.read().is_none() { // Init hasn't been called yet.
             return;
         }
-        self.resize_workers(n);
+        self.resize_workers(worker_count);
     }
 
-    pub(crate) fn resize_workers(self: &Arc<Self>, n: i32) {
-        let mut n = n;
-        if n == 0 {
-            n = 100;
-        }
+    pub(crate) fn resize_workers(self: &Arc<Self>, worker_count: i32) {
+        let worker_count = if worker_count == 0 { 100 } else { worker_count };
 
-        while self.num_workers.load(Ordering::SeqCst) < n {
-            let t = self.clone();
+        while self.num_workers.load(Ordering::SeqCst) < worker_count {
+            let state = self.clone();
             let obj_api = self.obj_api.read().clone().unwrap();
             spawn_supervised("ILM transition worker", self.ctx.to_token(), move || {
-                t.clone().worker(obj_api.clone())
+                state.clone().worker(obj_api.clone())
             });
             self.num_workers.fetch_add(1, Ordering::SeqCst);
         }
 
-        while self.num_workers.load(Ordering::SeqCst) > n {
+        while self.num_workers.load(Ordering::SeqCst) > worker_count {
             let kill_ch = self.kill_ch.clone();
             tokio::spawn(async move { let _ = kill_ch.send(()); });
             self.num_workers.fetch_add(-1, Ordering::SeqCst);
@@ -345,15 +347,8 @@ impl TransitionState {
 
 pub async fn validate_transition_tier(tiers: &Svc<TierConfigMgr>, lc: &lifecycle::Lifecycle) -> Result<()> {
     for rule in lc.rules.iter() {
-        if !rule.transition.storage_class.is_empty() {
-            let valid = tiers.is_tier_valid(&rule.transition.storage_class);
-            if !valid {
-                return Err(LifecycleError::InvalidStorageClass.into());
-            }
-        }
-        if !rule.noncurrent_version_transition.storage_class.is_empty() {
-            let valid = tiers.is_tier_valid(&rule.noncurrent_version_transition.storage_class);
-            if !valid {
+        for storage_class in [&rule.transition.storage_class, &rule.noncurrent_version_transition.storage_class] {
+            if !storage_class.is_empty() && !tiers.is_tier_valid(storage_class) {
                 return Err(LifecycleError::InvalidStorageClass.into());
             }
         }

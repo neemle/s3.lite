@@ -49,27 +49,20 @@ pub(crate) struct IlmIncompleteStats {
 }
 
 pub(crate) fn new_ilm_incomplete_stats(reasons: &[&str]) -> Box<IlmIncompleteStats> {
-    let mut s = Box::new(IlmIncompleteStats { counts: HashMap::with_capacity(reasons.len()) });
-    for r in reasons.iter() {
-        s.counts.insert(r.to_string(), Arc::new(AtomicI64::new(0)));
-    }
-    s
+    let counts = reasons.iter().map(|reason| (reason.to_string(), Arc::new(AtomicI64::new(0)))).collect();
+    Box::new(IlmIncompleteStats { counts })
 }
 
 impl IlmIncompleteStats {
     pub fn add(&self, reason: &str) {
-        if let Some(c) = self.counts.get(reason) {
-            c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Some(counter) = self.counts.get(reason) {
+            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
     }
 
     // snapshot returns the counts by reason.
     pub fn snapshot(&self) -> HashMap<String, i64> {
-        let mut out: HashMap<String, i64> = HashMap::with_capacity(self.counts.len());
-        for (r, c) in self.counts.iter() {
-            out.insert(r.clone(), c.load(std::sync::atomic::Ordering::SeqCst));
-        }
-        out
+        self.counts.iter().map(|(reason, counter)| (reason.clone(), counter.load(std::sync::atomic::Ordering::SeqCst))).collect()
     }
 }
 
@@ -101,45 +94,65 @@ pub(crate) fn ilm_expiry_not_done(err: Option<&Error>) -> (String, bool) {
 // ilmExpiryRefused reports whether reason is a refusal, which changes
 // nothing, rather than a failure.
 pub(crate) fn ilm_expiry_refused(reason: &str) -> bool {
-    match reason {
-        ILM_INCOMPLETE_NOT_APPLICABLE | ILM_INCOMPLETE_LOCKED | ILM_INCOMPLETE_TIER_UNSUPPORTED | ILM_INCOMPLETE_CHANGED => {
-            return true;
-        }
-        _ => {}
-    }
-    false
+    matches!(reason, ILM_INCOMPLETE_NOT_APPLICABLE | ILM_INCOMPLETE_LOCKED | ILM_INCOMPLETE_TIER_UNSUPPORTED | ILM_INCOMPLETE_CHANGED)
 }
 
-// reportILMExpiryNotDone reports an ILM expiry of oi that ended with err. It
-// reports nothing and returns false when err says the version is already
-// gone; the caller reports that as it did before.
-pub(crate) fn report_ilm_expiry_not_done(app: &AppState, ctx: &Ctx, oi: &ObjectInfo, lc_event: lifecycle::Event, source: LcEventSrc, err: Option<&Error>, log_id: &str, trace_fn: &dyn Fn(&str, HashMap<String, String>, Option<&Error>)) -> bool {
-    let (reason, counted) = ilm_expiry_not_done(err);
-    if !counted {
-        return false;
+// An ILM expiry of one object version, to be reported when it ended with an error.
+pub(crate) struct IlmExpiryReport<'a> {
+    pub app: &'a AppState,
+    pub ctx: &'a Ctx,
+    pub object: &'a ObjectInfo,
+    pub event: lifecycle::Event,
+    pub source: LcEventSrc,
+    pub log_id: &'a str,
+    pub trace_fn: &'a dyn Fn(&str, HashMap<String, String>, Option<&Error>),
+}
+
+impl IlmExpiryReport<'_> {
+    // reportILMExpiryNotDone reports an ILM expiry of the object that ended with error. It
+    // reports nothing and returns false when error says the version is already
+    // gone; the caller reports that as it did before.
+    pub(crate) fn report_not_done(&self, error: &Error) -> bool {
+        let (reason, counted) = ilm_expiry_not_done(Some(error));
+        if !counted {
+            return false;
+        }
+        self.app.ilm.ilm_incomplete.add(&reason);
+        if ilm_expiry_refused(&reason) {
+            self.trace("refused", &reason, error);
+            return true;
+        }
+        self.trace("failed", &reason, error);
+        self.audit_and_log(reason, error);
+        true
     }
-    app.ilm.ilm_incomplete.add(&reason);
-    if ilm_expiry_refused(&reason) {
-        trace_fn(ILM_EXPIRY, HashMap::from([("result".to_string(), "refused".to_string()), ("reason".to_string(), reason), ("version-id".to_string(), oi.version_id.clone())]), err);
-        return true;
+
+    fn trace(&self, result: &str, reason: &str, error: &Error) {
+        let details = HashMap::from([
+            ("result".to_string(), result.to_string()),
+            ("reason".to_string(), reason.to_string()),
+            ("version-id".to_string(), self.object.version_id.clone()),
+        ]);
+        (self.trace_fn)(ILM_EXPIRY, details, Some(error));
     }
-    trace_fn(ILM_EXPIRY, HashMap::from([("result".to_string(), "failed".to_string()), ("reason".to_string(), reason.clone()), ("version-id".to_string(), oi.version_id.clone())]), err);
-    let mut tags = new_lifecycle_audit_event(source, lc_event).tags();
-    tags.insert("version-id".to_string(), oi.version_id.clone());
-    tags.insert("ilm-incomplete-reason".to_string(), reason);
-    let err = err.unwrap();
-    audit_log_internal(&app.rt, &ctx.clone(), AuditLogOptions {
-        event: ILM_EXPIRY.to_string(),
-        api_name: "ILMExpiry".to_string(),
-        bucket: oi.bucket.clone(),
-        object: oi.name.clone(),
-        version_id: oi.version_id.clone(),
-        error: err.to_string(),
-        tags: tags,
-        ..Default::default()
-    });
-    ilm_log_once_if(ctx, anyhow!("ILM expiry of {}/{} ({}) not done: {}", oi.bucket, oi.name, oi.version_id, err), log_id, &[]);
-    true
+
+    fn audit_and_log(&self, reason: String, error: &Error) {
+        let object = self.object;
+        let mut tags = new_lifecycle_audit_event(self.source, self.event.clone()).tags();
+        tags.insert("version-id".to_string(), object.version_id.clone());
+        tags.insert("ilm-incomplete-reason".to_string(), reason);
+        audit_log_internal(&self.app.rt, self.ctx, AuditLogOptions {
+            event: ILM_EXPIRY.to_string(),
+            api_name: "ILMExpiry".to_string(),
+            bucket: object.bucket.clone(),
+            object: object.name.clone(),
+            version_id: object.version_id.clone(),
+            error: error.to_string(),
+            tags,
+            ..Default::default()
+        });
+        ilm_log_once_if(self.ctx, anyhow!("ILM expiry of {}/{} ({}) not done: {}", object.bucket, object.name, object.version_id, error), self.log_id, &[]);
+    }
 }
 
 // ilmExpiryEventName is the notification of an expiry that completed. An

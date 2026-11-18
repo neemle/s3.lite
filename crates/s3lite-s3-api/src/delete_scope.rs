@@ -7,7 +7,7 @@ use crate::delete::{target, Sweeper};
 use crate::delete_multi_run::Sweepers;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::object_api_interface::{EvalMetadataFn, EvalRetentionBypassFn, ObjectOptions};
-use s3lite_services::cmd::{ AuthCtx,check_replicate_delete, enforce_retention_bypass_for_delete, AppState, ObjectToDelete};
+use s3lite_services::cmd::{ AuthCtx,check_replicate_delete, DeleteRetentionCheck, AppState, ObjectToDelete};
 use s3lite_types::cmd::{is_err_object_not_found, ObjectInfo};
 use s3lite_types::reloc::replication::ReplicateDecision;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
@@ -92,7 +92,7 @@ impl Scope {
         }
         Arc::new(move |oi: ObjectInfo, gerr: Option<anyhow::Error>| {
             let (scope, object) = (scope.clone(), object.clone());
-            Box::pin(async move { enforce_retention_bypass_for_delete(&AuthCtx::of(scope.state), &scope.ctx, &scope.head, &scope.bucket, &object, &oi, gerr).await })
+            Box::pin(async move { scope.retention_check(&AuthCtx::of(scope.state), &object).enforce_bypass(&oi, gerr).await })
         })
     }
 
@@ -141,13 +141,17 @@ impl Scope {
         })
     }
 
+    fn retention_check<'a>(&'a self, auth: &'a AuthCtx<'a>, object: &'a ObjectToDelete) -> DeleteRetentionCheck<'a> {
+        DeleteRetentionCheck { auth, ctx: &self.ctx, request_head: &self.head, bucket: &self.bucket, object }
+    }
+
     async fn check_retention(&self, guard: &Guard, goi: ObjectInfo, gerr: Option<anyhow::Error>) -> anyhow::Result<()> {
         if !guard.applies(gerr.is_some()) {
             return Ok(());
         }
         let version = if guard.version.is_empty() { NULL_VERSION_ID } else { guard.version.as_str() };
         let dobj = target(&self.key, version);
-        match enforce_retention_bypass_for_delete(&AuthCtx::of(self.state), &self.ctx, &self.head, &self.bucket, &dobj, &goi, gerr).await {
+        match self.retention_check(&AuthCtx::of(self.state), &dobj).enforce_bypass(&goi, gerr).await {
             Err(err) if !is_err_object_not_found(&err) => Err(err),
             _ => Ok(()),
         }

@@ -6,35 +6,35 @@ use crate::write::Write;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::cmd::object_api_interface::GetObjectInfoFn;
 use s3lite_services::cmd::{
-    apply_replicated_object_lock, check_put_object_lock_allowed, must_replicate, MustReplicateOptions, ObjectLockState, replica_stored_lock,
+    must_replicate, MustReplicateOptions, ObjectLockState, PutLockCheck, PutObjectLock, replica_stored_lock, ReplicatedObjectLock,
 };
-use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::pkg::policy;
 use s3lite_time::Timestamp;
-use s3lite_types::reloc::api_errors::ERR_NONE;
 use s3lite_types::reloc::replication::{REPLICATION_STATUS, REPLICATION_TIMESTAMP};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3s::S3Result;
 use std::collections::HashMap;
 
 /// The lock the request asks for (retention mode and date, legal hold).
-pub(crate) struct Lock {
-    pub mode: objectlock::RetMode,
-    pub date: objectlock::RetentionDate,
-    pub hold: objectlock::ObjectLegalHold,
-}
+pub(crate) type Lock = PutObjectLock;
 
 /// Validates the lock headers: the caller needs the retention / legal-hold permissions, the bucket must allow locks and the
 /// stored version must not be protected.
 pub(crate) async fn check(writer: &Write, info: &GetObjectInfoFn, replica: bool) -> S3Result<Lock> {
     let retention = writer.allowed_code(policy::PUT_OBJECT_RETENTION_ACTION).await;
     let hold = writer.allowed_code(policy::PUT_OBJECT_LEGAL_HOLD_ACTION).await;
-    let (mode, date, hold, error) =
-        check_put_object_lock_allowed(&writer.state.buckets, &writer.cx.ctx, &writer.head, &writer.bucket, &writer.key, info, retention, hold, replica).await;
-    if error != ERR_NONE {
-        return Err(from_code(error));
-    }
-    Ok(Lock { mode, date, hold })
+    let check = PutLockCheck {
+        buckets: &writer.state.buckets,
+        ctx: &writer.cx.ctx,
+        request_head: &writer.head,
+        bucket: &writer.bucket,
+        object: &writer.key,
+        get_object_info_fn: info,
+        retention_perm_err: retention,
+        legal_hold_perm_err: hold,
+        replica_trusted: replica,
+    };
+    check.run().await.map_err(from_code)
 }
 
 /// The lock state stored on the addressed version, read when a replica rewrites an existing version (issue of stale
@@ -56,7 +56,14 @@ pub(crate) fn apply(
     source: (Timestamp, Timestamp),
 ) {
     let (retention_ts, hold_ts) = source;
-    apply_replicated_object_lock(metadata, stored, replica, lock.mode, lock.date, lock.hold, retention_ts, hold_ts);
+    let replicated = ReplicatedObjectLock {
+        stored,
+        replica_trusted: replica,
+        lock,
+        source_retention_timestamp: retention_ts,
+        source_legal_hold_timestamp: hold_ts,
+    };
+    replicated.apply_to(metadata);
 }
 
 /// Stamps the pending replication status into the metadata when the replication rules select the object.

@@ -3,64 +3,80 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::amztime;
-use crate::internal::bucket::object::lock as objectlock;
-use crate::internal::http as xhttp;
 use super::*;
 
-// applyReplicatedObjectLock writes the retention and legal-hold decision into
-// metadata for a PUT, CopyObject, or multipart-initiation request. A request
-// that is not an actual trusted replica -- a normal user write, or a trusted
-// peer that carried the replication marker without REPLICA status -- takes
-// ordinary write semantics: a validated value is applied and stamped now, and a
-// missing value is left as is. Only an actual replica update is ordered against
-// the state already stored on the addressed version, so a stale value cannot
-// overwrite a newer one and a full retransmit cannot roll a destination back.
-// The stored argument is meaningful only for a replica; callers pass an empty
-// state otherwise. Only the two Object Lock keys and their reserved ordering
-// timestamps are touched; any encryption-metadata reconciliation stays with the
-// caller.
-pub fn apply_replicated_object_lock(metadata: &mut HashMap<String, String>, stored: ObjectLockState,
-    replica_trusted: bool,
-    retention_mode: objectlock::RetMode, retention_date: objectlock::RetentionDate,
-    legal_hold: objectlock::ObjectLegalHold, src_retention_timestamp: Timestamp, src_legalhold_timestamp: Timestamp,
-) {
-    if !replica_trusted {
-        // Ordinary write semantics: apply a validated retention and stamp it now;
-        // a missing value carries no instruction, so leave the metadata as it is.
-        if retention_mode.valid() {
-            metadata.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), retention_mode.to_string());
-            metadata.insert(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase(), amztime::iso8601_format(retention_date.time.unwrap_or_else(go_zero_time)));
-            metadata.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_RETENTION_TIMESTAMP}"), format_rfc3339_nano(&utc_now()));
+/// The Object Lock a PUT, CopyObject, or multipart-initiation request carries, with what orders it against the stored
+/// state of the addressed version.
+pub struct ReplicatedObjectLock {
+    /// The state stored on the addressed version; meaningful only for a replica, callers pass an empty state otherwise.
+    pub stored: ObjectLockState,
+    pub replica_trusted: bool,
+    pub lock: PutObjectLock,
+    pub source_retention_timestamp: Timestamp,
+    pub source_legal_hold_timestamp: Timestamp,
+}
+
+impl ReplicatedObjectLock {
+    // applyReplicatedObjectLock writes the retention and legal-hold decision into
+    // metadata. A request that is not an actual trusted replica -- a normal user write, or a trusted
+    // peer that carried the replication marker without REPLICA status -- takes
+    // ordinary write semantics: a validated value is applied and stamped now, and a
+    // missing value is left as is. Only an actual replica update is ordered against
+    // the state already stored on the addressed version, so a stale value cannot
+    // overwrite a newer one and a full retransmit cannot roll a destination back.
+    // Only the two Object Lock keys and their reserved ordering
+    // timestamps are touched; any encryption-metadata reconciliation stays with the
+    // caller.
+    pub fn apply_to(&self, metadata: &mut HashMap<String, String>) {
+        self.apply_retention(metadata);
+        self.apply_legal_hold(metadata);
+    }
+
+    fn apply_retention(&self, metadata: &mut HashMap<String, String>) {
+        if !self.replica_trusted {
+            // Ordinary write semantics: apply a validated retention and stamp it now;
+            // a missing value carries no instruction, so leave the metadata as it is.
+            if self.lock.mode.valid() {
+                self.put_retention(metadata);
+                metadata.insert(retention_timestamp_key(), format_rfc3339_nano(&utc_now()));
+            }
+        } else if !self.stored.retention_is_older_than(self.source_retention_timestamp) {
+            // The stored update is at least as new as this replica's, or the replica
+            // carries no ordering timestamp: keep what is stored. This is also how a
+            // stale retransmit is rejected.
+            self.stored.restore_retention(metadata);
+        } else {
+            // The replica update wins. A removal carries no value but still records
+            // the source timestamp that orders it.
+            if self.lock.mode.valid() {
+                self.put_retention(metadata);
+            }
+            metadata.insert(retention_timestamp_key(), format_rfc3339_nano(&self.source_retention_timestamp));
         }
-    } else if !stored.retention_is_older_than(src_retention_timestamp) {
-        // The stored update is at least as new as this replica's, or the replica
-        // carries no ordering timestamp: keep what is stored. This is also how a
-        // stale retransmit is rejected.
-        stored.restore_retention(metadata);
-    } else {
-        // The replica update wins. A removal carries no value but still records
-        // the source timestamp that orders it.
-        if retention_mode.valid() {
-            metadata.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), retention_mode.to_string());
-            metadata.insert(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase(), amztime::iso8601_format(retention_date.time.unwrap_or_else(go_zero_time)));
-        }
-        metadata.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_RETENTION_TIMESTAMP}"), format_rfc3339_nano(&src_retention_timestamp));
+    }
+
+    fn put_retention(&self, metadata: &mut HashMap<String, String>) {
+        metadata.insert(mode_key(), self.lock.mode.to_string());
+        metadata.insert(retain_until_key(), amztime::iso8601_format(self.lock.retain_until.time.unwrap_or_else(go_zero_time)));
     }
 
     // Legal hold has no removal in S3: an explicitly empty header is already
     // rejected as an invalid status, so the only value-less shape that gets here
     // is an absent one, which conveys no legal-hold change. Only a valid status
     // can win.
-    if !replica_trusted {
-        if legal_hold.status.valid() {
-            metadata.insert(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase(), legal_hold.status.to_string());
-            metadata.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP}"), format_rfc3339_nano(&utc_now()));
+    fn apply_legal_hold(&self, metadata: &mut HashMap<String, String>) {
+        let status = &self.lock.legal_hold.status;
+        if !self.replica_trusted {
+            if status.valid() {
+                metadata.insert(legal_hold_key(), status.to_string());
+                metadata.insert(legal_hold_timestamp_key(), format_rfc3339_nano(&utc_now()));
+            }
+        } else if status.valid() && self.stored.legal_hold_is_older_than(self.source_legal_hold_timestamp) {
+            metadata.insert(legal_hold_key(), status.to_string());
+            metadata.insert(legal_hold_timestamp_key(), format_rfc3339_nano(&self.source_legal_hold_timestamp));
+        } else {
+            self.stored.restore_legal_hold(metadata);
         }
-    } else if legal_hold.status.valid() && stored.legal_hold_is_older_than(src_legalhold_timestamp) {
-        metadata.insert(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase(), legal_hold.status.to_string());
-        metadata.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP}"), format_rfc3339_nano(&src_legalhold_timestamp));
-    } else {
-        stored.restore_legal_hold(metadata);
     }
 }
 
@@ -85,16 +101,16 @@ pub(crate) fn reconcile_stored_object_lock(metadata: &mut HashMap<String, String
         // incoming update is unordered): drop the incoming value and put the stored
         // state back, which may itself be a removal (value keys absent, timestamp
         // present).
-        metadata.remove(&xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase());
-        metadata.remove(&xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase());
-        metadata.remove(&format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_RETENTION_TIMESTAMP}"));
+        metadata.remove(&mode_key());
+        metadata.remove(&retain_until_key());
+        metadata.remove(&retention_timestamp_key());
         stored.restore_retention(metadata);
     }
 
     let incoming_legal_hold_ts = parse_rfc3339_nano(&incoming.legal_hold_timestamp).unwrap_or_else(|_| go_zero_time());
     if incoming.legal_hold.is_empty() || !stored.legal_hold_is_older_than(incoming_legal_hold_ts) {
-        metadata.remove(&xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase());
-        metadata.remove(&format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP}"));
+        metadata.remove(&legal_hold_key());
+        metadata.remove(&legal_hold_timestamp_key());
         stored.restore_legal_hold(metadata);
     }
 }

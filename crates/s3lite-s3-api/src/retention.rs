@@ -12,8 +12,7 @@ use s3lite_kernel::domain::kernel::amztime::iso8601_format;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::cmd::object_api_interface::{BucketOptions, EvalMetadataFn, ObjectOptions};
 use s3lite_services::cmd::{
-    enforce_retention_bypass_for_put, ErrorCodeMapExt, is_retention_action_allowed, monotonic_metadata_timestamp, must_replicate,
-    ObjectInfoMustReplicate,
+    ErrorCodeMapExt, monotonic_metadata_timestamp, must_replicate, ObjectInfoMustReplicate, PutRetentionRequest,
 };
 use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::internal::bucket::replication;
@@ -43,7 +42,8 @@ pub(crate) async fn put_object_retention(request: S3Request<PutObjectRetentionIn
     }
     // The object-lock condition keys come from the body: decided before any bucket or object state is read.
     let action = policy::PUT_OBJECT_RETENTION_ACTION;
-    if !is_retention_action_allowed(&context.state.iam, action, &i.bucket, &i.key, &retention, &context.head, &who.0, who.1).await {
+    let asked = PutRetentionRequest { iam: &context.state.iam, request_head: &context.head, retention: &retention, cred: &who.0, owner: who.1 };
+    if !asked.is_action_allowed(action, &i.bucket, &i.key).await {
         return Err(context.deny(ERR_ACCESS_DENIED));
     }
     require_bucket(&context, &i.bucket).await?;
@@ -125,8 +125,8 @@ fn retention_fn(target: &Target, retention: objectlock::ObjectRetention, who: (a
     Arc::new(move |mut oi: ObjectInfo, _gerr: Option<anyhow::Error>| {
         let (scope, options, retention, who) = (scope.clone(), options.clone(), retention.clone(), who.clone());
         Box::pin(async move {
-            let bypass = enforce_retention_bypass_for_put(&scope.state.iam, &scope.ctx, &scope.head, &oi, &retention, &who.0, who.1);
-            if let Err(error) = bypass.await {
+            let asked = PutRetentionRequest { iam: &scope.state.iam, request_head: &scope.head, retention: &retention, cred: &who.0, owner: who.1 };
+            if let Err(error) = asked.enforce_bypass(&scope.ctx, &oi).await {
                 return (oi, ReplicateDecision::default(), Some(error));
             }
             apply_retention(&mut oi, &retention);

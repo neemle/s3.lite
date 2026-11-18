@@ -224,13 +224,18 @@ impl Complete {
         refuse_lock_headers(&w)?;
         let info = object_info_fn(&w);
         let none = s3lite_types::reloc::api_errors::ERR_NONE;
-        let (_, _, _, error) = s3lite_services::cmd::check_put_object_lock_allowed(
-            &w.state.buckets, &w.cx.ctx, &w.head, &w.bucket, &w.key, &info, none, none, w.trust.trusted,
-        )
-        .await;
-        if error != none {
-            return Err(from_code(error));
-        }
+        let check = s3lite_services::cmd::PutLockCheck {
+            buckets: &w.state.buckets,
+            ctx: &w.cx.ctx,
+            request_head: &w.head,
+            bucket: &w.bucket,
+            object: &w.key,
+            get_object_info_fn: &info,
+            retention_perm_err: none,
+            legal_hold_perm_err: none,
+            replica_trusted: w.trust.trusted,
+        };
+        check.run().await.map_err(from_code)?;
         let (versioned, suspended) = versioning(&w).await;
         let sweeper = sweeper(&w, &info, (versioned, suspended)).await;
         let mut options = complete_multipart_opts(&w.cx.ctx, &w.head, &w.bucket, &w.key).map_err(|error| w.fail(&error))?;

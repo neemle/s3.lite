@@ -292,8 +292,18 @@ impl<'a> StagePlan<'a> {
         // compressed as stored: the parts get exactly these bytes back.
         let deps = &self.erasure_objects.deps;
         let object_info = self.file_info.to_object_info(deps.cfg, self.bucket, self.object, options.versioned || options.version_suspended);
-        let mut tier_copy = get_transitioned_object_reader(deps.cfg, deps.tiers, self.ctx, self.bucket, self.object, None, &::http::HeaderMap::default(), &object_info, options.clone()).await
-            .map_err(|error| to_object_err(error, &[self.bucket, self.object]))?;
+        let no_headers = ::http::HeaderMap::default();
+        let read = TransitionedObjectRead {
+            config: deps.cfg,
+            tiers: deps.tiers,
+            ctx: self.ctx,
+            object: ObjectRef::new(self.bucket, self.object),
+            range: None,
+            headers: &no_headers,
+            info: &object_info,
+            options: options.clone(),
+        };
+        let mut tier_copy = read.open().await.map_err(|error| to_object_err(error, &[self.bucket, self.object]))?;
         let staged = self.stage_tier_copy(&mut tier_copy.reader).await;
         let _ = tier_copy.close();
         staged

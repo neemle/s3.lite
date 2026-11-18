@@ -274,11 +274,11 @@ impl<'a> ObjectDeletion<'a> {
         if let Some(bypass) = &options.eval_retention_bypass_fn {
             bypass(info, error.as_ref().map(s3lite_errkit::Shared::error)).await?;
         } else if options.refuse_locked_overwrite && self.is_unaddressed_delete() {
-            refuse_locked_marker_overwrite(&GLOBAL_CONTEXT, self.bucket, self.object, NULL_VERSION_ID, &info, error.as_ref())?;
+            refuse_locked_marker_overwrite(&GLOBAL_CONTEXT, ObjectRef::new(self.bucket, self.object), NULL_VERSION_ID, &info, error.as_ref())?;
         }
         // A delete marker that names a stored version replaces it.
         if options.refuse_locked_overwrite && options.delete_marker && !options.version_id.is_empty() {
-            refuse_locked_marker_overwrite(&GLOBAL_CONTEXT, self.bucket, self.object, &options.version_id, &target.info, target.error.as_ref())?;
+            refuse_locked_marker_overwrite(&GLOBAL_CONTEXT, ObjectRef::new(self.bucket, self.object), &options.version_id, &target.info, target.error.as_ref())?;
         }
         Ok(())
     }

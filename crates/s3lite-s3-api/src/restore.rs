@@ -8,7 +8,7 @@ use s3lite_ports::cmd::object_api_interface::{ObjectOptions, TransitionOptions};
 use s3lite_ports::cmd::engine_vocab::RestoreOwner;
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_services::cmd::{
-    EventArgs, get_transitioned_object_reader, native_restore_available, post_restore_opts, s3_log_if,
+    EventArgs, native_restore_available, post_restore_opts, s3_log_if, TransitionedObjectRead,
     send_event_to, block_on_sync, ErrorCodeMapExt, RestoreObjectRequestValidate,
 };
 use s3lite_services::internal::bucket::lifecycle;
@@ -226,7 +226,17 @@ fn segment_reader(job: &Job) -> anyhow::Result<s3select::ObjectReadSeekCloser> {
     let opener = move |offset: i64| -> anyhow::Result<Box<dyn s3lite_services::internal::ioutil::IoReadCloser + Send>> {
         let rs = s3lite_types::cmd::HTTPRangeSpec { is_suffix_length: false, start: offset, end: -1 };
         let options = ObjectOptions { version_id: info.version_id.clone(), ..Default::default() };
-        let read = get_transitioned_object_reader(&state.cfg, &state.tiers, &GLOBAL_CONTEXT, &bucket, &key, Some(&rs), &header, &info, options);
+        let read = TransitionedObjectRead {
+            config: &state.cfg,
+            tiers: &state.tiers,
+            ctx: &GLOBAL_CONTEXT,
+            object: ObjectRef::new(&bucket, &key),
+            range: Some(&rs),
+            headers: &header,
+            info: &info,
+            options,
+        }
+        .open();
         Ok(Box::new(SegmentReader { gr: block_on_sync(read)? }))
     };
     Ok(s3select::new_object_read_seek_closer(Box::new(opener), size))

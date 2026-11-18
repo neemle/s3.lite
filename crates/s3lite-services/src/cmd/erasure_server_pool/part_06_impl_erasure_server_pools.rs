@@ -61,7 +61,7 @@ impl PoolsDelete<'_> {
             Ok(found) => (found, None),
             Err(err) => (ObjectInfo::default(), Some(s3lite_errkit::Shared::new(err))),
         };
-        refuse_locked_marker_overwrite(self.ctx, bucket, object, &options.version_id, &found, failure.as_ref())
+        refuse_locked_marker_overwrite(self.ctx, self.object, &options.version_id, &found, failure.as_ref())
     }
 
     // An ILM expiry is decided on the versions in one pool. Under the lock,
