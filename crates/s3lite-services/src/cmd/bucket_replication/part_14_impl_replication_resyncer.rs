@@ -293,16 +293,7 @@ impl ReplicationResyncer {
         if options.arn.is_empty() {
             return Err(anyhow!("target ARN specified for resync is empty"));
         }
-        // Check if the current bucket has quota restrictions, if not skip it
-        let config = get_replication_config(&self.app.buckets, ctx, &options.bucket).await?;
-        let target_arns = config.as_ref().unwrap().filter_target_arns(&replication::ObjectOpts {
-            op_type: replication::RESYNC_REPLICATION_TYPE,
-            target_arn: options.arn.clone(),
-            ..Default::default()
-        });
-        if target_arns.is_empty() {
-            return Err(anyhow!("arn {} specified for resync not found in replication config", options.arn));
-        }
+        self.check_target_arn(ctx, &options).await?;
         let _g = self.rw_mutex.write().await;
         let existing = self.status_map.lock().get(&options.bucket).cloned();
         let mut data = match existing {
@@ -322,6 +313,21 @@ impl ReplicationResyncer {
         self.status_map.lock().insert(options.bucket.clone(), data);
         let resyncer = self.clone();
         tokio::spawn(async move { resyncer.resync_bucket(&GLOBAL_CONTEXT, obj_api, false, options).await });
+        Ok(())
+    }
+
+    /// Fails when the target ARN is not in the replication config of the bucket.
+    async fn check_target_arn(&self, ctx: &Ctx, options: &ResyncOpts) -> Result<()> {
+        // Check if the current bucket has quota restrictions, if not skip it
+        let config = get_replication_config(&self.app.buckets, ctx, &options.bucket).await?;
+        let target_arns = config.as_ref().unwrap().filter_target_arns(&replication::ObjectOpts {
+            op_type: replication::RESYNC_REPLICATION_TYPE,
+            target_arn: options.arn.clone(),
+            ..Default::default()
+        });
+        if target_arns.is_empty() {
+            return Err(anyhow!("arn {} specified for resync not found in replication config", options.arn));
+        }
         Ok(())
     }
 

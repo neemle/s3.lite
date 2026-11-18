@@ -297,16 +297,11 @@ impl ItemActions<'_> {
                 }
                 apply_expiry_rule(ilm, event.clone(), LC_EVENT_SRC_SCANNER, info.clone());
             }
-            lifecycle::DELETE_VERSION_ACTION => {
-                size = 0;
-                run.expire_noncurrent(index, event);
-            }
+            lifecycle::DELETE_VERSION_ACTION => size = run.expire_noncurrent(index, event),
             lifecycle::TRANSITION_ACTION | lifecycle::TRANSITION_VERSION_ACTION => {
                 apply_transition_rule(ilm, event.clone(), LC_EVENT_SRC_SCANNER, info.clone());
             }
-            lifecycle::NONE_ACTION => {
-                size = self.heal_actions(&info, actual_size).await;
-            }
+            lifecycle::NONE_ACTION => size = self.heal_actions(&info, actual_size).await,
             _ => {}
         }
         // NB fn must be called for every object version except if it is
@@ -345,8 +340,8 @@ impl ItemActions<'_> {
 }
 
 impl VersionEvents {
-    /// Noncurrent versions expiration.
-    fn expire_noncurrent(&mut self, index: usize, event: &lifecycle::Event) {
+    /// Noncurrent versions expiration. Returns the size that the version keeps in the accounting: none.
+    fn expire_noncurrent(&mut self, index: usize, event: &lifecycle::Event) -> i64 {
         self.remaining_versions -= 1;
         let options = &self.options[index];
         self.to_delete.push(ObjectToDelete {
@@ -358,5 +353,6 @@ impl VersionEvents {
             ..Default::default()
         });
         self.noncurrent_events.push(event.clone());
+        0
     }
 }
