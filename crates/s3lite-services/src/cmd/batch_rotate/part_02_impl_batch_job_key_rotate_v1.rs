@@ -170,15 +170,8 @@ impl ObjectRewrite<'_> {
         let raw_reader = Arc::new(hash::new_reader(self.ctx, Box::new(BatchRotateSrcReader(source)), hash::Options { size: actual_size, actual_size, ..Default::default() })?);
         let mut put_reader = new_put_obj_reader(raw_reader.clone());
         let mut metadata: HashMap<String, String> = HashMap::new();
-        let seal = SealRequest {
-            kind: Some(plan.encryption.kind()),
-            key_id: &plan.encryption.key_id,
-            key: &[],
-            bucket: &self.rotate.bucket,
-            object: &plan.object.name,
-            crypto_ctx: plan.encryption.context.clone(),
-        };
-        let (encrypting, object_key) = new_encrypt_reader(&self.app.cfg, &self.ctx.to_token(), Box::new(BatchRotateSharedHash(raw_reader.clone())), seal, &mut metadata).await?;
+        let content = Box::new(BatchRotateSharedHash(raw_reader.clone()));
+        let (encrypting, object_key) = new_encrypt_reader(&self.app.cfg, &self.ctx.to_token(), content, self.seal_request(plan), &mut metadata).await?;
         let object = &mut plan.object;
         replace_encryption_metadata(&mut object.user_defined, metadata);
         let target_size = ObjectInfo { size: actual_size, ..Default::default() }.encrypted_size();
@@ -193,6 +186,17 @@ impl ObjectRewrite<'_> {
             plan.destination.version_id = NULL_VERSION_ID.to_string();
         }
         Ok(())
+    }
+
+    fn seal_request<'p>(&'p self, plan: &'p RewritePlan) -> SealRequest<'p> {
+        SealRequest {
+            kind: Some(plan.encryption.kind()),
+            key_id: &plan.encryption.key_id,
+            key: &[],
+            bucket: &self.rotate.bucket,
+            object: &plan.object.name,
+            crypto_ctx: plan.encryption.context.clone(),
+        }
     }
 
     /// An SSE-KMS version that is not given a context keeps the one it has.
