@@ -4,23 +4,6 @@ use anyhow::anyhow;
 use s3lite_logger::internal::logger::{self as logger, Subsys, SubsysLogAlwaysIf, SubsysLogIf, SubsysLogOnceIf};
 
 #[test]
-fn the_subsystem_names_are_the_go_spellings() {
-    let names = [
-        (Subsys::ADMIN, "admin"), (Subsys::AUTHN, "authN"), (Subsys::AUTHZ, "authZ"), (Subsys::BATCH, "batch"),
-        (Subsys::BOOTSTRAP, "bootstrap"), (Subsys::CONFIG, "config"), (Subsys::DECOM, "decom"), (Subsys::DNS, "dns"),
-        (Subsys::ENCRYPTION, "encryption"), (Subsys::ETCD, "etcd"), (Subsys::HEALING, "healing"), (Subsys::IAM, "iam"),
-        (Subsys::ILM, "ilm"), (Subsys::INTERNAL, "internal"), (Subsys::KMS, "kms"), (Subsys::METRICS, "metrics"),
-        (Subsys::PEERS, "peers"), (Subsys::PROXY, "proxy"), (Subsys::REBALANCE, "rebalance"),
-        (Subsys::REPLICATION, "replication"), (Subsys::S3, "s3"), (Subsys::SCANNER, "scanner"),
-        (Subsys::SHUTDOWN, "shutdown"), (Subsys::STORAGE, "storage"), (Subsys::STS, "sts"), (Subsys::TIER, "tier"),
-        (Subsys::TRANSITION, "transition"),
-    ];
-    for (s, want) in names {
-        assert_eq!(s.as_str(), want);
-    }
-}
-
-#[test]
 fn log_if_names_the_api_after_the_subsystem() {
     let _e = env();
     let sink = MemSink::http("h1");

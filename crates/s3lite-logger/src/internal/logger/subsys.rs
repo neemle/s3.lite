@@ -14,33 +14,20 @@ use s3lite_ctx::Ctx;
 pub struct Subsys(pub &'static str);
 
 impl Subsys {
-    pub const ADMIN: Subsys = Subsys("admin");
-    pub const AUTHN: Subsys = Subsys("authN");
-    pub const AUTHZ: Subsys = Subsys("authZ");
     pub const BATCH: Subsys = Subsys("batch");
     pub const BOOTSTRAP: Subsys = Subsys("bootstrap");
-    pub const CONFIG: Subsys = Subsys("config");
-    pub const DECOM: Subsys = Subsys("decom");
     pub const DNS: Subsys = Subsys("dns");
     pub const ENCRYPTION: Subsys = Subsys("encryption");
     pub const ETCD: Subsys = Subsys("etcd");
-    pub const HEALING: Subsys = Subsys("healing");
     pub const IAM: Subsys = Subsys("iam");
     pub const ILM: Subsys = Subsys("ilm");
     pub const INTERNAL: Subsys = Subsys("internal");
     pub const KMS: Subsys = Subsys("kms");
     pub const METRICS: Subsys = Subsys("metrics");
-    pub const PEERS: Subsys = Subsys("peers");
-    pub const PROXY: Subsys = Subsys("proxy");
-    pub const REBALANCE: Subsys = Subsys("rebalance");
-    pub const REPLICATION: Subsys = Subsys("replication");
     pub const S3: Subsys = Subsys("s3");
-    pub const SCANNER: Subsys = Subsys("scanner");
-    pub const SHUTDOWN: Subsys = Subsys("shutdown");
     pub const STORAGE: Subsys = Subsys("storage");
     pub const STS: Subsys = Subsys("sts");
     pub const TIER: Subsys = Subsys("tier");
-    pub const TRANSITION: Subsys = Subsys("transition");
 
     /// The subsystem name as it appears in log entries.
     pub fn as_str(&self) -> &'static str {
