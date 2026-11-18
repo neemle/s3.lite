@@ -16,7 +16,7 @@ pub(crate) const DRIVE_INDEX_L: &str = "drive_index";
 pub(crate) const API_L: &str = "api";
 
 pub(crate) const SECTOR_SIZE: u64 = 512;
-pub const KIB: f64 = (1 << 10) as f64;
+pub(crate) const KIB: f64 = (1 << 10) as f64;
 
 pub(crate) const DRIVE_HEALTH_OFFLINE: f64 = 0.0;
 pub(crate) const DRIVE_HEALTH_ONLINE: f64 = 1.0;

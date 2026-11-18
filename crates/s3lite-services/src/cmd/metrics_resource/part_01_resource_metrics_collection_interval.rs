@@ -58,26 +58,26 @@ pub(crate) struct ResourceMetric {
     #[serde(rename = "Name")]
     pub name: MetricName,
     #[serde(rename = "Labels")]
-    pub labels: HashMap<String, String>,
+    pub(crate) labels: HashMap<String, String>,
 
     // value captured in current cycle
     #[serde(rename = "Current")]
-    pub current: f64,
+    pub(crate) current: f64,
 
     // Used when system provides cumulative (since uptime) values
     // helps in calculating the current value by comparing the new
     // cumulative value with previous one
     #[serde(rename = "Cumulative")]
-    pub cumulative: f64,
+    pub(crate) cumulative: f64,
 
     #[serde(rename = "Max")]
-    pub max: f64,
+    pub(crate) max: f64,
     #[serde(rename = "Avg")]
-    pub avg: f64,
+    pub(crate) avg: f64,
     #[serde(rename = "Sum")]
-    pub sum: f64,
+    pub(crate) sum: f64,
     #[serde(rename = "Count")]
-    pub count: u64,
+    pub(crate) count: u64,
 }
 
 /// The help of the network interface metrics.
@@ -392,6 +392,6 @@ pub async fn start_resource_metrics_collection(app: &AppState) {
 
 // srvResourceCollector is the Collector for resource metrics
 pub(crate) struct SrvResourceCollector {
-    pub app: &'static AppState,
-    pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
+    pub(crate) app: &'static AppState,
+    pub(crate) metrics_groups: Vec<Arc<MetricsGroupV2>>,
 }

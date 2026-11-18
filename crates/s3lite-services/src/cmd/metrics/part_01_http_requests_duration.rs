@@ -27,7 +27,7 @@ fn ttfb_histogram(help: &str, labels: &[&str]) -> prom::HistogramVec {
 }
 
 pub(crate) const HEAL_METRICS_NAMESPACE: &str = "self_heal";
-pub const S3_NAMESPACE: &str = "s3";
+pub(crate) const S3_NAMESPACE: &str = "s3";
 pub(crate) const BUCKET_NAMESPACE: &str = "bucket";
 pub(crate) const SRV_NAMESPACE: &str = "minio";
 pub(crate) const DISK_NAMESPACE: &str = "disk";

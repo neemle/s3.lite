@@ -11,12 +11,12 @@ use crate::admin_types;
 /// When serving metrics, this cache is passed to the MetricsLoaderFn.
 ///
 /// This cache is used for metrics that would result in network/storage calls.
-pub struct MetricsCache {
-    pub data_usage_info: Arc<cachevalue::Cache<DataUsageInfo>>,
-    pub eset_health_result: Arc<cachevalue::Cache<HealthResult>>,
+pub(crate) struct MetricsCache {
+    pub(crate) data_usage_info: Arc<cachevalue::Cache<DataUsageInfo>>,
+    pub(crate) eset_health_result: Arc<cachevalue::Cache<HealthResult>>,
     pub(crate) drive_metrics: Arc<cachevalue::Cache<StorageMetrics>>,
-    pub memory_metrics: Arc<cachevalue::Cache<admin_types::MemInfo>>,
-    pub cpu_metrics: Arc<cachevalue::Cache<admin_types::CPUMetrics>>,
+    pub(crate) memory_metrics: Arc<cachevalue::Cache<admin_types::MemInfo>>,
+    pub(crate) cpu_metrics: Arc<cachevalue::Cache<admin_types::CPUMetrics>>,
     pub(crate) cluster_drive_metrics: Arc<cachevalue::Cache<StorageMetrics>>,
     pub(crate) nodes_up_down: Arc<cachevalue::Cache<NodesOnline>>,
 }
@@ -35,8 +35,8 @@ pub(crate) fn new_metrics_cache(app: &'static AppState) -> Arc<MetricsCache> {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct NodesOnline {
-    pub online: isize,
-    pub offline: isize,
+    pub(crate) online: isize,
+    pub(crate) offline: isize,
 }
 
 pub(crate) fn new_nodes_up_down_cache(notify: &'static NotifyState) -> Arc<cachevalue::Cache<NodesOnline>> {
@@ -56,23 +56,23 @@ pub(crate) fn new_nodes_up_down_cache(notify: &'static NotifyState) -> Arc<cache
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct DriveIOStatMetrics {
-    pub reads_per_sec: f64,
-    pub reads_kb_per_sec: f64,
-    pub reads_await: f64,
-    pub writes_per_sec: f64,
-    pub writes_kb_per_sec: f64,
-    pub writes_await: f64,
-    pub perc_util: f64,
+    pub(crate) reads_per_sec: f64,
+    pub(crate) reads_kb_per_sec: f64,
+    pub(crate) reads_await: f64,
+    pub(crate) writes_per_sec: f64,
+    pub(crate) writes_kb_per_sec: f64,
+    pub(crate) writes_await: f64,
+    pub(crate) perc_util: f64,
 }
 
 /// storageMetrics - cached storage metrics.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct StorageMetrics {
-    pub storage_info: admin_types::StorageInfo,
-    pub io_stats: HashMap<String, DriveIOStatMetrics>,
-    pub online_drives: isize,
-    pub offline_drives: isize,
-    pub total_drives: isize,
+    pub(crate) storage_info: admin_types::StorageInfo,
+    pub(crate) io_stats: HashMap<String, DriveIOStatMetrics>,
+    pub(crate) online_drives: isize,
+    pub(crate) offline_drives: isize,
+    pub(crate) total_drives: isize,
 }
 
 pub(crate) fn new_data_usage_info_cache(app: &'static AppState) -> Arc<cachevalue::Cache<DataUsageInfo>> {
@@ -109,7 +109,7 @@ pub(crate) fn new_e_set_health_result_cache(app: &'static AppState) -> Arc<cache
 
 // The kernel counters restart from zero when a drive is replaced or its stats reset (Go's uint64 subtraction wraps
 // there; a debug build panicked in the metrics task instead): a counter that went backwards counts as no activity.
-pub fn get_diff_stats(initial_stats: &admin_types::DiskIOStats, current_stats: &admin_types::DiskIOStats) -> admin_types::DiskIOStats {
+pub(crate) fn get_diff_stats(initial_stats: &admin_types::DiskIOStats, current_stats: &admin_types::DiskIOStats) -> admin_types::DiskIOStats {
     admin_types::DiskIOStats {
         read_i_os: current_stats.read_i_os.saturating_sub(initial_stats.read_i_os),
         write_i_os: current_stats.write_i_os.saturating_sub(initial_stats.write_i_os),

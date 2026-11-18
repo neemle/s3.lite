@@ -10,7 +10,7 @@ use crate::internal::logger;
 pub(crate) const AUDIT_FAILED_MESSAGES: MetricName = Cow::Borrowed("failed_messages");
 pub(crate) const AUDIT_TARGET_QUEUE_LENGTH: MetricName = Cow::Borrowed("target_queue_length");
 pub(crate) const AUDIT_TOTAL_MESSAGES: MetricName = Cow::Borrowed("total_messages");
-pub const TARGET_ID: &str = "target_id";
+pub(crate) const TARGET_ID: &str = "target_id";
 
 pub(crate) static AUDIT_FAILED_MESSAGES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(AUDIT_FAILED_MESSAGES,
     "Total number of messages that failed to send since start",

@@ -76,7 +76,7 @@ impl MetricsGroup {
     }
 
     /// Collect - loads the metrics of the group.
-    pub fn collect_samples(&self) -> Vec<prom::Sample> {
+    pub(crate) fn collect_samples(&self) -> Vec<prom::Sample> {
         let mut metric_values = new_metric_values(self.descriptor_map.clone());
 
         let cache = self.cache.as_ref().expect("metrics cache not set");
@@ -117,7 +117,7 @@ impl MetricsGroup {
         descriptor.to_prom_name(&self.collector_path.metric_prefix())
     }
 
-    pub fn validate(&mut self) {
+    pub(crate) fn validate(&mut self) {
         if self.descriptors.is_empty() {
             panic!("Descriptors must be set");
         }

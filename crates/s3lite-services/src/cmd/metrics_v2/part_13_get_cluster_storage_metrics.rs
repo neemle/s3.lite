@@ -159,8 +159,8 @@ pub(crate) async fn drain_samples(receiver: Option<mpsc::Receiver<MetricV2>>) ->
 
 //msgp:ignore srvBucketCollector
 pub(crate) struct SrvBucketCollector {
-    pub app: &'static AppState,
-    pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
+    pub(crate) app: &'static AppState,
+    pub(crate) metrics_groups: Vec<Arc<MetricsGroupV2>>,
 }
 
 pub(crate) fn new_srv_bucket_collector(app: &'static AppState, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> Arc<SrvBucketCollector> {
@@ -183,8 +183,8 @@ impl prom::SampleSource for SrvBucketCollector {
 
 //msgp:ignore srvClusterCollector
 pub(crate) struct SrvClusterCollector {
-    pub app: &'static AppState,
-    pub metrics_groups: Vec<Arc<MetricsGroupV2>>,
+    pub(crate) app: &'static AppState,
+    pub(crate) metrics_groups: Vec<Arc<MetricsGroupV2>>,
 }
 
 pub(crate) fn new_srv_cluster_collector(app: &'static AppState, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> Arc<SrvClusterCollector> {

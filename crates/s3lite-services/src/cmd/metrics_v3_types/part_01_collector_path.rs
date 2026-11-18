@@ -42,7 +42,7 @@ impl CollectorPath {
 }
 
 /// MetricType - represents the type of a metric.
-pub type MetricType = i32;
+pub(crate) type MetricType = i32;
 
 // CounterMT - represents a counter metric.
 pub(crate) const COUNTER_MT: MetricType = 0;
@@ -81,7 +81,7 @@ pub struct MetricDescriptor {
     pub variable_labels: Vec<String>,
 
     // managed values follow:
-    pub label_set: Option<HashSet<String>>,
+    pub(crate) label_set: Option<HashSet<String>>,
 }
 
 impl MetricDescriptor {
@@ -131,7 +131,7 @@ pub(crate) fn new_gauge_md(name: impl Into<MetricName>, help: &str, labels: &[&s
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct MetricValue {
-    pub labels: HashMap<String, String>,
+    pub(crate) labels: HashMap<String, String>,
     pub value: f64,
 }
 
@@ -139,7 +139,7 @@ pub(crate) struct MetricValue {
 /// value of this type is passed to the `MetricsLoaderFn`.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct MetricValues {
-    pub values: HashMap<MetricName, Vec<MetricValue>>,
+    pub(crate) values: HashMap<MetricName, Vec<MetricValue>>,
     pub descriptors: HashMap<MetricName, MetricDescriptor>,
 }
 
@@ -181,7 +181,7 @@ impl MetricValues {
     ///
     /// Panics if `labels` is not a list of ordered label name and label value pairs
     /// or if all labels for the metric are not provided.
-    pub fn set(&mut self, name: impl Into<MetricName>, value: f64, labels: &[&str]) {
+    pub(crate) fn set(&mut self, name: impl Into<MetricName>, value: f64, labels: &[&str]) {
         let name: MetricName = name.into();
         let mut desc = self.descriptors.get(&name).cloned().unwrap_or_else(|| panic!("metric has no description: {name}"));
 
@@ -261,8 +261,8 @@ impl MetricValues {
 /// Which metrics of a histogram `set_histogram` sets and how: the labels it renames (old name to new name), the buckets
 /// it is restricted to (all when empty) and the labels (name and value pairs) it appends to each metric.
 pub(crate) struct HistogramSelection<'a> {
-    pub rename_labels: &'a HashMap<String, String>,
-    pub bucket_filter: &'a [String],
+    pub(crate) rename_labels: &'a HashMap<String, String>,
+    pub(crate) bucket_filter: &'a [String],
     pub extra_labels: &'a [&'a str],
 }
 
@@ -330,7 +330,7 @@ pub struct MetricsGroup {
     /// Path (relative to the Metrics v3 base endpoint) at which this group of
     /// metrics is served. This value is converted into a metric name prefix
     /// using `.metricPrefix()` and is added to each metric returned.
-    pub collector_path: CollectorPath,
+    pub(crate) collector_path: CollectorPath,
     /// List of all metric descriptors that could be returned by the loader.
     pub descriptors: Vec<MetricDescriptor>,
     /// (Optional) Extra (constant) label KV pairs to be added to each metric in
@@ -343,18 +343,18 @@ pub struct MetricsGroup {
     pub(crate) bucket_loader: Option<BucketMetricsLoaderFn>,
 
     /// Cache for all metrics groups. Set via `.SetCache` method.
-    pub cache: Option<Arc<MetricsCache>>,
+    pub(crate) cache: Option<Arc<MetricsCache>>,
 
     // managed values follow:
 
     /// map of metric descriptors by metric name.
-    pub descriptor_map: HashMap<MetricName, MetricDescriptor>,
+    pub(crate) descriptor_map: HashMap<MetricName, MetricDescriptor>,
 
     /// For bucket metrics, the list of buckets is stored here. It is used in the
     /// Collect() call. This is protected by the `bucketsLock`.
-    pub buckets_lock: parking_lot::Mutex<()>,
-    pub buckets: parking_lot::RwLock<Vec<String>>,
+    pub(crate) buckets_lock: parking_lot::Mutex<()>,
+    pub(crate) buckets: parking_lot::RwLock<Vec<String>>,
 
     /// The Prometheus descriptors of the group, built on first use (after `AddExtraLabels`).
-    pub descs: std::sync::OnceLock<Vec<prom::Desc>>,
+    pub(crate) descs: std::sync::OnceLock<Vec<prom::Desc>>,
 }
