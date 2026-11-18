@@ -21,7 +21,7 @@ use s3s::{S3Error, S3Request, S3Response, S3Result};
 
 pub(crate) async fn head_object(request: S3Request<HeadObjectInput>) -> S3Result<S3Response<HeadObjectOutput>> {
     let i = &request.input;
-    let mut reader = Read::begin("HeadObject", &request, &i.bucket, &i.key).await?;
+    let mut reader = Read::begin(&request, &i.bucket, &i.key).await?;
     reader.opts.fast_get_obj_info = true;
     let (mut object_info, error) = stat(&reader).await;
     let proxy = match &error {

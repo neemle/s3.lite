@@ -20,7 +20,7 @@ pub(crate) async fn get_bucket_versioning(
     request: S3Request<GetBucketVersioningInput>,
 ) -> S3Result<S3Response<GetBucketVersioningOutput>> {
     let bucket = &request.input.bucket;
-    let context = Cx::of("GetBucketVersioning", &request, bucket, "")?;
+    let context = Cx::of(&request);
     context.objects.get_bucket_info(&context.ctx, bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     let config = context.state.buckets.bucket_versioning_sys.get_value(bucket).await.map_err(|error| context.fail(&error))?;
     let status = non_empty(&config.status).map(BucketVersioningStatus::from);
@@ -42,7 +42,7 @@ pub(crate) async fn put_bucket_versioning(
     request: S3Request<PutBucketVersioningInput>,
 ) -> S3Result<S3Response<PutBucketVersioningOutput>> {
     let bucket = &request.input.bucket;
-    let context = Cx::of("PutBucketVersioning", &request, bucket, "")?;
+    let context = Cx::of(&request);
     let wanted = parse(&request.input.versioning_configuration)?;
     guard(&context, bucket, &wanted).await?;
     store(&context, bucket, &wanted).await?;

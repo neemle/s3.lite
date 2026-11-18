@@ -20,7 +20,7 @@ pub(crate) async fn list_object_versions(
     request: S3Request<ListObjectVersionsInput>,
 ) -> S3Result<S3Response<ListObjectVersionsOutput>> {
     let i = &request.input;
-    let context = Cx::of("ListObjectVersions", &request, &i.bucket, "")?;
+    let context = Cx::of(&request);
     let view = View::of(i.prefix.as_ref(), i.delimiter.as_ref(), i.encoding_type.as_ref(), i.max_keys);
     let page = Page {
         view,

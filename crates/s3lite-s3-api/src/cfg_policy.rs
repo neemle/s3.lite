@@ -22,7 +22,7 @@ pub(crate) async fn put_bucket_policy(
     request: S3Request<PutBucketPolicyInput>,
 ) -> S3Result<S3Response<PutBucketPolicyOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("PutBucketPolicy", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let data = checked_policy(&context, &bucket, &request.input.policy)?;
     let sys = &context.state.buckets.bucket_metadata_sys;
@@ -66,7 +66,7 @@ pub(crate) async fn delete_bucket_policy(
     request: S3Request<DeleteBucketPolicyInput>,
 ) -> S3Result<S3Response<DeleteBucketPolicyOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("DeleteBucketPolicy", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let sys = &context.state.buckets.bucket_metadata_sys;
     let updated_at = sys
@@ -87,7 +87,7 @@ pub(crate) async fn get_bucket_policy(
     request: S3Request<GetBucketPolicyInput>,
 ) -> S3Result<S3Response<GetBucketPolicyOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("GetBucketPolicy", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let config = context
         .state
@@ -111,7 +111,7 @@ pub(crate) async fn get_bucket_policy_status(
     request: S3Request<GetBucketPolicyStatusInput>,
 ) -> S3Result<S3Response<GetBucketPolicyStatusOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("GetBucketPolicyStatus", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let readable = anonymous_may(&context, &bucket, policy::LIST_BUCKET_ACTION).await;
     let writable = anonymous_may(&context, &bucket, policy::PUT_OBJECT_ACTION).await;

@@ -8,7 +8,7 @@
 //! legacy extension fields; spec node "W11 s3s: POST object"): `post_fields` captures the text fields of the form in front
 //! of s3s and they overlay the typed ones.
 use crate::access::{check_form_region, identify};
-use crate::call::SharedCall;
+use crate::call::Call;
 use crate::ctx::{conn_of, head_of, new_ctx, Prepared, RequestId};
 use crate::errors::from_code;
 use crate::post_fields::FormFields;
@@ -16,7 +16,7 @@ use crate::put::{put_object_as, Origin};
 use http::{HeaderMap, HeaderName, HeaderValue};
 use s3lite_services::cmd::{get_object_location, trim_leading_slash};
 use s3lite_services::s3_client::pkg::tags;
-use s3lite_types::reloc::api_errors::{ERR_MALFORMED_POST_REQUEST, ERR_NOT_IMPLEMENTED, ERR_SERVER_NOT_INITIALIZED};
+use s3lite_types::reloc::api_errors::{ERR_MALFORMED_POST_REQUEST, ERR_NOT_IMPLEMENTED};
 use s3s::dto::{ETag, PostObjectInput, PostObjectOutput, PutObjectInput, PutObjectOutput};
 use s3s::{S3Error, S3Request, S3Response, S3Result};
 use std::collections::BTreeMap;
@@ -143,16 +143,15 @@ fn malformed() -> S3Error {
 async fn sign_in(request: &mut S3Request<PostObjectInput>) -> S3Result<()> {
     let id = request.extensions.get::<RequestId>().map(|request_id| request_id.0.clone());
     let head = head_of(&request.method, &request.uri, &request.headers, &conn_of(&request.extensions));
-    let state = request.extensions.get::<SharedCall>().map(|call| call.state).ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
+    let call = Call::of(&request.extensions);
+    let state = call.state;
     if let Some(credential) = request.extensions.get::<FormFields>().and_then(|f| f.0.get("x-amz-credential")) {
         check_form_region(state, credential)?; // the form is signed for the region of the site
     }
     let ctx = new_ctx(state, Origin::POST.api, (&request.input.bucket, &request.input.key), &head, id);
     let access_key = request.credentials.as_ref().map(|credentials| credentials.access_key.clone());
     let prepared = Prepared { ctx, head: Arc::new(head), state };
-    if let Some(call) = request.extensions.get::<SharedCall>() {
-        call.identify(&prepared, Origin::POST.api, &request.input.bucket);
-    }
+    call.identify(&prepared, Origin::POST.api, &request.input.bucket);
     let caller = identify(state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
     request.extensions.insert(caller);
     request.extensions.insert(prepared);
@@ -161,7 +160,7 @@ async fn sign_in(request: &mut S3Request<PostObjectInput>) -> S3Result<()> {
 
 /// The URL of the new object for the Location header.
 fn location_of(request: &S3Request<PostObjectInput>) -> String {
-    let Some(prepared) = request.extensions.get::<Prepared>() else { return String::new() };
+    let prepared = Prepared::of(&request.extensions);
     let key = trim_leading_slash(&request.input.key);
     let (state, secure) = (prepared.state, prepared.state.rt.is_tls.load(Ordering::SeqCst));
     get_object_location(&prepared.head, secure, &state.rt.domain_names.read(), &request.input.bucket, &key)

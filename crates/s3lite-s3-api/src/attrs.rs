@@ -43,7 +43,7 @@ pub(crate) async fn get_object_attributes(
     request: S3Request<GetObjectAttributesInput>,
 ) -> S3Result<S3Response<GetObjectAttributesOutput>> {
     let input = &request.input;
-    let context = Cx::of("GetObjectAttributes", &request, &input.bucket, &input.key)?;
+    let context = Cx::of(&request);
     AttributesRead { context, input }.run().await
 }
 

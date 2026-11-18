@@ -59,7 +59,7 @@ impl Gate {
 
 pub(crate) async fn get_object(request: S3Request<GetObjectInput>) -> S3Result<S3Response<GetObjectOutput>> {
     let i = &request.input;
-    let mut rd = Read::begin("GetObject", &request, &i.bucket, &i.key).await?;
+    let mut rd = Read::begin(&request, &i.bucket, &i.key).await?;
     let gate = Arc::new(Gate::default());
     rd.opts.check_precond_fn = Some(precondition_fn(&rd, gate.clone()));
     rd.opts.fast_get_obj_info = true;

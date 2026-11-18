@@ -63,7 +63,7 @@ struct Job {
 
 pub(crate) async fn restore_object(request: S3Request<RestoreObjectInput>) -> S3Result<S3Response<RestoreObjectOutput>> {
     let i = &request.input;
-    let context = Cx::of("PostRestoreObject", &request, &i.bucket, &i.key)?;
+    let context = Cx::of(&request);
     let Some(typed) = &i.restore_request else {
         return Err(context.deny(ERR_EMPTY_REQUEST_BODY));
     };

@@ -17,7 +17,7 @@ pub(crate) async fn put_object_lock_configuration(
     request: S3Request<PutObjectLockConfigurationInput>,
 ) -> S3Result<S3Response<PutObjectLockConfigurationOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("PutBucketObjectLockConfig", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     let dto = request
         .input
         .object_lock_configuration
@@ -57,7 +57,7 @@ pub(crate) async fn get_object_lock_configuration(
     request: S3Request<GetObjectLockConfigurationInput>,
 ) -> S3Result<S3Response<GetObjectLockConfigurationOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("GetBucketObjectLockConfig", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     let sys = &context.state.buckets.bucket_metadata_sys;
     let (config, _) = sys.get_object_lock_config(&bucket).await.map_err(|error| context.fail(&error))?;
     let xml = s3lite_xmlio::marshal(&*config).map_err(|error| context.fail(&error))?;

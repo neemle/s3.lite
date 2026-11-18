@@ -141,7 +141,8 @@ async fn requests_of_no_known_operation_are_s3_error_documents() {
 #[tokio::test]
 async fn an_actual_request_with_an_origin_gets_the_global_headers() {
     let (_, stack) = stack_of();
-    let (head, _) = answer(&stack, request(Method::GET, "/photos/cat.png", &[("origin", "https://a.example.org")])).await;
+    // a request of no known operation is answered by s3s itself: the layers around it see a response and not a panic
+    let (head, _) = answer(&stack, request(Method::PATCH, "/photos/cat.png", &[("origin", "https://a.example.org")])).await;
     assert_eq!(head.headers["access-control-allow-origin"], "https://a.example.org");
     assert!(head.headers["access-control-expose-headers"].to_str().unwrap().contains("x-amz-request-id"));
 }
@@ -160,7 +161,7 @@ async fn the_throttle_answers_with_its_limits_and_gives_the_slot_back() {
     let (state, stack) = stack_of();
     let pool = Arc::new(RequestsPool::new(3));
     state.cfg.api_config.mu.write().requests_pool = Some(pool.clone());
-    let response = stack.clone().oneshot(request(Method::GET, "/photos/cat.png", &[])).await.unwrap();
+    let response = stack.clone().oneshot(request(Method::PATCH, "/photos/cat.png", &[])).await.unwrap();
     assert_eq!(response.headers()["x-ratelimit-limit"], "3");
     drop(response);
     assert_eq!(pool.len(), 0);

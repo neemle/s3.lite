@@ -59,7 +59,7 @@ pub(crate) struct Batch {
 
 pub(crate) async fn delete_objects(request: S3Request<DeleteObjectsInput>) -> S3Result<S3Response<DeleteObjectsOutput>> {
     let i = &request.input;
-    let mut context = Cx::of("DeleteMultipleObjects", &request, &i.bucket, "")?;
+    let mut context = Cx::of(&request);
     precheck(&context)?;
     let requested = requested(&i.delete);
     let names: Vec<ObjectV> = requested.iter().map(|identifier| identifier.object_v.clone()).collect();

@@ -45,7 +45,7 @@ enum Found {
 
 pub(crate) async fn put_object_tagging(request: S3Request<PutObjectTaggingInput>) -> S3Result<S3Response<PutObjectTaggingOutput>> {
     let i = &request.input;
-    let mut context = Cx::of("PutObjectTagging", &request, &i.bucket, &i.key)?;
+    let mut context = Cx::of(&request);
     let tags = object_tags(&context, &i.tagging)?;
     // Set so that authorization policies can be applied on the object tags (derived from the body, after the signature check).
     xhttp::hdr::set(&mut Arc::make_mut(&mut context.head).headers, xhttp::AMZ_OBJECT_TAGGING, &tags.string());
@@ -65,7 +65,7 @@ pub(crate) async fn put_object_tagging(request: S3Request<PutObjectTaggingInput>
 
 pub(crate) async fn delete_object_tagging(request: S3Request<DeleteObjectTaggingInput>) -> S3Result<S3Response<DeleteObjectTaggingOutput>> {
     let i = &request.input;
-    let context = Cx::of("DeleteObjectTagging", &request, &i.bucket, &i.key)?;
+    let context = Cx::of(&request);
     let target = Target::open(context, &i.bucket, &i.key).await?;
     let info = match target.locate(policy::DELETE_OBJECT_TAGGING_ACTION, None).await? {
         Found::Here(info) => info,

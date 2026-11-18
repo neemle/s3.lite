@@ -54,8 +54,8 @@ fn refuse_insecure_ssec(state: &AppState, head: &ReqHead) -> S3Result<()> {
 }
 
 impl Write {
-    pub(crate) fn open<T>(api: &str, request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Write> {
-        let context = Cx::of(api, request, bucket, key)?;
+    pub(crate) fn open<T>(request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Write> {
+        let context = Cx::of(request);
         let head = (*context.head).clone();
         let state = context.state;
         refuse_insecure_ssec(state, &head)?;

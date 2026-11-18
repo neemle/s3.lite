@@ -41,7 +41,7 @@ pub(crate) async fn select_object_content(
     req: S3Request<SelectObjectContentInput>,
 ) -> S3Result<S3Response<SelectObjectContentOutput>> {
     let i = &req.input;
-    let reader = Read::open("SelectObject", &req, (&i.bucket, &i.key), true).await?;
+    let reader = Read::open(&req, (&i.bucket, &i.key), true).await?;
     if !reader.cx.head.value(xhttp::RANGE).is_empty() {
         return Err(reader.cx.deny(ERR_UNSUPPORTED_RANGE_HEADER));
     }

@@ -55,7 +55,7 @@ struct Job {
 impl Job {
     async fn prepare(request: &S3Request<UploadPartCopyInput>) -> S3Result<Job> {
         let i = &request.input;
-        let mut w = Write::open("CopyObjectPart", request, &i.bucket, &i.key)?;
+        let mut w = Write::open(request, &i.bucket, &i.key)?;
         if crypto::S3KMS.is_requested(&w.head.headers) {
             return Err(from_code(ERR_NOT_IMPLEMENTED)); // SSE-KMS is not supported on parts
         }

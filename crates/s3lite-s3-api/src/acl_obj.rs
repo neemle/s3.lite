@@ -14,7 +14,7 @@ use s3s::{S3Request, S3Response, S3Result};
 
 pub(crate) async fn get_object_acl(request: S3Request<GetObjectAclInput>) -> S3Result<S3Response<GetObjectAclOutput>> {
     let i = &request.input;
-    let context = Cx::of("GetObjectACL", &request, &i.bucket, &i.key)?;
+    let context = Cx::of(&request);
     allow(&context, policy::GET_BUCKET_POLICY_ACTION).await?;
     require_object(&context, &i.bucket, &i.key).await?;
     let owner = Owner { display_name: Some(String::new()), id: Some(String::new()) };
@@ -27,7 +27,7 @@ pub(crate) async fn get_object_acl(request: S3Request<GetObjectAclInput>) -> S3R
 
 pub(crate) async fn put_object_acl(request: S3Request<PutObjectAclInput>) -> S3Result<S3Response<PutObjectAclOutput>> {
     let i = &request.input;
-    let context = Cx::of("PutObjectACL", &request, &i.bucket, &i.key)?;
+    let context = Cx::of(&request);
     allow(&context, policy::PUT_BUCKET_POLICY_ACTION).await?;
     require_object(&context, &i.bucket, &i.key).await?;
     let canned = context.head.value(xhttp::AMZ_ACL);

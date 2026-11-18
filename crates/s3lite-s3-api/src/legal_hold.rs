@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 pub(crate) async fn put_object_legal_hold(request: S3Request<PutObjectLegalHoldInput>) -> S3Result<S3Response<PutObjectLegalHoldOutput>> {
     let i = &request.input;
-    let context = Cx::of("PutObjectLegalHold", &request, &i.bucket, &i.key)?;
+    let context = Cx::of(&request);
     require_bucket(&context, &i.bucket).await?;
     require_checksum(&context)?;
     require_lock(&context, &i.bucket).await?;
@@ -34,7 +34,7 @@ pub(crate) async fn put_object_legal_hold(request: S3Request<PutObjectLegalHoldI
 
 pub(crate) async fn get_object_legal_hold(request: S3Request<GetObjectLegalHoldInput>) -> S3Result<S3Response<GetObjectLegalHoldOutput>> {
     let i = &request.input;
-    let context = Cx::of("GetObjectLegalHold", &request, &i.bucket, &i.key)?;
+    let context = Cx::of(&request);
     require_lock(&context, &i.bucket).await?;
     let target = Target::open(context, &i.bucket, &i.key).await?;
     let object_info = target.read_info().await?;

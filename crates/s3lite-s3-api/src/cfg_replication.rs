@@ -27,7 +27,7 @@ pub(crate) async fn put_bucket_replication(
     request: S3Request<PutBucketReplicationInput>,
 ) -> S3Result<S3Response<PutBucketReplicationOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("PutBucketReplicationConfig", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     check_editable(&context, &request)?;
     if !context.state.buckets.bucket_versioning_sys.enabled(&bucket).await {
@@ -80,7 +80,7 @@ pub(crate) async fn get_bucket_replication(
     request: S3Request<GetBucketReplicationInput>,
 ) -> S3Result<S3Response<GetBucketReplicationOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("GetBucketReplicationConfig", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let (config, _) = context
         .state
@@ -101,7 +101,7 @@ pub(crate) async fn delete_bucket_replication(
     request: S3Request<DeleteBucketReplicationInput>,
 ) -> S3Result<S3Response<DeleteBucketReplicationOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("DeleteBucketReplicationConfig", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     if context.state.repl.site_replication_sys.is_enabled() {
         return Err(context.deny(ERR_REPLICATION_DENY_EDIT_ERROR));

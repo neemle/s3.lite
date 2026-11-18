@@ -83,7 +83,7 @@ impl S3Access for IamAccess {
         if op == "PostObject" {
             return Ok(()); // the form is signed by its fields: `post::post_object` identifies and authorizes the caller
         }
-        let call: SharedCall = context.extensions_mut().get::<SharedCall>().cloned().ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
+        let call: SharedCall = Call::of(context.extensions_mut());
         let (bucket, key) = split(context.s3_path());
         let prepared = prepare(&call, &op, (&bucket, &key));
         call.identify(&prepared, api_name(&op), &bucket);

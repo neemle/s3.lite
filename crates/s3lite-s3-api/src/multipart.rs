@@ -69,7 +69,7 @@ struct Init {
 impl Init {
     async fn prepare(request: &S3Request<CreateMultipartUploadInput>) -> S3Result<Init> {
         let i = &request.input;
-        let mut w = Write::open("NewMultipartUpload", request, &i.bucket, &i.key)?;
+        let mut w = Write::open(request, &i.bucket, &i.key)?;
         let (tags, present) = s3lite_services::cmd::get_request_header_or_query_value(&w.head, xhttp::AMZ_OBJECT_TAGGING);
         w.allowed(policy::PUT_OBJECT_ACTION, present.then_some(tags.as_str())).await?;
         w.evaluate_trust().await?;
@@ -217,7 +217,7 @@ struct Complete {
 impl Complete {
     async fn prepare(request: &S3Request<CompleteMultipartUploadInput>) -> S3Result<Complete> {
         let i = &request.input;
-        let mut w = Write::open("CompleteMultipartUpload", request, &i.bucket, &i.key)?;
+        let mut w = Write::open(request, &i.bucket, &i.key)?;
         w.evaluate_trust().await?;
         w.apply_trust();
         let parts = parts_of(i)?;
@@ -374,7 +374,7 @@ fn fill_checksums(out: &mut CompleteMultipartUploadOutput, cs: &HashMap<String, 
 
 pub(crate) async fn abort(request: S3Request<AbortMultipartUploadInput>) -> S3Result<S3Response<AbortMultipartUploadOutput>> {
     let i = &request.input;
-    let context = crate::ctx::Cx::of("AbortMultipartUpload", &request, &i.bucket, &i.key)?;
+    let context = crate::ctx::Cx::of(&request);
     let upload = UploadRef::new(&i.bucket, &i.key, &i.upload_id);
     // aborting an upload that is gone is not an error
     if let Err(error) = context.objects.abort_multipart_upload(&context.ctx, upload, ObjectOptions::default()).await

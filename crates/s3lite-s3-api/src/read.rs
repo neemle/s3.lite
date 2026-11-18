@@ -50,8 +50,8 @@ pub(crate) struct Read {
 impl Read {
     /// The steps of the old handlers up to the object-layer call: SSE-S3/KMS request headers are refused, the options
     /// are built, the caller is authorized for the action, replication trust is applied, the range is parsed.
-    pub(crate) async fn begin<T>(api: &str, request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Read> {
-        let mut reader = Read::open(api, request, (bucket, key), false).await?;
+    pub(crate) async fn begin<T>(request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Read> {
+        let mut reader = Read::open(request, (bucket, key), false).await?;
         reader.trust_replication().await?;
         reader.rs = reader.range()?;
         Ok(reader)
@@ -59,9 +59,9 @@ impl Read {
 
     /// The first steps of `begin`: the SSE-S3/KMS refusal, the options and the authorization (with `potential` also for
     /// every tag set the policies could depend on, as SelectObjectContent does before it has read the object).
-    pub(crate) async fn open<T>(api: &str, request: &S3Request<T>, target: (&str, &str), potential: bool) -> S3Result<Read> {
+    pub(crate) async fn open<T>(request: &S3Request<T>, target: (&str, &str), potential: bool) -> S3Result<Read> {
         let (bucket, key) = target;
-        let context = Cx::of(api, request, bucket, key)?;
+        let context = Cx::of(request);
         if crypto::S3.is_requested(&context.head.headers) || crypto::S3KMS.is_requested(&context.head.headers) {
             return Err(context.deny(ERR_BAD_REQUEST));
         }

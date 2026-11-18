@@ -107,5 +107,13 @@ fn counts_for_bucket(state: &AppState, bucket: &str) -> bool {
 /// What the layers of the front hand around: the call of the request.
 pub(crate) type SharedCall = Arc<Call>;
 
+impl Call {
+    /// The call the envelope parked in the extensions of the request; a request that did not pass the envelope is answered
+    /// as a service that is not installed yet (see `stack::panicked`).
+    pub(crate) fn of(extensions: &http::Extensions) -> SharedCall {
+        extensions.get::<SharedCall>().cloned().unwrap_or_else(|| std::panic::panic_any(s3lite_services::cmd::NotInitialized::of::<Call>()))
+    }
+}
+
 #[cfg(test)]
 mod tests;

@@ -27,7 +27,7 @@ pub(crate) async fn put_bucket_lifecycle_configuration(
     request: S3Request<PutBucketLifecycleConfigurationInput>,
 ) -> S3Result<S3Response<PutBucketLifecycleConfigurationOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("PutBucketLifecycle", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     cfg_digest::require(&context, &request)?;
     let dto = request
         .input
@@ -93,7 +93,7 @@ pub(crate) async fn get_bucket_lifecycle_configuration(
     request: S3Request<GetBucketLifecycleConfigurationInput>,
 ) -> S3Result<S3Response<GetBucketLifecycleConfigurationOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("GetBucketLifecycle", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let (config, _) = context
         .state
@@ -116,7 +116,7 @@ pub(crate) async fn delete_bucket_lifecycle(
     request: S3Request<DeleteBucketLifecycleInput>,
 ) -> S3Result<S3Response<DeleteBucketLifecycleOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("DeleteBucketLifecycle", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     context.state
         .buckets

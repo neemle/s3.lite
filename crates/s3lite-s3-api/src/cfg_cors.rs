@@ -17,7 +17,7 @@ use s3s::{S3Request, S3Response, S3Result};
 
 pub(crate) async fn put_bucket_cors(request: S3Request<PutBucketCorsInput>) -> S3Result<S3Response<PutBucketCorsOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("PutBucketCors", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     check_length(&context)?;
     cfg_digest::require(&context, &request)?;
@@ -59,7 +59,7 @@ fn validated(dto: &CORSConfiguration) -> S3Result<Vec<u8>> {
 
 pub(crate) async fn get_bucket_cors(request: S3Request<GetBucketCorsInput>) -> S3Result<S3Response<GetBucketCorsOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("GetBucketCors", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let (xml, _) = match context.state.buckets.bucket_metadata_sys.get_cors_config_xml(&bucket).await {
         Ok(found) => found,
@@ -76,7 +76,7 @@ pub(crate) async fn delete_bucket_cors(
     request: S3Request<DeleteBucketCorsInput>,
 ) -> S3Result<S3Response<DeleteBucketCorsOutput>> {
     let bucket = request.input.bucket.clone();
-    let context = Cx::of("DeleteBucketCors", &request, &bucket, "")?;
+    let context = Cx::of(&request);
     context.require_bucket(&bucket).await?;
     let updated_at = update_local_bucket_cors_metadata(SrDeps::of(context.state), &context.objects, &bucket, None)
         .await

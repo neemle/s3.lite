@@ -55,7 +55,7 @@ struct PartJob {
 impl PartJob {
     async fn prepare(request: &S3Request<UploadPartInput>) -> S3Result<PartJob> {
         let i = &request.input;
-        let mut w = Write::open("PutObjectPart", request, &i.bucket, &i.key)?;
+        let mut w = Write::open(request, &i.bucket, &i.key)?;
         let md5 = precheck(&w.head)?;
         let size = checked_size(i.content_length)?;
         check_part_number(i.part_number)?;

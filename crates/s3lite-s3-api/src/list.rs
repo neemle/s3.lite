@@ -61,7 +61,7 @@ fn encode_token(token: &str) -> Option<String> {
 }
 
 pub(crate) async fn list_objects_v2(request: S3Request<ListObjectsV2Input>) -> S3Result<S3Response<ListObjectsV2Output>> {
-    let context = Cx::of("ListObjectsV2", &request, &request.input.bucket, "")?;
+    let context = Cx::of(&request);
     let query = Query::of(&request.input)?;
     let mut info = context.objects.list_objects_v2(&context.ctx, query.args()).await.map_err(|error| context.fail(&error))?;
     reveal_etags(&context, &mut info.objects).await?;
