@@ -121,17 +121,6 @@ fn structural_errors_name_what_is_wrong() {
 }
 
 #[test]
-fn filter_values_are_validated() {
-    for ok in ["images/2024/", "a//b", ""] {
-        assert!(validate_filter_rule_value(ok).is_ok(), "{ok:?}");
-    }
-    for bad in [".", "..", "a/./b", "a/../b", "a\\b"] {
-        assert!(validate_filter_rule_value(bad).is_err(), "{bad:?}");
-    }
-    assert!(validate_filter_rule_value(&"x".repeat(1025)).is_err(), "longer than a key");
-}
-
-#[test]
 fn serializing_a_configuration_keeps_the_aws_element_names() {
     let body = queue("q", ARN1, &["s3:ObjectCreated:*"], &filter(&[("prefix", "images/")]));
     let config = parse(&body, "", &known()).unwrap();

@@ -147,36 +147,6 @@ impl Name {
     pub fn string(&self) -> String {
         NAME_STRINGS.iter().find(|(name, _)| name == self).map_or_else(String::new, |(_, text)| (*text).to_string())
     }
-
-    // MarshalXML - encodes to XML data.
-    // TODO(port): Go takes (*xml.Encoder, xml.StartElement); here returns the encoded element as a string.
-    pub fn marshal_xml(&self, start: &str) -> Result<String> {
-        Ok(format!("<{0}>{1}</{0}>", start, self.string()))
-    }
-
-    // UnmarshalXML - decodes XML data.
-    // TODO(port): Go takes (*xml.Decoder, xml.StartElement); here takes the already-decoded element text.
-    pub fn unmarshal_xml(&mut self, text: &str) -> Result<()> {
-        let event_name = parse_name(text)?;
-
-        *self = event_name;
-        Ok(())
-    }
-
-    // MarshalJSON - encodes to JSON data.
-    pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.string())?)
-    }
-
-    // UnmarshalJSON - decodes JSON data.
-    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let text: String = serde_json::from_slice(data)?;
-
-        let event_name = parse_name(&text)?;
-
-        *self = event_name;
-        Ok(())
-    }
 }
 
 // Name is encoded as its string form in both JSON and XML (MarshalJSON/MarshalXML).

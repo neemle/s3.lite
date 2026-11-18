@@ -39,7 +39,6 @@ fn only_enabled_is_a_legal_object_lock_state_and_the_rule_is_optional() {
     assert!(bare.rule.is_none() && !bare.to_retention().mode.valid());
     assert!(config("<ObjectLockEnabled>Disabled</ObjectLockEnabled>").is_err());
     assert!(config("").is_err());
-    assert_eq!(new_object_lock_config().object_lock_enabled, ENABLED);
 }
 
 #[test]

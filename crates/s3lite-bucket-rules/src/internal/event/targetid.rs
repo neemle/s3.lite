@@ -40,21 +40,6 @@ impl TargetID {
     pub fn to_arn(&self, region: &str) -> ARN {
         ARN { target_id: self.clone(), region: region.to_string() }
     }
-
-    // MarshalJSON - encodes to JSON data.
-    pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.string())?)
-    }
-
-    // UnmarshalJSON - decodes JSON data.
-    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let text: String = serde_json::from_slice(data)?;
-
-        let target_id = parse_target_id(&text)?;
-
-        *self = target_id;
-        Ok(())
-    }
 }
 
 // parseTargetID - parses string to TargetID.

@@ -5,22 +5,6 @@ use crate::prelude::*;
 
 use std::collections::HashSet as StringSet; // stands in for S3 client set.StringSet
 
-// ValidateFilterRuleValue - checks if given value is filter rule value or not.
-pub fn validate_filter_rule_value(value: &str) -> Result<()> {
-    for segment in value.split('/') {
-        if segment == "." || segment == ".." {
-            return Err(ErrInvalidFilterValue { filter_value: value.to_string() }.into());
-        }
-    }
-
-    // utf8.ValidString is always true for a Rust &str
-    if value.len() <= 1024 && !value.contains('\\') {
-        return Ok(());
-    }
-
-    Err(ErrInvalidFilterValue { filter_value: value.to_string() }.into())
-}
-
 // FilterRule - represents elements inside <FilterRule>...</FilterRule>
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FilterRule {
@@ -33,34 +17,6 @@ pub struct FilterRule {
 impl FilterRule {
     pub fn is_empty(&self) -> bool {
         self.name == "" && self.value == ""
-    }
-
-    // MarshalXML implements a custom marshaller to support `omitempty` feature.
-    // TODO(port): Go takes (*xml.Encoder, xml.StartElement); here returns the encoded element as a string (None when empty).
-    pub fn marshal_xml(&self, start: &str) -> Result<Option<String>> {
-        if self.is_empty() {
-            return Ok(None);
-        }
-        // type filterRuleWrapper FilterRule
-        Ok(Some(quick_xml::se::to_string_with_root(start, self)?))
-    }
-
-    // UnmarshalXML - decodes XML data.
-    // TODO(port): Go takes (*xml.Decoder, xml.StartElement); here takes the element's XML text.
-    pub fn unmarshal_xml(&mut self, xml: &str) -> Result<()> {
-        // Make subtype to avoid recursive UnmarshalXML().
-        // type filterRule FilterRule
-        let rule: FilterRule = quick_xml::de::from_str(xml)?;
-
-        if rule.name != "prefix" && rule.name != "suffix" {
-            return Err(ErrInvalidFilterName { filter_name: rule.name }.into());
-        }
-
-        validate_filter_rule_value(&self.value)?;
-
-        *self = rule;
-
-        Ok(())
     }
 }
 
@@ -120,18 +76,6 @@ pub struct S3Key {
     pub(crate) rule_list: FilterRuleList,
 }
 
-impl S3Key {
-    // MarshalXML implements a custom marshaller to support `omitempty` feature.
-    // TODO(port): Go takes (*xml.Encoder, xml.StartElement); here returns the encoded element as a string (None when empty).
-    pub fn marshal_xml(&self, start: &str) -> Result<Option<String>> {
-        if self.rule_list.is_empty() {
-            return Ok(None);
-        }
-        // type s3KeyWrapper S3Key
-        Ok(Some(quick_xml::se::to_string_with_root(start, self)?))
-    }
-}
-
 // common - represents common elements inside <QueueConfiguration>, <CloudFunctionConfiguration>
 // and <TopicConfiguration>
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -182,20 +126,6 @@ impl<'de> Deserialize<'de> for Queue {
 }
 
 impl Queue {
-    // UnmarshalXML - decodes XML data.
-    // TODO(port): Go takes (*xml.Decoder, xml.StartElement); here takes the element's XML text.
-    pub fn unmarshal_xml(&mut self, xml: &str) -> Result<()> {
-        // Make subtype to avoid recursive UnmarshalXML().
-        // type queue Queue
-        let parsed_queue: Queue = quick_xml::de::from_str(xml)?;
-
-        parsed_queue.check_events()?;
-
-        *self = parsed_queue;
-
-        Ok(())
-    }
-
     // The queue must name at least one event, each at most once.
     fn check_events(&self) -> Result<()> {
         if self.common.events.is_empty() {

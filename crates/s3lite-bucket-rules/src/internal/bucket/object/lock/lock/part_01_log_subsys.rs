@@ -398,14 +398,6 @@ pub fn parse_object_lock_config(reader: &mut dyn std::io::Read) -> Result<Config
     Ok(config)
 }
 
-/// NewObjectLockConfig returns a initialized lock.Config struct
-pub fn new_object_lock_config() -> Config {
-    Config {
-        object_lock_enabled: ENABLED.to_string(),
-        ..Default::default()
-    }
-}
-
 /// RetentionDate is a embedded type containing time.Time to unmarshal
 /// Date in Retention
 #[derive(Debug, Clone, Default)]

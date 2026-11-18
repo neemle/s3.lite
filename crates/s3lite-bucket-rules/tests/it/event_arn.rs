@@ -39,14 +39,10 @@ fn malformed_arns_are_refused() {
 #[test]
 fn the_xml_and_serde_forms_of_an_arn_are_its_string() {
     let arn = tid("1", "webhook").to_arn("us-east-1");
-    assert_eq!(arn.marshal_xml("Queue").unwrap(), "<Queue>arn:minio:sqs:us-east-1:1:webhook</Queue>");
-    let mut back = ARN::default();
-    back.unmarshal_xml("arn:minio:sqs:us-east-1:1:webhook").unwrap();
-    assert_eq!(back, arn);
-    assert!(back.unmarshal_xml("nonsense").is_err());
-    assert_eq!(back, arn, "a failed parse keeps the old value");
     let json = serde_json::to_string(&arn).unwrap();
+    assert_eq!(json, r#""arn:minio:sqs:us-east-1:1:webhook""#);
     assert_eq!(serde_json::from_str::<ARN>(&json).unwrap(), arn);
+    assert!(serde_json::from_str::<ARN>(r#""nonsense""#).is_err());
 }
 
 #[test]
@@ -62,15 +58,11 @@ fn target_ids_are_id_colon_name() {
 #[test]
 fn target_id_json_round_trips() {
     let id = tid("primary", "amqp");
-    let json = id.marshal_json().unwrap();
-    assert_eq!(json, br#""primary:amqp""#);
-    let mut back = TargetID::default();
-    back.unmarshal_json(&json).unwrap();
-    assert_eq!(back, id);
-    assert!(back.unmarshal_json(br#""no-colon""#).is_err());
-    assert!(back.unmarshal_json(b"{}").is_err());
-    assert_eq!(back, id);
-    assert_eq!(serde_json::from_str::<TargetID>(&String::from_utf8(json).unwrap()).unwrap(), id);
+    let json = serde_json::to_string(&id).unwrap();
+    assert_eq!(json, r#""primary:amqp""#);
+    assert_eq!(serde_json::from_str::<TargetID>(&json).unwrap(), id);
+    assert!(serde_json::from_str::<TargetID>(r#""no-colon""#).is_err());
+    assert!(serde_json::from_str::<TargetID>("{}").is_err());
 }
 
 #[test]

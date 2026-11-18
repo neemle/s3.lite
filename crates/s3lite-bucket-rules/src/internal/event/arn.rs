@@ -39,21 +39,6 @@ impl ARN {
 
         "arn:minio:sqs:".to_string() + &self.region + ":" + &self.target_id.string()
     }
-
-    // MarshalXML - encodes to XML data.
-    // TODO(port): Go takes (*xml.Encoder, xml.StartElement); here returns the encoded element text content.
-    pub fn marshal_xml(&self, start: &str) -> Result<String> {
-        Ok(format!("<{0}>{1}</{0}>", start, self.string()))
-    }
-
-    // UnmarshalXML - decodes XML data.
-    // TODO(port): Go takes (*xml.Decoder, xml.StartElement); here takes the already-decoded element text.
-    pub fn unmarshal_xml(&mut self, text: &str) -> Result<()> {
-        let parsed_arn = parse_arn(text)?;
-
-        *self = parsed_arn;
-        Ok(())
-    }
 }
 
 // parseARN - parses string to ARN.

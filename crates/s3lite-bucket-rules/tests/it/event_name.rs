@@ -72,25 +72,16 @@ fn masks_are_one_bit_per_single_name_and_the_union_for_abbreviations() {
 }
 
 #[test]
-fn json_and_xml_use_the_string_form() {
-    let json = OBJECT_CREATED_PUT.marshal_json().unwrap();
-    assert_eq!(json, br#""s3:ObjectCreated:Put""#);
-    let mut n = Name::default();
-    n.unmarshal_json(&json).unwrap();
-    assert_eq!(n, OBJECT_CREATED_PUT);
-    assert_eq!(OBJECT_REMOVED_ALL.marshal_xml("Event").unwrap(), "<Event>s3:ObjectRemoved:*</Event>");
-    n.unmarshal_xml("s3:ObjectAccessed:Head").unwrap();
-    assert_eq!(n, OBJECT_ACCESSED_HEAD);
+fn json_uses_the_string_form() {
+    let json = serde_json::to_string(&OBJECT_CREATED_PUT).unwrap();
+    assert_eq!(json, r#""s3:ObjectCreated:Put""#);
+    assert_eq!(serde_json::from_str::<Name>(&json).unwrap(), OBJECT_CREATED_PUT);
     assert_eq!(serde_json::to_string(&BUCKET_CREATED).unwrap(), r#""s3:BucketCreated:*""#);
 }
 
 #[test]
-fn bad_json_and_xml_leave_the_value_untouched() {
-    let mut n = OBJECT_CREATED_PUT;
-    assert!(n.unmarshal_json(b"42").is_err());
-    assert!(n.unmarshal_json(b"not json").is_err());
-    assert!(n.unmarshal_json(br#""s3:Nope""#).is_err());
-    assert!(n.unmarshal_xml("s3:Nope").is_err());
-    assert_eq!(n, OBJECT_CREATED_PUT);
+fn bad_json_is_refused() {
+    assert!(serde_json::from_str::<Name>("42").is_err());
+    assert!(serde_json::from_str::<Name>("not json").is_err());
     assert!(serde_json::from_str::<Name>(r#""s3:Nope""#).is_err());
 }
