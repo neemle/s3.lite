@@ -45,20 +45,11 @@ impl Header {
         }
     }
 
-    /// Values returns all values associated with the given key.
-    pub fn get_all_values<K: AsRef<str>>(&self, key: K) -> Vec<String> {
-        self.0.get(&canonical_mime_key(key.as_ref())).cloned().unwrap_or_default()
-    }
-
     /// Has reports whether the header has the given (canonicalized) key.
     pub fn has<K: AsRef<str>>(&self, key: K) -> bool {
         self.0.contains_key(&canonical_mime_key(key.as_ref()))
     }
 
-    /// Del deletes the values associated with key.
-    pub fn delete_key<K: AsRef<str>>(&mut self, key: K) {
-        self.0.remove(&canonical_mime_key(key.as_ref()));
-    }
 }
 
 impl From<HashMap<String, Vec<String>>> for Header {

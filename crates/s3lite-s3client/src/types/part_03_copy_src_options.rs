@@ -4,22 +4,10 @@ use crate::prelude::*;
 use super::super::pkg::encrypt::ServerSide;
 use super::*;
 
-/// CopySrcOptions represents a source object to be copied, using server-side copying APIs.
+/// CopySrcOptions: what a server-side copy needs to know about its source besides the name: the version to copy.
 #[derive(Debug, Clone, Default)]
 pub struct CopySrcOptions {
-    pub bucket: String,
-    pub object: String,
     pub version_id: String,
-    pub match_e_tag: String,
-    pub no_match_e_tag: String,
-    pub match_modified_since: Option<Timestamp>,
-    pub match_unmodified_since: Option<Timestamp>,
-    pub match_range: bool,
-    pub start: i64,
-    pub end: i64,
-    pub encryption: Option<ServerSide>,
-    pub replace_metadata: bool,
-    pub replace_tags: bool,
 }
 
 /// PutObjectPartOptions contains options for PutObjectPart API
@@ -96,7 +84,6 @@ pub struct UploadInfo {
     // Lifecycle expiry-date and ruleID associated with the expiry
     // not to be confused with `Expires` HTTP header.
     pub expiration: Timestamp,
-    pub expiration_rule_id: String,
 
     // Verified checksum values, if any.
     // Values are base64 (standard) encoded.
@@ -106,43 +93,10 @@ pub struct UploadInfo {
     pub checksum_sha1: String,
     pub checksum_sha256: String,
     pub checksum_crc64_nvme: String,
-    pub checksum_mode: String,
 }
 
 /// ---------------------------------------------------------------------------------------------
 // Results
-
-/// Owner name.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct Owner {
-    #[serde(rename = "DisplayName", default)]
-    pub display_name: String,
-    #[serde(rename = "ID", default)]
-    pub id: String,
-}
-
-/// Grant holds grant information
-#[derive(Debug, Clone, Default)]
-pub struct Grant {
-    pub grantee: Option<Grantee>,
-    pub permission: String,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct Grantee {
-    pub id: String,
-    pub display_name: String,
-    pub uri: String,
-}
-
-/// RestoreInfo contains information of the restore operation of an archived object
-#[derive(Debug, Clone, Default)]
-pub struct RestoreInfo {
-    // Is the restoring operation is still ongoing
-    pub ongoing_restore: bool,
-    // When the restored copy of the archived object will be removed
-    pub expiry_time: Timestamp,
-}
 
 /// ObjectInfo container for object metadata.
 #[derive(Debug, Default)]
@@ -173,12 +127,6 @@ pub struct ObjectInfo {
     // x-amz-tagging-count value
     pub user_tag_count: i32,
 
-    // Owner name.
-    pub owner: Owner,
-
-    // ACL grant.
-    pub grant: Vec<Grant>,
-
     // The class of storage used to store the object.
     pub storage_class: String,
 
@@ -198,9 +146,6 @@ pub struct ObjectInfo {
     // Lifecycle expiry-date and ruleID associated with the expiry
     // not to be confused with `Expires` HTTP header.
     pub expiration: Timestamp,
-    pub expiration_rule_id: String,
-
-    pub restore: Option<RestoreInfo>,
 
     // Checksum values
     pub checksum_crc32: String,
@@ -208,9 +153,6 @@ pub struct ObjectInfo {
     pub checksum_sha1: String,
     pub checksum_sha256: String,
     pub checksum_crc64_nvme: String,
-    pub checksum_mode: String,
-
-    pub internal: Option<Box<()>>,
 
     // Error
     pub err: Option<anyhow::Error>,
@@ -229,8 +171,6 @@ impl Clone for ObjectInfo {
             user_metadata: self.user_metadata.clone(),
             user_tags: self.user_tags.clone(),
             user_tag_count: self.user_tag_count,
-            owner: self.owner.clone(),
-            grant: self.grant.clone(),
             storage_class: self.storage_class.clone(),
             is_latest: self.is_latest,
             is_delete_marker: self.is_delete_marker,
@@ -238,9 +178,6 @@ impl Clone for ObjectInfo {
             replication_status: self.replication_status.clone(),
             replication_ready: self.replication_ready,
             expiration: self.expiration,
-            expiration_rule_id: self.expiration_rule_id.clone(),
-            restore: self.restore.clone(),
-            internal: None,
             // anyhow::Error is not Clone: keep the message.
             err: self.err.as_ref().map(|error| anyhow::anyhow!("{error}")),
             ..self.checksums_only()
@@ -257,7 +194,6 @@ impl ObjectInfo {
             checksum_sha1: self.checksum_sha1.clone(),
             checksum_sha256: self.checksum_sha256.clone(),
             checksum_crc64_nvme: self.checksum_crc64_nvme.clone(),
-            checksum_mode: self.checksum_mode.clone(),
             ..Default::default()
         }
     }

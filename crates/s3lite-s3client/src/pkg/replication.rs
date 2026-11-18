@@ -49,8 +49,6 @@ impl std::fmt::Display for MetricName {
     }
 }
 
-pub const TOTAL: &str = "Total";
-
 // OptionType specifies operation to be performed on config
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct OptionType(pub i32);
@@ -212,11 +210,6 @@ pub struct Config {
     pub rules: Vec<Rule>,
     #[serde(rename = "Role", default)]
     pub role: String,
-}
-
-// NewConfig returns a new empty Config
-pub fn new_config() -> Config {
-    Config::default()
 }
 
 // ruleStatusOf maps Options.RuleStatus (S3 client: "enable" | "disable") to the status of the rule; an already spelled out

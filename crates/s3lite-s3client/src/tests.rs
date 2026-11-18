@@ -102,10 +102,8 @@ fn http_dates_parse_in_the_three_http_formats_and_iso() {
 
 #[test]
 fn iso_dates_parse_and_times_format() {
-    let want = utc("1994-11-06T08:49:37Z");
     assert_eq!(parse_iso_time("2024-01-02T03:04:05.250Z").unwrap().timestamp_subsec_millis(), 250);
     assert!(parse_iso_time("nope").is_none());
-    assert_eq!(format_http_time(&want), "Sun, 06 Nov 1994 08:49:37 GMT");
     assert_eq!(format_rfc3339_nano(&utc("2024-01-02T03:04:05Z")), "2024-01-02T03:04:05Z");
     assert_eq!(format_rfc3339_nano(&utc("2024-01-02T03:04:05.123456789Z")), "2024-01-02T03:04:05.123456789Z");
     assert!(go_time0().is_zero());
@@ -133,23 +131,6 @@ fn argument_errors_are_error_responses() {
     assert_eq!(error.message, "Data read 3 is not equal to the size 10 of the input Reader.");
     assert!(check_bucket("ab").is_err() && check_bucket("abc").is_ok());
     assert!(check_object("").is_err() && check_object("o").is_ok());
-}
-
-#[test]
-fn object_info_rejects_a_bad_content_length() {
-    let mut headers = reqwest::header::HeaderMap::new();
-    headers.insert("content-length", "12x".parse().unwrap());
-    let error = to_object_info("b", "o", &headers).unwrap_err();
-    let er = to_error_response(&error);
-    assert_eq!((er.code.as_str(), er.bucket_name.as_str(), er.key.as_str()), ("InternalError", "b", "o"));
-    assert!(er.message.starts_with("Content-Length is not an integer"), "{}", er.message);
-    // no headers at all: size is unknown
-    let i = to_object_info("b", "o", &reqwest::header::HeaderMap::new()).unwrap();
-    assert_eq!(i.size, -1);
-    assert!(i.last_modified.is_zero());
-    assert!(i.restore.is_none());
-    let hm = header_map_of(&headers);
-    assert_eq!(hm.get_value("Content-Length"), "12x");
 }
 
 #[test]
@@ -233,50 +214,12 @@ fn signing_strips_default_ports_from_the_signed_host() {
 }
 
 #[test]
-fn v2_signing_uses_the_resource_path_with_the_bucket_for_virtual_host_style() {
-    let v2 = credentials::Value { signer_type: credentials::SIGNATURE_V2, ..static_creds() };
-    let virt = inner("s3.amazonaws.com", true, "us-east-1", BUCKET_LOOKUP_AUTO);
-    let (url, headers) = virt.prepare("GET", &ReqMeta::new("bkt", "o"), &Signing::new("us-east-1", &v2), "");
-    assert_eq!(url, "https://bkt.s3.amazonaws.com/o");
-    assert!(headers.iter().any(|(k, value)| k == "Authorization" && value.starts_with("AWS AK:")));
-}
-
-#[test]
 fn an_md5_on_the_meta_becomes_a_header() {
     let https = inner("example.com:443", true, "us-east-1", BUCKET_LOOKUP_PATH);
     let creds = static_creds();
     let mut with_md5 = ReqMeta::new("bkt", "o");
     with_md5.md5 = "abc".into();
     assert!(https.prepare("PUT", &with_md5, &Signing::new("us-east-1", &creds), "x").1.iter().any(|(k, value)| k == "Content-Md5" && value == "abc"));
-}
-
-#[test]
-fn the_offline_flag_is_only_tracked_while_a_health_check_runs() {
-    let https = inner("example.com:443", true, "us-east-1", BUCKET_LOOKUP_PATH);
-    assert!(!https.is_offline());
-    https.mark_offline();
-    assert!(!https.is_offline(), "health checking is not active");
-    *https.hc_stop.lock() = Some(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
-    https.mark_offline();
-    assert!(https.is_offline());
-}
-
-#[tokio::test]
-async fn regions_come_from_options_the_endpoint_or_the_cache() {
-    let fixed = inner("example.com", false, "ap-south-1", BUCKET_LOOKUP_PATH);
-    assert_eq!(fixed.bucket_region("bkt").await.unwrap(), "ap-south-1");
-    assert_eq!(fixed.bucket_region_cached("bkt"), "ap-south-1");
-    let amazon = inner("s3.eu-west-3.amazonaws.com", true, "", BUCKET_LOOKUP_AUTO);
-    assert_eq!(amazon.bucket_region("bkt").await.unwrap(), "eu-west-3");
-    assert_eq!(amazon.bucket_region_cached("bkt"), "eu-west-3");
-    let open = inner("example.com", false, "", BUCKET_LOOKUP_PATH);
-    assert_eq!(open.bucket_region("").await.unwrap(), "us-east-1", "service level calls use the default region");
-    open.bucket_loc.lock().insert("bkt".into(), "cached-1".into());
-    assert_eq!(open.bucket_region("bkt").await.unwrap(), "cached-1");
-    assert_eq!(open.bucket_region_cached("bkt"), "cached-1");
-    assert_eq!(open.bucket_region_cached("other"), "us-east-1");
-    assert_eq!(open.max_retries(), crate::types::DEFAULT_MAX_RETRY);
-    assert!(open.user_agent().contains("s3client/v7.0.0"));
 }
 
 #[test]
@@ -298,28 +241,6 @@ fn part_sizes_fit_the_part_count_limits() {
     // the largest object spreads over the maximum number of parts
     let (n, _, _) = optimal_part_info(MAX_MULTIPART_PUT_OBJECT_SIZE, 0).unwrap();
     assert!(n as i64 <= MAX_PARTS_COUNT);
-}
-
-#[test]
-fn checksum_of_an_unknown_type_is_empty() {
-    assert_eq!(checksum_base64(CHECKSUM_NONE, b"data"), "");
-    assert_eq!(checksum_base64(CHECKSUM_CRC32, b"123456789"), "y/Q5Jg==");
-    assert_eq!(checksum_base64(CHECKSUM_CRC32_C, b"123456789"), "4waSgw==");
-}
-
-#[test]
-fn list_results_decode_url_encoding_and_synthesise_markers() {
-    let body = b"<ListBucketResult><EncodingType>url</EncodingType><IsTruncated>true</IsTruncated><Contents><Key>b%20c</Key></Contents><CommonPrefixes><Prefix>a%2F</Prefix></CommonPrefixes></ListBucketResult>";
-    let result = parse_list_result(body, "bkt", false).unwrap();
-    assert_eq!(result.contents[0].key, "b c");
-    assert_eq!(result.next_continuation_token, "b c", "greater of last key and last prefix");
-    let v2 = parse_list_result(body, "bkt", true).unwrap();
-    assert_eq!(v2.next_continuation_token, "");
-    let plain = parse_list_result(b"<ListBucketResult><Contents><Key>b%20c</Key></Contents></ListBucketResult>", "bkt", true).unwrap();
-    assert_eq!(plain.contents[0].key, "b%20c", "without url encoding the key is verbatim");
-    let error = parse_list_result(b"<Error><Code>X</Code><Message>m</Message></Error>", "bkt", true).unwrap_err();
-    assert_eq!(to_error_response(&error).code, "X");
-    assert!(parse_list_result(b"<<", "bkt", true).is_err());
 }
 
 #[test]

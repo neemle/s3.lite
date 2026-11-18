@@ -144,11 +144,6 @@ pub fn create_string_set<T: IntoStringVec>(sl: T) -> StringSet {
     set
 }
 
-/// CopyStringSet - returns copy of given set.
-pub fn copy_string_set(set: &StringSet) -> StringSet {
-    set.clone()
-}
-
 impl StringSet {
     /// Add - adds string to the set.
     pub fn add_entry<S: Into<String>>(&mut self, element: S) {
@@ -247,11 +242,6 @@ impl StringSet {
         nset
     }
 
-    /// PrefixMatch - returns the elements having the given prefix.
-    pub fn prefix_match(&self, prefix: &str) -> StringSet {
-        self.func_match(|set_elem, prefix| set_elem.starts_with(prefix), prefix)
-    }
-
     /// ToSlice - returns StringSet as string slice (sorted).
     pub fn to_slice(&self) -> Vec<String> {
         self.0.iter().cloned().collect()
@@ -267,38 +257,6 @@ impl StringSet {
         self.clone()
     }
 
-    /// MarshalJSON - converts to JSON data.
-    pub fn marshal_json(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.to_slice())?)
-    }
-
-    /// UnmarshalJSON - parses JSON data and creates new set with it.
-    /// If 'data' contains JSON string array, the set contains each string.
-    /// If 'data' contains JSON string, the set contains the string as one element.
-    /// If 'data' contains Other JSON types, JSON parse error is returned.
-    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
-        let value: serde_json::Value = serde_json::from_slice(data)?;
-        *self = string_set_from_value(value)?;
-        Ok(())
-    }
-}
-
-pub(super) fn string_set_from_value(value: serde_json::Value) -> Result<StringSet> {
-    match value {
-        serde_json::Value::String(text) => Ok(create_string_set(vec![text])),
-        serde_json::Value::Array(items) => {
-            let mut set = new_string_set();
-            for element in items {
-                match element {
-                    serde_json::Value::String(text) => set.add_entry(text),
-                    other => return Err(anyhow!("json: cannot unmarshal {other} into Go value of type string")),
-                }
-            }
-            Ok(set)
-        }
-        serde_json::Value::Null => Ok(new_string_set()),
-        other => Err(anyhow!("json: cannot unmarshal {other} into Go value of type set.StringSet")),
-    }
 }
 
 pub(super) fn wildcard_match(pattern: &str, name: &str) -> bool {

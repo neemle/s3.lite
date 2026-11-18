@@ -12,9 +12,7 @@ impl<T: IntoClientTransport> IntoOptions for Options<T> {
             secure: self.secure,
             region: self.region,
             bucket_lookup: self.bucket_lookup,
-            trailing_headers: self.trailing_headers,
             max_retries: self.max_retries,
-            tls: self.tls,
             transport: TransportHandle(self.transport.into_client_transport()),
         }
     }
@@ -27,9 +25,7 @@ impl<'a, T: IntoClientTransport + Clone> IntoOptions for &'a Options<T> {
             secure: self.secure,
             region: self.region.clone(),
             bucket_lookup: self.bucket_lookup,
-            trailing_headers: self.trailing_headers,
             max_retries: self.max_retries,
-            tls: self.tls.clone(),
             transport: TransportHandle(self.transport.clone().into_client_transport()),
         }
     }
@@ -80,13 +76,9 @@ pub struct AdvancedObjectTaggingOptions {
 #[derive(Debug, Clone, Default)]
 pub struct GetObjectOptions {
     pub headers: HashMap<String, String>,
-    pub req_params: HashMap<String, Vec<String>>,
     pub server_side_encryption: Option<ServerSide>,
     pub version_id: String,
     pub part_number: i32,
-    // Include any checksums, if object was uploaded with checksum.
-    // For multipart objects this returns checksum for the full object.
-    pub checksum: bool,
     // To be not used by external applications
     pub internal: AdvancedGetOptions,
 }
@@ -167,30 +159,13 @@ pub struct PutObjectOptions {
     pub mode: RetentionMode,
     pub retain_until_date: Timestamp,
     pub server_side_encryption: Option<ServerSide>,
-    pub num_threads: u32,
     pub storage_class: String,
-    pub website_redirect_location: String,
     pub part_size: u64,
     pub legal_hold: LegalHoldStatus,
     pub send_content_md5: bool,
     pub disable_content_sha256: bool,
     pub disable_multipart: bool,
-    // AutoChecksum is the type of checksum that will be added if no other checksum is added,
-    // like MD5 or SHA256 streaming checksum, and it is feasible for the upload type.
-    // If none is specified CRC32C is used, since it is generally the fastest.
-    pub auto_checksum: ChecksumType,
-    // Checksum will force a checksum of the specific type.
-    // This requires that the client was created with "TrailingHeaders:true" option,
-    // and that the destination server supports it.
-    // Unavailable with V2 signatures & Google endpoints.
-    // This will disable content MD5 checksums if set.
-    pub checksum: ChecksumType,
-    // ConcurrentStreamParts will create NumThreads buffers of PartSize bytes,
-    // fill them serially and upload them in parallel.
-    // This can be used for faster uploads on non-seekable or slow-to-seek input.
-    pub concurrent_stream_parts: bool,
     pub internal: AdvancedPutOptions,
-    pub custom_headers: HashMap<String, Vec<String>>,
 }
 
 impl PutObjectOptions {
@@ -214,9 +189,6 @@ impl PutObjectOptions {
         for (k, value) in self.internal.headers() {
             set(k, &value);
         }
-        for (k, value) in self.custom_headers.iter() {
-            header.insert(k.clone(), value.clone());
-        }
         if let Some(sse) = &self.server_side_encryption {
             sse.marshal_to(|k, value| {
                 header.insert(k.to_string(), vec![value.to_string()]);
@@ -226,7 +198,7 @@ impl PutObjectOptions {
     }
 
     /// The headers of the plain options that are set (empty ones are left out): content headers, object lock,
-    /// storage class, website redirect and tags.
+    /// storage class and tags.
     fn plain_headers(&self) -> Vec<(&'static str, String)> {
         let http_time = |timestamp: &Timestamp, format: &str| if timestamp.is_zero() { String::new() } else { timestamp.format(format).to_string() };
         let candidates = [
@@ -239,7 +211,6 @@ impl PutObjectOptions {
             ("X-Amz-Object-Lock-Retain-Until-Date", http_time(&self.retain_until_date, "%Y-%m-%dT%H:%M:%SZ")),
             ("X-Amz-Object-Lock-Legal-Hold", self.legal_hold.0.clone()),
             ("X-Amz-Storage-Class", self.storage_class.clone()),
-            ("X-Amz-Website-Redirect-Location", self.website_redirect_location.clone()),
             // Tag keys/values are validated server side.
             ("X-Amz-Tagging", encode_user_tags(&self.user_tags)),
         ];
@@ -310,23 +281,8 @@ pub(super) fn is_standard_header(lk: &str) -> bool {
 #[derive(Debug, Clone, Default)]
 pub struct RemoveObjectOptions {
     pub force_delete: bool,
-    pub governance_bypass: bool,
     pub version_id: String,
     pub internal: AdvancedRemoveOptions,
-}
-
-/// RemoveObjectsOptions represents options specified by user for RemoveObjects call
-#[derive(Debug, Clone, Default)]
-pub struct RemoveObjectsOptions {
-    pub governance_bypass: bool,
-}
-
-/// RemoveObjectError - container of Multi Delete S3 API error
-#[derive(Debug, Default)]
-pub struct RemoveObjectError {
-    pub object_name: String,
-    pub version_id: String,
-    pub err: Option<anyhow::Error>,
 }
 
 /// ListObjectsOptions holds all options of a list object request
@@ -338,24 +294,6 @@ pub struct ListObjectsOptions {
     pub prefix: String,
     // Ignore '/' delimiter
     pub recursive: bool,
-    // The maximum number of objects requested per
-    // batch, advanced use-case not useful for most
-    // applications
-    pub max_keys: i32,
-    // StartAfter start listing lexically at this
-    // object onwards, this value can also be set
-    // for Marker when `UseV1` is set to true.
-    pub start_after: String,
-    // Use the deprecated list objects V1 API
-    pub use_v1: bool,
-}
-
-/// MakeBucketOptions holds all options to make a bucket
-#[derive(Debug, Clone, Default)]
-pub struct MakeBucketOptions {
-    pub region: String,
-    pub object_locking: bool,
-    pub force_create: bool,
 }
 
 #[derive(Debug, Clone, Default)]

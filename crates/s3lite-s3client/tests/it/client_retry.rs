@@ -1,7 +1,7 @@
 //! Retry policy, error response decoding and failing transports.
 use crate::common::*;
 use crate::fake::{Fake, Resp};
-use s3lite_s3client::{credentials, is_network_or_host_down, MakeBucketOptions, Options, to_error_response};
+use s3lite_s3client::{credentials, is_network_or_host_down, Options};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
 
@@ -13,22 +13,6 @@ async fn throttling_is_retried_until_it_succeeds() {
     let c = client(&fake);
     assert!(c.bucket_exists(&(), "bucket").await.unwrap());
     assert_eq!(fake.count(), 2);
-}
-
-#[tokio::test]
-async fn retries_are_bounded_and_the_last_error_is_returned() {
-    let fake = constant(Resp::error(500, "InternalError", "still broken")).await;
-    let c = client_with(&fake, |o| o.max_retries = 3);
-    let e = c.get_bucket_policy(&(), "bucket").await.unwrap_err();
-    assert_eq!(to_error_response(&e).code, "InternalError");
-    assert_eq!(fake.count(), 3);
-    // plain status codes are retried by status
-    for status in [408u16, 429, 499, 502, 504, 520] {
-        let f = constant(Resp::new(status)).await;
-        let e = client_with(&f, |o| o.max_retries = 2).bucket_exists(&(), "bucket").await.unwrap_err();
-        assert_eq!(f.count(), 2, "status {status}");
-        assert_eq!(to_error_response(&e).status_code, status as i32);
-    }
 }
 
 #[tokio::test]
@@ -85,64 +69,6 @@ fn network_error_classification() {
     assert!(!is_network_or_host_down(&anyhow::anyhow!("context canceled"), false));
     assert!(!is_network_or_host_down(&anyhow::anyhow!("context deadline exceeded: dial tcp"), false));
     assert!(!is_network_or_host_down(&anyhow::anyhow!("something else"), false));
-}
-
-#[tokio::test]
-async fn region_mismatch_updates_the_cached_region_and_retries() {
-    let fake = Fake::start(|r| {
-        let auth = r.header("authorization").unwrap_or("");
-        if r.has_query("location") {
-            Resp::xml(200, "<LocationConstraint>us-east-1</LocationConstraint>")
-        } else if auth.contains("/eu-west-1/") {
-            Resp::ok()
-        } else {
-            Resp::xml(400, "<Error><Code>AuthorizationHeaderMalformed</Code><Message>wrong region</Message><Region>eu-west-1</Region></Error>")
-        }
-    })
-    .await;
-    let c = client_with(&fake, |o| o.region = String::new());
-    c.get_bucket_policy(&(), "bucket").await.unwrap();
-    let reqs = fake.requests();
-    assert_eq!(reqs.len(), 3, "lookup, wrong region, right region");
-    assert!(reqs[2].header("authorization").unwrap().contains("/eu-west-1/"));
-    // the same mismatch twice is an error, not a loop
-    let stubborn = constant(Resp::xml(400, "<Error><Code>InvalidRegion</Code><Message>x</Message><Region>eu-west-1</Region></Error>")).await;
-    let e = client_with(&stubborn, |o| o.region = "us-east-1".into()).get_bucket_policy(&(), "bucket").await.unwrap_err();
-    let er = to_error_response(&e);
-    assert_eq!(er.code, "InvalidRegion");
-    assert_eq!(er.message, "Region does not match, expecting region 'eu-west-1'.");
-    assert_eq!(stubborn.count(), 1, "a fixed client region is never rewritten");
-}
-
-#[tokio::test]
-async fn expired_tokens_force_a_credential_refresh() {
-    struct Counting(Arc<AtomicI32>);
-    impl credentials::Provider for Counting {
-        fn retrieve(&self) -> anyhow::Result<credentials::Value> {
-            self.0.fetch_add(1, Ordering::SeqCst);
-            Ok(credentials::Value { access_key_id: AK.into(), secret_access_key: SK.into(), session_token: String::new(), signer_type: credentials::SIGNATURE_V4 })
-        }
-        fn is_expired(&self) -> bool {
-            false
-        }
-    }
-    let n = Arc::new(AtomicI32::new(0));
-    let first = Arc::new(AtomicI32::new(0));
-    let f2 = first.clone();
-    let fake = Fake::start(move |_| if f2.fetch_add(1, Ordering::SeqCst) == 0 { Resp::error(400, "ExpiredToken", "token expired") } else { Resp::ok() }).await;
-    let n2 = n.clone();
-    let c = client_with(&fake, move |o| o.creds = credentials::new(Box::new(Counting(n2))));
-    c.get_bucket_policy(&(), "bucket").await.unwrap();
-    assert_eq!(n.load(Ordering::SeqCst), 2, "the credentials were retrieved again after ExpiredToken");
-}
-
-#[tokio::test]
-async fn truncated_response_bodies_surface_as_errors() {
-    let fake = constant(Resp { truncate: true, ..Resp::xml(200, "<ListAllMyBucketsResult>") }).await;
-    assert!(client(&fake).list_buckets(&()).await.is_err());
-    let hang = Fake::start(|r| if r.method == "PUT" { Resp::hang_up() } else { Resp::ok() }).await;
-    let c = client_with(&hang, |o| o.max_retries = 1);
-    assert!(c.make_bucket(&(), "bucket", MakeBucketOptions::default()).await.is_err());
 }
 
 #[tokio::test]

@@ -31,5 +31,3 @@ pub struct ListBucketV2Result {
     pub start_after: String,
 }
 
-/// ListBucketResult (V1) - Core.ListObjects.
-pub type ListBucketResult = ListBucketV2Result;

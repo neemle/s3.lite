@@ -6,7 +6,6 @@ use s3lite_s3client::credentials::{self, Provider, Value};
 use s3lite_s3client::{PutObjectOptions};
 use s3lite_testkit::{catch_panic, panic_message};
 use std::sync::atomic::{AtomicI32, Ordering};
-use std::sync::Arc;
 
 struct Flaky {
     calls: AtomicI32,
@@ -17,7 +16,7 @@ impl Provider for Flaky {
         if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
             panic!("provider exploded");
         }
-        Ok(Value { access_key_id: AK.into(), secret_access_key: SK.into(), session_token: String::new(), signer_type: credentials::SIGNATURE_V4 })
+        Ok(Value { access_key_id: AK.into(), secret_access_key: SK.into(), session_token: String::new() })
     }
 
     fn is_expired(&self) -> bool {
@@ -34,24 +33,6 @@ fn a_panicking_provider_leaves_the_credentials_usable() {
     assert_eq!(c.get_value().unwrap().access_key_id, AK);
     assert_eq!(c.get_value().unwrap().access_key_id, AK);
     assert!(!c.is_expired());
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_panicking_token_callback_surfaces_in_the_caller() {
-    let flag = Arc::new(AtomicI32::new(0));
-    let f2 = flag;
-    let c = credentials::new_sts_web_identity(
-        "http://127.0.0.1:1",
-        Box::new(move || {
-            if f2.fetch_add(1, Ordering::SeqCst) == 0 {
-                panic!("token callback exploded");
-            }
-            Err(anyhow::anyhow!("no token"))
-        }),
-    )
-    .unwrap();
-    assert_eq!(catch_panic(|| c.get_value()).unwrap_err(), "token callback exploded");
-    assert_eq!(c.get_value().unwrap_err().to_string(), "no token", "the provider is still callable");
 }
 
 struct Bomb;

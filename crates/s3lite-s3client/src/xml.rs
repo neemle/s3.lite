@@ -23,7 +23,7 @@ impl Node {
     }
 
     /// Text of the first child with the given name ("" if absent).
-    pub fn text_of(&self, name: &str) -> String {
+    pub(crate) fn text_of(&self, name: &str) -> String {
         self.child(name).map(|child| child.text.clone()).unwrap_or_default()
     }
 
@@ -112,8 +112,8 @@ pub fn escape(text: &str) -> String {
 }
 
 /// Builder helper: `<name>escaped text</name>`.
-pub fn el(name: &str, text: &str) -> String {
+pub(crate) fn el(name: &str, text: &str) -> String {
     format!("<{0}>{1}</{0}>", name, escape(text))
 }
 
-pub const XML_HEADER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+pub(crate) const XML_HEADER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";

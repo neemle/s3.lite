@@ -5,15 +5,15 @@
 #![warn(unused_must_use)]
 use crate::prelude::*;
 
-pub const SSE_GENERIC_HEADER: &str = "X-Amz-Server-Side-Encryption";
-pub const SSE_KMS_KEY_ID: &str = "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id";
-pub const SSE_ENCRYPTION_CONTEXT: &str = "X-Amz-Server-Side-Encryption-Context";
-pub const SSE_CUSTOMER_ALGORITHM: &str = "X-Amz-Server-Side-Encryption-Customer-Algorithm";
-pub const SSE_CUSTOMER_KEY: &str = "X-Amz-Server-Side-Encryption-Customer-Key";
-pub const SSE_CUSTOMER_KEY_MD5: &str = "X-Amz-Server-Side-Encryption-Customer-Key-Md5";
-pub const SSE_COPY_CUSTOMER_ALGORITHM: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Algorithm";
-pub const SSE_COPY_CUSTOMER_KEY: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Key";
-pub const SSE_COPY_CUSTOMER_KEY_MD5: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Key-Md5";
+pub(crate) const SSE_GENERIC_HEADER: &str = "X-Amz-Server-Side-Encryption";
+pub(crate) const SSE_KMS_KEY_ID: &str = "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id";
+pub(crate) const SSE_ENCRYPTION_CONTEXT: &str = "X-Amz-Server-Side-Encryption-Context";
+pub(crate) const SSE_CUSTOMER_ALGORITHM: &str = "X-Amz-Server-Side-Encryption-Customer-Algorithm";
+pub(crate) const SSE_CUSTOMER_KEY: &str = "X-Amz-Server-Side-Encryption-Customer-Key";
+pub(crate) const SSE_CUSTOMER_KEY_MD5: &str = "X-Amz-Server-Side-Encryption-Customer-Key-Md5";
+pub(crate) const SSE_COPY_CUSTOMER_ALGORITHM: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Algorithm";
+pub(crate) const SSE_COPY_CUSTOMER_KEY: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Key";
+pub(crate) const SSE_COPY_CUSTOMER_KEY_MD5: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Key-Md5";
 
 // Type is the type of server-side-encryption
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -63,14 +63,6 @@ impl ServerSide {
         }
     }
 
-    // GetKeyID returns the KMS key id.
-    pub fn get_key_id(&self) -> String {
-        match self {
-            ServerSide::Kms { key_id, .. } => key_id.clone(),
-            _ => String::new(),
-        }
-    }
-
     // Marshal adds encryption headers to the provided HTTP headers. It marshals encryption headers
     // for SSE-C copy-source variants using the copy-source header names.
     pub fn marshal(&self, headers: &mut HashMap<String, String>) {
@@ -103,7 +95,7 @@ impl ServerSide {
     }
 
     // MarshalHeader is Marshal into any header-like container exposing Set(k, v).
-    pub fn marshal_to<F: FnMut(&str, &str)>(&self, mut set: F) {
+    pub(crate) fn marshal_to<F: FnMut(&str, &str)>(&self, mut set: F) {
         let mut headers = HashMap::new();
         self.marshal(&mut headers);
         for (k, value) in headers.iter() {
@@ -185,5 +177,3 @@ pub fn sse(sse: Option<ServerSide>) -> Option<ServerSide> {
     }
 }
 
-// DefaultPbkdf2Iterations is the PBKDF2 iteration count used by the client-side cbc helpers.
-pub const DEFAULT_PBKDF2_ITERATIONS: u32 = 4096;

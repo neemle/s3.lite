@@ -122,12 +122,7 @@ impl<'a> MetadataCopy<'a> {
     /// replicate metadata for object tagging/copy with metadata replacement
     fn options(&self) -> Result<s3lite_s3client::CopyObjectOptions> {
         let source = self.source;
-        let source_options = s3c::CopySrcOptions {
-            bucket: self.target.bucket.clone(),
-            object: self.info.name.clone(),
-            version_id: source.version_id.clone(),
-            ..Default::default()
-        };
+        let source_options = s3c::CopySrcOptions { version_id: source.version_id.clone() };
         let destination = self.destination_options()?;
         Ok(s3lite_s3client::CopyObjectOptions { metadata: get_copy_obj_metadata(source, &self.target.storage_class), source: source_options, destination })
     }

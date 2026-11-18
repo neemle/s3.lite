@@ -8,7 +8,6 @@ use s3lite_time::Timestamp;
 use super::base::*;
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use super::pkg::credentials::Value;
 use super::pkg::s3utils;
@@ -20,40 +19,25 @@ pub(super) const LIBRARY_VERSION: &str = "7.0.0";
 pub(super) const DEFAULT_REGION: &str = "us-east-1";
 pub(super) const STREAM_CHUNK_SIZE: usize = 64 * 1024;
 
-pub(super) const HEALTH_UNKNOWN: i32 = -1;
-pub(super) const HEALTH_OFFLINE: i32 = 0;
-pub(super) const HEALTH_ONLINE: i32 = 1;
-
 // ---------------------------------------------------------------------------------------------
-// The HTTP stack of a client (Go: the `Transport` of `s3c.Options`); its TLS knobs are `Options::TLS`.
+// The HTTP stack of a client (Go: the `Transport` of `s3c.Options`).
 
-pub(super) fn new_http_client(secure: bool, tls: &TlsOptions) -> Result<reqwest::Client> {
-    new_http_client_builder(secure, tls)?.build().map_err(anyhow::Error::new)
+pub(super) fn new_http_client() -> Result<reqwest::Client> {
+    http_client_builder().build().map_err(anyhow::Error::new)
 }
 
 /// Same HTTP stack with an overall request timeout (credential providers, which have no client options).
-pub(super) fn new_http_client_with_timeout(secure: bool, timeout: Duration) -> Result<reqwest::Client> {
-    new_http_client_builder(secure, &TlsOptions::default())?.timeout(timeout).build().map_err(anyhow::Error::new)
+pub(super) fn new_http_client_with_timeout(timeout: Duration) -> Result<reqwest::Client> {
+    http_client_builder().timeout(timeout).build().map_err(anyhow::Error::new)
 }
 
-fn new_http_client_builder(secure: bool, tls: &TlsOptions) -> Result<reqwest::ClientBuilder> {
-    let mut builder = reqwest::Client::builder()
+fn http_client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(30))
         .pool_idle_timeout(Duration::from_secs(90))
         .tcp_keepalive(Duration::from_secs(30))
-        .pool_max_idle_per_host(16);
-    if secure {
-        for der in tls.root_c_as.iter() {
-            if let Ok(certificate) = reqwest::Certificate::from_der(der) {
-                builder = builder.add_root_certificate(certificate);
-            }
-        }
-        if tls.insecure_skip_verify {
-            builder = builder.danger_accept_invalid_certs(true);
-        }
-    }
-    Ok(builder)
+        .pool_max_idle_per_host(16)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -72,7 +56,7 @@ impl<'a> Signing<'a> {
     /// No key pair (or an anonymous signer): the request is sent unsigned.
     pub(crate) fn is_anonymous(&self) -> bool {
         let credentials = self.creds;
-        credentials.access_key_id == "" || credentials.secret_access_key == "" || credentials.signer_type.is_anonymous()
+        credentials.access_key_id == "" || credentials.secret_access_key == ""
     }
 
     fn params(&self) -> signer::SignParams<'a> {
@@ -80,18 +64,10 @@ impl<'a> Signing<'a> {
     }
 }
 
-/// Signs a request of a credentialed client with signature V2 or V4 (`resource` is the V2 resource path).
-fn sign_request(request: &mut SignRequest, sg: &Signing<'_>, resource: &str, payload_hash: &str) {
-    let now = Timestamp::now();
-    if sg.creds.signer_type.is_v2() {
-        signer::sign_v2(request, resource, &sg.creds.access_key_id, &sg.creds.secret_access_key, now);
-        if sg.creds.session_token != "" {
-            request.set_header("X-Amz-Security-Token", &sg.creds.session_token);
-        }
-    } else {
-        request.set_header("X-Amz-Content-Sha256", payload_hash);
-        signer::sign_v4_with(request, &sg.params(), "s3", payload_hash, now);
-    }
+/// Signs a request of a credentialed client with signature V4.
+fn sign_request(request: &mut SignRequest, sg: &Signing<'_>, payload_hash: &str) {
+    request.set_header("X-Amz-Content-Sha256", payload_hash);
+    signer::sign_v4_with(request, &sg.params(), "s3", payload_hash, Timestamp::now());
 }
 
 pub(super) struct ClientInner {
@@ -102,14 +78,11 @@ pub(super) struct ClientInner {
     pub http: Mutex<reqwest::Client>,
     pub custom: Mutex<Option<Arc<dyn s3lite_kernel::domain::kernel::roundtrip::RoundTripper>>>,
     pub bucket_loc: Mutex<HashMap<String, String>>,
-    pub health_status: AtomicI32,
-    pub hc_stop: Mutex<Option<Arc<AtomicBool>>>,
 }
 
 impl ClientInner {
     pub fn new(endpoint_url: URL, options: ClientOptions) -> Result<ClientInner> {
-        let secure = endpoint_url.scheme == "https";
-        let http = new_http_client(secure, &options.tls)?;
+        let http = new_http_client()?;
         let custom = Mutex::new(options.transport.0.clone());
         Ok(ClientInner {
             endpoint_url,
@@ -119,8 +92,6 @@ impl ClientInner {
             http: Mutex::new(http),
             custom,
             bucket_loc: Mutex::new(HashMap::new()),
-            health_status: AtomicI32::new(HEALTH_UNKNOWN),
-            hc_stop: Mutex::new(None),
         })
     }
 
@@ -143,16 +114,6 @@ impl ClientInner {
             ua.push_str(&format!(" {n}/{version}"));
         }
         ua
-    }
-
-    pub fn is_offline(&self) -> bool {
-        self.health_status.load(Ordering::SeqCst) == HEALTH_OFFLINE
-    }
-
-    pub fn mark_offline(&self) {
-        if self.hc_stop.lock().is_some() {
-            self.health_status.store(HEALTH_OFFLINE, Ordering::SeqCst);
-        }
     }
 
     // ---- target URL -------------------------------------------------------------------------
@@ -197,11 +158,6 @@ impl ClientInner {
         request
     }
 
-    /// Resource of a V2 signature: the path, prefixed with the bucket for virtual hosted style requests.
-    fn v2_resource(&self, host: &str, bucket: &str, path: &str) -> String {
-        if host != self.endpoint_url.host { format!("/{bucket}{path}") } else { path.to_string() }
-    }
-
     /// Builds and signs a request. Returns (url, headers to send).
     pub fn prepare(&self, method: &str, metadata: &ReqMeta, sg: &Signing<'_>, payload_hash: &str) -> (String, Vec<(String, String)>) {
         let (host, path) = self.target(&metadata.bucket, &metadata.object);
@@ -210,8 +166,7 @@ impl ClientInner {
             request.set_header("Content-Md5", &metadata.md5);
         }
         if !sg.is_anonymous() {
-            let resource = self.v2_resource(&host, &metadata.bucket, &path);
-            sign_request(&mut request, sg, &resource, payload_hash);
+            sign_request(&mut request, sg, payload_hash);
         }
         (self.make_url(&host, &path, &metadata.query), request.headers)
     }
@@ -256,20 +211,6 @@ impl ClientInner {
                 Ok(DEFAULT_REGION.to_string())
             }
         }
-    }
-
-    /// Cached / derived region without any network access.
-    pub(crate) fn bucket_region_cached(&self, bucket: &str) -> String {
-        if self.opts.region != "" {
-            return self.opts.region.clone();
-        }
-        if s3utils::is_amazon_endpoint(&self.endpoint_url.host) && self.endpoint_url.hostname() != "s3.amazonaws.com" {
-            let region = s3utils::get_region_from_url(&self.endpoint_url.host);
-            if region != "" {
-                return region;
-            }
-        }
-        self.bucket_loc.lock().get(bucket).cloned().unwrap_or_else(|| DEFAULT_REGION.to_string())
     }
 
     async fn lookup_location(&self, bucket: &str) -> Result<String> {
@@ -321,21 +262,12 @@ impl ClientInner {
 
     pub async fn dispatch(&self, rb: reqwest::RequestBuilder) -> Result<reqwest::Response> {
         let custom = self.custom.lock().clone();
-        let sent = match custom {
+        match custom {
             None => rb.send().await.map_err(anyhow::Error::new),
             Some(tr) => match rb.build() {
                 Ok(request) => crate::transport::perform_round_trip(&*tr, request).await,
                 Err(error) => Err(anyhow::Error::new(error)),
             },
-        };
-        match sent {
-            Ok(response) => Ok(response),
-            Err(error) => {
-                if is_network_or_host_down(&error, false) {
-                    self.mark_offline();
-                }
-                Err(error)
-            }
         }
     }
 
@@ -427,7 +359,7 @@ impl ClientInner {
         let region = self.signing_region(&metadata).await?;
         let creds = self.opts.creds.get_value()?;
         let sg = Signing::new(&region, &creds);
-        let use_chunked = !sg.is_anonymous() && creds.signer_type.is_v4() && !self.secure() && metadata.sha256 == "" && !metadata.unsigned;
+        let use_chunked = !sg.is_anonymous() && !self.secure() && metadata.sha256 == "" && !metadata.unsigned;
         let mut metadata = metadata;
         let job = if use_chunked {
             // aws-chunked framing with a signature chain.
@@ -887,10 +819,6 @@ pub(super) fn go_time0() -> Timestamp {
     Timestamp::default()
 }
 
-pub(super) fn format_http_time(timestamp: &Timestamp) -> String {
-    timestamp.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
-}
-
 pub(super) fn format_rfc3339_nano(timestamp: &Timestamp) -> String {
     timestamp.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
 }
@@ -943,9 +871,7 @@ fn apply_metadata_headers(oi: &mut ObjectInfo, headers: &reqwest::header::Header
     oi.replication_status = header_str(headers, "x-amz-replication-status");
     oi.replication_ready = header_str(headers, "x-minio-replication-ready") == "true";
     oi.storage_class = header_str(headers, "x-amz-storage-class");
-    let (exp_time, rule_id) = amz_expiration_to_expiry_date_rule_id(&header_str(headers, "x-amz-expiration"));
-    oi.expiration = exp_time;
-    oi.expiration_rule_id = rule_id;
+    oi.expiration = expiry_date_of(&header_str(headers, "x-amz-expiration"));
     oi.metadata = metadata;
     oi.user_metadata = user_metadata;
     oi.user_tags = match header_str(headers, "x-amz-tagging") {
@@ -953,7 +879,6 @@ fn apply_metadata_headers(oi: &mut ObjectInfo, headers: &reqwest::header::Header
         _ => HashMap::new(),
     };
     oi.user_tag_count = header_str(headers, "x-amz-tagging-count").parse::<i32>().unwrap_or(0);
-    oi.restore = parse_restore(&header_str(headers, "x-amz-restore"));
 }
 
 fn apply_checksum_headers(oi: &mut ObjectInfo, headers: &reqwest::header::HeaderMap) {
@@ -962,7 +887,6 @@ fn apply_checksum_headers(oi: &mut ObjectInfo, headers: &reqwest::header::Header
     oi.checksum_sha1 = header_str(headers, "x-amz-checksum-sha1");
     oi.checksum_sha256 = header_str(headers, "x-amz-checksum-sha256");
     oi.checksum_crc64_nvme = header_str(headers, "x-amz-checksum-crc64nvme");
-    oi.checksum_mode = header_str(headers, "x-amz-checksum-type");
 }
 
 /// Metadata: standard + amz + s3.lite headers (canonical keys), and the user metadata of `x-amz-meta-*`.
@@ -999,44 +923,12 @@ pub(super) fn canonical_header_key(lk: &str) -> String {
     out
 }
 
-/// x-amz-expiration: `expiry-date="Fri, 21 Dec 2012 00:00:00 GMT", rule-id="..."`
-fn amz_expiration_to_expiry_date_rule_id(text: &str) -> (Timestamp, String) {
-    let mut date = go_time0();
-    let mut rule = String::new();
-    if text == "" {
-        return (date, rule);
-    }
-    if let Some(i) = text.find("expiry-date=\"") {
-        let rest = &text[i + "expiry-date=\"".len()..];
-        if let Some(j) = rest.find('"')
-            && let Some(parsed) = parse_http_time(&rest[..j]) {
-                date = parsed;
-            }
-    }
-    if let Some(i) = text.find("rule-id=\"") {
-        let rest = &text[i + "rule-id=\"".len()..];
-        if let Some(j) = rest.find('"') {
-            rule = rest[..j].to_string();
-        }
-    }
-    (date, rule)
-}
-
-/// x-amz-restore: `ongoing-request="false", expiry-date="Fri, 21 Dec 2012 00:00:00 GMT"`
-fn parse_restore(text: &str) -> Option<RestoreInfo> {
-    if text == "" {
-        return None;
-    }
-    let ongoing = text.contains("ongoing-request=\"true\"");
-    let mut expiry = go_time0();
-    if let Some(i) = text.find("expiry-date=\"") {
-        let rest = &text[i + "expiry-date=\"".len()..];
-        if let Some(j) = rest.find('"')
-            && let Some(parsed) = parse_http_time(&rest[..j]) {
-                expiry = parsed;
-            }
-    }
-    Some(RestoreInfo { ongoing_restore: ongoing, expiry_time: expiry })
+/// The expiry date of an x-amz-expiration value (`expiry-date="Fri, 21 Dec 2012 00:00:00 GMT", rule-id="..."`); the
+/// zero time when there is none.
+pub(super) fn expiry_date_of(text: &str) -> Timestamp {
+    let Some(start) = text.find("expiry-date=\"") else { return go_time0() };
+    let rest = &text[start + "expiry-date=\"".len()..];
+    rest.find('"').and_then(|end| parse_http_time(&rest[..end])).unwrap_or_else(go_time0)
 }
 
 pub(super) fn header_map_of(headers: &reqwest::header::HeaderMap) -> Header {

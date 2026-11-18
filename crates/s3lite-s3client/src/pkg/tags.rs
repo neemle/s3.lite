@@ -32,19 +32,19 @@ impl std::fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
-pub fn err_too_many_object_tags() -> Error {
+pub(crate) fn err_too_many_object_tags() -> Error {
     Error::new("BadRequest", "Tags cannot be more than 10")
 }
-pub fn err_too_many_tags() -> Error {
+pub(crate) fn err_too_many_tags() -> Error {
     Error::new("BadRequest", "Tags cannot be more than 50")
 }
-pub fn err_invalid_tag_key() -> Error {
+pub(crate) fn err_invalid_tag_key() -> Error {
     Error::new("InvalidTag", "The TagKey you have provided is invalid")
 }
-pub fn err_invalid_tag_value() -> Error {
+pub(crate) fn err_invalid_tag_value() -> Error {
     Error::new("InvalidTag", "The TagValue you have provided is invalid")
 }
-pub fn err_invalid_tag_key_unique() -> Error {
+pub(crate) fn err_invalid_tag_key_unique() -> Error {
     Error::new("InvalidTag", "Cannot provide multiple Tags with the same key")
 }
 
@@ -158,7 +158,7 @@ impl Tags {
     }
 
     // ToQuery returns tags in query string format.
-    pub fn to_query(&self) -> String {
+    pub(crate) fn to_query(&self) -> String {
         let mut pairs: Vec<(&String, &String)> = self.tag_set.tags.iter().map(|tag| (&tag.key, &tag.value)).collect();
         pairs.sort();
         let mut ser = url::form_urlencoded::Serializer::new(String::new());
@@ -203,7 +203,7 @@ impl Tags {
     }
 
     // MarshalXML encodes to XML (root element Tagging).
-    pub fn marshal_xml(&self) -> Result<Vec<u8>> {
+    pub(crate) fn marshal_xml(&self) -> Result<Vec<u8>> {
         Ok(quick_xml::se::to_string(self)?.into_bytes())
     }
 
@@ -264,21 +264,10 @@ fn new_tags_internal(tag_map: &HashMap<String, String>, is_object: bool) -> Resu
     Ok(tags)
 }
 
-// NewTags creates Tags from tagMap, If isObject is set, it validates for object tags.
-pub fn new_tags(tag_map: &HashMap<String, String>, is_object: bool) -> Result<Tags> {
-    new_tags_internal(tag_map, is_object)
-}
-
 // MapToObjectTags converts an input map of key and value into
 // *Tags data structure with validation.
 pub fn map_to_object_tags(tag_map: &HashMap<String, String>) -> Result<Tags> {
     new_tags_internal(tag_map, true)
-}
-
-// MapToBucketTags converts an input map of key and value into
-// *Tags data structure with validation.
-pub fn map_to_bucket_tags(tag_map: &HashMap<String, String>) -> Result<Tags> {
-    new_tags_internal(tag_map, false)
 }
 
 fn parse_query(text: &str) -> Result<HashMap<String, String>> {
@@ -305,7 +294,3 @@ pub fn parse_object_tags(text: &str) -> Result<Tags> {
     parse_text(text, true)
 }
 
-// ParseBucketTags decodes HTTP query formatted string into bucket tags.
-pub fn parse_bucket_tags(text: &str) -> Result<Tags> {
-    parse_text(text, false)
-}

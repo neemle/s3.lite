@@ -1,8 +1,7 @@
 //! Client construction, presigning, user agent, health check and process wide knobs.
 use crate::common::*;
 use crate::fake::{Fake, Resp};
-use s3lite_s3client::{credentials, Client, Options, to_error_response};
-use std::time::Duration;
+use s3lite_s3client::{Client, Options, to_error_response};
 
 #[test]
 fn endpoint_is_split_into_scheme_host_and_path_prefix() {
@@ -78,34 +77,3 @@ async fn bucket_location_is_looked_up_once_and_cached() {
     assert_eq!(ok.unwrap(), false, "NoSuchBucket from the lookup reads as 'does not exist'");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn health_check_marks_the_client_offline_and_recovers() {
-    // reserve a port nobody listens on
-    let port = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap().port()
-    };
-    let address = format!("127.0.0.1:{port}");
-    let c = s3lite_s3client::new(&address, Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), max_retries: 1, ..Default::default() }).unwrap();
-    assert!(c.is_online() && !c.is_offline(), "unknown health counts as online");
-    assert!(c.health_check(Duration::from_millis(500)).is_err());
-    let stop = c.health_check(Duration::from_secs(1)).unwrap();
-    assert!(c.is_online());
-    let again = c.health_check(Duration::from_secs(1)).unwrap();
-    again(); // the second registration is a no-op
-    assert!(c.bucket_exists(&(), "bucket").await.is_err());
-    assert!(c.is_offline(), "a refused connection marks the client offline");
-    // the endpoint comes back: the probe flips the client online again
-    let _fake = Fake::start_on(&address, |_| Resp::ok()).await;
-    let mut online = false;
-    for _ in 0..40 {
-        if c.is_online() {
-            online = true;
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(250)).await;
-    }
-    assert!(online, "client did not recover");
-    stop();
-    assert!(!c.is_offline());
-}

@@ -116,7 +116,6 @@ pub(crate) fn new_warm_backend_srv(replication: &ReplState, conf: admin_types::T
         creds: creds,
         secure: endpoint.scheme() == "https",
         transport: replication.remote_target_transport.clone(),
-        trailing_headers: true,
         max_retries: s3c::NO_RETRIES,
         ..Default::default()
     };

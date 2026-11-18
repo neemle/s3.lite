@@ -111,7 +111,7 @@ fn validate_s3_tier_credentials(conf: &admin_types::TierS3) -> Result<()> {
 /// The credentials of an S3 tier: the role of the host, the web identity of a token file, or the static keys.
 fn s3_tier_credentials(conf: &admin_types::TierS3) -> Result<credentials::Credentials> {
     if conf.aws_role {
-        return Ok(credentials::new(Box::new(credentials::IAM { client: (), ..Default::default() })));
+        return Ok(credentials::new(Box::new(credentials::IAM::default())));
     }
     if !conf.aws_role_web_identity_token_file.is_empty() && !conf.aws_role_arn.is_empty() {
         let mut session_name = conf.aws_role_session_name.clone();
@@ -120,7 +120,6 @@ fn s3_tier_credentials(conf: &admin_types::TierS3) -> Result<credentials::Creden
             session_name = "minio-tier-".to_string() + &must_get_uuid();
         }
         let web_identity = credentials::IAM {
-            client: (),
             eks_identity: credentials::EKSIdentity {
                 token_file: conf.aws_role_web_identity_token_file.clone(),
                 role_arn: conf.aws_role_arn.clone(),

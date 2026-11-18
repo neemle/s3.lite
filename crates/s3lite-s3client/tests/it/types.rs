@@ -1,5 +1,4 @@
 //! Public data types: option headers, checksum types, URL helpers and the XML helpers.
-use s3lite_s3client::xml;
 use s3lite_s3client::*;
 
 fn first(h: &std::collections::HashMap<String, Vec<String>>, key: &str) -> Option<String> {
@@ -53,27 +52,6 @@ fn error_response_is_a_std_error() {
     assert_eq!(e.error(), "m");
     let from_xml: ErrorResponse = quick_xml::de::from_str("<Error><Code>X</Code><Message>y</Message><RequestId>r</RequestId><HostId>h</HostId><Region>g</Region></Error>").unwrap();
     assert_eq!((from_xml.code.as_str(), from_xml.request_id.as_str(), from_xml.host_id.as_str(), from_xml.region.as_str()), ("X", "r", "h", "g"));
-}
-
-#[test]
-fn xml_helpers_parse_escape_and_navigate() {
-    let n = xml::parse(b"<?xml version=\"1.0\"?><Root xmlns=\"urn:x\"><A>1</A><B><C>c&amp;d</C><C><![CDATA[<raw>]]></C></B><Empty/><A>2</A></Root>").unwrap();
-    assert_eq!(n.name, "Root");
-    assert_eq!(n.text_of("A"), "1");
-    assert_eq!(n.all("A").count(), 2);
-    assert!(n.has("Empty") && !n.has("Nope"));
-    assert_eq!(n.text_of("Nope"), "");
-    let b = n.child("B").unwrap();
-    assert_eq!(b.all("C").map(|c| c.text.clone()).collect::<Vec<_>>(), ["c&d", "<raw>"]);
-    assert!(xml::parse(b"").is_err());
-    assert!(xml::parse(b"<a><b></a>").unwrap_err().contains("XML syntax error"));
-    assert!(xml::parse(b"<a>&bogus;</a>").unwrap_err().contains("XML text error"));
-    assert_eq!(xml::escape("<a href=\"x\">'&'\t\n\r"), "&lt;a href=&#34;x&#34;&gt;&#39;&amp;&#39;&#x9;&#xA;&#xD;");
-    assert_eq!(xml::escape("plain"), "plain");
-    assert_eq!(xml::el("K", "a<b"), "<K>a&lt;b</K>");
-    assert!(xml::XML_HEADER.starts_with("<?xml"));
-    let _ = format!("{n:?}");
-    assert!(xml::Node::default().children.is_empty());
 }
 
 #[test]

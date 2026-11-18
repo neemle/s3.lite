@@ -2,36 +2,6 @@
 use crate::prelude::*;
 use parking_lot::Mutex;
 
-// SignatureType is type of Authorization requested for a given HTTP request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct SignatureType(pub i32);
-
-// Different types of supported signatures - default is SignatureV4 or SignatureDefault.
-pub const SIGNATURE_DEFAULT: SignatureType = SignatureType(0);
-pub const SIGNATURE_V4: SignatureType = SignatureType(1);
-pub const SIGNATURE_V2: SignatureType = SignatureType(2);
-pub const SIGNATURE_V4_STREAMING: SignatureType = SignatureType(3);
-pub const SIGNATURE_ANONYMOUS: SignatureType = SignatureType(4);
-
-impl SignatureType {
-    // IsV2 - is signature SignatureV2?
-    pub fn is_v2(&self) -> bool {
-        *self == SIGNATURE_V2
-    }
-    // IsV4 - is signature SignatureV4?
-    pub fn is_v4(&self) -> bool {
-        *self == SIGNATURE_V4 || *self == SIGNATURE_DEFAULT
-    }
-    // IsStreamingV4 - is signature SignatureV4Streaming?
-    pub fn is_streaming_v4(&self) -> bool {
-        *self == SIGNATURE_V4_STREAMING
-    }
-    // IsAnonymous - is signature empty?
-    pub fn is_anonymous(&self) -> bool {
-        *self == SIGNATURE_ANONYMOUS
-    }
-}
-
 // A Value is the S3 credentials value for individual credential fields.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Value {
@@ -41,8 +11,6 @@ pub struct Value {
     pub secret_access_key: String,
     // S3 Session Token
     pub session_token: String,
-    // Signature Type.
-    pub signer_type: SignatureType,
 }
 
 // A Provider is the interface for any component which will provide credentials
@@ -126,25 +94,15 @@ impl Credentials {
     pub fn is_expired(&self) -> bool {
         self.inner.as_ref().is_some_and(|inner| *inner.force_refresh.lock() || inner.provider.is_expired())
     }
-
-    // GetWithContext (context is dropped).
-    pub fn get_with_context<C: ?Sized>(&self, _cc: &C) -> Result<Value> {
-        self.get_value()
-    }
 }
 
-// A Static is a set of credentials which are set programmatically,
-// and will never expire.
-#[derive(Debug, Clone, Default)]
-pub struct Static {
-    pub value: Value,
+// A Static is a set of credentials which are set programmatically, and will never expire.
+struct Static {
+    value: Value,
 }
 
 impl Provider for Static {
     fn retrieve(&self) -> Result<Value> {
-        if self.value.access_key_id == "" || self.value.secret_access_key == "" {
-            return Ok(Value { signer_type: SIGNATURE_ANONYMOUS, ..Default::default() });
-        }
         Ok(self.value.clone())
     }
 
@@ -153,59 +111,14 @@ impl Provider for Static {
     }
 }
 
-// NewStatic returns a pointer to a new Credentials object
-// wrapping a static credentials value provider.
-pub fn new_static(access_key_id: &str, secret_access_key: &str, session_token: &str, signer_type: SignatureType) -> Credentials {
+// NewStaticV4 returns a pointer to a new Credentials object wrapping a static credentials value provider.
+// Without an access key and a secret key the requests are anonymous.
+pub fn new_static_v4(access_key_id: &str, secret_access_key: &str, session_token: &str) -> Credentials {
     new(Box::new(Static {
         value: Value {
             access_key_id: access_key_id.to_string(),
             secret_access_key: secret_access_key.to_string(),
             session_token: session_token.to_string(),
-            signer_type: signer_type,
         },
     }))
 }
-
-// NewStaticV2 returns a pointer to a new Credentials object
-// wrapping a static credentials value provider, signature is
-// set to v2. If access and secret are not specified then
-// regardless of signature type set it Value will return
-// as anonymous.
-pub fn new_static_v2(access_key_id: &str, secret_access_key: &str, session_token: &str) -> Credentials {
-    new_static(access_key_id, secret_access_key, session_token, SIGNATURE_V2)
-}
-
-// NewStaticV4 is similar to NewStaticV2 with similar considerations.
-pub fn new_static_v4(access_key_id: &str, secret_access_key: &str, session_token: &str) -> Credentials {
-    new_static(access_key_id, secret_access_key, session_token, SIGNATURE_V4)
-}
-
-// ErrorResponse - Is the typed error returned by all API operations (STS flavour).
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ErrorResponse {
-    #[serde(rename = "Code")]
-    pub code: String,
-    #[serde(rename = "Message")]
-    pub message: String,
-    #[serde(rename = "BucketName")]
-    pub bucket_name: String,
-    #[serde(rename = "Key")]
-    pub key: String,
-    #[serde(rename = "RequestID")]
-    pub request_id: String,
-    #[serde(rename = "HostID")]
-    pub host_id: String,
-    #[serde(rename = "Region")]
-    pub region: String,
-    #[serde(rename = "StatusCode")]
-    pub status_code: i32,
-}
-
-impl std::fmt::Display for ErrorResponse {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.message)
-    }
-}
-impl std::error::Error for ErrorResponse {}
-
-// IAM / STS providers live in providers.rs.

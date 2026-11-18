@@ -9,7 +9,6 @@
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
-use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc;
 
 use super::object::*;
@@ -17,7 +16,7 @@ use super::pkg::tags::Tags;
 use super::request::*;
 use super::signer;
 use super::types::*;
-use super::xml::{self, el, escape, XML_HEADER};
+use super::xml::{self, el, XML_HEADER};
 
 const S3_NAMESPACE: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
 
@@ -64,56 +63,6 @@ pub fn new<O: IntoOptions>(endpoint: &str, options: O) -> Result<Client> {
     };
     let endpoint_url = URL { scheme: scheme, host: host, path: path, raw_query: String::new() };
     Ok(Client { inner: Arc::new(ClientInner::new(endpoint_url, options)?) })
-}
-
-/// DefaultTransport - this default transport is similar to http.DefaultTransport
-/// but with additional param DisableCompression is set to true to avoid
-/// decompressing content with 'gzip' encoding.
-pub fn default_transport(secure: bool) -> Result<Arc<dyn std::any::Any + Send + Sync>> {
-    Ok(Arc::new(new_http_client(secure, &TlsOptions::default())?))
-}
-
-/// Background health check: every `every` it probes an offline endpoint until `stop` is set.
-async fn health_loop(inner: Arc<ClientInner>, stop: Arc<AtomicBool>, probe: String, every: Duration) {
-    loop {
-        tokio::time::sleep(every).await;
-        if stop.load(Ordering::SeqCst) {
-            return;
-        }
-        if inner.is_offline() {
-            probe_back_online(&inner, &probe).await;
-        }
-    }
-}
-
-/// Flips an offline client back online when the endpoint answers (with anything but a network failure).
-async fn probe_back_online(inner: &ClientInner, probe: &str) {
-    let ok = match tokio::time::timeout(Duration::from_secs(3), inner.bucket_region_probe(probe)).await {
-        Ok(Ok(_)) => true,
-        Ok(Err(error)) => !is_network_or_host_down(&error, false),
-        Err(_) => false,
-    };
-    if ok {
-        let _ = inner.health_status.compare_exchange(HEALTH_OFFLINE, HEALTH_ONLINE, Ordering::SeqCst, Ordering::SeqCst);
-    }
-}
-
-/// Query parameters accepted by the presign calls (Go: url.Values).
-pub trait ReqParams {
-    fn to_pairs(&self) -> Vec<(String, String)>;
-}
-
-/// Any map-like `url.Values` (e.g. the vendored `url::Values`, which derefs to a `HashMap`).
-impl<T: std::ops::Deref<Target = HashMap<String, Vec<String>>> + ?Sized> ReqParams for T {
-    fn to_pairs(&self) -> Vec<(String, String)> {
-        let mut out = Vec::new();
-        for (k, vs) in self.iter() {
-            for value in vs {
-                out.push((k.clone(), value.clone()));
-            }
-        }
-        out
-    }
 }
 
 /// Bucket and key of an object.
@@ -206,32 +155,6 @@ struct PartSlice<'a> {
     len: i64,
 }
 
-/// Default retention of an object lock configuration: mode, validity and unit (`DAYS` or `YEARS`) are optional.
-#[derive(Default)]
-pub struct DefaultRetention<'a> {
-    pub mode: Option<RetentionMode>,
-    pub validity: Option<u32>,
-    pub unit: Option<&'a str>,
-}
-
-/// Retention of an object version: mode and until date are optional.
-#[derive(Default)]
-pub struct ObjectRetention<'a> {
-    pub version_id: &'a str,
-    pub mode: Option<RetentionMode>,
-    pub retain_until: Option<Timestamp>,
-    pub governance_bypass: bool,
-}
-
-/// Arguments of `Core.ListObjects` (V1 listing page).
-#[derive(Debug, Clone, Copy, Default)]
-pub struct ListArgs<'a> {
-    pub prefix: &'a str,
-    pub marker: &'a str,
-    pub delimiter: &'a str,
-    pub max_keys: i32,
-}
-
 /// Arguments of `Core.ListObjectsV2` (one listing page).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ListV2Args<'a> {
@@ -240,17 +163,6 @@ pub struct ListV2Args<'a> {
     pub continuation_token: &'a str,
     pub delimiter: &'a str,
     pub max_keys: i32,
-}
-
-/// Arguments of `Core.CopyObjectPart`: copies (a range of) `src` into part `partID` of the upload of `dest`.
-pub struct CopyPartArgs<'a> {
-    pub src: ObjectRef<'a>,
-    pub dest: ObjectRef<'a>,
-    pub upload_id: &'a str,
-    pub part_id: i32,
-    pub start_offset: i64,
-    pub length: i64,
-    pub metadata: HashMap<String, String>,
 }
 
 /// The outcome of a HEAD: the object, or the partial information and the error of a failed response.
@@ -278,7 +190,6 @@ fn remove_meta(bucket_name: &str, object_name: &str, options: &RemoveObjectOptio
     let i = &options.internal;
     ReqMeta::new(bucket_name, object_name)
         .query_if(options.version_id != "", "versionId", &options.version_id)
-        .header_if(options.governance_bypass, "X-Amz-Bypass-Governance-Retention", "true")
         .header_if(options.force_delete, "X-Minio-Force-Delete", "true")
         .header_if(i.replication_delete_marker, "X-Minio-Source-DeleteMarker", "true")
         .header_if(!i.replication_m_time.is_zero(), "X-Minio-Source-Mtime", &format_rfc3339_nano(&i.replication_m_time))
@@ -287,59 +198,12 @@ fn remove_meta(bucket_name: &str, object_name: &str, options: &RemoveObjectOptio
         .header_if(i.replication_validity_check, "X-Minio-Source-Replication-Check", "true")
 }
 
-/// Task behind `RemoveObjects`: deletes the objects received on `objectsCh` in batches of 1000 and reports failures.
-async fn remove_objects_task(inner: Arc<ClientInner>, bucket: String, mut objects_ch: mpsc::Receiver<ObjectInfo>, governance_bypass: bool, sender: mpsc::Sender<RemoveObjectError>) {
-    if let Err(error) = check_bucket(&bucket) {
-        let _ = sender.send(RemoveObjectError { err: Some(error), ..Default::default() }).await;
-        return;
-    }
-    loop {
-        let (batch, done) = next_batch(&mut objects_ch).await;
-        if batch.is_empty() {
-            break;
-        }
-        for failure in inner.remove_multi_objects(&bucket, &batch, governance_bypass).await {
-            if sender.send(failure).await.is_err() {
-                return;
-            }
-        }
-        if done {
-            break;
-        }
-    }
-}
-
-/// Up to 1000 objects from the channel; the flag tells that the channel is closed.
-async fn next_batch(ch: &mut mpsc::Receiver<ObjectInfo>) -> (Vec<ObjectInfo>, bool) {
-    let mut batch: Vec<ObjectInfo> = Vec::new();
-    while batch.len() < 1000 {
-        match ch.recv().await {
-            Some(object) => batch.push(object),
-            None => return (batch, true),
-        }
-    }
-    (batch, false)
-}
-
 /// The `?tagging` request of an object (version); `proxyRequest` marks a replication proxy request.
 fn tagging_meta(bucket_name: &str, object_name: &str, version_id: &str, proxy_request: &str) -> ReqMeta {
     ReqMeta::new(bucket_name, object_name)
         .query("tagging", "")
         .query_if(version_id != "", "versionId", version_id)
         .header_if(proxy_request != "", "X-Minio-Source-Proxy-Request", proxy_request)
-}
-
-/// The Retention document of an object version.
-fn retention_body(retention: &ObjectRetention<'_>) -> String {
-    let mut body = format!("{XML_HEADER}<Retention xmlns=\"{S3_NAMESPACE}\">");
-    if let Some(mode) = &retention.mode {
-        body.push_str(&el("Mode", &mode.0));
-    }
-    if let Some(until) = &retention.retain_until {
-        body.push_str(&el("RetainUntilDate", &until.format("%Y-%m-%dT%H:%M:%SZ").to_string()));
-    }
-    body.push_str("</Retention>");
-    body
 }
 
 impl Client {
@@ -357,70 +221,7 @@ impl Client {
         self.inner.endpoint_url.clone()
     }
 
-    /// IsOnline returns true if the client has not been marked offline.
-    pub fn is_online(&self) -> bool {
-        !self.is_offline()
-    }
-
-    /// IsOffline returns true if the client has been marked offline.
-    pub fn is_offline(&self) -> bool {
-        self.inner.is_offline()
-    }
-
-    /// HealthCheck starts a background health check; returns a stop function.
-    /// While the endpoint is marked offline (a network error was observed) the check probes it
-    /// periodically and flips the client back online once a valid response is received.
-    pub fn health_check(&self, hc_duration: Duration) -> Result<Box<dyn Fn() + Send + Sync>> {
-        if hc_duration < Duration::from_secs(1) {
-            return Err(anyhow!("health check duration should be at least 1 second"));
-        }
-        // already running
-        if self.inner.hc_stop.lock().is_some() {
-            return Ok(Box::new(|| {}));
-        }
-        let stop = Arc::new(AtomicBool::new(false));
-        *self.inner.hc_stop.lock() = Some(stop.clone());
-        self.inner.health_status.store(HEALTH_ONLINE, Ordering::SeqCst);
-        let probe = format!("probe-bucket-sign-{}", uuid::Uuid::new_v4().simple());
-        tokio::spawn(health_loop(self.inner.clone(), stop.clone(), probe, hc_duration));
-        let inner = self.inner.clone();
-        Ok(Box::new(move || {
-            stop.store(true, Ordering::SeqCst);
-            *inner.hc_stop.lock() = None;
-            inner.health_status.store(HEALTH_UNKNOWN, Ordering::SeqCst);
-        }))
-    }
-
     // ---- buckets -------------------------------------------------------------------------------
-
-    /// MakeBucket creates a new bucket with bucketName with a context to control cancellations and timeouts.
-    pub async fn make_bucket<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, options: MakeBucketOptions) -> Result<()> {
-        // S3 client makeBucket: s3utils.CheckValidBucketNameStrict (a plain error, not an ErrorResponse)
-        super::pkg::s3utils::check_valid_bucket_name_strict(bucket_name)?;
-        let inner = &*self.inner;
-        let location = if options.region != "" {
-            options.region.clone()
-        } else if inner.opts.region != "" {
-            inner.opts.region.clone()
-        } else {
-            inner.bucket_region_cached("")
-        };
-        let mut metadata = ReqMeta::new(bucket_name, "");
-        metadata.location = location.clone();
-        if options.object_locking {
-            metadata = metadata.header("X-Amz-Bucket-Object-Lock-Enabled", "true");
-        }
-        if options.force_create {
-            metadata = metadata.header("X-Minio-Force-Create", "true");
-        }
-        if location != DEFAULT_REGION {
-            let body = format!("{}<CreateBucketConfiguration xmlns=\"{}\"><LocationConstraint>{}</LocationConstraint></CreateBucketConfiguration>", XML_HEADER, S3_NAMESPACE, escape(&location));
-            metadata = metadata.xml_body(body.into_bytes());
-        }
-        inner.execute("PUT", metadata).await?;
-        inner.bucket_loc.lock().insert(bucket_name.to_string(), location);
-        Ok(())
-    }
 
     /// BucketExists verifies if bucket exists and you have permission to access it.
     pub async fn bucket_exists<C: ?Sized>(&self, _ctx: &C, bucket_name: &str) -> Result<bool> {
@@ -498,35 +299,6 @@ impl Client {
 
     // ---- generic bucket sub-resource configuration (lifecycle, replication, policy, ...) ---------
 
-    /// GetBucketConfig fetches the raw document of a bucket sub-resource (`lifecycle`, `replication`,
-    /// `tagging`, `policy`, `notification`, `encryption`, `cors`, ...).
-    pub async fn get_bucket_config<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, subresource: &str) -> Result<Vec<u8>> {
-        check_bucket(bucket_name)?;
-        let response = self.inner.execute("GET", ReqMeta::new(bucket_name, "").query(subresource, "")).await?;
-        Ok(response.bytes().await.map_err(anyhow::Error::new)?.to_vec())
-    }
-
-    /// GetBucketLifecycle returns the lifecycle configuration XML.
-    pub async fn get_bucket_lifecycle<C: ?Sized>(&self, ctx: &C, bucket_name: &str) -> Result<String> {
-        Ok(String::from_utf8_lossy(&self.get_bucket_config(ctx, bucket_name, "lifecycle").await?).to_string())
-    }
-
-    /// GetBucketReplication returns the replication configuration XML.
-    pub async fn get_bucket_replication<C: ?Sized>(&self, ctx: &C, bucket_name: &str) -> Result<String> {
-        Ok(String::from_utf8_lossy(&self.get_bucket_config(ctx, bucket_name, "replication").await?).to_string())
-    }
-
-    /// GetBucketPolicy returns the bucket policy JSON.
-    pub async fn get_bucket_policy<C: ?Sized>(&self, ctx: &C, bucket_name: &str) -> Result<String> {
-        Ok(String::from_utf8_lossy(&self.get_bucket_config(ctx, bucket_name, "policy").await?).to_string())
-    }
-
-    /// GetBucketTagging fetches the bucket tags.
-    pub async fn get_bucket_tagging<C: ?Sized>(&self, ctx: &C, bucket_name: &str) -> Result<Tags> {
-        let body = self.get_bucket_config(ctx, bucket_name, "tagging").await?;
-        super::pkg::tags::parse_bucket_xml(&body[..])
-    }
-
     // ---- objects -------------------------------------------------------------------------------
 
     /// StatObject verifies if object exists, you have permission to access it
@@ -546,14 +318,6 @@ impl Client {
             Err(error) => (ObjectInfo::default(), Some(error)),
             Ok(response) => partial_stat(ObjectRef::new(bucket_name, object_name), &options.version_id, response).await,
         }
-    }
-
-    /// GetObject wrapper function that accepts a request context. The returned object is lazy:
-    /// the first Read / Stat issues the request.
-    pub async fn get_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: GetObjectOptions) -> Result<Object> {
-        check_bucket(bucket_name)?;
-        check_object(object_name)?;
-        Ok(Object::lazy(self.inner.clone(), bucket_name, object_name, options))
     }
 
     /// PutObject creates an object in a bucket.
@@ -585,14 +349,6 @@ impl Client {
         check_object(object_name)?;
         self.inner.execute("DELETE", remove_meta(bucket_name, object_name, &options)).await?;
         Ok(())
-    }
-
-    /// RemoveObjects removes multiple objects from a bucket while it is possible to specify objects
-    /// versions which are received from objectsCh. Remove failures are sent back via error channel.
-    pub fn remove_objects<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, objects_ch: mpsc::Receiver<ObjectInfo>, options: RemoveObjectsOptions) -> mpsc::Receiver<RemoveObjectError> {
-        let (sender, receiver) = mpsc::channel::<RemoveObjectError>(1);
-        tokio::spawn(remove_objects_task(self.inner.clone(), bucket_name.to_string(), objects_ch, options.governance_bypass, sender));
-        receiver
     }
 
     /// ListObjects returns objects list after evaluating the passed options.
@@ -656,43 +412,6 @@ impl Client {
         Ok((if mode == "" { None } else { Some(RetentionMode(mode)) }, parse_iso_time(&until)))
     }
 
-    /// PutObjectRetention sets retention mode and until date of an object version.
-    pub async fn put_object_retention<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, retention: ObjectRetention<'_>) -> Result<()> {
-        check_bucket(bucket_name)?;
-        check_object(object_name)?;
-        let body = retention_body(&retention);
-        let metadata = ReqMeta::new(bucket_name, object_name)
-            .query("retention", "")
-            .query_if(retention.version_id != "", "versionId", retention.version_id)
-            .header_if(retention.governance_bypass, "X-Amz-Bypass-Governance-Retention", "true");
-        self.inner.execute("PUT", metadata.xml_body(body.into_bytes())).await?;
-        Ok(())
-    }
-
-    /// GetObjectLegalHold gets legal-hold status of given object.
-    pub async fn get_object_legal_hold<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, version_id: &str) -> Result<Option<LegalHoldStatus>> {
-        check_bucket(bucket_name)?;
-        check_object(object_name)?;
-        let mut metadata = ReqMeta::new(bucket_name, object_name).query("legal-hold", "");
-        if version_id != "" {
-            metadata = metadata.query("versionId", version_id);
-        }
-        let response = self.inner.execute("GET", metadata).await?;
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
-        let root = xml::parse(&body).map_err(|error| anyhow!(error))?;
-        let state = root.text_of("Status");
-        Ok(if state == "" { None } else { Some(LegalHoldStatus(state)) })
-    }
-
-    /// PutObjectLegalHold sets the legal-hold status (`ON` / `OFF`) of an object version.
-    pub async fn put_object_legal_hold<C: ?Sized>(&self, _ctx: &C, dest: ObjectRef<'_>, version_id: &str, status: &LegalHoldStatus) -> Result<()> {
-        check_bucket(dest.bucket_name)?;
-        check_object(dest.object_name)?;
-        let body = format!("{}<LegalHold xmlns=\"{}\"><Status>{}</Status></LegalHold>", XML_HEADER, S3_NAMESPACE, escape(&status.0));
-        let metadata = ReqMeta::new(dest.bucket_name, dest.object_name).query("legal-hold", "").query_if(version_id != "", "versionId", version_id);
-        self.inner.execute("PUT", metadata.xml_body(body.into_bytes())).await?;
-        Ok(())
-    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -720,20 +439,6 @@ pub fn new_core<O: IntoOptions>(endpoint: &str, options: O) -> Result<Core> {
 }
 
 impl Core {
-    /// ListObjects - List all the objects at a prefix (V1 API).
-    pub async fn list_objects(&self, bucket: &str, args: ListArgs<'_>) -> Result<ListBucketResult> {
-        check_bucket(bucket)?;
-        let metadata = ReqMeta::new(bucket, "")
-            .query("prefix", args.prefix)
-            .query("marker", args.marker)
-            .query("delimiter", args.delimiter)
-            .query("encoding-type", "url")
-            .query_if(args.max_keys > 0, "max-keys", &args.max_keys.to_string());
-        let response = self.inner.execute("GET", metadata).await?;
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
-        parse_list_result(&body, bucket, false)
-    }
-
     /// ListObjectsV2 - Lists all the objects at a prefix, similar to ListObjects() but uses
     /// continuationToken instead of marker to support iteration over the results.
     pub async fn list_objects_v2(&self, bucket_name: &str, args: ListV2Args<'_>) -> Result<ListBucketV2Result> {
@@ -748,7 +453,7 @@ impl Core {
             .query_if(args.max_keys > 0, "max-keys", &args.max_keys.to_string());
         let response = self.inner.execute("GET", metadata).await?;
         let body = response.bytes().await.map_err(anyhow::Error::new)?;
-        parse_list_result(&body, bucket_name, true)
+        parse_list_result(&body, bucket_name)
     }
 
     /// CopyObject - copies an object from source object to destination object on server side.
@@ -774,19 +479,6 @@ impl Core {
             version_id: header_str(&headers, "x-amz-version-id"),
             ..Default::default()
         })
-    }
-
-    /// CopyObjectPart - creates a part in a multipart upload by copying (a part of) an existing object.
-    pub async fn copy_object_part<C: ?Sized>(&self, _ctx: &C, args: CopyPartArgs<'_>) -> Result<CompletePart> {
-        args.validate()?;
-        let metadata = args.request_meta()?;
-        let response = self.inner.execute("PUT", metadata).await?;
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
-        let root = xml::parse(&body).map_err(|error| anyhow!(error))?;
-        if root.name == "Error" {
-            return Err(error_document(&root, args.dest.bucket_name, args.dest.object_name));
-        }
-        Ok(complete_part_of_xml(&root, args.part_id))
     }
 
     /// PutObject - Upload object. Uploads using single PUT call.
@@ -824,34 +516,6 @@ impl Core {
         Ok(part_from_response(part_id, size, response.headers()))
     }
 
-    /// ListObjectParts - List uploaded parts of an incomplete upload.x
-    pub async fn list_object_parts<C: ?Sized>(&self, _ctx: &C, up: UploadRef<'_>, part_number_marker: i32, max_parts: i32) -> Result<Vec<ObjectPart>> {
-        check_bucket(up.dest.bucket_name)?;
-        check_object(up.dest.object_name)?;
-        if up.upload_id == "" {
-            return Err(err_invalid_argument("UploadID cannot be empty."));
-        }
-        let mut out = Vec::new();
-        let mut marker = part_number_marker;
-        loop {
-            let metadata = ReqMeta::new(up.dest.bucket_name, up.dest.object_name)
-                .query("uploadId", up.upload_id)
-                .query_if(marker > 0, "part-number-marker", &marker.to_string())
-                .query_if(max_parts > 0, "max-parts", &max_parts.to_string());
-            let root = self.inner.execute_xml("GET", metadata).await?;
-            out.extend(root.all("Part").map(parse_object_part));
-            let truncated = root.text_of("IsTruncated").trim() == "true";
-            if !truncated || max_parts > 0 {
-                break;
-            }
-            marker = root.text_of("NextPartNumberMarker").trim().parse().unwrap_or(0);
-            if marker == 0 {
-                break;
-            }
-        }
-        Ok(out)
-    }
-
     /// CompleteMultipartUpload - Concatenate uploaded parts and commit to an object.
     pub async fn complete_multipart_upload<C: ?Sized>(&self, _ctx: &C, upload: UploadRef<'_>, parts: Vec<CompletePart>, options: PutObjectOptions) -> Result<UploadInfo> {
         check_bucket(upload.dest.bucket_name)?;
@@ -873,13 +537,7 @@ impl Core {
     pub async fn get_object<C: ?Sized>(&self, _ctx: &C, bucket_name: &str, object_name: &str, options: GetObjectOptions) -> Result<(Object, ObjectInfo, Header)> {
         check_bucket(bucket_name)?;
         check_object(object_name)?;
-        let inner = &*self.inner;
-        let metadata = super::object::get_meta(bucket_name, object_name, &options);
-        let response = inner.execute("GET", metadata).await?;
-        let headers = header_map_of(response.headers());
-        let info = to_object_info(bucket_name, object_name, response.headers())?;
-        let obj = Object::from_response(bucket_name, object_name, body_stream(response), info.clone());
-        Ok((obj, info, headers))
+        self.inner.get_object(bucket_name, object_name, &options).await
     }
 
     /// StatObject is a lower level API implemented to support special conditions matching etag, modtime on a request.
@@ -897,29 +555,6 @@ fn check_part_args(upload_id: &str, part_id: i32) -> Result<()> {
         return Err(err_invalid_argument("UploadID cannot be empty."));
     }
     Ok(())
-}
-
-impl CopyPartArgs<'_> {
-    /// Both objects are valid names, the part number is positive and the upload id is given.
-    fn validate(&self) -> Result<()> {
-        check_bucket(self.src.bucket_name)?;
-        check_object(self.src.object_name)?;
-        check_bucket(self.dest.bucket_name)?;
-        check_object(self.dest.object_name)?;
-        check_part_args(self.upload_id, self.part_id)
-    }
-
-    /// The UploadPartCopy request: source and optional byte range as headers.
-    fn request_meta(&self) -> Result<ReqMeta> {
-        let (source, dest) = (self.src, self.dest);
-        let meta = ReqMeta::new(dest.bucket_name, dest.object_name).query("partNumber", &self.part_id.to_string()).query("uploadId", self.upload_id);
-        let meta = sorted_headers(meta, &self.metadata).header("x-amz-copy-source", &signer::encode_path(&format!("{}/{}", source.bucket_name, source.object_name)));
-        if self.start_offset < 0 {
-            return Err(err_invalid_argument("startOffset must be non-negative"));
-        }
-        let range = format!("bytes={}-{}", self.start_offset, self.start_offset + self.length - 1);
-        Ok(meta.header_if(self.length >= 0, "x-amz-copy-source-range", &range))
-    }
 }
 
 /// The metadata map as request headers, in key order.
@@ -972,34 +607,6 @@ fn complete_part_of(part: ObjectPart) -> CompletePart {
     CompletePart { part_number: part.part_number, e_tag: part.e_tag, checksum_crc32: part.checksum_crc32, checksum_crc32_c: part.checksum_crc32_c, checksum_sha1: part.checksum_sha1, checksum_sha256: part.checksum_sha256, checksum_crc64_nvme: part.checksum_crc64_nvme }
 }
 
-/// The CompletePart of an UploadPartCopy result document.
-fn complete_part_of_xml(root: &xml::Node, part_id: i32) -> CompletePart {
-    CompletePart {
-        part_number: part_id,
-        e_tag: trim_etag(&root.text_of("ETag")),
-        checksum_crc32: root.text_of("ChecksumCRC32"),
-        checksum_crc32_c: root.text_of("ChecksumCRC32C"),
-        checksum_sha1: root.text_of("ChecksumSHA1"),
-        checksum_sha256: root.text_of("ChecksumSHA256"),
-        checksum_crc64_nvme: root.text_of("ChecksumCRC64NVME"),
-    }
-}
-
-/// A `Part` element of a ListParts result.
-fn parse_object_part(node: &xml::Node) -> ObjectPart {
-    ObjectPart {
-        part_number: node.text_of("PartNumber").trim().parse().unwrap_or(0),
-        last_modified: parse_iso_time(&node.text_of("LastModified")).unwrap_or_else(go_time0),
-        e_tag: trim_etag(&node.text_of("ETag")),
-        size: node.text_of("Size").trim().parse().unwrap_or(0),
-        checksum_crc32: node.text_of("ChecksumCRC32"),
-        checksum_crc32_c: node.text_of("ChecksumCRC32C"),
-        checksum_sha1: node.text_of("ChecksumSHA1"),
-        checksum_sha256: node.text_of("ChecksumSHA256"),
-        checksum_crc64_nvme: node.text_of("ChecksumCRC64NVME"),
-    }
-}
-
 fn part_from_response(part_id: i32, size: i64, headers: &reqwest::header::HeaderMap) -> ObjectPart {
     let hv = |k: &str| headers.get(k).and_then(|value| value.to_str().ok()).unwrap_or("").to_string();
     ObjectPart {
@@ -1015,32 +622,12 @@ fn part_from_response(part_id: i32, size: i64, headers: &reqwest::header::Header
     }
 }
 
-fn copy_source_headers(mut metadata: ReqMeta, src_bucket: &str, src_object: &str, options: &CopySrcOptions) -> ReqMeta {
+fn copy_source_headers(metadata: ReqMeta, src_bucket: &str, src_object: &str, options: &CopySrcOptions) -> ReqMeta {
     let mut source = signer::encode_path(&format!("{src_bucket}/{src_object}"));
-    let version_id = if options.version_id != "" { options.version_id.clone() } else { String::new() };
-    if version_id != "" {
-        source.push_str(&format!("?versionId={version_id}"));
+    if options.version_id != "" {
+        source.push_str(&format!("?versionId={}", options.version_id));
     }
-    metadata = metadata.header("x-amz-copy-source", &source);
-    if options.match_e_tag != "" {
-        metadata = metadata.header("x-amz-copy-source-if-match", &options.match_e_tag);
-    }
-    if options.no_match_e_tag != "" {
-        metadata = metadata.header("x-amz-copy-source-if-none-match", &options.no_match_e_tag);
-    }
-    if let Some(time) = &options.match_modified_since {
-        metadata = metadata.header("x-amz-copy-source-if-modified-since", &format_http_time(time));
-    }
-    if let Some(time) = &options.match_unmodified_since {
-        metadata = metadata.header("x-amz-copy-source-if-unmodified-since", &format_http_time(time));
-    }
-    if options.match_range {
-        metadata = metadata.header("x-amz-copy-source-range", &format!("bytes={}-{}", options.start, options.end));
-    }
-    if let Some(sse) = &options.encryption {
-        sse.marshal_to(|k, value| metadata.headers.push((k.to_string(), value.to_string())));
-    }
-    metadata
+    metadata.header("x-amz-copy-source", &source)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1051,13 +638,6 @@ fn url_unescape(text: &str) -> String {
     percent_decode(&replaced)
 }
 
-fn parse_owner(n: &xml::Node) -> Owner {
-    match n.child("Owner") {
-        Some(owner) => Owner { display_name: owner.text_of("DisplayName"), id: owner.text_of("ID") },
-        None => Owner::default(),
-    }
-}
-
 fn parse_list_entry(n: &xml::Node, decode: bool) -> ObjectInfo {
     let key = n.text_of("Key");
     let mut oi = ObjectInfo {
@@ -1066,7 +646,6 @@ fn parse_list_entry(n: &xml::Node, decode: bool) -> ObjectInfo {
         size: n.text_of("Size").trim().parse().unwrap_or(0),
         last_modified: parse_iso_time(&n.text_of("LastModified")).unwrap_or_else(go_time0),
         storage_class: n.text_of("StorageClass"),
-        owner: parse_owner(n),
         version_id: n.text_of("VersionId"),
         is_latest: n.text_of("IsLatest").trim() == "true",
         ..Default::default()
@@ -1093,7 +672,7 @@ fn decode_if(decode: bool, text: String) -> String {
     if decode { url_unescape(&text) } else { text }
 }
 
-pub(super) fn parse_list_result(body: &[u8], bucket: &str, v2: bool) -> Result<ListBucketV2Result> {
+pub(super) fn parse_list_result(body: &[u8], bucket: &str) -> Result<ListBucketV2Result> {
     let root = xml::parse(body).map_err(|error| anyhow!(error))?;
     if root.name == "Error" {
         return Err(error_document(&root, bucket, ""));
@@ -1105,9 +684,6 @@ pub(super) fn parse_list_result(body: &[u8], bucket: &str, v2: bool) -> Result<L
     }
     for prefix in root.all("CommonPrefixes") {
         res.common_prefixes.push(CommonPrefix { prefix: decode_if(decode, prefix.text_of("Prefix")) });
-    }
-    if !v2 {
-        res.next_continuation_token = v1_next_marker(&root, &res, decode);
     }
     Ok(res)
 }
@@ -1129,17 +705,6 @@ fn list_result_head(root: &xml::Node, decode: bool) -> ListBucketV2Result {
     }
 }
 
-/// V1: NextMarker is only returned with a delimiter; otherwise it is the last key.
-fn v1_next_marker(root: &xml::Node, res: &ListBucketV2Result, decode: bool) -> String {
-    let next = decode_if(decode, root.text_of("NextMarker"));
-    if next != "" || !res.is_truncated {
-        return next;
-    }
-    let last_key = res.contents.last().map(|object| object.key.clone()).unwrap_or_default();
-    let last_prefix = res.common_prefixes.last().map(|prefix| prefix.prefix.clone()).unwrap_or_default();
-    std::cmp::max(last_key, last_prefix)
-}
-
 impl ClientInner {
     async fn execute_raw(&self, method: &str, metadata: ReqMeta) -> Result<reqwest::Response> {
         // Like execute() but hands back non-2xx responses (not retried) for the caller to inspect.
@@ -1148,19 +713,6 @@ impl ClientInner {
         let payload_hash = if metadata.sha256 != "" { metadata.sha256.clone() } else { hex::encode(signer::sum256(&metadata.body)) };
         let (url, headers) = self.prepare(method, &metadata, &Signing::new(&region, &creds), &payload_hash);
         self.send(method, &url, &headers, metadata.body.clone()).await
-    }
-
-    /// Executes a request and parses the XML document of the answer.
-    pub(super) async fn execute_xml(&self, method: &str, metadata: ReqMeta) -> Result<xml::Node> {
-        let response = self.execute(method, metadata).await?;
-        let body = response.bytes().await.map_err(anyhow::Error::new)?;
-        xml::parse(&body).map_err(|error| anyhow!(error))
-    }
-
-    pub(super) async fn bucket_region_probe(&self, bucket: &str) -> Result<String> {
-        // Region lookup that bypasses the cache (used by the health check).
-        self.bucket_loc.lock().remove(bucket);
-        self.bucket_region(bucket).await
     }
 
     // ---- put ----------------------------------------------------------------------------------
@@ -1185,16 +737,13 @@ impl ClientInner {
             checksum_sha1: hv("x-amz-checksum-sha1"),
             checksum_sha256: hv("x-amz-checksum-sha256"),
             checksum_crc64_nvme: hv("x-amz-checksum-crc64nvme"),
-            checksum_mode: hv("x-amz-checksum-type"),
             ..Default::default()
         };
         if let Some(modified) = parse_http_time(&hv("last-modified")) {
             ui.last_modified = modified;
         }
         if exp != "" {
-            let (expiry, rule) = amz_expiration(&exp);
-            ui.expiration = expiry;
-            ui.expiration_rule_id = rule;
+            ui.expiration = expiry_date_of(&exp);
         }
         ui
     }
@@ -1208,7 +757,7 @@ impl ClientInner {
         }
         metadata.md5 = args.md5_base64.to_string();
         metadata.sha256 = args.sha256_hex.to_string();
-        let need_buffer = size < 0 || options.send_content_md5 || options.checksum.is_set();
+        let need_buffer = size < 0 || options.send_content_md5;
         if !need_buffer {
             let response = self.execute_stream(metadata, reader, size).await?;
             return Ok(self.upload_info(bucket, object, size, response.headers()));
@@ -1217,9 +766,6 @@ impl ClientInner {
         let sz = data.len() as i64;
         if options.send_content_md5 && metadata.md5 == "" {
             metadata.md5 = super::pkg::s3utils::sum_md5_base64(&data);
-        }
-        if options.checksum.is_set() {
-            metadata = metadata.header(options.checksum.key(), &checksum_base64(options.checksum, &data));
         }
         metadata.body = Bytes::from(data);
         let response = self.execute("PUT", metadata).await?;
@@ -1297,7 +843,7 @@ impl ClientInner {
     /// Uploads one part of `part.len` bytes read from the reader (buffered when digests are needed, else streamed).
     async fn put_streamed_part<R: tokio::io::AsyncRead + Unpin + Send>(&self, part: &PartSlice<'_>, reader: &mut R, options: &PutObjectOptions) -> Result<CompletePart> {
         let (up, n) = (part.up, part.part_number);
-        if options.checksum.is_set() || options.send_content_md5 {
+        if options.send_content_md5 {
             let data = read_exact(reader, part.len, up.dest.bucket_name, up.dest.object_name).await?;
             return self.put_part_buffered(up, n, Bytes::from(data), options).await;
         }
@@ -1314,9 +860,6 @@ impl ClientInner {
         if options.send_content_md5 {
             metadata.md5 = super::pkg::s3utils::sum_md5_base64(&data);
         }
-        if options.checksum.is_set() {
-            metadata = metadata.header(options.checksum.key(), &checksum_base64(options.checksum, &data));
-        }
         metadata.body = data;
         let response = self.execute("PUT", metadata).await?;
         Ok(complete_part_of(part_from_response(part_number, 0, response.headers())))
@@ -1330,12 +873,6 @@ impl ClientInner {
                 return Err(err_invalid_argument(&format!("invalid versionId {:?}", options.internal.source_version_id)));
             }
             metadata = metadata.query("versionId", &options.internal.source_version_id);
-        }
-        if options.checksum.is_set() {
-            metadata = metadata.header("X-Amz-Checksum-Algorithm", options.checksum.string());
-            if options.checksum.full_object_requested() {
-                metadata = metadata.header("X-Amz-Checksum-Type", "FULL_OBJECT");
-            }
         }
         let response = self.execute("POST", metadata).await?;
         let body = response.bytes().await.map_err(anyhow::Error::new)?;
@@ -1384,20 +921,6 @@ impl ClientInner {
 
     // ---- delete multiple ---------------------------------------------------------------------
 
-    async fn remove_multi_objects(&self, bucket: &str, batch: &[ObjectInfo], governance_bypass: bool) -> Vec<RemoveObjectError> {
-        let metadata = ReqMeta::new(bucket, "")
-            .query("delete", "")
-            .xml_body(delete_batch_body(batch).into_bytes())
-            .header_if(governance_bypass, "X-Amz-Bypass-Governance-Retention", "true");
-        match self.execute_xml("POST", metadata).await {
-            Ok(root) => delete_errors(&root, bucket),
-            Err(error) => {
-                let message = format!("{error}");
-                batch.iter().map(|object| RemoveObjectError { object_name: object.key.clone(), version_id: object.version_id.clone(), err: Some(anyhow!("{message}")) }).collect()
-            }
-        }
-    }
-
     // ---- list --------------------------------------------------------------------------------
 
     async fn list_task(&self, bucket: &str, options: ListObjectsOptions, sender: mpsc::Sender<ObjectInfo>) {
@@ -1406,7 +929,7 @@ impl ClientInner {
             let _ = sender.send(send_err(error)).await;
             return;
         }
-        let mut cursor = ListCursor { token: String::new(), key_marker: options.start_after.clone(), version_marker: String::new(), first: true, more: false };
+        let mut cursor = ListCursor { token: String::new(), key_marker: String::new(), version_marker: String::new(), more: false };
         loop {
             let items = match self.list_page(bucket, &options, &mut cursor).await {
                 Ok(items) => items,
@@ -1424,13 +947,12 @@ impl ClientInner {
     /// Fetches the next listing page and advances the cursor.
     async fn list_page(&self, bucket: &str, options: &ListObjectsOptions, cursor: &mut ListCursor) -> Result<Vec<ObjectInfo>> {
         let metadata = list_request(bucket, options, cursor);
-        cursor.first = false;
         let response = self.execute("GET", metadata).await?;
         let body = response.bytes().await.map_err(anyhow::Error::new)?;
         if options.with_versions {
             cursor.take_versions_page(&body)
         } else {
-            cursor.take_result_page(&body, bucket, options.use_v1)
+            cursor.take_result_page(&body, bucket)
         }
     }
 }
@@ -1447,12 +969,11 @@ async fn send_all(sender: &mpsc::Sender<ObjectInfo>, items: Vec<ObjectInfo>) -> 
 
 /// Where a listing is: the markers of the next request and whether the last page said there is more.
 struct ListCursor {
-    /// continuation token (V2)
+    /// continuation token of the objects listing
     token: String,
-    /// key marker / marker (versions, V1) or start-after (first V2 page)
+    /// key marker and version marker of the versions listing
     key_marker: String,
     version_marker: String,
-    first: bool,
     more: bool,
 }
 
@@ -1471,15 +992,14 @@ impl ListCursor {
         Ok(items)
     }
 
-    /// A page of the V1 / V2 listing: objects, then the common prefixes.
-    fn take_result_page(&mut self, body: &[u8], bucket: &str, use_v1: bool) -> Result<Vec<ObjectInfo>> {
-        let page = parse_list_result(body, bucket, !use_v1)?;
+    /// A page of the V2 listing: objects, then the common prefixes.
+    fn take_result_page(&mut self, body: &[u8], bucket: &str) -> Result<Vec<ObjectInfo>> {
+        let page = parse_list_result(body, bucket)?;
         let mut items = page.contents;
         items.extend(page.common_prefixes.into_iter().map(|prefix| ObjectInfo { key: prefix.prefix, ..Default::default() }));
         self.more = page.is_truncated;
-        let marker = if use_v1 { &mut self.key_marker } else { &mut self.token };
-        *marker = page.next_continuation_token;
-        if marker.is_empty() {
+        self.token = page.next_continuation_token;
+        if self.token.is_empty() {
             self.more = false;
         }
         Ok(items)
@@ -1500,15 +1020,13 @@ fn version_entry(n: &xml::Node, decode: bool) -> Option<ObjectInfo> {
 fn list_request(bucket: &str, options: &ListObjectsOptions, cursor: &ListCursor) -> ReqMeta {
     let delimiter = if options.recursive { "" } else { "/" };
     let metadata = ReqMeta::new(bucket, "");
-    let metadata = if options.with_versions {
+    if options.with_versions {
         metadata.query("versions", "")
             .query("prefix", &options.prefix)
             .query("delimiter", delimiter)
             .query("encoding-type", "url")
             .query_if(cursor.key_marker != "", "key-marker", &cursor.key_marker)
             .query_if(cursor.version_marker != "", "version-id-marker", &cursor.version_marker)
-    } else if options.use_v1 {
-        metadata.query("prefix", &options.prefix).query("delimiter", delimiter).query("encoding-type", "url").query_if(cursor.key_marker != "", "marker", &cursor.key_marker)
     } else {
         metadata.query("list-type", "2")
             .query("prefix", &options.prefix)
@@ -1516,35 +1034,7 @@ fn list_request(bucket: &str, options: &ListObjectsOptions, cursor: &ListCursor)
             .query("encoding-type", "url")
             .query("fetch-owner", "true")
             .query_if(cursor.token != "", "continuation-token", &cursor.token)
-            .query_if(cursor.first && cursor.key_marker != "", "start-after", &cursor.key_marker)
-    };
-    metadata.query_if(options.max_keys > 0, "max-keys", &options.max_keys.to_string())
-}
-
-/// The Delete document of a multi-object delete (quiet mode).
-fn delete_batch_body(batch: &[ObjectInfo]) -> String {
-    let mut body = format!("{XML_HEADER}<Delete><Quiet>true</Quiet>");
-    for object in batch {
-        body.push_str("<Object>");
-        body.push_str(&el("Key", &object.key));
-        if object.version_id != "" {
-            body.push_str(&el("VersionId", &object.version_id));
-        }
-        body.push_str("</Object>");
     }
-    body.push_str("</Delete>");
-    body
-}
-
-/// The per-object failures reported in the answer of a multi-object delete.
-fn delete_errors(root: &xml::Node, bucket: &str) -> Vec<RemoveObjectError> {
-    root.all("Error")
-        .map(|error| RemoveObjectError {
-            object_name: error.text_of("Key"),
-            version_id: error.text_of("VersionId"),
-            err: Some(anyhow::Error::new(ErrorResponse { status_code: 200, code: error.text_of("Code"), message: error.text_of("Message"), bucket_name: bucket.to_string(), key: error.text_of("Key"), ..Default::default() })),
-        })
-        .collect()
 }
 
 /// The CompleteMultipartUpload document: the parts in part number order with their checksums.
@@ -1568,25 +1058,6 @@ fn complete_part_xml(part: &CompletePart) -> String {
     }
     x.push_str("</Part>");
     x
-}
-
-fn amz_expiration(text: &str) -> (Timestamp, String) {
-    let mut date = go_time0();
-    let mut rule = String::new();
-    if let Some(i) = text.find("expiry-date=\"") {
-        let rest = &text[i + "expiry-date=\"".len()..];
-        if let Some(j) = rest.find('"')
-            && let Some(expiry) = parse_http_time(&rest[..j]) {
-                date = expiry;
-            }
-    }
-    if let Some(i) = text.find("rule-id=\"") {
-        let rest = &text[i + "rule-id=\"".len()..];
-        if let Some(j) = rest.find('"') {
-            rule = rest[..j].to_string();
-        }
-    }
-    (date, rule)
 }
 
 /// Amazon S3 rejects the KMS key id header on CompleteMultipartUpload (it is only valid on initiate).
@@ -1676,20 +1147,3 @@ async fn read_up_to<R: tokio::io::AsyncRead + Unpin + Send>(reader: &mut R, max:
     Ok((buffer, false))
 }
 
-pub(crate) fn checksum_base64(checksum_type: ChecksumType, data: &[u8]) -> String {
-    use base64::Engine as _;
-    use sha2::Digest;
-    let raw: Vec<u8> = match checksum_type.base().0 {
-        CHECKSUM_CRC32_FLAG => crc32fast::hash(data).to_be_bytes().to_vec(),
-        CHECKSUM_CRC32C_FLAG => crc32c::crc32c(data).to_be_bytes().to_vec(),
-        CHECKSUM_SHA1_FLAG => sha1::Sha1::digest(data).to_vec(),
-        CHECKSUM_SHA256_FLAG => sha2::Sha256::digest(data).to_vec(),
-        CHECKSUM_CRC64NVME_FLAG => {
-            let mut digest = crc64fast_nvme::Digest::new();
-            digest.write(data);
-            digest.sum64().to_be_bytes().to_vec()
-        }
-        _ => Vec::new(),
-    };
-    base64::engine::general_purpose::STANDARD.encode(raw)
-}
