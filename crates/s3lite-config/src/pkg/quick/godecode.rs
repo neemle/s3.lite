@@ -12,7 +12,7 @@ use std::cell::RefCell;
 
 /// The error of the decoder: the final message (Go's text for type errors).
 #[derive(Debug)]
-pub struct DeErr(pub String);
+pub(crate) struct DeErr(pub String);
 
 impl std::fmt::Display for DeErr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -37,7 +37,7 @@ pub struct Names {
 impl Names {
     /// The package a Rust type belongs to in the Go tree: `crate::cmd::file::T` is `cmd.T`, `crate::internal::config::T` is
     /// `config.T`, a type at the root of a crate (a test binary) is `main.T`.
-    pub fn forType<T: ?Sized>(top: Option<&str>) -> Names {
+    pub(crate) fn forType<T: ?Sized>(top: Option<&str>) -> Names {
         let path = std::any::type_name::<T>();
         let segs: Vec<&str> = path.split("::").collect();
         let pkg = match segs.len() {
@@ -56,7 +56,7 @@ impl Names {
     }
 }
 
-pub fn kindOf(v: &Value) -> &'static str {
+pub(crate) fn kindOf(v: &Value) -> &'static str {
     match v {
         Value::Null => "null",
         Value::Bool(_) => "bool",

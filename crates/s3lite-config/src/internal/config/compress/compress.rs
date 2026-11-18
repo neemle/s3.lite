@@ -24,10 +24,10 @@ pub const Extensions: &str = "extensions";
 pub const AllowEncrypted: &str = "allow_encryption";
 pub const MimeTypes: &str = "mime_types";
 
-pub const EnvCompressState: &str = "S3LITE_COMPRESSION_ENABLE";
-pub const EnvCompressAllowEncryption: &str = "S3LITE_COMPRESSION_ALLOW_ENCRYPTION";
-pub const EnvCompressExtensions: &str = "S3LITE_COMPRESSION_EXTENSIONS";
-pub const EnvCompressMimeTypes: &str = "S3LITE_COMPRESSION_MIME_TYPES";
+pub(crate) const EnvCompressState: &str = "S3LITE_COMPRESSION_ENABLE";
+pub(crate) const EnvCompressAllowEncryption: &str = "S3LITE_COMPRESSION_ALLOW_ENCRYPTION";
+pub(crate) const EnvCompressExtensions: &str = "S3LITE_COMPRESSION_EXTENSIONS";
+pub(crate) const EnvCompressMimeTypes: &str = "S3LITE_COMPRESSION_MIME_TYPES";
 
 // Include-list for compression.
 pub const DefaultExtensions: &str = ".txt,.log,.csv,.json,.tar,.xml,.bin";

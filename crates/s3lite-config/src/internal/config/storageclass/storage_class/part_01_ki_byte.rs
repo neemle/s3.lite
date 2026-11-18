@@ -13,17 +13,17 @@ pub const RRS: &str = "REDUCED_REDUNDANCY";
 pub const STANDARD: &str = "STANDARD";
 
 // Standard constants for config info storage class
-pub const ClassStandard: &str = "standard";
-pub const ClassRRS: &str = "rrs";
+pub(crate) const ClassStandard: &str = "standard";
+pub(crate) const ClassRRS: &str = "rrs";
 pub const Optimize: &str = "optimize";
 pub const InlineBlock: &str = "inline_block";
 
 // Reduced redundancy storage class environment variable
-pub const RRSEnv: &str = "S3LITE_STORAGE_CLASS_RRS";
+pub(crate) const RRSEnv: &str = "S3LITE_STORAGE_CLASS_RRS";
 // Standard storage class environment variable
-pub const StandardEnv: &str = "S3LITE_STORAGE_CLASS_STANDARD";
+pub(crate) const StandardEnv: &str = "S3LITE_STORAGE_CLASS_STANDARD";
 // Optimize storage class environment variable
-pub const OptimizeEnv: &str = "S3LITE_STORAGE_CLASS_OPTIMIZE";
+pub(crate) const OptimizeEnv: &str = "S3LITE_STORAGE_CLASS_OPTIMIZE";
 // Inline block indicates the size of the shard
 // that is considered for inlining, remember this
 // shard value is the value per drive shard it
@@ -31,16 +31,13 @@ pub const OptimizeEnv: &str = "S3LITE_STORAGE_CLASS_OPTIMIZE";
 // for the STANDARD storage_class.
 // inlining means data and metadata are written
 // together in a single file i.e xl.meta
-pub const InlineBlockEnv: &str = "S3LITE_STORAGE_CLASS_INLINE_BLOCK";
+pub(crate) const InlineBlockEnv: &str = "S3LITE_STORAGE_CLASS_INLINE_BLOCK";
 
 // Supported storage class scheme is EC
-pub const schemePrefix: &str = "EC";
-
-// Min parity drives
-pub const minParityDrives: i32 = 0;
+pub(crate) const schemePrefix: &str = "EC";
 
 // Default RRS parity is always minimum parity.
-pub const defaultRRSParity: i32 = 1;
+pub(crate) const defaultRRSParity: i32 = 1;
 
 // DefaultKVS - default storage class config
 pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {

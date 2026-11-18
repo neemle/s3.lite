@@ -6,57 +6,56 @@ use crate::pkg::env;
 use s3lite_time::{parse_signed_duration, SignedDuration};
 
 // API sub-system constants
-pub const apiRequestsMax: &str = "requests_max";
-pub const apiClusterDeadline: &str = "cluster_deadline";
-pub const apiCorsAllowOrigin: &str = "cors_allow_origin";
-pub const apiRemoteTransportDeadline: &str = "remote_transport_deadline";
-pub const apiListQuorum: &str = "list_quorum";
-pub const apiReplicationPriority: &str = "replication_priority";
-pub const apiReplicationMaxWorkers: &str = "replication_max_workers";
-pub const apiReplicationMaxLWorkers: &str = "replication_max_lrg_workers";
+pub(crate) const apiRequestsMax: &str = "requests_max";
+pub(crate) const apiClusterDeadline: &str = "cluster_deadline";
+pub(crate) const apiCorsAllowOrigin: &str = "cors_allow_origin";
+pub(crate) const apiRemoteTransportDeadline: &str = "remote_transport_deadline";
+pub(crate) const apiListQuorum: &str = "list_quorum";
+pub(crate) const apiReplicationPriority: &str = "replication_priority";
+pub(crate) const apiReplicationMaxWorkers: &str = "replication_max_workers";
+pub(crate) const apiReplicationMaxLWorkers: &str = "replication_max_lrg_workers";
 
-pub const apiTransitionWorkers: &str = "transition_workers";
-pub const apiStaleUploadsCleanupInterval: &str = "stale_uploads_cleanup_interval";
-pub const apiStaleUploadsExpiry: &str = "stale_uploads_expiry";
-pub const apiMultipartListing: &str = "multipart_listing";
-pub const apiDeleteCleanupInterval: &str = "delete_cleanup_interval";
-pub const apiDisableODirect: &str = "disable_odirect";
-pub const apiODirect: &str = "odirect";
-pub const apiGzipObjects: &str = "gzip_objects";
-pub const apiRootAccess: &str = "root_access";
-pub const apiSyncEvents: &str = "sync_events";
-pub const apiObjectMaxVersions: &str = "object_max_versions";
+pub(crate) const apiTransitionWorkers: &str = "transition_workers";
+pub(crate) const apiStaleUploadsCleanupInterval: &str = "stale_uploads_cleanup_interval";
+pub(crate) const apiStaleUploadsExpiry: &str = "stale_uploads_expiry";
+pub(crate) const apiMultipartListing: &str = "multipart_listing";
+pub(crate) const apiDeleteCleanupInterval: &str = "delete_cleanup_interval";
+pub(crate) const apiDisableODirect: &str = "disable_odirect";
+pub(crate) const apiODirect: &str = "odirect";
+pub(crate) const apiGzipObjects: &str = "gzip_objects";
+pub(crate) const apiRootAccess: &str = "root_access";
+pub(crate) const apiSyncEvents: &str = "sync_events";
+pub(crate) const apiObjectMaxVersions: &str = "object_max_versions";
 
-pub const EnvAPIRequestsMax: &str = "S3LITE_API_REQUESTS_MAX";
-pub const EnvAPIRequestsDeadline: &str = "S3LITE_API_REQUESTS_DEADLINE";
-pub const EnvAPIClusterDeadline: &str = "S3LITE_API_CLUSTER_DEADLINE";
-pub const EnvAPICorsAllowOrigin: &str = "S3LITE_API_CORS_ALLOW_ORIGIN";
-pub const EnvAPIRemoteTransportDeadline: &str = "S3LITE_API_REMOTE_TRANSPORT_DEADLINE";
-pub const EnvAPITransitionWorkers: &str = "S3LITE_API_TRANSITION_WORKERS";
-pub const EnvAPIListQuorum: &str = "S3LITE_API_LIST_QUORUM";
+pub(crate) const EnvAPIRequestsMax: &str = "S3LITE_API_REQUESTS_MAX";
+pub(crate) const EnvAPIClusterDeadline: &str = "S3LITE_API_CLUSTER_DEADLINE";
+pub(crate) const EnvAPICorsAllowOrigin: &str = "S3LITE_API_CORS_ALLOW_ORIGIN";
+pub(crate) const EnvAPIRemoteTransportDeadline: &str = "S3LITE_API_REMOTE_TRANSPORT_DEADLINE";
+pub(crate) const EnvAPITransitionWorkers: &str = "S3LITE_API_TRANSITION_WORKERS";
+pub(crate) const EnvAPIListQuorum: &str = "S3LITE_API_LIST_QUORUM";
 pub const EnvAPISecureCiphers: &str = "S3LITE_API_SECURE_CIPHERS"; // default config.EnableOn
-pub const EnvAPIReplicationPriority: &str = "S3LITE_API_REPLICATION_PRIORITY";
-pub const EnvAPIReplicationMaxWorkers: &str = "S3LITE_API_REPLICATION_MAX_WORKERS";
-pub const EnvAPIReplicationMaxLWorkers: &str = "S3LITE_API_REPLICATION_MAX_LRG_WORKERS";
+pub(crate) const EnvAPIReplicationPriority: &str = "S3LITE_API_REPLICATION_PRIORITY";
+pub(crate) const EnvAPIReplicationMaxWorkers: &str = "S3LITE_API_REPLICATION_MAX_WORKERS";
+pub(crate) const EnvAPIReplicationMaxLWorkers: &str = "S3LITE_API_REPLICATION_MAX_LRG_WORKERS";
 
-pub const EnvAPIStaleUploadsCleanupInterval: &str = "S3LITE_API_STALE_UPLOADS_CLEANUP_INTERVAL";
-pub const EnvAPIStaleUploadsExpiry: &str = "S3LITE_API_STALE_UPLOADS_EXPIRY";
+pub(crate) const EnvAPIStaleUploadsCleanupInterval: &str = "S3LITE_API_STALE_UPLOADS_CLEANUP_INTERVAL";
+pub(crate) const EnvAPIStaleUploadsExpiry: &str = "S3LITE_API_STALE_UPLOADS_EXPIRY";
 pub const EnvAPIMultipartListing: &str = "S3LITE_API_MULTIPART_LISTING"; // Retired; used only for a startup warning.
-pub const EnvAPIDeleteCleanupInterval: &str = "S3LITE_API_DELETE_CLEANUP_INTERVAL";
-pub const EnvDeleteCleanupInterval: &str = "S3LITE_DELETE_CLEANUP_INTERVAL";
-pub const EnvAPIODirect: &str = "S3LITE_API_ODIRECT";
-pub const EnvAPIDisableODirect: &str = "S3LITE_API_DISABLE_ODIRECT";
-pub const EnvAPIGzipObjects: &str = "S3LITE_API_GZIP_OBJECTS";
+pub(crate) const EnvAPIDeleteCleanupInterval: &str = "S3LITE_API_DELETE_CLEANUP_INTERVAL";
+pub(crate) const EnvDeleteCleanupInterval: &str = "S3LITE_DELETE_CLEANUP_INTERVAL";
+pub(crate) const EnvAPIODirect: &str = "S3LITE_API_ODIRECT";
+pub(crate) const EnvAPIDisableODirect: &str = "S3LITE_API_DISABLE_ODIRECT";
+pub(crate) const EnvAPIGzipObjects: &str = "S3LITE_API_GZIP_OBJECTS";
 pub const EnvAPIRootAccess: &str = "S3LITE_API_ROOT_ACCESS"; // default config.EnableOn
-pub const EnvAPISyncEvents: &str = "S3LITE_API_SYNC_EVENTS"; // default "off"
-pub const EnvAPIObjectMaxVersions: &str = "S3LITE_API_OBJECT_MAX_VERSIONS";
-pub const EnvAPIObjectMaxVersionsLegacy: &str = "_S3LITE_OBJECT_MAX_VERSIONS";
+pub(crate) const EnvAPISyncEvents: &str = "S3LITE_API_SYNC_EVENTS"; // default "off"
+pub(crate) const EnvAPIObjectMaxVersions: &str = "S3LITE_API_OBJECT_MAX_VERSIONS";
+pub(crate) const EnvAPIObjectMaxVersionsLegacy: &str = "_S3LITE_OBJECT_MAX_VERSIONS";
 
 // Deprecated key and ENVs
-pub const apiReadyDeadline: &str = "ready_deadline";
-pub const apiRequestsDeadline: &str = "requests_deadline";
-pub const apiReplicationWorkers: &str = "replication_workers";
-pub const apiReplicationFailedWorkers: &str = "replication_failed_workers";
+pub(crate) const apiReadyDeadline: &str = "ready_deadline";
+pub(crate) const apiRequestsDeadline: &str = "requests_deadline";
+pub(crate) const apiReplicationWorkers: &str = "replication_workers";
+pub(crate) const apiReplicationFailedWorkers: &str = "replication_failed_workers";
 
 // DefaultKVS - default storage class config
 pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {

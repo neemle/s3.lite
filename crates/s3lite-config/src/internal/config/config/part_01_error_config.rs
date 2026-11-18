@@ -94,9 +94,9 @@ pub const EnvSeparator: &str = "=";
 pub const EnableOn: &str = consts::EnableOn;
 pub const EnableOff: &str = consts::EnableOff;
 
-pub const RegionKey: &str = "region";
-pub const NameKey: &str = "name";
-pub const RegionName: &str = "name";
+pub(crate) const RegionKey: &str = "region";
+pub(crate) const NameKey: &str = "name";
+pub(crate) const RegionName: &str = "name";
 pub const AccessKey: &str = "access_key";
 pub const SecretKey: &str = "secret_key";
 pub const License: &str = "license"; // Deprecated Dec 2021
@@ -121,7 +121,7 @@ pub const AuditWebhookSubSys: &str = consts::AuditWebhookSubSys;
 pub const AuditKafkaSubSys: &str = consts::AuditKafkaSubSys;
 pub const HealSubSys: &str = consts::HealSubSys;
 pub const ScannerSubSys: &str = consts::ScannerSubSys;
-pub const CrawlerSubSys: &str = consts::CrawlerSubSys;
+pub(crate) const CrawlerSubSys: &str = consts::CrawlerSubSys;
 pub const DriveSubSys: &str = consts::DriveSubSys;
 pub const BatchSubSys: &str = consts::BatchSubSys;
 pub const ILMSubSys: &str = consts::ILMSubsys;
@@ -213,10 +213,9 @@ pub static SubSystemsSingleTargets: LazyLock<set::StringSet> = LazyLock::new(|| 
 pub const SubSystemSeparator: &str = consts::SubSystemSeparator;
 pub const KvSeparator: &str = consts::KvSeparator;
 pub const KvSpaceSeparator: &str = consts::KvSpaceSeparator;
-pub const KvComment: &str = consts::KvComment;
+pub(crate) const KvComment: &str = consts::KvComment;
 pub const KvNewline: &str = consts::KvNewline;
-pub const KvDoubleQuote: &str = consts::KvDoubleQuote;
-pub const KvSingleQuote: &str = consts::KvSingleQuote;
+pub(crate) const KvDoubleQuote: &str = consts::KvDoubleQuote;
 
 // Env prefix used for all envs in s3.lite
 pub const EnvPrefix: &str = consts::EnvPrefix;

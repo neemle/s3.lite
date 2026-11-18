@@ -4,15 +4,15 @@ use super::*;
 use crate::internal::config;
 
 // Legacy envs.
-pub const EnvCompress: &str = "S3LITE_COMPRESS";
-pub const EnvCompressMimeTypesLegacy1: &str = "S3LITE_COMPRESS_MIMETYPES";
+pub(crate) const EnvCompress: &str = "S3LITE_COMPRESS";
+pub(crate) const EnvCompressMimeTypesLegacy1: &str = "S3LITE_COMPRESS_MIMETYPES";
 
 // These envs were wrong but we supported them for a long time
 // so keep them here to support existing deployments.
-pub const EnvCompressEnableLegacy: &str = "S3LITE_COMPRESS_ENABLE";
-pub const EnvCompressAllowEncryptionLegacy: &str = "S3LITE_COMPRESS_ALLOW_ENCRYPTION";
-pub const EnvCompressExtensionsLegacy: &str = "S3LITE_COMPRESS_EXTENSIONS";
-pub const EnvCompressMimeTypesLegacy2: &str = "S3LITE_COMPRESS_MIME_TYPES";
+pub(crate) const EnvCompressEnableLegacy: &str = "S3LITE_COMPRESS_ENABLE";
+pub(crate) const EnvCompressAllowEncryptionLegacy: &str = "S3LITE_COMPRESS_ALLOW_ENCRYPTION";
+pub(crate) const EnvCompressExtensionsLegacy: &str = "S3LITE_COMPRESS_EXTENSIONS";
+pub(crate) const EnvCompressMimeTypesLegacy2: &str = "S3LITE_COMPRESS_MIME_TYPES";
 
 // SetCompressionConfig - One time migration code needed, for migrating from older config to new for Compression.
 pub fn SetCompressionConfig(s: &mut config::Config, cfg: Config) {

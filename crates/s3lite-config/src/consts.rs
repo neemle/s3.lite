@@ -6,16 +6,16 @@ use s3lite_s3client::set;
 pub const SubSystemSeparator: &str = ":";
 pub const KvSeparator: &str = "=";
 pub const KvSpaceSeparator: &str = " ";
-pub const KvComment: &str = "#";
+pub(crate) const KvComment: &str = "#";
 pub const KvNewline: &str = "
 ";
-pub const KvDoubleQuote: &str = "\"";
-pub const KvSingleQuote: &str = "'";
+pub(crate) const KvDoubleQuote: &str = "\"";
+pub(crate) const KvSingleQuote: &str = "'";
 
 // Default keys
 pub const Default: &str = "_";
 pub const EnableKey: &str = "enable";
-pub const CommentKey: &str = "comment";
+pub(crate) const CommentKey: &str = "comment";
 
 // Enable values
 pub const EnableOn: &str = "on";
@@ -25,13 +25,10 @@ pub const EnableOff: &str = "off";
 pub const EnvPrefix: &str = "S3LITE_";
 pub const EnvWordDelimiter: &str = "_";
 
-// ConfigApplied headers
-pub const ConfigAppliedHeader: &str = "x-minio-config-applied";
-pub const ConfigAppliedTrue: &str = "true";
 
 // Top level config sub-system names.
-pub const CredentialsSubSys: &str = "credentials";
-pub const CacheSubSys: &str = "cache";
+pub(crate) const CredentialsSubSys: &str = "credentials";
+pub(crate) const CacheSubSys: &str = "cache";
 pub const RegionSubSys: &str = "region";
 pub const SiteSubSys: &str = "site";
 pub const EtcdSubSys: &str = "etcd";
@@ -43,10 +40,10 @@ pub const AuditWebhookSubSys: &str = "audit_webhook";
 pub const AuditKafkaSubSys: &str = "audit_kafka";
 pub const HealSubSys: &str = "heal";
 pub const ScannerSubSys: &str = "scanner";
-pub const CrawlerSubSys: &str = "crawler";
+pub(crate) const CrawlerSubSys: &str = "crawler";
 pub const DriveSubSys: &str = "drive";
 pub const BatchSubSys: &str = "batch";
-pub const ILMSubsys: &str = "ilm";
+pub(crate) const ILMSubsys: &str = "ilm";
 pub const PolicyOPASubSys: &str = "policy_opa";
 pub const PolicyPluginSubSys: &str = "policy_plugin";
 pub const IdentityOpenIDSubSys: &str = "identity_openid";

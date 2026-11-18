@@ -47,7 +47,7 @@ impl Config {
     /// getTargetKVS returns configuration KVs for the given subsystem and target. It
     /// does not return any secrets in the configuration values when `redactSecrets`
     /// is set.
-    pub fn getTargetKVS(&self, subSys: &str, target: &str, redactSecrets: bool) -> KVS {
+    pub(crate) fn getTargetKVS(&self, subSys: &str, target: &str, redactSecrets: bool) -> KVS {
         let c = self;
         let Some(store) = c.get(subSys) else {
             return KVS::default();
@@ -76,7 +76,7 @@ impl Config {
 
     /// getTargetEnvs returns configured environment variable settings for the given
     /// subsystem and target.
-    pub fn getTargetEnvs(&self, subSys: &str, target: &str, defKVS: &KVS, redactSecrets: bool) -> HashMap<String, EnvPair> {
+    pub(crate) fn getTargetEnvs(&self, subSys: &str, target: &str, defKVS: &KVS, redactSecrets: bool) -> HashMap<String, EnvPair> {
         let hkvs = HelpSubSysMap.read().get(subSys).cloned().unwrap_or_default();
         let mut envMap: HashMap<String, EnvPair> = HashMap::new();
 

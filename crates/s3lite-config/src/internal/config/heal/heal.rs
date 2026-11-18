@@ -10,10 +10,10 @@ pub const Sleep: &str = "max_sleep";
 pub const IOCount: &str = "max_io";
 pub const DriveWorkers: &str = "drive_workers";
 
-pub const EnvBitrot: &str = "S3LITE_HEAL_BITROTSCAN";
-pub const EnvSleep: &str = "S3LITE_HEAL_MAX_SLEEP";
-pub const EnvIOCount: &str = "S3LITE_HEAL_MAX_IO";
-pub const EnvDriveWorkers: &str = "S3LITE_HEAL_DRIVE_WORKERS";
+pub(crate) const EnvBitrot: &str = "S3LITE_HEAL_BITROTSCAN";
+pub(crate) const EnvSleep: &str = "S3LITE_HEAL_MAX_SLEEP";
+pub(crate) const EnvIOCount: &str = "S3LITE_HEAL_MAX_IO";
+pub(crate) const EnvDriveWorkers: &str = "S3LITE_HEAL_DRIVE_WORKERS";
 
 // Cached value from Bitrot field (Go: anonymous struct)
 #[derive(Clone, Debug, Default)]
@@ -101,7 +101,7 @@ pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::n
     ])
 });
 
-pub const minimumBitrotCycleInMonths: i64 = 1;
+pub(crate) const minimumBitrotCycleInMonths: i64 = 1;
 
 // Returns signed nanoseconds (Go time.Duration), -1 on error.
 pub fn parseBitrotConfig(s: &str) -> Result<i64> {

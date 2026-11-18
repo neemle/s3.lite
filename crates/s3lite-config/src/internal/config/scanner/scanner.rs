@@ -6,28 +6,28 @@ use std::sync::LazyLock;
 use crate::pkg::env;
 
 // Compression environment variables
-pub const Speed: &str = "speed";
-pub const EnvSpeed: &str = "S3LITE_SCANNER_SPEED";
+pub(crate) const Speed: &str = "speed";
+pub(crate) const EnvSpeed: &str = "S3LITE_SCANNER_SPEED";
 
-pub const IdleSpeed: &str = "idle_speed";
-pub const EnvIdleSpeed: &str = "S3LITE_SCANNER_IDLE_SPEED";
+pub(crate) const IdleSpeed: &str = "idle_speed";
+pub(crate) const EnvIdleSpeed: &str = "S3LITE_SCANNER_IDLE_SPEED";
 
 pub const ExcessVersions: &str = "alert_excess_versions";
-pub const EnvExcessVersions: &str = "S3LITE_SCANNER_ALERT_EXCESS_VERSIONS";
+pub(crate) const EnvExcessVersions: &str = "S3LITE_SCANNER_ALERT_EXCESS_VERSIONS";
 
 pub const ExcessFolders: &str = "alert_excess_folders";
-pub const EnvExcessFolders: &str = "S3LITE_SCANNER_ALERT_EXCESS_FOLDERS";
+pub(crate) const EnvExcessFolders: &str = "S3LITE_SCANNER_ALERT_EXCESS_FOLDERS";
 
 // All below are deprecated in October 2022 and
 // replaced them with a single speed parameter
 pub const Delay: &str = "delay";
 pub const MaxWait: &str = "max_wait";
 pub const Cycle: &str = "cycle";
-pub const EnvDelay: &str = "S3LITE_SCANNER_DELAY";
-pub const EnvCycle: &str = "S3LITE_SCANNER_CYCLE";
-pub const EnvDelayLegacy: &str = "S3LITE_CRAWLER_DELAY";
-pub const EnvMaxWait: &str = "S3LITE_SCANNER_MAX_WAIT";
-pub const EnvMaxWaitLegacy: &str = "S3LITE_CRAWLER_MAX_WAIT";
+pub(crate) const EnvDelay: &str = "S3LITE_SCANNER_DELAY";
+pub(crate) const EnvCycle: &str = "S3LITE_SCANNER_CYCLE";
+pub(crate) const EnvDelayLegacy: &str = "S3LITE_CRAWLER_DELAY";
+pub(crate) const EnvMaxWait: &str = "S3LITE_SCANNER_MAX_WAIT";
+pub(crate) const EnvMaxWaitLegacy: &str = "S3LITE_CRAWLER_MAX_WAIT";
 
 // Config represents the heal settings.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]

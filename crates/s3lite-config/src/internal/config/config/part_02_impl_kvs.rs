@@ -324,11 +324,11 @@ impl Site {
     }
 }
 
-pub static validRegionRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-zA-Z][a-zA-Z0-9-_-]+$").unwrap());
+pub(crate) static validRegionRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-zA-Z][a-zA-Z0-9-_-]+$").unwrap());
 
 /// validSiteNameRegex - allows lowercase letters, digits and '-', starts with
 /// letter. At least 2 characters long.
-pub static validSiteNameRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-z][a-z0-9-]+$").unwrap());
+pub(crate) static validSiteNameRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-z][a-z0-9-]+$").unwrap());
 
 /// LookupSite - get site related configuration. Loads configuration from legacy
 /// region sub-system as well.

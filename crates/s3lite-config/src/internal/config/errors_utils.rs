@@ -74,7 +74,7 @@ impl std::fmt::Display for Err {
 impl std::error::Error for Err {}
 
 /// ErrFn function wrapper
-pub type ErrFn = Arc<dyn Fn(Option<&anyhow::Error>) -> Err + Send + Sync>;
+pub(crate) type ErrFn = Arc<dyn Fn(Option<&anyhow::Error>) -> Err + Send + Sync>;
 
 /// Create a UI error generator, this is needed to simplify
 /// the update of the detailed error message in several places

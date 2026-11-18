@@ -31,26 +31,20 @@ pub const EnvArgs: &str = "S3LITE_ARGS";
 pub const EnvVolumes: &str = "S3LITE_VOLUMES";
 pub const EnvDNSWebhook: &str = "S3LITE_DNS_WEBHOOK_ENDPOINT";
 
-pub const EnvSiteName: &str = "S3LITE_SITE_NAME";
-pub const EnvSiteRegion: &str = "S3LITE_SITE_REGION";
+pub(crate) const EnvSiteName: &str = "S3LITE_SITE_NAME";
+pub(crate) const EnvSiteRegion: &str = "S3LITE_SITE_REGION";
 
 pub const EnvSrvServerURL: &str = "S3LITE_SERVER_URL";
 pub const EnvRootDriveThresholdSize: &str = "S3LITE_ROOTDRIVE_THRESHOLD_SIZE";
 pub const EnvRootDiskThresholdSize: &str = "S3LITE_ROOTDISK_THRESHOLD_SIZE"; // Deprecated Sep 2023
 pub const EnvSrvStsDuration: &str = "S3LITE_STS_DURATION";
-pub const EnvSrvLogQueryURL: &str = "S3LITE_LOG_QUERY_URL";
-pub const EnvSrvLogQueryAuthToken: &str = "S3LITE_LOG_QUERY_AUTH_TOKEN";
-pub const EnvSrvPrometheusURL: &str = "S3LITE_PROMETHEUS_URL";
-pub const EnvSrvPrometheusJobID: &str = "S3LITE_PROMETHEUS_JOB_ID";
-pub const EnvSrvPrometheusExtraLabels: &str = "S3LITE_PROMETHEUS_EXTRA_LABELS";
-pub const EnvSrvPrometheusAuthToken: &str = "S3LITE_PROMETHEUS_AUTH_TOKEN";
 
 pub const EnvUpdate: &str = "S3LITE_UPDATE";
 
 pub const EnvEndpoints: &str = "S3LITE_ENDPOINTS"; // legacy
-pub const EnvWorm: &str = "S3LITE_WORM"; // legacy
-pub const EnvRegion: &str = "S3LITE_REGION"; // legacy
-pub const EnvRegionName: &str = "S3LITE_REGION_NAME"; // legacy
+pub(crate) const EnvWorm: &str = "S3LITE_WORM"; // legacy
+pub(crate) const EnvRegion: &str = "S3LITE_REGION"; // legacy
+pub(crate) const EnvRegionName: &str = "S3LITE_REGION_NAME"; // legacy
 
 // Expiration Token durations
 // These values are used to validate the expiration time range from

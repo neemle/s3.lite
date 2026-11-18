@@ -50,8 +50,8 @@ pub static renamedSubsys: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
 });
 
 // deprecated keys
-pub const apiReplicationWorkers: &str = "replication_workers";
-pub const apiReplicationFailedWorkers: &str = "replication_failed_workers";
+pub(crate) const apiReplicationWorkers: &str = "replication_workers";
+pub(crate) const apiReplicationFailedWorkers: &str = "replication_failed_workers";
 
 /// map of subsystem to deleted keys
 pub static deletedSubSysKeys: LazyLock<HashMap<String, Vec<String>>> = LazyLock::new(|| {
