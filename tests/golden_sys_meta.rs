@@ -157,7 +157,7 @@ fn golden_usage_caches_and_scanner_cycle() {
         let mut cyc = CurrentScannerCycle::default();
         let rest = cyc.unmarshal_msg(&data[8..]).unwrap_or_else(|e| panic!("currentScannerCycle: {:#}", e));
         assert!(rest.is_empty());
-        let again = cyc.marshal_msg(Vec::new()).unwrap();
+        let again = cyc.marshal_msg(Vec::new());
         assert_eq!(again, &data[8..], "currentScannerCycle re-encode must be byte identical");
         eprintln!("bloomcycle: next={} cycle={}", u64::from_le_bytes(data[..8].try_into().unwrap()), cyc.current);
     }

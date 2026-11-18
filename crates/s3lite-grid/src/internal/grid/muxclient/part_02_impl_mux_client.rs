@@ -9,10 +9,6 @@ impl MuxClient {
     // roundtrip performs a roundtrip, returning the first response.
     // This cannot be used concurrently.
     pub async fn roundtrip(&self, handler_id: HandlerID, request: Vec<u8>) -> Result<Vec<u8>> {
-        if self.init.load(Ordering::SeqCst) {
-            return Err(anyhow!("mux client already used"));
-        }
-        self.init.store(true, Ordering::SeqCst);
         self.single_resp.store(true, Ordering::SeqCst);
         let mut message = self.request_msg(handler_id, request);
         let mut ch_rx = self.register_resp_wait()?;
@@ -69,7 +65,7 @@ impl MuxClient {
         // Wait for response or context.
         tokio::select! {
             received = ch_rx.recv() => self.single_result(received),
-            _ = ctx.cancelled() => Err(self.cancel_cause(ctx)),
+            _ = ctx.cancelled() => Err(ended_with(ctx)),
         }
     }
 
@@ -83,32 +79,28 @@ impl MuxClient {
         }
     }
 
-    fn cancel_cause(&self, ctx: &Ctx) -> Error {
-        ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))
-    }
-
     // send the message. msg.Seq and msg.MuxID will be set
     pub fn send(&self, msg: Message) -> Result<()> {
         let mut state = self.resp_mu.lock();
         if state.closed {
             return Err(anyhow!("mux client closed"));
         }
-        self.send_locked(&mut state, msg)
+        self.send_locked(&mut state, msg);
+        Ok(())
     }
 
     // sendLocked the message. msg.Seq and msg.MuxID will be set.
     // m.respMu must be held.
-    pub(crate) fn send_locked(&self, _st: &mut MuxClientResp, mut msg: Message) -> Result<()> {
+    pub(crate) fn send_locked(&self, _st: &mut MuxClientResp, mut msg: Message) {
         let destination = get_byte_buffer_cap(msg.msgsize());
         msg.seq = self.send_seq.load(Ordering::SeqCst);
         msg.mux_id = self.mux_id.load(Ordering::SeqCst);
         msg.flags |= self.base_flags;
         self.send_seq.fetch_add(1, Ordering::SeqCst);
 
-        let mut destination = msg.marshal_msg(destination)?;
+        let mut destination = msg.marshal_msg(destination).expect("a message always marshals");
         if msg.flags & FLAG_SUBROUTE != Flags(0) {
-            let sub = *self.subroute.lock();
-            let Some(sub) = sub else { return Err(anyhow!("internal error: subroute not defined on client")) };
+            let sub = self.subroute.lock().expect("a message with the subroute flag has a subroute");
             let hid = sub.with_handler(msg.handler);
             destination.extend_from_slice(&hid.0);
         }
@@ -116,16 +108,12 @@ impl MuxClient {
             let hash = xxhash_rust::xxh3::xxh3_64(&destination);
             destination.extend_from_slice(&(hash as u32).to_le_bytes());
         }
-        self.parent.send_sync(&self.ctx, destination)
+        self.parent.send_sync(&self.ctx, destination);
     }
 
     // RequestStream will send a single payload request and stream back results.
     // The responses are buffered up to `out_capacity` (at least one).
-    pub(crate) async fn request_stream(self: &Arc<Self>, handler_id: HandlerID, payload: &[u8], out_capacity: i32) -> Result<Stream> {
-        if self.init.load(Ordering::SeqCst) {
-            return Err(anyhow!("mux client already used"));
-        }
-        self.init.store(true, Ordering::SeqCst);
+    pub async fn request_stream(self: &Arc<Self>, handler_id: HandlerID, payload: &[u8], out_capacity: i32) -> Result<Stream> {
         let (resp_tx, resp_rx) = mpsc::channel::<Response>(out_capacity.max(1) as usize);
         self.route_responses(&ChanTx::new(resp_tx))?;
         self.single_resp.store(false, Ordering::SeqCst);
@@ -173,7 +161,6 @@ impl MuxClient {
         Stream {
             responses,
             ctx: self.ctx.clone(),
-            cancel: Some(self.cancel_fn.clone()),
             mux_id: self.mux_id.load(Ordering::SeqCst),
         }
     }
@@ -187,7 +174,7 @@ impl MuxClient {
         *self.resp_err.lock() = Some(arc.clone());
         deliver_error_and_close(resp_handler, Error::new(SharedErr(arc)));
         let msg = Message { op: OP_DISCONNECT_SERVER_MUX, mux_id: self.mux_id.load(Ordering::SeqCst), ..Default::default() };
-        grid_log_if(&self.ctx, self.send_locked(&mut state, msg));
+        self.send_locked(&mut state, msg);
         state.closed = true;
     }
 
@@ -238,7 +225,7 @@ impl MuxClient {
     }
 
     fn on_stream_cancelled(&self, resp_handler: &ChanTx<Response>) {
-        let error = self.ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"));
+        let error = ended_with(&self.ctx);
         if error.to_string() != StreamError::StreamEof.to_string() {
             self.add_error_non_blocking_close(resp_handler, error);
         }
@@ -282,7 +269,7 @@ impl MuxClient {
         let mut state = self.resp_mu.lock();
         if !state.closed {
             let msg = Message { op: OP_UNBLOCK_SRV_MUX, mux_id: self.mux_id.load(Ordering::SeqCst), ..Default::default() };
-            grid_log_if(&self.ctx, self.send_locked(&mut state, msg));
+            self.send_locked(&mut state, msg);
         }
     }
 
@@ -304,12 +291,7 @@ impl MuxClient {
         }
 
         // Send new ping
-        let error = self.send_locked(&mut state, Message { op: OP_PING, mux_id: self.mux_id.load(Ordering::SeqCst), ..Default::default() });
-        drop(state);
-        if let Err(failure) = error {
-            self.add_error_non_blocking_close(resp_handler, failure);
-            return false;
-        }
+        self.send_locked(&mut state, Message { op: OP_PING, mux_id: self.mux_id.load(Ordering::SeqCst), ..Default::default() });
         true
     }
 }

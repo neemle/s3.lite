@@ -259,7 +259,6 @@ impl StorageRESTClient {
             Err(error) => return Err(to_storage_err(error.into())),
             Ok(value) => value,
         };
-        read_msgp_reader_pool_put(Some(reader));
 
         Ok(read_parts_resp.infos)
     }
@@ -269,7 +268,6 @@ impl StorageRESTClient {
 async fn decode_msgp_body<T: MsgpType>(body: &mut (dyn AsyncRead + Unpin + Send)) -> Result<T> {
     let mut dec = msgp_new_reader(body).await?;
     let value: T = msgp_decode(&mut dec)?;
-    read_msgp_reader_pool_put(Some(dec));
     Ok(value)
 }
 
@@ -298,7 +296,6 @@ async fn read_delete_versions_errs(resp_body: StorageRespBody, n: usize) -> std:
         Ok(value) => value,
         Err(err) => return Err((0..n).map(|_| Some(to_storage_err(anyhow::anyhow!("{err}")))).collect()),
     };
-    read_msgp_reader_pool_put(Some(decoder));
     Ok(d_err_resp)
 }
 

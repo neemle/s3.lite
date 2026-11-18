@@ -9,5 +9,7 @@ mod grid_peer_s3;
 mod grid_storage;
 mod offline_online;
 mod panics;
+mod peer_calls;
 mod rest_peer;
 mod rest_storage;
+mod storage_calls;

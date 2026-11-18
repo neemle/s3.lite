@@ -15,12 +15,12 @@ pub fn entry(objects: u64) -> DataUsageEntry {
 
 /// The msgp bytes of a nested cache, as the real codec writes them.
 pub fn cache_hex(c: &DataUsageCache) -> String {
-    hex(&c.marshal_msg(Vec::new()).unwrap())
+    hex(&c.marshal_msg(Vec::new()))
 }
 
 /// The msgp bytes of a nested entry, as the real codec writes them.
 pub fn entry_hex(e: &DataUsageEntry) -> String {
-    hex(&e.marshal_msg(Vec::new()).unwrap())
+    hex(&e.marshal_msg(Vec::new()))
 }
 
 pub fn hex(bytes: &[u8]) -> String {

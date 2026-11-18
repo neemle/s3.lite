@@ -255,7 +255,7 @@ impl ScannerRun {
         // Cycle for backward compat.
         let mut serialized: Vec<u8> = Vec::with_capacity(8 + self.cycle_info.msgsize());
         serialized.extend_from_slice(&self.cycle_info.next.to_le_bytes());
-        serialized = self.cycle_info.marshal_msg(serialized).unwrap_or_default();
+        serialized = self.cycle_info.marshal_msg(serialized);
         if let Err(err) = save_config(&self.ctx, &self.obj_api, DATA_USAGE_BLOOM_NAME_PATH, &serialized).await {
             scanner_log_if(&self.ctx, anyhow!("{err}, Object {DATA_USAGE_BLOOM_NAME_PATH}"), &[]);
         }

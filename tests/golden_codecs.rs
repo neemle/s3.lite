@@ -7,17 +7,32 @@ use s3lite_types::cmd::*;
 use s3lite_ports::cmd::*;
 use s3lite_rpc_proto::cmd::*;
 
+/// `marshal_msg` is infallible for the data usage types and returns a `Result` for the others: the macros below take both.
+trait IntoResult {
+    fn into_result(self) -> anyhow::Result<Vec<u8>>;
+}
+impl IntoResult for Vec<u8> {
+    fn into_result(self) -> anyhow::Result<Vec<u8>> {
+        Ok(self)
+    }
+}
+impl IntoResult for anyhow::Result<Vec<u8>> {
+    fn into_result(self) -> anyhow::Result<Vec<u8>> {
+        self
+    }
+}
+
 macro_rules! roundtrip_default {
     ($($t:ty),* $(,)?) => {{
         let mut n = 0;
         $(
             {
                 let v = <$t>::default();
-                let b = v.marshal_msg(Vec::new()).unwrap_or_else(|e| panic!("{} marshal: {:#}", stringify!($t), e));
+                let b = v.marshal_msg(Vec::new()).into_result().unwrap_or_else(|e| panic!("{} marshal: {:#}", stringify!($t), e));
                 let mut w = <$t>::default();
                 let rest = w.unmarshal_msg(&b).unwrap_or_else(|e| panic!("{} unmarshal: {:#}", stringify!($t), e));
                 assert!(rest.is_empty(), "{}: {} trailing bytes", stringify!($t), rest.len());
-                let b2 = w.marshal_msg(Vec::new()).unwrap();
+                let b2 = w.marshal_msg(Vec::new()).into_result().unwrap();
                 assert_eq!(b, b2, "{}: default value re-encode", stringify!($t));
                 n += 1;
             }

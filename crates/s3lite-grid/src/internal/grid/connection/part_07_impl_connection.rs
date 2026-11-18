@@ -242,15 +242,10 @@ impl Connection {
             }
             DEBUG_KILL_INBOUND => self.debug_kill_conn(true),
             DEBUG_KILL_OUTBOUND => self.debug_kill_conn(false),
-            DEBUG_WAIT_FOR_EXIT => self.debug_wait_for_exit(),
             DEBUG_SET_CONN_PING_DURATION => self.debug_set_conn_ping(args),
             DEBUG_SET_CLIENT_PING_DURATION => {
                 self.conn_mu.lock().client_ping_interval = duration_arg(args);
             }
-            DEBUG_ADD_TO_DEADLINE => {
-                *self.add_deadline.lock() = duration_arg(args);
-            }
-            DEBUG_IS_OUTGOING_CLOSED => self.debug_is_outgoing_closed(args),
             DEBUG_BLOCK_INBOUND_MESSAGES => {
                 let mut connection_state = self.conn_mu.lock();
                 if let Some(DebugArg::Chan(channel)) = args.first() {
@@ -277,35 +272,6 @@ impl Connection {
             panic!("CONN ping interval too low");
         }
     }
-
-    fn debug_wait_for_exit(&self) {
-        std::mem::forget(self.reconnect_mu.lock());
-        s3lite_rt::block_on(self.handle_msg_wg.wait());
-        unsafe {
-            self.reconnect_mu.force_unlock(parking_lot::lock_api::GuardSend::new());
-        }
-    }
-
-    // params: muxID uint64, isClosed func(bool)
-    fn debug_is_outgoing_closed(&self, args: &[DebugArg]) {
-        let mux_id = match args.first() {
-            Some(DebugArg::U64(value)) => *value,
-            _ => 0,
-        };
-        let response = match args.get(1) {
-            Some(DebugArg::BoolFn(f)) => f.clone(),
-            _ => return,
-        };
-        match self.outgoing.load(&mux_id) {
-            None => {
-                response(true);
-            }
-            Some(mid) => {
-                let state = mid.resp_mu.lock();
-                response(state.closed);
-            }
-        }
-    }
 }
 
 // The Duration among the debug arguments; zero when absent.
@@ -320,8 +286,6 @@ fn duration_arg(args: &[DebugArg]) -> Duration {
 #[derive(Clone)]
 pub enum DebugArg {
     Duration(Duration),
-    U64(u64),
-    BoolFn(Arc<dyn Fn(bool) + Send + Sync>),
     Chan(tokio::sync::watch::Receiver<bool>),
 }
 

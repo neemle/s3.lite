@@ -6,7 +6,6 @@ use crate::prelude::*;
 
 use s3lite_errkit::Shared;
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 
 
 // A Stream is a stream of responses from a remote handler.
@@ -19,7 +18,6 @@ pub struct Stream {
     // All responses *must* be read by the caller until either an error is returned or the channel is closed.
     // Canceling the context will cause the context cancellation error to be returned.
     pub responses: mpsc::Receiver<Response>,
-    pub cancel: Option<Ctx>, // context.Ctx
 
     pub mux_id: u64,
     pub ctx: Ctx,
@@ -28,7 +26,7 @@ pub struct Stream {
 impl Stream {
     // context.Cause(s.ctx)
     fn underlying_cause(&self) -> Error {
-        self.ctx.cause_err().unwrap_or_else(|| anyhow!("context canceled"))
+        ended_with(&self.ctx)
     }
 
     // Results returns the results from the remote server one by one.
@@ -44,9 +42,7 @@ impl Stream {
         let mut done = false;
         let res = self.deliver_responses(&mut next, &mut done).await;
         // defer func()
-        if let Some(cancel) = &self.cancel {
-            cancel.cancel_with_cause(res.as_ref().err().map(Shared::error));
-        }
+        self.ctx.cancel_with_cause(res.as_ref().err().map(Shared::error));
 
         if !done {
             // Drain channel.
@@ -83,7 +79,7 @@ impl Stream {
                     };
                     if let Some(failure) = failure {
                         let shared = Shared::new(failure);
-                        if let Some(cancel) = &self.cancel { cancel.cancel_with_cause(Some(shared.error())); }
+                        self.ctx.cancel_with_cause(Some(shared.error()));
                         return Err(shared);
                     }
                 }
@@ -91,15 +87,4 @@ impl Stream {
         }
     }
 
-    // Done will return a channel that will be closed when the stream is done.
-    // This mirrors context.Done().
-    pub fn done(&self) -> CancellationToken {
-        self.ctx.to_token()
-    }
-
-    // Err will return the error that caused the stream to end.
-    // This mirrors context.Err().
-    pub fn err(&self) -> Option<Error> {
-        self.ctx.err().map(Into::into)
-    }
 }

@@ -147,8 +147,3 @@ pub(crate) async fn msgp_new_reader(reader: &mut (dyn AsyncRead + Unpin + Send))
     reader.read_to_end(&mut buffer).await?;
     Ok(std::io::Cursor::new(buffer))
 }
-
-// readMsgpReaderPoolPut can be used to reuse a *msgp.Reader.
-pub fn read_msgp_reader_pool_put(_r: Option<MsgpReader>) {
-    // nothing to pool
-}

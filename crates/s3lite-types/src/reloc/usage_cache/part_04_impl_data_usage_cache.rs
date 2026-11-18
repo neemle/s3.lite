@@ -12,7 +12,7 @@ impl DataUsageCache {
         // TODO(port): zstd.WithEncoderLevel(SpeedFastest), WithWindowSize(1<<20), WithEncoderConcurrency(2)
         let mut enc = zstd::stream::write::Encoder::new(destination, 1)?;
         // d.EncodeMsg(mEnc): same bytes as MarshalMsg
-        enc.write_all(&self.marshal_msg(Vec::new())?)?;
+        enc.write_all(&self.marshal_msg(Vec::new()))?;
         enc.flush()?;
         enc.finish()?;
         Ok(())

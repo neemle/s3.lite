@@ -37,7 +37,7 @@ impl LastDayTierStats {
         out = msgp::append_string(out, "Bins");
         out = msgp::append_array_header(out, z.bins.len() as u32);
         for bin in z.bins.iter() {
-            out = msgp::wrap(bin.marshal_msg(out), &[])?;
+            out = bin.marshal_msg(out);
         }
         out = msgp::append_string(out, "UpdatedAt");
         out = msgp::append_go_time(out, (*(&z.updated_at)).clone());

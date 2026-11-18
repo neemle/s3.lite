@@ -119,8 +119,7 @@ async fn a_stream_handler_panic_ends_the_stream_with_its_message() {
     conn.wait_for_connect(Ctx::background()).await.unwrap();
 
     let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST, b"panic").await.unwrap();
-    let mut res = stream.responses.recv().await.unwrap();
-    let error = res.err.take().expect("the stream ends with the panic as its error");
+    let error = stream.results(|_| Ok(())).await.expect_err("the stream ends with the panic as its error");
     assert_eq!(error.to_string(), "handler panic: boom: stream message");
 
     let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST, b"alive").await.unwrap();

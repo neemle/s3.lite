@@ -21,14 +21,8 @@ impl Connection {
         let stop_draining = CancellationToken::new();
         let drain = tokio::spawn(drain_out_queue(self.clone(), stop_draining.clone()));
         // Close all active requests.
-        self.outgoing.range(|_key, client| {
-            client.close();
-            true
-        });
-        self.in_stream.range(|_key, value| {
-            value.close();
-            true
-        });
+        self.outgoing.range(|_key, client| client.close());
+        self.in_stream.range(|_key, value| value.close());
 
         self.in_stream.clear();
         self.outgoing.clear();

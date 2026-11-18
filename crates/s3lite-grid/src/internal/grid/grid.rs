@@ -65,7 +65,7 @@ pub(crate) async fn read_all_into<S: tokio::io::AsyncRead + Unpin + Send>(mut by
         };
         bytes.truncate(length + n);
         if let Some(error) = error {
-            return read_ended(bytes, error, read + n as i64, want);
+            return read_ended(bytes, error);
         }
         read += n as i64;
         if want >= 0 && read == want {
@@ -75,16 +75,18 @@ pub(crate) async fn read_all_into<S: tokio::io::AsyncRead + Unpin + Send>(mut by
     }
 }
 
-// The read ended with `err`: io.EOF ends the message, but not before `want` bytes (when given) were read.
-fn read_ended(bytes: Vec<u8>, err: std::io::Error, got: i64, want: i64) -> Result<Vec<u8>> {
+// The read ended with `err`: io.EOF ends the message (the reader reports it only at the end of the last frame, never
+// before the announced length was read), anything else is a failure.
+fn read_ended(bytes: Vec<u8>, err: std::io::Error) -> Result<Vec<u8>> {
     if !wsutil::is_eof(&err) {
         return Err(err.into());
     }
-    // errors.Is(err, io.EOF)
-    if want >= 0 && got != want {
-        return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into()); // io.ErrUnexpectedEOF
-    }
     Ok(bytes)
+}
+
+// The error a context that has ended (cancelled, or past its deadline) carries.
+pub(crate) fn ended_with(ctx: &Ctx) -> Error {
+    ctx.cause_err().expect("a context that has ended has a cause")
 }
 
 // getDeadline will truncate the deadline so it is at least 1ms and at most MaxDeadline.
@@ -238,7 +240,7 @@ pub(crate) async fn ws_dial(ctx: Ctx, options: WsDialOptions, target: &WsTarget,
             Ok(value) => value,
             Err(_) => Err(anyhow!("dial tcp {}: i/o timeout", target.address)),
         },
-        _ = ctx.cancelled() => Err(ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))),
+        _ = ctx.cancelled() => Err(ended_with(&ctx)),
     }
 }
 

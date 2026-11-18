@@ -106,8 +106,6 @@ pub struct MuxClient {
     pub parent: Arc<Connection>,
     pub(crate) resp_mu: parking_lot::Mutex<MuxClientResp>, // guards respWait + closed
     pub single_resp: AtomicBool,
-    pub stateless: AtomicBool,
-    pub init: AtomicBool,
     pub deadline: parking_lot::Mutex<Duration>,
     pub subroute: parking_lot::Mutex<Option<SubHandlerID>>,
     pub resp_err: parking_lot::Mutex<Option<Arc<Error>>>,
@@ -118,12 +116,6 @@ pub struct MuxClient {
 pub struct Response {
     pub msg: Option<Vec<u8>>,
     pub err: Option<Error>,
-}
-
-impl Default for Response {
-    fn default() -> Self {
-        Response { msg: None, err: None }
-    }
 }
 
 pub fn new_mux_client(ctx: Ctx, mux_id: u64, parent: Arc<Connection>) -> Arc<MuxClient> {
@@ -140,8 +132,6 @@ pub fn new_mux_client(ctx: Ctx, mux_id: u64, parent: Arc<Connection>) -> Arc<Mux
         cancel_fn,
         resp_mu: parking_lot::Mutex::new(MuxClientResp { resp_wait: None, closed: false }),
         single_resp: AtomicBool::new(false),
-        stateless: AtomicBool::new(false),
-        init: AtomicBool::new(false),
         deadline: parking_lot::Mutex::new(Duration::ZERO),
         subroute: parking_lot::Mutex::new(None),
         resp_err: parking_lot::Mutex::new(None),
@@ -153,25 +143,20 @@ pub fn new_mux_client(ctx: Ctx, mux_id: u64, parent: Arc<Connection>) -> Arc<Mux
 impl Connection {
     // Non-blocking enqueue used while a muxClient lock is held (Go blocks on the channel instead).
     // TODO(port): ordering is not guaranteed once the out queue is full.
-    pub fn send_sync(&self, ctx: &Ctx, message: Vec<u8>) -> Result<()> {
+    pub fn send_sync(&self, ctx: &Ctx, message: Vec<u8>) {
         if ctx.is_cancelled() {
             // Returning error here is too noisy.
-            return Ok(());
+            return;
         }
-        match self.out_queue_tx.try_send(message) {
-            Ok(()) => Ok(()),
-            Err(mpsc::error::TrySendError::Full(message)) => {
-                let sender = self.out_queue_tx.clone();
-                let ctx = ctx.clone();
-                tokio::spawn(async move {
-                    tokio::select! {
-                        _ = ctx.cancelled() => {}
-                        _ = sender.send(message) => {}
-                    }
-                });
-                Ok(())
-            }
-            Err(mpsc::error::TrySendError::Closed(_)) => Ok(()),
+        if let Err(mpsc::error::TrySendError::Full(message)) = self.out_queue_tx.try_send(message) {
+            let sender = self.out_queue_tx.clone();
+            let ctx = ctx.clone();
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = ctx.cancelled() => {}
+                    _ = sender.send(message) => {}
+                }
+            });
         }
     }
 }

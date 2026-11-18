@@ -174,7 +174,7 @@ impl MuxServer {
         msg.mux_id = self.id;
         msg.seq = *seq;
         *seq += 1;
-        grid_log_if(&self.ctx.clone(), self.parent.queue_msg_sync(msg));
+        self.parent.queue_msg_sync(msg);
     }
 
     pub fn close(&self) {

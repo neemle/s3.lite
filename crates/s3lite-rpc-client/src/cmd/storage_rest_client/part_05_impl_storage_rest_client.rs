@@ -62,7 +62,6 @@ impl StorageRESTClient {
             Err(error) => return Err(to_storage_err(error.into())),
             Ok(value) => value,
         };
-        read_msgp_reader_pool_put(Some(dec));
 
         Ok(Box::new(verify_resp))
     }
@@ -98,7 +97,6 @@ impl StorageRESTClient {
         };
         let mut reader = msgp_new_reader(&mut resp_reader).await?;
         let stat = decode_stat_infos(&mut reader);
-        read_msgp_reader_pool_put(Some(reader));
         stat.map_err(to_storage_err)
     }
 

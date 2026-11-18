@@ -24,7 +24,7 @@ impl Connection {
             }
             tokio::select! {
                 _ = ctx.cancelled() => {
-                    return Err(ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled")));
+                    return Err(ended_with(&ctx));
                 }
                 _ = &mut notified => {}
             }
@@ -58,31 +58,26 @@ impl Connection {
         h0 < h1
     }
 
-    pub async fn send(&self, ctx: &Ctx, message: Vec<u8>) -> Result<()> {
+    // A message of a context that has ended is dropped: returning an error would be too noisy.
+    pub async fn send(&self, ctx: &Ctx, message: Vec<u8>) {
         tokio::select! {
-            _ = ctx.cancelled() => {
-                // Returning error here is too noisy.
-                Ok(())
-            }
-            result = self.out_queue_tx.send(message) => {
-                let _ = result;
-                Ok(())
-            }
+            _ = ctx.cancelled() => {}
+            _ = self.out_queue_tx.send(message) => {}
         }
     }
 
     // queueMsgSync is queueMsg without a payload sender, for callers that cannot await.
     // Delivery to the out queue is non-blocking (see sendSync).
-    pub(crate) fn queue_msg_sync(&self, mut msg: Message) -> Result<()> {
+    pub(crate) fn queue_msg_sync(&self, mut msg: Message) {
         // Add baseflags.
         msg.flags.set(self.base_flags);
         // This cannot encode subroute.
         msg.flags.clear(FLAG_SUBROUTE);
-        let destination = encode_frame(&msg)?;
+        let destination = encode_frame(&msg);
         if let Some(payload) = msg.payload.take() {
             put_byte_buffer(payload);
         }
-        self.send_sync(&self.ctx, destination)
+        self.send_sync(&self.ctx, destination);
     }
 
     // queueMsg queues a message, with an optional payload.
@@ -99,13 +94,13 @@ impl Connection {
             msg.op = payload.op();
             msg.payload = Some(result?);
         }
-        let res = encode_frame(&msg);
+        let destination = encode_frame(&msg);
         // defer PutByteBuffer(msg.Payload)
         if let Some(payload) = msg.payload.take() {
             put_byte_buffer(payload);
         }
-        let destination = res?;
-        self.send(&self.ctx, destination).await
+        self.send(&self.ctx, destination).await;
+        Ok(())
     }
 
     // sendMsg will send
@@ -114,11 +109,10 @@ impl Connection {
             let pb = payload_buffer(&mut msg, payload.msgsize());
             msg.payload = Some(payload.marshal_msg(pb)?);
         }
-        let result = encode_frame(&msg);
+        let destination = encode_frame(&msg);
         if let Some(payload) = msg.payload.take() {
             put_byte_buffer(payload); // defer PutByteBuffer(msg.Payload)
         }
-        let destination = result?;
         if let Some(f) = &self.outgoing_bytes {
             f(destination.len() as i64);
         }
@@ -229,17 +223,9 @@ impl Connection {
     }
 
     pub fn disconnected(&self) {
-        self.outgoing.range(|_key, client| {
-            if !client.stateless.load(Ordering::SeqCst) {
-                client.cancel_fn.cancel_with_cause(Some(err_disconnected()));
-            }
-            true
-        });
+        self.outgoing.range(|_key, client| client.cancel_fn.cancel_with_cause(Some(err_disconnected())));
         self.outgoing.clear();
-        self.in_stream.range(|_key, client| {
-            client.cancel();
-            true
-        });
+        self.in_stream.range(|_key, client| client.cancel());
         self.in_stream.clear();
     }
 
@@ -305,12 +291,12 @@ fn payload_buffer(msg: &mut Message, size: usize) -> Vec<u8> {
 }
 
 // Marshals msg, plus the checksum the connection asked for, into a fresh frame buffer.
-fn encode_frame(msg: &Message) -> Result<Vec<u8>> {
+fn encode_frame(msg: &Message) -> Vec<u8> {
     let destination = get_byte_buffer_cap(msg.msgsize());
-    let mut destination = msg.marshal_msg(destination)?;
+    let mut destination = msg.marshal_msg(destination).expect("a message always marshals");
     if msg.flags & FLAG_CR_CXXH3 != Flags(0) {
         let hash = xxhash_rust::xxh3::xxh3_64(&destination);
         destination.extend_from_slice(&(hash as u32).to_le_bytes());
     }
-    Ok(destination)
+    destination
 }

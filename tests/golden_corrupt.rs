@@ -7,6 +7,21 @@ use s3lite_types::cmd::*;
 use s3lite_ports::cmd::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+/// `marshal_msg` is infallible for the data usage types and returns a `Result` for the others: the macro below takes both.
+trait IntoResult {
+    fn into_result(self) -> anyhow::Result<Vec<u8>>;
+}
+impl IntoResult for Vec<u8> {
+    fn into_result(self) -> anyhow::Result<Vec<u8>> {
+        Ok(self)
+    }
+}
+impl IntoResult for anyhow::Result<Vec<u8>> {
+    fn into_result(self) -> anyhow::Result<Vec<u8>> {
+        self
+    }
+}
+
 fn lcg(seed: &mut u64) -> u64 {
     *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
     *seed >> 33
@@ -51,7 +66,7 @@ macro_rules! fuzz_types {
         let mut n = 0;
         $(
             {
-                let valid = <$t>::default().marshal_msg(Vec::new()).unwrap();
+                let valid = <$t>::default().marshal_msg(Vec::new()).into_result().unwrap();
                 fuzz_one(stringify!($t), &valid, |b| { let mut v = <$t>::default(); let _ = v.unmarshal_msg(b); true }, &mut $failures);
                 n += 1;
             }

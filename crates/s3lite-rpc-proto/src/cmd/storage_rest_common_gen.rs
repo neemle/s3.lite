@@ -19,7 +19,7 @@ impl NsScannerOptions {
         match z.cache.as_ref() {
             None => { output = msgp::append_nil(output); }
             Some(zv1) => {
-            output = msgp::wrap(zv1.marshal_msg(output), &[])?;
+            output = zv1.marshal_msg(output);
             }
         }
         Ok(output)
@@ -66,14 +66,14 @@ impl NsScannerResp {
         match z.update.as_ref() {
             None => { output = msgp::append_nil(output); }
             Some(zv1) => {
-            output = msgp::wrap(zv1.marshal_msg(output), &[])?;
+            output = zv1.marshal_msg(output);
             }
         }
         output = msgp::append_string(output, "f");
         match z.final_.as_ref() {
             None => { output = msgp::append_nil(output); }
             Some(zv2) => {
-            output = msgp::wrap(zv2.marshal_msg(output), &[])?;
+            output = zv2.marshal_msg(output);
             }
         }
         Ok(output)

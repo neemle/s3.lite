@@ -32,12 +32,9 @@ pub struct DebugMsg(pub i32);
 pub const DEBUG_SHUTDOWN: DebugMsg = DebugMsg(0);
 pub const DEBUG_KILL_INBOUND: DebugMsg = DebugMsg(1);
 pub const DEBUG_KILL_OUTBOUND: DebugMsg = DebugMsg(2);
-pub(crate) const DEBUG_WAIT_FOR_EXIT: DebugMsg = DebugMsg(3);
 pub const DEBUG_SET_CONN_PING_DURATION: DebugMsg = DebugMsg(4);
 pub const DEBUG_SET_CLIENT_PING_DURATION: DebugMsg = DebugMsg(5);
-pub(crate) const DEBUG_ADD_TO_DEADLINE: DebugMsg = DebugMsg(6);
-pub(crate) const DEBUG_IS_OUTGOING_CLOSED: DebugMsg = DebugMsg(7);
-pub(crate) const DEBUG_BLOCK_INBOUND_MESSAGES: DebugMsg = DebugMsg(8);
+pub const DEBUG_BLOCK_INBOUND_MESSAGES: DebugMsg = DebugMsg(8);
 
 // TestGrid contains a grid of servers for testing purposes.
 // TODO(port): httptest.Server / net.Listener / mux.Router

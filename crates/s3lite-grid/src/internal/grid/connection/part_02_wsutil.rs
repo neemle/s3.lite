@@ -154,7 +154,7 @@ pub mod wsutil {
     pub(crate) fn write_frame(out: &mut Vec<u8>, state: ws::State, op: ws::OpCode, payload: &mut [u8]) {
         let mut ww = WsWriter { tmp: [0u8; ws::MAX_HEADER_SIZE] };
         let frame = if state.client_side() { ws::mask_frame_in_place(ws::new_frame(op, true, payload)) } else { ws::new_frame(op, true, payload) };
-        let _ = ww.write_frame(out, frame);
+        ww.write_frame(out, frame);
     }
 
     // readPayload reads exactly n bytes; the buffer grows with the bytes that arrive instead of being sized from the
@@ -344,7 +344,6 @@ pub struct ConnRuntime {
     pub last_ping_dur: AtomicI64,
 
     // For testing only
-    pub add_deadline: parking_lot::Mutex<Duration>,
 
     // weak self reference (Go has pointer identity for free)
     pub me: std::sync::Weak<Connection>,
@@ -368,7 +367,6 @@ impl Default for ConnRuntime {
             reconnects: AtomicI64::new(0),
             last_connect: parking_lot::Mutex::new(None),
             last_ping_dur: AtomicI64::new(0),
-            add_deadline: parking_lot::Mutex::new(Duration::ZERO),
             me: std::sync::Weak::new(),
         }
     }

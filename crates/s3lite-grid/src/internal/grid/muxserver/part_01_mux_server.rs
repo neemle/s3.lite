@@ -23,7 +23,7 @@ pub struct MuxServer {
 }
 
 pub(crate) fn new_mux_stream(ctx: &Ctx, msg: Message, connection: Arc<Connection>, handler: StreamHandler) -> Arc<MuxServer> {
-    let ctx = stream_ctx(ctx, &msg, &connection);
+    let ctx = stream_ctx(ctx, &msg);
     let (send_tx, send_rx) = mpsc::channel::<Vec<u8>>(1); // send := make(chan []byte)
     let outbound_cap = handler.out_capacity.max(1);
     let (ob_tx, ob_rx) = mpsc::channel::<()>(outbound_cap as usize);
@@ -53,9 +53,9 @@ pub(crate) fn new_mux_stream(ctx: &Ctx, msg: Message, connection: Arc<Connection
 }
 
 // The context of a stream handler: the deadline of the request.
-fn stream_ctx(ctx: &Ctx, msg: &Message, connection: &Connection) -> Ctx {
+fn stream_ctx(ctx: &Ctx, msg: &Message) -> Ctx {
     if msg.deadline_ms > 0 {
-        let deadline = Duration::from_millis(msg.deadline_ms as u64) + *connection.add_deadline.lock();
+        let deadline = Duration::from_millis(msg.deadline_ms as u64);
         ctx.with_timeout(deadline)
     } else {
         ctx.child()

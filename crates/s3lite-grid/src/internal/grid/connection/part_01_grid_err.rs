@@ -67,9 +67,6 @@ impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
     pub fn load(&self, k: &K) -> Option<V> {
         self.entries.read().get(k).cloned()
     }
-    pub fn store(&self, k: K, value: V) {
-        self.entries.write().insert(k, value);
-    }
     // returns (actual, loaded)
     pub(crate) fn load_or_store(&self, k: K, value: V) -> (V, bool) {
         let mut guard = self.entries.write();
@@ -96,12 +93,11 @@ impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
     pub fn delete(&self, k: &K) {
         self.entries.write().remove(k);
     }
-    pub fn range(&self, mut f: impl FnMut(&K, &V) -> bool) {
+    // Calls `f` for a snapshot of the entries.
+    pub fn range(&self, mut f: impl FnMut(&K, &V)) {
         let snap: Vec<(K, V)> = self.entries.read().iter().map(|(k, value)| (k.clone(), value.clone())).collect();
         for (k, value) in snap.iter() {
-            if !f(k, value) {
-                break;
-            }
+            f(k, value);
         }
     }
     pub fn clear(&self) {
@@ -160,59 +156,8 @@ impl ConnHandle {
 // Writer used for control frame replies (shared with the writer loop).
 pub(crate) type ConnWriterRef<'a> = Arc<tokio::sync::Mutex<dyn tokio::io::AsyncWrite + Unpin + Send + 'a>>;
 
-// github.com/tinylib/msgp/msgp helpers used in this file
-pub mod msgp {
-    use super::*;
-
-    // ReadBytesZC reads a msgpack bin and returns (bytes, remaining).
-    pub fn read_bytes_zc(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
-        if bytes.is_empty() {
-            return Err(anyhow!("msgp: too few bytes left to read object"));
-        }
-        let (hdr, length) = match bytes[0] {
-            0xc4 => {
-                if bytes.len() < 2 {
-                    return Err(anyhow!("msgp: too few bytes left to read object"));
-                }
-                (2usize, bytes[1] as usize)
-            }
-            0xc5 => {
-                if bytes.len() < 3 {
-                    return Err(anyhow!("msgp: too few bytes left to read object"));
-                }
-                (3usize, u16::from_be_bytes([bytes[1], bytes[2]]) as usize)
-            }
-            0xc6 => {
-                if bytes.len() < 5 {
-                    return Err(anyhow!("msgp: too few bytes left to read object"));
-                }
-                (5usize, u32::from_be_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]) as usize)
-            }
-            _ => return Err(anyhow!("msgp: attempted to decode type not bin")),
-        };
-        if bytes.len() < hdr + length {
-            return Err(anyhow!("msgp: too few bytes left to read object"));
-        }
-        Ok((&bytes[hdr..hdr + length], &bytes[hdr + length..]))
-    }
-
-    // AppendBytes appends a msgpack bin.
-    pub fn append_bytes(mut bytes: Vec<u8>, bts: &[u8]) -> Vec<u8> {
-        let size = bts.len();
-        if size <= 0xff {
-            bytes.push(0xc4);
-            bytes.push(size as u8);
-        } else if size <= 0xffff {
-            bytes.push(0xc5);
-            bytes.extend_from_slice(&(size as u16).to_be_bytes());
-        } else {
-            bytes.push(0xc6);
-            bytes.extend_from_slice(&(size as u32).to_be_bytes());
-        }
-        bytes.extend_from_slice(bts);
-        bytes
-    }
-}
+// The msgp helpers of this file (bin objects) are the ones of the msgp crate.
+pub(crate) use s3lite_msgp as msgp;
 
 // github.com/gobwas/ws (only what is used here)
 pub mod ws {
@@ -323,12 +268,5 @@ pub mod ws {
             reader.read_exact(&mut header.mask).await?;
         }
         Ok(header)
-    }
-
-    // Websocket framing failures.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-    pub(crate) enum WsError {
-        #[error("header length is unexpected")]
-        HeaderLengthUnexpected,
     }
 }

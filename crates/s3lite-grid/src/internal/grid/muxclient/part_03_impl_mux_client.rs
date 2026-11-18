@@ -72,22 +72,14 @@ impl MuxClient {
         };
         if sent.is_ok() {
             if has_err {
-                self.close_due_to_error(&mut state);
+                self.close_locked(&mut state);
             }
             return true;
-        }
-        if self.stateless.load(Ordering::SeqCst) {
-            // Drop message if not stateful.
-            return false;
         }
         let error = anyhow!("INTERNAL ERROR: Response was blocked");
         grid_log_if(&self.ctx, error);
         self.close_locked(&mut state);
         false
-    }
-
-    fn close_due_to_error(&self, state: &mut MuxClientResp) {
-        self.close_locked(state);
     }
 
     pub fn close(&self) {

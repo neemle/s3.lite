@@ -1,0 +1,189 @@
+//! The websocket layer on its own: the opening handshake texts, the frame reader over in-memory streams and the
+//! connection that replays what was read before the upgrade.
+use s3lite_grid::internal::grid::*;
+use tokio::io::{duplex, AsyncReadExt, AsyncWriteExt};
+
+#[tokio::test]
+async fn a_prefixed_connection_replays_what_was_read_before_it_and_passes_writes_through() {
+    let (mut peer, inner) = duplex(64);
+    let mut connection = PrefixedConn::new(b"pre".to_vec(), inner);
+    peer.write_all(b"fix and more").await.unwrap();
+    let mut first = [0u8; 2];
+    connection.read_exact(&mut first).await.unwrap();
+    assert_eq!(&first, b"pr");
+    let mut second = [0u8; 4];
+    connection.read_exact(&mut second).await.unwrap();
+    assert_eq!(&second[..1], b"e", "the end of the prefix comes before anything of the stream");
+    assert_eq!(&second[1..], b"fix");
+    connection.write_all(b"written").await.unwrap();
+    connection.flush().await.unwrap();
+    connection.shutdown().await.unwrap();
+    let mut written = vec![];
+    peer.read_to_end(&mut written).await.unwrap();
+    assert_eq!(written, b"written");
+}
+
+#[test]
+fn urls_of_the_grid_are_websocket_urls() {
+    assert!(ws_parse_url("not a url").is_err());
+    assert!(ws_parse_url("http://node1:9000/x").unwrap_err().to_string().contains("unsupported scheme"));
+    assert!(ws_parse_url("ws://").is_err());
+    assert_eq!(ws_parse_url("ws://node1").unwrap().request_uri, "/");
+    assert_eq!(ws_parse_url("ws://node1:1/path?a=1&b=2").unwrap().request_uri, "/path?a=1&b=2");
+    assert_eq!(ws_parse_url("wss://node1/x").unwrap().address, "node1:443");
+}
+
+#[test]
+fn replies_to_the_upgrade_are_checked_part_by_part() {
+    assert!(ws_parse_response_head(&[0xff, 0xfe]).unwrap_err().to_string().contains("malformed HTTP response"));
+    assert!(ws_parse_response_head(b"").is_err());
+    assert!(ws_parse_response_head(b"SPDY/3 101 x").unwrap_err().to_string().contains("malformed"));
+    assert!(ws_parse_response_head(b"HTTP/1.0 101 x").unwrap_err().to_string().contains("bad HTTP protocol version"));
+    assert!(ws_parse_response_head(b"HTTP/1.1 abc x").unwrap_err().to_string().contains("malformed"));
+    assert!(ws_parse_response_head(b"HTTP/1.1 101 x\r\nno colon here").unwrap_err().to_string().contains("malformed HTTP response header"));
+    let head = ws_parse_response_head(b"HTTP/1.1 101 x\r\n\r\nUpgrade: websocket\r\nconnection: keep-alive, Upgrade").unwrap();
+    assert_eq!((head.status, head.get_value("UPGRADE"), head.get_value("missing")), (101, Some("websocket"), None));
+
+    let key = "dGhlIHNhbXBsZSBub25jZQ==";
+    let good = format!("HTTP/1.1 101 x\r\nUpgrade: WebSocket\r\nConnection: keep-alive, upgrade\r\nSec-WebSocket-Accept: {}", ws_accept_key(key));
+    ws_check_response(&ws_parse_response_head(good.as_bytes()).unwrap(), key).unwrap();
+    for (broken, text) in [
+        (good.replace("Upgrade: WebSocket", "Upgrade: h2c"), "bad Upgrade header"),
+        (good.replace("Upgrade: WebSocket\r\n", ""), "bad Upgrade header"),
+        (good.replace("keep-alive, upgrade", "close"), "bad Connection header"),
+        (good.replace("Connection: keep-alive, upgrade\r\n", ""), "bad Connection header"),
+        (good.replace("Sec-WebSocket-Accept", "Sec-WebSocket-Other"), "bad Sec-WebSocket-Accept"),
+    ] {
+        let error = ws_check_response(&ws_parse_response_head(broken.as_bytes()).unwrap(), key).unwrap_err();
+        assert!(error.to_string().contains(text), "{error}");
+    }
+}
+
+#[test]
+fn a_rejected_upgrade_prints_its_reason() {
+    let header = std::collections::HashMap::from([("Upgrade".to_string(), "websocket".to_string())]);
+    let error = ws_server_handshake("GET", 1, 1, "node1", &header).unwrap_err();
+    assert_eq!(error.to_string(), "handshake error: bad \"Connection\" header");
+    // the header is found whatever the case of its name
+    let header = std::collections::HashMap::from([
+        ("UPGRADE".to_string(), "websocket".to_string()),
+        ("connection".to_string(), "upgrade".to_string()),
+        ("sec-websocket-key".to_string(), "dGhlIHNhbXBsZSBub25jZQ==".to_string()),
+        ("Sec-WebSocket-Version".to_string(), "13".to_string()),
+    ]);
+    assert!(ws_server_handshake("GET", 1, 1, "", &[("Host".to_string(), "node1".to_string())].into_iter().chain(header.clone()).collect()).is_ok());
+    assert_eq!(ws_server_handshake("GET", 1, 1, "", &header).unwrap_err().status, 400);
+}
+
+// A reader over an in-memory stream that holds `bytes`, with the header of its first frame read.
+async fn reader_over(bytes: &[u8]) -> (wsutil::Reader<'static, tokio::io::DuplexStream>, ws::Header) {
+    let (mut writer, source) = duplex(1 << 16);
+    writer.write_all(bytes).await.unwrap();
+    drop(writer);
+    let mut reader = wsutil::Reader::new(source, ws::STATE_CLIENT_SIDE, None);
+    let header = ws::read_header(&mut reader.source).await.unwrap();
+    reader.frame = Some(header);
+    reader.remain = header.length;
+    (reader, header)
+}
+
+#[tokio::test]
+async fn the_frame_reader_reads_across_frames_discards_and_reports_the_end_of_a_message() {
+    // a message in two frames: "hello " and "world"
+    let wire = [&[0x02u8, 6][..], b"hello ", &[0x80, 5], b"world"].concat();
+    let (mut reader, _header) = reader_over(&wire).await;
+    let mut all = vec![];
+    let mut buffer = [0u8; 4];
+    loop {
+        match reader.read_into(&mut buffer).await {
+            Ok(n) => all.extend_from_slice(&buffer[..n]),
+            Err(error) => {
+                assert!(wsutil::is_eof(&error), "{error}");
+                break;
+            }
+        }
+    }
+    assert_eq!(all, b"hello world");
+
+    // an empty buffer reads nothing
+    let (mut reader, _header) = reader_over(&[0x82, 3, 1, 2, 3]).await;
+    assert_eq!(reader.read_into(&mut []).await.unwrap(), 0);
+    // what is left of a frame can be thrown away
+    reader.discard().await.unwrap();
+    assert!(wsutil::is_eof(&reader.read_into(&mut buffer).await.unwrap_err()));
+    // a reader that has no frame yet is at the end
+    let (_peer, source) = duplex(8);
+    let mut idle = wsutil::Reader::new(source, ws::STATE_SERVER_SIDE, None);
+    assert!(wsutil::is_eof(&idle.read_into(&mut buffer).await.unwrap_err()));
+
+    // a frame whose payload is cut short
+    let (mut reader, _header) = reader_over(&[0x82, 9, 1, 2]).await;
+    assert!(reader.read_into(&mut buffer).await.is_err());
+    let (mut reader, _header) = reader_over(&[0x82, 9, 1, 2]).await;
+    assert!(reader.discard().await.is_err());
+    // a continuation whose header is cut short
+    let (mut reader, _header) = reader_over(&[0x02, 1, b'a', 0x80]).await;
+    assert_eq!(reader.read_into(&mut buffer).await.unwrap(), 1);
+    assert!(reader.read_into(&mut buffer).await.is_err());
+    // a ping in the middle of a message is answered, a close ends the message
+    let (mut reader, _header) = reader_over(&[0x02, 1, b'a', 0x89, 2, b'h', b'i', 0x80, 1, b'b']).await;
+    let mut collected = vec![];
+    while let Ok(n) = reader.read_into(&mut buffer).await {
+        collected.extend_from_slice(&buffer[..n]);
+    }
+    assert_eq!(collected, b"ab");
+    let (mut reader, _header) = reader_over(&[0x02, 1, b'a', 0x88, 2, 0x03, 0xe8]).await;
+    assert_eq!(reader.read_into(&mut buffer).await.unwrap(), 1);
+    assert!(reader.read_into(&mut buffer).await.is_err());
+}
+
+#[tokio::test]
+async fn whole_messages_are_read_with_their_control_frames_answered() {
+    // a ping in front of a binary message: the pong goes to the peer
+    let (mut client, mut server) = duplex(1 << 16);
+    client.write_all(&[0x89, 3, b'p', b'n', b'g']).await.unwrap();
+    wsutil::write_message(&mut client, ws::STATE_SERVER_SIDE, ws::OP_BINARY, b"payload".to_vec()).await.unwrap();
+    let (data, op) = wsutil::read_data(&mut server, ws::STATE_SERVER_SIDE).await.unwrap();
+    assert_eq!((data.as_slice(), op), (&b"payload"[..], ws::OP_BINARY));
+    let mut pong = [0u8; 5];
+    client.read_exact(&mut pong).await.unwrap();
+    assert_eq!(&pong[..2], &[0x8a, 3]);
+
+    // a fragmented message and a pong that nobody asked for
+    let (mut client, mut server) = duplex(1 << 16);
+    client.write_all(&[0x02, 2, b'a', b'b', 0x8a, 0, 0x00, 1, b'c', 0x80, 1, b'd']).await.unwrap();
+    let (data, _) = wsutil::read_data(&mut server, ws::STATE_SERVER_SIDE).await.unwrap();
+    assert_eq!(data, b"abcd");
+
+    // a close frame, and what a closed peer looks like
+    let (mut client, mut server) = duplex(1 << 16);
+    client.write_all(&[0x88, 4, 0x03, 0xe9, b'o', b'k']).await.unwrap();
+    let error = wsutil::read_data(&mut server, ws::STATE_SERVER_SIDE).await.unwrap_err();
+    assert!(error.to_string().contains("ws closed: 1001 ok"), "{error}");
+    let (mut client, mut server) = duplex(1 << 16);
+    client.write_all(&[0x88, 0]).await.unwrap();
+    assert!(wsutil::read_data(&mut server, ws::STATE_SERVER_SIDE).await.unwrap_err().to_string().contains("ws closed: 1005"));
+    let (client, mut server) = duplex(8);
+    drop(client);
+    assert!(wsutil::read_data(&mut server, ws::STATE_SERVER_SIDE).await.is_err());
+
+    // a payload that is shorter than the header says
+    let (mut client, mut server) = duplex(1 << 16);
+    client.write_all(&[0x82, 9, 1]).await.unwrap();
+    drop(client);
+    assert!(wsutil::read_data(&mut server, ws::STATE_SERVER_SIDE).await.is_err());
+}
+
+#[tokio::test]
+async fn a_frame_longer_than_a_header_can_say_is_refused_and_writes_report_a_closed_peer() {
+    // payload lengths of the 16 and the 64 bit forms
+    for length in [200usize, 70_000] {
+        let (mut client, mut server) = duplex(1 << 20);
+        wsutil::write_message(&mut client, ws::STATE_CLIENT_SIDE, ws::OP_BINARY, vec![7u8; length]).await.unwrap();
+        let (data, _) = wsutil::read_client_data(&mut server).await.unwrap();
+        assert_eq!(data, vec![7u8; length]);
+    }
+    let (client, mut server) = duplex(64);
+    drop(client);
+    assert!(wsutil::write_message(&mut server, ws::STATE_SERVER_SIDE, ws::OP_BINARY, vec![1]).await.is_err());
+}

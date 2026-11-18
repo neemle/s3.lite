@@ -5,7 +5,6 @@ mod connection;
 pub use connection::*;
 mod debug;
 pub use debug::*;
-mod debugmsg_string;
 mod errors;
 pub use errors::*;
 mod grid;
